@@ -55,7 +55,6 @@ const zlib = require('zlib');
 const os = require('os');
 const net = require('net');
 const v8 = require('v8');
-const readline = require('readline');
 const { Worker } = require('worker_threads');
 const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
@@ -106,7 +105,7 @@ const shareStats = require('./lib/share-stats');
 const tts = require('./lib/tts');
 const listenCatalog = require('./lib/listen-catalog');
 tts.init({ resolveMdPath, listenCatalogFiles: () => listenCatalog.catalogJobEntries() }); // resolveMdPath 是下方的函式宣告（已提升）
-listenCatalog.init({ loadDoc: tts.loadDoc, coverage: tts.coverage, readerEnabled: () => tts.getSettings().enabled === true });
+listenCatalog.init({ loadDoc: tts.loadDoc, docSignature: tts.docSignature, ensureDocCacheCapacity: tts.ensureDocCacheCapacity, coverage: tts.coverage, readerEnabled: () => tts.getSettings().enabled === true });
 
 const {
   workerPool, indexWorkerPool, initWorkerPool, initIndexWorkerPool,
@@ -128,7 +127,7 @@ const {
 } = require('./lib/logger');
 
 const {
-  sendCompressed, sendJSON, indexHtmlHeaders, escapeHtmlString,
+  sendCompressed, sendJSON, sendJSONCached, indexHtmlHeaders, escapeHtmlString,
   safeJsonForScript, getIndexHtml, serveStatic, staticCache
 } = require('./lib/static-cache');
 
@@ -424,15 +423,27 @@ async function scanDirAsync(dir, relativePath) {
  * @param {http.IncomingMessage} req - HTTP 請求物件
  * @param {http.ServerResponse}  res - HTTP 回應物件
  */
+let treeScanPending = null;
+
+/** 重新掃描目錄樹；同一時間只跑一次，同時進來的請求共用同一個結果。 */
+function scanTreeOnce() {
+  if (!treeScanPending) {
+    treeScanPending = scanDirAsync(getMdRoot(), '')
+      .then((tree) => { cachedTree = tree; return tree; })
+      .finally(() => { treeScanPending = null; });
+  }
+  return treeScanPending;
+}
+
 async function handleTree(req, res) {
   setupTreeWatcher();
+  // 同一個 cachedTree 物件只序列化、壓縮一次；帶 If-None-Match 的回訪直接 304
   if (cachedTree) {
-    return sendJSON(res, 200, cachedTree);
+    return sendJSONCached(req, res, cachedTree);
   }
   try {
-    const tree = await scanDirAsync(getMdRoot(), '');
-    cachedTree = tree;
-    sendJSON(res, 200, tree);
+    const tree = await scanTreeOnce();
+    sendJSONCached(req, res, tree);
   } catch (err) {
     Logger.error('Tree', 'Failed to scan vault directory', err, req);
     sendJSON(res, 500, { error: 'Failed to load file tree' });
@@ -4145,91 +4156,50 @@ function createBlacklistChecker(blackList) {
   };
 }
 
-const HOT_LIST_CACHE_TTL = 60000; // 60s memory cache to avoid scanning 90-day logs on every suggest-list call
+// 熱門閱讀：直接用 analyticsStore.daily 的每日閱讀數（每收到一筆 Render 就即時累加，已濾掉機器人、
+// 已去重、保留 90 天），不再逐行重讀原始 access log。計算只要幾 ms，再加 10 分鐘快取，
+// 並且同一時間只允許一個重算（其他請求共用同一個 Promise），避免快取剛過期時大家一起重算。
+const HOT_LIST_CACHE_TTL = 10 * 60 * 1000;
 let hotListCache = null;
 let hotListCacheTime = 0;
 let hotListCacheKey = "";
+let hotListPending = null;
+let hotListPendingKey = "";
+
+function invalidateHotListCache() {
+  hotListCache = null;
+  hotListCacheTime = 0;
+}
 
 async function buildHotList(blackList) {
-  const isBlacklisted = createBlacklistChecker(blackList);
   const now = Date.now();
   const cacheKey = JSON.stringify(blackList || []);
   if (hotListCache && hotListCacheKey === cacheKey && (now - hotListCacheTime) < HOT_LIST_CACHE_TTL) {
     return hotListCache;
   }
+  if (hotListPending && hotListPendingKey === cacheKey) return hotListPending;
+  hotListPendingKey = cacheKey;
+  hotListPending = computeHotList(blackList, now)
+    .then((result) => {
+      hotListCache = result;
+      hotListCacheTime = now;
+      hotListCacheKey = cacheKey;
+      return result;
+    })
+    .finally(() => { hotListPending = null; });
+  return hotListPending;
+}
 
+async function computeHotList(blackList, now) {
+  const isBlacklisted = createBlacklistChecker(blackList);
   // Collect top files for 7d, 30d, 90d windows
   const windows = [7, 30, 90];
   const windowMaps = windows.map(() => new Map());
-
-  let files = [];
-  try { files = await fs.promises.readdir(LOG_DIR); } catch (_) {}
-
   const maxCutoff = now - (90 * 24 * 60 * 60 * 1000);
 
-  const seenHotIds = new Set();
-
-  function processHotEntry(item) {
-    if (isBotEntry(item)) return;
-    if (item.tag !== 'Render') return;
-    const id = item.id || getAnalyticsEventId(item);
-    if (seenHotIds.has(id)) return;
-    seenHotIds.add(id);
-
-    let docPath = cleanAnalyticsDocPath(extractAnalyticsPath(item));
-    if (!docPath) return;
-    docPath = docPath.trim().replace(/\\/g, '/');
-    if (isBlacklisted(docPath)) return;
-
-    const t = new Date(item.timestamp).getTime();
-    if (Number.isNaN(t)) return;
-    windows.forEach((days, idx) => {
-      if (t >= now - (days * 24 * 60 * 60 * 1000)) {
-        const m = windowMaps[idx];
-        const fileName = docPath.split('/').pop().replace(/\.md$/, '');
-        let stat = m.get(docPath);
-        if (!stat) { stat = { path: docPath, fileName, views: 0 }; m.set(docPath, stat); }
-        stat.views++;
-      }
-    });
-  }
-
-  const rawCoveredDates = new Set();
-
-  for (const file of files) {
-    if (!file.endsWith('.jsonl') || file.includes('.sync-conflict-')) continue;
-    const filePath = path.join(LOG_DIR, file);
-    try {
-      const dateMatch = file.match(/^access-(\d{4}-\d{2}-\d{2})\.jsonl$/);
-      if (dateMatch) {
-        rawCoveredDates.add(dateMatch[1]);
-        const fileEndTime = new Date(`${dateMatch[1]}T23:59:59.999Z`).getTime();
-        if (!Number.isNaN(fileEndTime) && fileEndTime < maxCutoff) continue;
-      } else {
-        const stats = await fs.promises.stat(filePath);
-        if (stats.mtimeMs < maxCutoff - (24 * 60 * 60 * 1000)) continue;
-      }
-
-      const fileStream = fs.createReadStream(filePath, { encoding: 'utf-8' });
-      const rl = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
-
-      for await (const line of rl) {
-        if (!line.trim()) continue;
-        try { processHotEntry(JSON.parse(line)); } catch (_) {}
-      }
-    } catch (_) {}
-  }
-
-  // Also scan in-memory buffer (safely deduplicated by seenHotIds)
-  for (const item of systemLogBuffer) {
-    processHotEntry(item);
-  }
-
-  // Merge >7d simplified daily buckets from analyticsStore.daily for dates whose raw .jsonl was archived/deleted
   const store = await initializeAnalyticsStore().catch(() => null);
   if (store && store.daily) {
     for (const [dateKey, rawBucket] of Object.entries(store.daily)) {
-      if (rawCoveredDates.has(dateKey)) continue;
       const dayEndTime = new Date(`${dateKey}T23:59:59.999Z`).getTime();
       if (Number.isNaN(dayEndTime) || dayEndTime < maxCutoff) continue;
 
@@ -4265,9 +4235,6 @@ async function buildHotList(blackList) {
       }
     }
   }
-  hotListCache = result;
-  hotListCacheTime = now;
-  hotListCacheKey = cacheKey;
   return result;
 }
 
@@ -5062,7 +5029,7 @@ async function handleSuggestList(req, res) {
       const j = Math.floor(interleaveRng() * (i + 1));
       [items[i], items[j]] = [items[j], items[i]];
     }
-    sendJSON(res, 200, {
+    sendJSONCached(req, res, {
       items,
       adminPickCount,
       hotPickCount,
