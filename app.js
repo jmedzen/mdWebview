@@ -17860,10 +17860,11 @@
       try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch (_) { return null; }
     };
     const tz = encodeURIComponent(getEffectiveTimezone());
-    const [hw, week, today, ov] = await Promise.all([
+    // 「今日」各數字都取 7 天趨勢的最後一格（後台時區的今天 0 點到現在）；
+    // 以前檢索次數用「1 天」＝最近 24 小時，與今日閱讀、訪客不是同一段時間，也多掃一次日誌。
+    const [hw, week, ov] = await Promise.all([
       get('/api/admin/hardware'),
       web ? get(`/api/admin/analytics?range=7d&tz=${tz}`) : null,
-      web ? get(`/api/admin/analytics?range=1d&tz=${tz}`) : null,
       web ? accountApi('/api/admin/accounts-overview').then(r => (r.ok ? r.data : null)) : null
     ]);
     if (web) {
@@ -17874,14 +17875,14 @@
       $('ovKpiViewsNote').textContent = ovDelta(t.views || 0, y.views || 0);
       $('ovKpiVisitors').textContent = (t.uniqueIps || 0).toLocaleString();
       $('ovKpiVisitorsNote').textContent = ovDelta(t.uniqueIps || 0, y.uniqueIps || 0);
-      $('ovKpiSearches').textContent = ((today && today.summary && today.summary.totalSearches) || 0).toLocaleString();
-      $('ovKpiSearchesNote').textContent = today && today.summary ? `辭典查閱 ${(today.summary.dictLookups || 0).toLocaleString()} 次` : '';
+      $('ovKpiSearches').textContent = (t.searches || 0).toLocaleString();
+      $('ovKpiSearchesNote').textContent = week ? `辭典查閱 ${(t.dictLookups || 0).toLocaleString()} 次` : '';
       const c = ov && ov.counts;
       $('ovKpiUsers').textContent = c ? c.users.toLocaleString() : '—';
       $('ovKpiUsersNote').textContent = c ? `未驗證 ${c.unverified}・停用 ${c.disabled}` : '';
       renderOverviewTrend(trend);
       adminOverviewExtra.adminNeedsEmail = !!(ov && ov.adminNeedsEmail);
-      updateAnalyticsPageLight(today);
+      updateAnalyticsPageLight(week);
     }
     renderOverviewHealth(hw, ov && ov.database);
     renderAdminOverviewStatus();
@@ -17913,9 +17914,12 @@
   }
 
   /** 數據分析頁的燈：讀得到今天的數據就是綠燈。 */
-  function updateAnalyticsPageLight(today) {
-    if (!today || !today.summary) { setAdminPageLight('analytics', 'warn', '無法讀取數據分析'); return; }
-    setAdminPageLight('analytics', 'ok', `今日 ${(today.summary.totalViews || 0).toLocaleString()} 次閱讀`);
+  /** week：range=7d 的結果；最後一格是後台時區的今天。 */
+  function updateAnalyticsPageLight(week) {
+    if (!week || !week.summary) { setAdminPageLight('analytics', 'warn', '無法讀取數據分析'); return; }
+    const trend = week.dailyTrend || [];
+    const t = trend[trend.length - 1] || {};
+    setAdminPageLight('analytics', 'ok', `今日 ${(t.views || 0).toLocaleString()} 次閱讀`);
   }
 
   function updateReadingPageLight() {
@@ -17945,7 +17949,7 @@
     if (adminCurrentPane !== 'hardware' && adminCurrentPane !== 'overview') steps.push(() => get('/api/admin/hardware').then(updateHardwarePageLight));
     if (adminCurrentPane !== 'logs') steps.push(() => get('/api/admin/logs').then(updateLogsPageLight));
     if (!state.isSingleUser && adminCurrentPane !== 'overview' && adminCurrentPane !== 'analytics') {
-      steps.push(() => get(`/api/admin/analytics?range=1d&tz=${encodeURIComponent(getEffectiveTimezone())}`).then(updateAnalyticsPageLight));
+      steps.push(() => get(`/api/admin/analytics?range=7d&tz=${encodeURIComponent(getEffectiveTimezone())}`).then(updateAnalyticsPageLight));
     }
     if (adminCurrentPane !== 'suggest') steps.push(() => loadDailyVerseStatus());
     if (adminCurrentPane !== 'listen') {

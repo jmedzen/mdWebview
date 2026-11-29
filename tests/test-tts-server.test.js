@@ -1011,6 +1011,29 @@ fs.writeFileSync(get('--write-media'), b);
       assert.ok(dr.kinds.mode.here >= 1);
     });
 
+    test('「7 天」依後台時區切日（不是 UTC 日），7 格、含今天，總數等於各格加總', () => {
+      // 臺北 2026-02-10 11:00（UTC 03:00）；7 天＝臺北 2/4–2/10
+      const now = Date.parse('2026-02-10T03:00:00Z');
+      store.addHourly('mode', 'chant', 1, Date.parse('2026-02-09T17:00:00Z')); // 臺北 2/10 01:00 → 今天；UTC 是 2/9
+      store.addHourly('mode', 'chant', 2, Date.parse('2026-02-03T16:10:00Z')); // 臺北 2/4 00:10 → 第一天；UTC 是 2/3
+      store.addHourly('mode', 'chant', 4, Date.parse('2026-02-03T15:00:00Z')); // 臺北 2/3 23:00 → 期間外
+      const d = tts._internals.dailyAnalytics('7d', 'Asia/Taipei', now);
+      assert.equal(d.granularity, 'day');
+      assert.equal(d.tz, 'Asia/Taipei');
+      assert.deepEqual(d.daily.map((r) => r.day), ['2026-02-04', '2026-02-05', '2026-02-06', '2026-02-07', '2026-02-08', '2026-02-09', '2026-02-10']);
+      assert.equal(d.daily[6].starts, 1, '臺北凌晨 1 點算今天');
+      assert.equal(d.daily[0].starts, 2);
+      assert.equal(d.totals.starts, 3, '前一天 23:00 的不算');
+      assert.equal(d.daily.reduce((x, r) => x + r.starts, 0), d.totals.starts);
+      assert.equal(d.kinds.mode.chant, 3);
+      assert.equal(d.approximate, false);
+      // 同樣的資料用 UTC 切：2/9 17:00 落在 2/9，2/3 的兩筆都在期間外
+      const u = tts._internals.dailyAnalytics('7d', 'UTC', now);
+      assert.equal(u.daily[6].day, '2026-02-10');
+      assert.equal(u.daily[5].starts, 1);
+      assert.equal(u.totals.starts, 1);
+    });
+
     test('讀者回報念錯：只收這篇的句子序號，文字由伺服器取；同一句合併計數；後台可列出與處理', async () => {
       const doc = await request(`/api/tts/doc?path=${encodeURIComponent(P)}&voice=v1&chapter=0`);
       const s0 = doc.json.sentences.find((x) => x.kind !== 'skip');
