@@ -1,6 +1,6 @@
 # 🏗️ mdWebview — Architecture Reference
 
-> **目的**：讓 AI 模型與開發者在 **不需要通讀近四萬行程式碼**（v4.34.0 dev：`app.js` 22,554、`server.js` 6,710、`style.css` 13,346、`index.html` 3,443，加上 `lib/` 39 個模組、根目錄 10 個前端／Worker 檔）的情況下，快速理解整個系統的架構、資料流與關鍵設計決策。
+> **目的**：讓 AI 模型與開發者在 **不需要通讀近四萬行程式碼**（v5.2.7 dev：`app.js` 23,985、`server.js` 6,715、`style.css` 14,015、`index.html` 3,515，加上 `lib/` 39 個模組、根目錄 10 個前端／Worker 檔）的情況下，快速理解整個系統的架構、資料流與關鍵設計決策。
 >
 > 第一次看這份文件：先讀 [§0 檔案配置與資料位置](#0-檔案配置與資料位置v4310)，再依需要跳到各節。開發、測試、部署與分支流程見 [§23](#23-開發測試部署與分支流程)。朗讀、聽經目錄、罕見字與無障礙是 v4.33 起新增的子系統，見 [§24](#24-朗讀tts)–[§27](#27-無障礙voiceover與螢幕鍵盤)。
 
@@ -18,6 +18,7 @@
    - [5.1 辭典全文搜尋：游標分頁模型](#51-辭典全文搜尋游標分頁模型)
    - [5.2 已知限制：辭典詞條邊界造成多詞鄰近查詢漏失](#52-已知限制辭典詞條邊界造成多詞鄰近查詢漏失)
    - [5.3 字組比對：簡繁變體互相命中](#53-字組比對簡繁變體互相命中v3110)
+   - [5.4 辭典釋義面板](#54-辭典釋義面板v520292295)
 6. [首頁（晨嵐）與公告](#6-首頁晨嵐與公告)
 7. [使用者偏好與排版控制](#7-使用者偏好與排版控制)
    - [7.1 集中式常數池與安全儲存封裝](#71-集中式常數池與安全儲存封裝)
@@ -47,11 +48,14 @@
     - [19.2 防濫用](#192-防濫用)
     - [19.3 條款頁面](#193-條款頁面)
     - [19.4 尚未包含（下一階段）](#194-尚未包含下一階段)
+    - [19.5 活躍使用者統計](#195-活躍使用者統計v527333)
 20. [科判側欄](#20-科判側欄v4200)
 21. [後台介面結構](#21-後台介面結構v4310)
 22. [資料流總覽：一份經文從磁碟到畫面](#22-資料流總覽一份經文從磁碟到畫面)
 23. [開發、測試、部署與分支流程](#23-開發測試部署與分支流程)
 24. [朗讀（TTS）](#24-朗讀tts)
+    - [24.12 後台頁與預先生成](#2412-後台頁與預先生成第四階段)
+    - [24.15 讀音表的維護](#2415-讀音表的維護libtts-lexicon-buddhisttxt)
 25. [聽經目錄](#25-聽經目錄)
 26. [罕見字：顯示與朗讀](#26-罕見字顯示與朗讀)
 27. [無障礙（VoiceOver）與螢幕鍵盤](#27-無障礙voiceover與螢幕鍵盤)
@@ -542,6 +546,15 @@ sequenceDiagram
 繁體顯示（`variants=0`）未達上限的查詢，結果集與 v3.10.9 逐筆相同；延遲持平（單次 ~10–350 ms，視命中數）。
 
 ---
+
+### 5.4 辭典釋義面板（v5.2.0，#292、#295）
+
+點辭典查詢結果時，釋義改在辭典面板裡顯示，經文留在主閱讀區、查的詞用 CSS Custom Highlight 保持標示（以前是整個閱讀區換成辭典）。手機（≤ 768px）面板是底部抽屜。
+
+- 單一詞條用 `/api/render-chunk`（`from=ei&to=ei`）渲染；同一個詞在其他辭典的條目列在下方，展開時才載入。
+- 「‹ 查詢結果（N）」、聚焦或在搜尋框打字、Esc 都回到結果列表；查詞或 Enter 完全命中時直接開釋義。
+- 面板上方「最近查過」（localStorage，最多 12 個）；前一條／後一條；「在辭典中全文開啟」保留舊的整頁閱讀路徑。
+- 兩個側欄同時開會把經文擠得太窄時，自動收起左側欄。面板字級跟隨使用者的字級設定；選字選單的「查辭典」開的是詞條列表（#295）。
 
 ## 6. 首頁（晨嵐）與公告
 
@@ -1161,7 +1174,7 @@ flowchart TD
 | `settings.suggestList.dailyWordRotateHour` | `number` | `12` | — | 每日法語輪換時間（小時，0-23） |
 | `settings.suggestList.dailyVerses` | `{text,source,path}[]` | （未設定＝預設七句） | — | 首頁每日經文清單；空陣列＝這個來源沒有經句（另有 sutra-quote/ 資料夾來源） |
 | `settings.tts` | 物件 | `{ enabled: false, … }` | `TTS_BASE_URL`、`TTS_MODEL`、`TTS_CACHE_MB` | 朗讀設定（伺服器網址、模型、音色白名單、句長上限、限額、快取上限…），欄位見 §24.6；由 `/api/admin/tts/settings` 讀寫，不經 `/api/admin/settings` |
-| `settings.listenCatalog` | 物件 | （未設定＝預設 16 部經、6 類） | — | 聽經目錄的分類與經目（§25.1）；匿名的 `/api/admin/status` 不回傳 |
+| `settings.listenCatalog` | 物件 | （未設定＝預設 15 部經、6 類） | — | 聽經目錄的分類與經目（§25.1）；匿名的 `/api/admin/status` 不回傳 |
 | `settings.suggestList.dailyVerseRotateHours` | number | `6` | 1–168 | 每日經文每幾小時換一句（從網站時區午夜起算） |
 | `settings.seoEnableSearchBox` | `boolean` | `false` | `SEO_ENABLE_SEARCH_BOX` | 是否於**首頁**注入 `WebSite` + `SearchAction` JSON-LD（詳見 §9.4）。單機模式一律不輸出 |
 | `settings.seoHomepageSummary` | `string` | `''` | `SEO_HOMEPAGE_SUMMARY` | 首頁爬蟲導言（爬蟲 SSR 用；空 = 退回 `seoSiteDescription`） |
@@ -1703,6 +1716,12 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **劃重點的瀏覽器限制**：§17b 用 CSS Custom Highlight API，Safari 17.2 以前與部分舊版瀏覽器不支援，該情況下改以底線樣式退化顯示。
 
 
+### 19.5 活躍使用者統計（v5.2.7，#333）
+
+- **資料**：`users.db` v6 遷移新增 `user_activity(user_id, hour)`（每位使用者每小時一列，`hour`＝Unix 毫秒 ÷ 1 小時），`INSERT OR IGNORE`。寫入時機：登入成功與 session 續期（`lib/session.js` 呼叫 `db.recordActivity()`，同一小時只留一列）。遷移時從 session、最近登入、閱讀歷程、書籤、劃重點、偏好、早安圖紀錄回填，所以升級當下就有歷史。保留 400 天，刪帳號時一併刪除。
+- **API**：`GET /api/admin/users/activity?days=14`（管理員，`lib/accounts.js` → `db.activityStats({ tz, days })`）：過去 24 小時／7 天／30 天的活躍人數（日活躍、週活躍、月活躍，各附前一段比較與其中的管理員人數）、使用者總數，以及最近 N 天每日活躍人數。切日用報表信的時區（預設 `Asia/Taipei`）。
+- **畫面**：後台「使用者」卡片頂端四格數字（日活躍、週活躍、月活躍、黏著度＝日活躍 ÷ 月活躍）＋14 天長條圖，淺色／暗色、手機、iPad 版面都有。只算登入的使用者；訪客的人數看「數據分析」的獨立訪客 IP。
+
 ### 後台區塊狀態燈與收合（v3.12.7）
 
 後台每張 `.config-card[data-card]` 的標題前有一顆狀態燈（`.status-light`：綠 ok、黃 warn、紅 bad、灰 off＝沒有需要監控的狀態），標題旁有一行簡短說明（同時是燈的 tooltip），最右側有展開／收合箭頭，收合狀態存在 `localStorage['mdwebview.adminCollapsed']`。`enhanceAdminCards()` 補上這些元素；燈號由 `setAdminCardLight(key, level, text, part)` 設定，同一張卡片有多個 `part` 時取最嚴重的（例如「帳號資料庫與備份」同時看資料庫與備份）。「系統設定／搜尋優化」兩個分頁的燈從表單欄位即時計算（`refreshAdminConfigLights()`），「使用者」「帳號系統」兩個分頁的燈在各區塊載入或儲存後依 API 回傳的真實狀態更新。新增區塊時在 `index.html` 的 `.config-card` 加 `data-card="key"`，再於對應的載入函式呼叫 `setAdminCardLight`。
@@ -1854,14 +1873,14 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 
 | 分組 | 頁面（`data-page`） | 分頁容器（`data-pane`） | 卡片 | 儲存 | 主要 API |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| — | 🏠 總覽 `overview` | `overview` | 全部 | — | `/api/admin/hardware`、`/api/admin/analytics`、`/api/admin/accounts-overview` |
+| — | 🏠 總覽 `overview` | `overview` | 全部 | — | `/api/admin/hardware`、`/api/admin/analytics`、`/api/admin/accounts-overview`、`/api/admin/tts/jobs`（朗讀預先生成卡片） |
 | 網站 | 🌐 網站與經文庫 `site` | `config` | `site` | `config` | `GET/POST /api/admin/settings`、`/api/admin/diagnose-path` |
 | 網站 | 🎨 閱讀預設 `reading` | `config` | `reading` | `config` | 同上 |
 | 網站 | 🏡 首頁頁尾與公告 `homepage` | `config` | `footer`、`announce` | `config` | 同上 |
 | 網站 | 📖 推薦閱讀 `suggest` | `suggest` | 整頁（推薦、熱門、每日法語、每日經文、早安圖、選句） | `suggest` | `/api/admin/settings`、`/api/admin/daily-verses`、`/api/admin/share-card`、`/api/admin/share-quotes` |
 | 網站 | 🎧 聽經目錄 `listen` | `listen` | 整頁 | —（頁內自己的「儲存」） | `/api/admin/listen/*`、`/api/admin/tts/jobs`（§25.3） |
 | 網站 | 🔍 搜尋引擎與分享 `seo` ※ | `seo` | 整頁 | `seo` | `/api/admin/settings`、`/api/admin/seo-stats`、`/api/admin/rebuild-sitemap` |
-| 讀者與登入 ※ | 👥 使用者 `users` | `users` | `users` | — | `/api/admin/users…` |
+| 讀者與登入 ※ | 👥 使用者 `users` | `users` | `users` | — | `/api/admin/users…`、`/api/admin/users/activity`（§19.5） |
 | 讀者與登入 ※ | 📝 註冊與邀請碼 `registration` | `users` | `registration`、`invites` | `registration` | `/api/admin/registration`、`/api/admin/invites` |
 | 讀者與登入 ※ | 🔑 登入方式 `sso` | `accountsys` | `sso` | `sso` | `/api/admin/auth-providers…` |
 | 讀者與登入 ※ | 📄 條款與隱私 `legal` | `accountsys` | `legal` | `legal` | （`lib/accounts.js`） |
@@ -1869,7 +1888,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 | 外部服務 ※ | ✉️ 寄信 `mail` | `accountsys` | `mail`、`maildns`、`mailtest` | `mail` | `/api/admin/mail…` |
 | 外部服務 ※ | 🛡️ Turnstile 人機驗證 `turnstile` | `accountsys` | `turnstile`、`turnstiletest` | `turnstile` | `/api/admin/turnstile…` |
 | 外部服務 | 🔊 朗讀（TTS）`tts` | `tts` | `tts`、`ttsvoices`、`ttsrules`、`ttscache`、`ttsjobs` | `tts` | `/api/admin/tts/*`（§24.7） |
-| 外部服務 | 📖 讀音校正 `ttslexicon` | `tts` | `ttslexicon`（內建佛經讀音表、自訂字典、讀者回報） | `tts` | `/api/admin/tts/lexicon`、`/api/admin/tts/preview`、`/api/admin/tts/reports` |
+| 外部服務 | 📖 讀音校正 `ttslexicon` | `tts` | `ttslexicon`（內建佛經讀音表、自訂字典、讀者回報、讀音訂正後補生成） | `tts` | `/api/admin/tts/lexicon`、`/api/admin/tts/preview`、`/api/admin/tts/reports`、`/api/admin/tts/refresh` |
 | 營運 ※ | 📊 數據分析 `analytics` | `analytics` | 整頁 | — | `/api/admin/analytics`、`/api/admin/analytics/export` |
 | 營運 ※ | 📬 報表信 `reports` | `reports` | 整頁 | `reports` | `/api/admin/reports…` |
 | 系統 | 🖥️ 系統狀態 `hardware` | `hardware` | 整頁（含重建索引等維護動作） | — | `/api/admin/hardware`、`/api/admin/rebuild-*`、`/api/admin/clear-cache` |
@@ -1982,7 +2001,9 @@ node --test tests/test-admin-shell.test.js   # 只跑一個檔案
 
 ## 24. 朗讀（TTS）
 
-> 狀態（2026-11-16，dev）：六個階段都已完成（#212 後端、#213 前端播放、#214 後台與預先生成、#215 誦經模式等、#216 無障礙），之後陸續加上朗讀選單與朗讀本句（#228、#230）、音色資料夾與 ASR 補逐字稿（#223、#226）、數據分析（#231）、佛經讀音表與「讀音校正」頁（#237、#238）、體驗審計三批修正（#239 等待提示／訪客登入／自動重試、#240 鎖屏預取／從上次位置繼續／剩餘時間、#241 喇叭一按就讀／點段落朗讀／回報念錯），以及罕見字讀音（#244，§26）。
+> 狀態（2026-11-29，dev v5.2.7）：**朗讀功能已大致穩定**。六個階段（#212 後端、#213 前端播放、#214 後台與預先生成、#215 誦經模式等、#216 無障礙）之後陸續加上朗讀選單與朗讀本句（#228、#230）、音色資料夾與 ASR 補逐字稿（#223、#226、#248）、數據分析（#231，#298 改為 24 小時圖並加入報表信）、佛經讀音表與「讀音校正」頁（#237、#238）、三批體驗審計修正（#239–#241）、罕見字讀音（#244，§26）、介面審計（#262、#265、#269、#271）、讀音訂正後補生成（#280）、預先生成排隊修正（#281、#296）與句數進度（#334）、微軟 Edge 線上音色（#286）、停用音色仍可預先生成（#289）、後台總覽的預先生成卡片（#330），以及讀音表的多批擴充與聽經目錄全目錄讀音審核（#300–#322、#329、#335，見 §24.15）。
+>
+> 目前的重心不再是加功能，而是**讀音校對**（§24.15）與**預先生成**（§24.12）：新讀音照 §24.15 的規則加進讀音表，存檔後用「補生成」只重做受影響的句子。
 
 ### 24.1 定位與原則
 
@@ -2075,13 +2096,16 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 
 | 欄位 | 預設 | 說明 |
 | :--- | :--- | :--- |
-| `enabled` | `false` | 總開關 |
+| `enabled` | `false` | 「開放朗讀」：**只管讀者端**看不看得到朗讀入口（`/api/tts/status`、`doc`、`resolve`、`speak`、`report`、`event`、`/api/listen/ready`）。後台的音色、ASR、讀音字典、快取、預先生成、試聽一律不看它，只看伺服器網址與模型有沒有設定（`configured()`）：上線前可以先在後台準備好、前台維持關閉（#276） |
 | `baseUrl`、`model` | — | audio.cpp 位址（只存 origin）與模型代號；環境變數 `TTS_BASE_URL`、`TTS_MODEL` 優先，後台顯示鎖定 |
-| `voices` | `[]` | `[{ id, voice, rev, name, tags, rate, enabled }]`：`id` 是給讀者的代號（`v` 開頭），`voice` 是 audio.cpp 的名稱（不可含路徑），`rev` 是參考錄音的版本（預設 1，見 §24.10） |
+| `voices` | `[]` | `[{ id, voice, rev, name, tags, rate, enabled }]`：`id` 是給讀者的代號（`v` 開頭），`voice` 是 audio.cpp 的名稱（不可含路徑；`edge-` 開頭是微軟 Edge 音色），`rev` 是參考錄音的版本（預設 1，見 §24.10）。`enabled`（開放）同樣只管讀者：讀者端用 `findVoice()` 只認開放的音色；後台的預先生成、估算、覆蓋率、補生成用 `findAdminVoice()`，停用的音色照樣能生成（#289）——慣例是新音色先停用、預先生成完再開放 |
+| `voiceDir` | `''` | audio.cpp 的 `--voice-dir`，只做記錄與檢查（§24.10） |
+| `autoTranscribe`、`asrModel` | `true`、`qwen3-asr` | 缺逐字稿的參考錄音自動用 audio.cpp 的 ASR 補上（§24.10） |
+| `builtinLexicon` | `true` | 疊上內建佛經讀音表與罕見字表（§24.15、§26.2） |
 | `defaultVoice` | — | 預設音色代號 |
 | `seed` | `1234` | 固定 seed（進快取鍵） |
 | `concurrency` | `1` | 同時送往 audio.cpp 的請求數（1–4） |
-| `maxSentenceChars` | `100` | 句長硬上限（40–200）。調整後只有超過新上限的長句會重切、重生 |
+| `maxSentenceChars` | `100` | 句長硬上限（40–200；v5.2.6 起預設由 120 改 100）。調整後只有超過新上限的長句會重切、重生。沒有正式切點的長句先在引號內的逗號、再頓號與空白切，最後才在上限內最後一個句讀後硬切（#335，修正藥師經「三｜惡趣」切在詞中間） |
 | `guestGenerate` | `false` | 訪客能否生成新音檔（否則只能播已快取的） |
 | `perUserHour`、`perIpHour` | `600`、`900` | 每小時可生成的句數；快取命中不計；單機模式不限 |
 | `cacheMb` | `20480` | 快取上限（MB）；`TTS_CACHE_MB` 優先 |
@@ -2119,7 +2143,11 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 
 ### 24.9 尚未實作（後續階段）
 
-最近朗讀與收藏（`users.db`）；大綱與科判樹節點的「朗讀本節」（目前只有內文標題後的按鈕）；VoiceOver 實機檢核（第六階段）。
+- 最近朗讀與收藏（`users.db`，跨裝置同步朗讀進度；目前進度只存在各裝置的 localStorage）。
+- 大綱與科判樹節點的「朗讀本節」（目前只有內文標題旁的按鈕與朗讀選單的「朗讀本節」）。
+- 依科判的前後科跨篇接續（「讀完接下一篇」只接同資料夾的下一篇）。
+- VoiceOver 實機檢核（第六階段的檢核表在 PR #216，需要真機）。
+- 微軟 Edge 音色是非官方介面、沒有商用授權，微軟改介面就可能失效；正式長期使用的音色以 audio.cpp 的參考錄音為主。
 
 ### 24.10 音色管理（參考錄音）
 
@@ -2160,7 +2188,9 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 
 - **右上角朗讀選單**（`#ttsStartBtn` menu button＋`#ttsStartMenu` role=menu，`setupTtsStartMenu()`）：暫停／繼續（朗讀中才出現）、從這裡讀到結尾、朗讀本節（畫面上第一行所在的節，`ttsStartSectionHere()`）、朗讀本句（有選取＝只讀選取，`selOnly` 不往下接；沒選取＝畫面上第一句，`endIndex` 設成那一句）、從頭朗讀整篇、讀完接下一篇（menuitemcheckbox，選單不關）、睡眠計時（menuitemradio：關／15／30／60 分／本節）、誦經模式、播放面板與設定。開選單時先存下內文的選取（點選單時有些瀏覽器會清掉）。↑↓／Home／End 移動、Esc 關閉並把焦點還給按鈕、點外面關閉。標題旁的喇叭仍是一按就朗讀本節。
 
-- **使用統計（數據分析）**：讀者端 `ttsTrack()` 以 `POST /api/tts/event`（同源、每 IP 每分鐘 120 筆）送匿名事件：`start`（啟動方式白名單＋音色代號＋文件路徑，路徑經 `resolveMdPath` 驗證）、`listen`（累積的收聽毫秒與句數，每分鐘或停止／切到背景時送）、`feature`（睡眠計時、讀完接下一篇、誦經、離線下載、固定音色、播放面板、換音色）、`end`（讀完／停止／睡眠計時）。伺服器只按日彙總進 `tts.db` 的 `usage(day, kind, key, n)`；當日收聽人數用「每日隨機鹽（只在記憶體）＋IP＋UA」的雜湊在 `listeners` 去重，雜湊兩天後刪除，彙總保留 400 天。後台 `GET /api/admin/tts/analytics?range=` 合併 `usage` 與既有的 `stats`（快取命中、生成數、生成時間、失敗），數據分析頁的「朗讀」區塊顯示指標卡、每日趨勢、啟動方式／音色／功能／結束方式分布與熱門文件。
+- **使用統計（數據分析）**：讀者端 `ttsTrack()` 以 `POST /api/tts/event`（同源、每 IP 每分鐘 120 筆）送匿名事件：`start`（啟動方式白名單＋音色代號＋文件路徑，路徑經 `resolveMdPath` 驗證）、`listen`（累積的收聽毫秒與句數，每分鐘或停止／切到背景時送）、`feature`（睡眠計時、讀完接下一篇、誦經、離線下載、固定音色、播放面板、換音色）、`end`（讀完／停止／睡眠計時）。伺服器只按日彙總進 `tts.db` 的 `usage(day, kind, key, n)`；當日收聽人數用「每日隨機鹽（只在記憶體）＋IP＋UA」的雜湊在 `listeners` 去重，雜湊兩天後刪除，彙總保留 400 天。後台 `GET /api/admin/tts/analytics?range=` 合併 `usage` 與既有的 `stats`（快取命中、生成數、生成時間、失敗），數據分析頁的「朗讀」區塊顯示指標卡、每日趨勢、啟動方式／音色／功能／結束方式分布與熱門文件。另有按小時明細 `usage_hourly`（UTC 整點，保留 60 天，與每日彙總同時寫入）：`range=1d` 回傳最近 24 小時、每小時一格（小時標籤用後台時區），升級前沒有按小時明細的期間改用每日彙總並標「概估」（#298）。趨勢圖用後台共用的互動圖表，hover 顯示播放句數、收聽時間、快取命中、新生成、失敗（#330）。每日／每週報表信也有「🔊 朗讀」段落（朗讀次數、收聽人數與時間、播放句數、快取命中率、生成與失敗、每小時或每日圖、音色、啟動方式、熱門文件、結束方式與功能、快取容量）。
+
+- **語速與強調色**：面板的語速常用鍵是 0.85／1／1.1／1.25 倍（#271）。跟讀高亮與播放鍵的強調色依主題各自設定（`style.css` 的 `--tts-accent`／`--tts-accent-text`）：素紙沉朱、禪風焦茶、霧灰黛藍、月白青瓷、竹青青黛；夜藍燭金、苔夜水青、Gruvbox 麥黃；按鈕上的字用該主題的紙色 `--bg-primary`（#307、#308）。測試逐主題檢查對比（淡底上的字 ≥ 4.5:1）。
 
 ### 24.12 後台頁與預先生成（第四階段）
 
@@ -2168,6 +2198,10 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 - **狀態燈**：開放朗讀但連不上、或模型不在 audio.cpp 上 → 紅燈；沒有開放音色、沒有 ffmpeg → 黃燈。總覽載入時一併查詢，列入「待處理」；系統狀態頁標題列有朗讀服務的小燈（`#hwTtsStatus`）。健康檢查除了 `/health` 也比對 `/v1/models`：audio.cpp 換成別的模型時（`max_loaded_models` 會把舊的卸載），`available:false`，讀者端顯示「朗讀服務暫時無法使用」，已快取的照常播。
 - **換音色時撤銷排隊**（v4.36 後）：佇列裡每個工作記下誰在等它（`owners`：listener → gen；預生成工作是 `job:<id>`；沒帶 listener 的舊版前端與後台試聽算背景工作，一律跑完）。同一位讀者送來較新的 gen（前端 `ttsBumpToken()`：換音色、換段落、跳句、停止都會加一，並中斷還在等的 fetch、呼叫 `/api/tts/cancel`），他較舊的認領就撤掉；沒有人等、還沒送出的句子直接移出佇列（`queue.cancelled` 計數），不再送到 audio.cpp。讀者的請求被中斷（關頁、斷線）且 3 秒內沒有新請求，撤銷他全部的認領。**已經送到 audio.cpp 的那一句不中斷**：實測 audio.cpp 在呼叫端斷線後仍把那一句生成完（之後才寫入失敗，log 出現 `failed to send … socket send failed`），中斷上游省不到時間，只會丟掉成果、讓下一句在 audio.cpp 裡跟它重疊排隊；所以讓它跑完、存進快取，換回原音色時直接命中。別的讀者、離線下載（自己的 listener）或預生成工作也在等的句子不受影響；只剩預生成在等時退回 `bulk` 優先序。管理員暫停／取消預生成工作時，排隊中的那一句也一併撤掉；同範圍、同音色、未完成的工作不重複建立。
 - **預先生成**（`lib/tts.js` `runJobs`）：工作存在 `tts.db` 的 `jobs` 表（`scope`、`voice`、`pin`、`state`：queued／running／paused／done／cancelled、檔案清單、進度）。同時只跑一個工作，逐句以最低的 `bulk` 優先序排入佇列，讀者的請求永遠排在前面；但並行數為 1 時，讀者最多要等正在生成的那一句（幾秒）。已快取的句子直接略過；服務中斷時每 30 秒重試、不把句子算失敗；暫停／取消每一句都檢查；重開機後從斷點接著做。資料夾最多 5000 篇。`pin` 的工作把生成與已存在的音檔都加上 `FLAG_PIN`（4），LRU 清理不刪。
+- **排隊、暫停與取代**（#281、#296）：暫停的工作存好進度就讓出執行，其他工作照常跑，繼續時排回佇列；`jobs.unit_index` 記到第幾句，暫停或重開機後從同一句接著做，已處理句數不重複計算；釘選隨進度補上。已暫停的同一個工作再按開始＝繼續。同一範圍、同一音色還沒做完的舊工作，在範圍內容變了（例如改過聽經目錄）或釘選設定不同時由新工作取代（取消後移除），後台不會同一個音色出現兩列。後台列表依 生成中 → 排隊中 → 已暫停 → 已結束 排序，進行中的工作顯示「原本已有」句數（看得出快取有被用上）。edge-tts 音色的工作不等 audio.cpp 恢復。
+- **進度用句數**（#334）：`GET /api/admin/tts/jobs` 每個工作附 `sentencesTotal`（範圍內要處理的句數，和「已處理」同一算法；背景計算、記 5 分鐘；完成的工作＝實際處理句數；還沒算好時為 `null`）。朗讀頁工作清單與總覽卡片都顯示「已處理 x／y 句（z%）」，不再用「第幾部經」。
+- **總覽卡片**（#330）：後台總覽在有生成中、排隊或暫停的工作時多一張「朗讀預先生成」卡片，可單筆或全部暫停／繼續，每 5 秒更新。
+- **讀音訂正後補生成**（#280）：儲存讀音字典或開關內建表後，`GET|POST /api/admin/tts/refresh`（`action: scan|apply`）比對曾預先生成過的範圍（依音色＋釘選分組），列出改了哪些詞、受影響與缺少的句數；「補生成」每組排一個工作（範圍名「讀音訂正補生成」），舊的釘選音檔改為不釘選（不刪，交給 LRU）。快取鍵含口語化後的文字，所以改過讀音的句子不會播到舊音檔；改詞清單只在記憶體，重開機後消失。
 - **讀者端音色卡片**：面板裡的音色是原生 radio 組成的卡片（`role="radiogroup"`），有管理員產生過的試聽檔就附試聽鈕（另一個 `Audio`，會先暫停朗讀）。「這部經固定用這個音色」存在 `TTS_PREFS.byPath`（最多 300 篇），開這部經時優先於一般偏好。
 
 ### 24.13 誦經模式、睡眠計時、離線下載、接續下一篇（第五階段）
@@ -2189,6 +2223,20 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 - **偏好設定**：設定視窗「閱讀」頁有完整的朗讀區（預設音色、語速、睡眠計時預設、跟讀捲動、焦點跟隨、讀完接下一篇、快捷鍵），與播放面板同步，納入偏好匯出入。
 - **低視力**：觸控目標 ≥ 44pt；播放列字級用 `font: -apple-system-body`（跟隨系統文字大小）；`prefers-contrast: more`、`forced-colors`、`prefers-reduced-motion` 都有對應；亮色主題朱色對比由測試把關。
 - **實機檢核**：VoiceOver（macOS Safari、iOS／iPadOS Safari 與加到主畫面的 PWA）的流程檢核表在 PR #216 的說明裡；這部分需要真機，內建瀏覽器與自動測試做不到。
+
+### 24.15 讀音表的維護（`lib/tts-lexicon-buddhist.txt`）
+
+drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯。改讀只在送進語音合成前把字換成「同音而讀音單一的字」（`spoken`），**畫面上的經文不變**。三層字典由下而上疊：罕見字表（§26.2，逐字）→ 內建佛經讀音表（本檔，約 1,540 條）→ 管理員的自訂字典（`tts-lexicon.txt`，同一個詞以自訂為準；「詞｜詞」＝停用該條）。
+
+- **格式**：一行「詞｜改讀為｜注音｜依據」。依據以教育部《重編國語辭典修訂本》為主（附條目 ID），辭典未收者依佛門誦讀慣例；每批規則前有 `# ──` 註解說明日期、來源與使用者決定。
+- **讀音原則**（使用者 2026-11-18 決定）：兩岸讀音不同時**預設用臺灣（教育部）讀音**，個別字詞另行指定。指定保留 drama3（大陸）讀法、不收進表的：供養、忍辱、播、應供、名聞、義疏、法華經、善行、飯食、唵、阿彌陀。替代字要用臺灣讀音、而且本身**只有一個讀音**（不選多音字）；多音字只改整個詞，不改單字（例：測度→測跺、傍人→庞人）。
+- **替代字的來源**：同音常用字；繁簡一對一、兩岸同音的字可改用簡體字形（drama3 念簡體字比較準，#310、#318；不可整篇轉簡體，實測只有約 71% 有效）；異體字換正字（#309）。每個替代字都用「單字連念五次＋語音辨識（qwen3-asr）」實測 drama3 念對，聽經目錄的條目再經使用者手機試聽 A/B 確認（#321、#322、#329）。
+- **順序依賴（重要）**：程式只跑一輪，但規則一條接一條照順序套——長的詞先、同長度照檔案由上到下；每條處理的是前一條改完的文字。所以「改讀為」裡的字若剛好是排在後面另一條規則的「詞」，就會被轉兩次（例：吷→謔，後面又有 謔→虐，結果吷變成虐）。寫新規則時：
+  1. 優先讓「改讀為」避開本表（及罕見字表）已有規則的字，或直接寫成那個字的最終讀法。
+  2. 避免不了、又要保留那個字本身讀音的，寫在檔尾 `# ════════ 最後區段` 標題之後（目前是 謔→虐 與 吷／泬／烕→謔 一組）。
+  3. 每條都加進 `tests/fixtures/tts-lexicon-must-keep.txt`（約 1,560 行）。`tests/test-tts-lexicon-must-keep.test.js` 檢查：列在清單上的讀法都還在（防止合併時被洗掉，曾因 #243 沒合併而遺失 縛→父、闇→暗）、前面規則的輸出不含後面規則的詞、最後區段的順序沒被調換。
+- **罕見字表不能整份重產**：`lib/tts-lexicon-rare.txt` 經過人工改寫（#316 把 25 字改成最終讀法、#315／#319 依實測與漢典補了約 2,000 字的讀音），`tools/rare-chars/build-readings.py` 重跑會洗掉這些手改與依據欄；合併衝突要逐行手解。目前仍有約 1,335 字標「-」（略過不讀），多為咒語用字。
+- **改完之後**：存檔（或合併新版）後讀音表版本改變，文件斷句快取重算；只有含改動字詞的句子快取鍵改變。已預先生成的範圍用後台的「補生成」（§24.12）只重做這些句子。
 
 ## 25. 聽經目錄
 
@@ -2276,7 +2324,7 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 
 ### 26.2 朗讀讀音（`lib/tts-lexicon-rare.txt`）
 
-- 9,347 字各一行「字｜改讀為｜讀音｜依據」，由工具產生、不手改。換字依序：語料上下文人工判讀（20 字，`tools/rare-chars/manual.tsv`）→ Unicode 相容字的正字 → 異體正字（教育部《異體字字典》等，資料來自 npm `@mandel59/mojidata`）→ 同音常用字 → 查不到就「-」＝略過不讀。以出現次數計，略過的約 13.5%（3,327 字，多為擴充 F 的咒語用字）。例：車𤦲 → 車璩、華嚴經䟽 → 疏、大𦦨肩佛 → 焰、無㝵 → 礙。
+- 9,347 字各一行「字｜改讀為｜讀音｜依據」。最初由工具產生，之後經過人工改寫（#315、#316、#319，見 §24.15），**不可再用 `build-readings.py` 整份重產**。換字依序：語料上下文人工判讀（20 字，`tools/rare-chars/manual.tsv`）→ Unicode 相容字的正字 → 異體正字（教育部《異體字字典》等，資料來自 npm `@mandel59/mojidata`）→ 同音常用字 → 查不到就「-」＝略過不讀。以出現次數計，略過的約 13.5%（3,327 字，多為擴充 F 的咒語用字；這是 PR #244 當時的數字，之後陸續補上讀音，2026-11-29 仍略過約 1,335 字）。例：車𤦲 → 車璩、華嚴經䟽 → 疏、大𦦨肩佛 → 焰、無㝵 → 礙。
 - 套用：`tts-segment.js` 的 `oralize()` 多一個 `charMap` 選項，在詞典替換**之後**逐字查表（不走最長詞比對，九千多字也不拖慢）。`lib/tts-lexicon.js` `charMap(useBuiltin)` 與內建佛經讀音表共用 `settings.tts.builtinLexicon` 開關；自訂字典裡寫了讀法的單字（含「字｜字」）優先，該字從 `charMap` 拿掉。
 - 快取：`lexicon.version()` 含罕見字表的雜湊，改表會讓文件斷句快取重算；替換只改 `spoken`，所以只有含那些字的句子快取鍵改變、需要重生。後台「讀音校正」頁的說明顯示罕見字表的筆數與略過數（`describe().rare`）。
 
