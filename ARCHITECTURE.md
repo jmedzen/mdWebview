@@ -905,7 +905,7 @@ flowchart TD
 | `/api/admin/share-quotes/hide` | POST | `handleAdminHideShareQuote()` | ✅ | `{id, hidden}` 隱藏／恢復選句 |
 | `/api/admin/settings` | POST | 儲存設定 (`lib/config.js`) | ✅ | 更新系統設定、目錄路徑與 SEO 參數 |
 | `/api/admin/logs` | GET | 系統日誌 (`lib/logger.js`) | ✅ | 讀取 600 筆環狀記憶體日誌 |
-| `/api/admin/analytics` | GET | 報表查詢 (`lib/analytics.js`) | ✅ | 依時區聚合讀取訪問量、PV/UV、熱門排行 |
+| `/api/admin/analytics` | GET | 報表查詢 (`lib/analytics.js`) | ✅ | 依時區聚合讀取訪問量、PV/UV、熱門排行。期間定義見 `lib/time-buckets.js`：`1d`＝最近 24 個當地整點小時（24 格），`7d/30d/90d`＝後台時區最近 N 個日曆日（含今天，N 格）；摘要與趨勢圖同一段期間。朗讀統計（`/api/admin/tts/analytics`）與活躍使用者每日圖用同一套切法 |
 | `/api/admin/analytics/export`| GET | 報表匯出 (`lib/analytics.js`)| ✅ | 匯出結構化 CSV 或 JSON 格式分析資料（**僅接受 `X-Admin-Token` 標頭，不接受 `?token=`**） |
 | `/api/admin/hardware` | GET | `handleHardwareStats()` | ✅ | 取得伺服器硬體負載（CPU、RAM、Uptime） |
 | `/api/admin/rebuild-index` | POST | `handleRebuildIndex()` | ✅ | 手動觸發非同步重建 Bigram 搜尋索引 |
