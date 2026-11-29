@@ -6098,10 +6098,36 @@
     return html;
   }
 
+  // KaTeX（約 275 KB）與 Pele（約 720 KB）只有含數學式／圖表的文章才用得到，
+  // 不再隨首頁一起下載：第一次遇到時才載入，載完再補畫同一個容器。
+  // Service Worker 的靜態資源快取會在第一次用到時存起來，之後離線也能用。
+  const lazyVendorLoads = new Map();
+  function loadVendorOnce(key, files) {
+    if (lazyVendorLoads.has(key)) return lazyVendorLoads.get(key);
+    const p = Promise.all(files.map(src => new Promise(resolve => {
+      const isCss = /\.css$/.test(src);
+      const el = document.createElement(isCss ? 'link' : 'script');
+      if (isCss) { el.rel = 'stylesheet'; el.href = src; } else { el.src = src; }
+      el.onload = () => resolve(true);
+      el.onerror = () => resolve(false);
+      document.head.appendChild(el);
+    }))).then(oks => {
+      if (oks.some(ok => !ok)) lazyVendorLoads.delete(key); // 失敗下次再試
+      return oks.every(Boolean);
+    });
+    lazyVendorLoads.set(key, p);
+    return p;
+  }
+
   function renderMath(container) {
     if (!container) return;
     const blocks = container.querySelectorAll('.math-block, .math-inline');
     if (blocks.length === 0) return;
+    if (!window.katex) {
+      loadVendorOnce('katex', ['/vendor/katex/katex.min.css', '/vendor/katex/katex.min.js'])
+        .then(() => { if (window.katex && container.isConnected) renderMath(container); });
+      return;
+    }
     if (window.katex) {
       blocks.forEach(el => {
         if (el.dataset.katexRendered) return;
@@ -6123,9 +6149,14 @@
   const MERMAID_MIN_SCALE = 0.75;
 
   function renderMermaid(container) {
-    if (!container || !window.pele) return;
+    if (!container) return;
     const blocks = container.querySelectorAll('pre > code.language-mermaid');
     if (blocks.length === 0) return;
+    if (!window.pele) {
+      loadVendorOnce('pele', ['/vendor/pele/pele.global.js'])
+        .then(() => { if (window.pele && container.isConnected) renderMermaid(container); });
+      return;
+    }
     blocks.forEach((codeEl, idx) => {
       if (codeEl.dataset.mermaidRendered) return;
       const pre = codeEl.closest('pre');

@@ -37,15 +37,10 @@ const SHELL_ASSETS = [
   '/icon-192.png',
   '/icon-512.png',
   '/icon-maskable-512.png',
-  '/apple-touch-icon.png',
-  '/og-preview.png',
-  '/vendor/katex/katex.min.css',
-  '/vendor/katex/katex.min.js',
-  '/vendor/katex/fonts/KaTeX_Main-Regular.woff2',
-  '/vendor/katex/fonts/KaTeX_Math-Italic.woff2',
-  '/vendor/katex/fonts/KaTeX_Size1-Regular.woff2',
-  '/vendor/katex/fonts/KaTeX_AMS-Regular.woff2',
-  '/vendor/pele/pele.global.js'
+  '/apple-touch-icon.png'
+  // 不預先快取：og-preview.png（只給社群預覽與後台用，約 600 KB）、KaTeX 與 Pele
+  // （只有含數學式／圖表的文章才載入，約 1 MB）。它們第一次被用到時會由下面的
+  // 靜態資源快取（stale-while-revalidate）存起來，之後離線也能用。
 ];
 
 const MAX_CONTENT_CACHE_ITEMS = 150;
