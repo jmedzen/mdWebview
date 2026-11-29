@@ -162,7 +162,7 @@ describe('A. createAssetVersioner：指紋隨前端內容改變', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 const { server, terminateWorkerPools, resetTreeWatcher, resetDictWatcher, resetConfigWatcher } = require('../server.js');
 const { APP_VERSION } = require('../lib/constants.js');
-const { getAssetVersion } = require('../lib/asset-version.js');
+const { getAssetVersion, getAssetFileVersion } = require('../lib/asset-version.js');
 const { contentEtag, staticCacheControl } = require('../lib/static-cache.js');
 
 let baseUrl = '';
@@ -221,11 +221,16 @@ describe('B. 伺服器：指紋、sw.js、/api/version 同源，Cache-Control �
     assert.equal(res.headers.etag, undefined, 'HTML 帶每次不同的 CSP nonce，不可有 ETag/304');
 
     assert.ok(!res.body.includes('__APP_VERSION__'), '佔位符必須全部被換掉');
-    for (const f of ['app.js', 'style.css', 'i18n/boot.js', 'marked.min.js', 'kepan-sidebar.js']) {
-      assert.ok(res.body.includes(`${f}?v=${asset}`), `${f} 的 ?v= 應為資源指紋 ${asset}`);
+    // 每個資源網址帶「該檔自己的」內容指紋：網址即內容，新 HTML 不會配到舊 JS；
+    // 改版時沒動到的檔案網址不變，可以沿用快取。
+    for (const f of ['app.js', 'style.css', 'i18n/boot.js', 'marked.min.js', 'kepan-sidebar.js', 'vendor/opencc/t2cn.js']) {
+      const fv = getAssetFileVersion(f);
+      assert.match(fv, new RegExp(`^${APP_VERSION.replace(/\./g, '\\.')}-[0-9a-f]{10}$`));
+      assert.ok(res.body.includes(`${f}?v=${fv}`), `${f} 的 ?v= 應為該檔的內容指紋 ${fv}`);
     }
-    const versions = new Set([...res.body.matchAll(/\?v=([^"'&>\s]+)/g)].map(m => m[1]));
-    assert.deepEqual([...versions], [asset], '所有 ?v= 必須同一個指紋，否則會新舊混用');
+    const crypto = require('node:crypto');
+    const appHash = crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, '..', 'app.js'))).digest('hex').slice(0, 10);
+    assert.equal(getAssetFileVersion('app.js'), `${APP_VERSION}-${appHash}`, '單檔指紋＝該檔內容的雜湊');
 
     assert.ok(res.body.includes(`"assetVersion":"${asset}"`), '__APP_CONFIG__ 應帶 assetVersion 供前端比對');
     assert.ok(res.body.includes(`"appVersion":"${APP_VERSION}"`));
@@ -312,5 +317,36 @@ describe('contentEtag / staticCacheControl 純函式', () => {
     assert.equal(staticCacheControl('/og-preview.png', '.png'), 'public, max-age=86400');
     assert.equal(staticCacheControl(`/icon-192.png?v=${cur}`, '.png'), 'public, max-age=31536000, immutable');
     assert.equal(staticCacheControl('/%E0%A4%A', '.js'), 'no-cache', '壞掉的網址不得拋錯');
+  });
+});
+
+describe('C. 逐檔指紋：只有內容變了的檔案網址會變', () => {
+  test('改一個檔，只有它的指紋變；全站指紋也跟著變', () => {
+    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'asset-file-ver-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'a.js'), 'a1');
+      fs.writeFileSync(path.join(tmp, 'b.js'), 'b1');
+      let t = 0;
+      const v = createAssetVersioner({ root: tmp, appVersion: '9.9.9', ttlMs: 0, now: () => ++t });
+      const g1 = v.get(); const a1 = v.fileVersion('a.js'); const b1 = v.fileVersion('/b.js');
+      fs.writeFileSync(path.join(tmp, 'a.js'), 'a2-changed');
+      const g2 = v.get(); const a2 = v.fileVersion('a.js'); const b2 = v.fileVersion('b.js');
+      assert.notEqual(g1, g2);
+      assert.notEqual(a1, a2);
+      assert.equal(b1, b2, '沒動到的檔案指紋不變');
+      assert.equal(v.fileVersion('missing.js'), null);
+      assert.deepEqual(Object.keys(v.fileVersions()).sort(), ['/a.js', '/b.js']);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('帶單檔指紋的網址 → immutable；sw.js 帶逐檔指紋表', async () => {
+    const { staticCacheControl } = require('../lib/static-cache.js');
+    const fv = getAssetFileVersion('style.css');
+    assert.equal(staticCacheControl(`/style.css?v=${fv}`, '.css'), 'public, max-age=31536000, immutable');
+    assert.equal(staticCacheControl(`/app.js?v=${fv}`, '.js'), 'no-cache', '別的檔的指紋不算');
+    const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+    assert.ok(sw.includes('/*__ASSET_FILE_VERSIONS__*/{}'), 'sw.js 原始檔保留佔位符（仍是合法 JS）');
   });
 });

@@ -48,7 +48,9 @@
   }
   var s = document.createElement('script');
   s.id = 'mdwOpenccScript';
-  s.src = 'vendor/opencc/t2cn.js' + ver;
+  // index.html 在 data-opencc-src 給了 t2cn.js 自己的指紋網址；沒有時沿用 boot.js 的 ?v=
+  var ocSrc = current && current.getAttribute ? current.getAttribute('data-opencc-src') : null;
+  s.src = ocSrc || ('vendor/opencc/t2cn.js' + ver);
   s.async = true;
   document.head.appendChild(s);
 

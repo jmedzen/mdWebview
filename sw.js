@@ -8,6 +8,12 @@
 const CACHE_VERSION = 'v__APP_VERSION__'; // 由 server 在送出時換成 package.json 的版本
 const SHELL_CACHE = `mdwebview-shell-${CACHE_VERSION}`;
 const CONTENT_CACHE = `mdwebview-content-${CACHE_VERSION}`;
+// 每個前端檔案自己的內容指紋（{ '/app.js': '<版本>-<雜湊>', … }），由 server 在送出時填入。
+// 改版時只有內容變了的檔案網址會變；沒變的檔案從舊快取直接搬進新快取，不必重新下載。
+const ASSET_FILE_VERSIONS = /*__ASSET_FILE_VERSIONS__*/{};
+function assetVersionFor(pathname) {
+  return ASSET_FILE_VERSIONS[pathname] || CACHE_VERSION.replace(/^v/, '');
+}
 
 // Core App Shell Assets required for 0ms boot and offline reader UI
 const SHELL_ASSETS = [
@@ -115,17 +121,28 @@ async function trimCache(cacheName, maxItems) {
 // 不帶參數時 CACHE_VERSION 一升版，舊的無參數條目仍可能被 ignoreSearch 命中。
 // 這裡統一補上 ?v=<CACHE_VERSION>，讓快取鍵與頁面請求一致。
 const VERSIONED_SHELL_ASSETS = SHELL_ASSETS.map(
-  u => (u.includes('?') ? u : `${u}?v=${CACHE_VERSION.replace(/^v/, '')}`)
+  u => (u.includes('?') ? u : `${u}?v=${assetVersionFor(u)}`)
 );
+
+// 舊版快取裡已有「同一個網址」（＝同一份內容）就直接搬過來，不再下載
+async function precacheAsset(cache, url) {
+  try {
+    if (url !== '/' && !url.startsWith('/?')) {
+      const hit = await caches.match(url);
+      if (hit) { await cache.put(url, hit); return; }
+    }
+    await cache.add(url);
+  } catch (err) {
+    console.warn(`[SW] Pre-cache asset skipped (${url}):`, err);
+  }
+}
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
       .then(cache => {
         return Promise.allSettled(
-          VERSIONED_SHELL_ASSETS.map(url => cache.add(url).catch(err => {
-            console.warn(`[SW] Pre-cache asset skipped (${url}):`, err);
-          }))
+          VERSIONED_SHELL_ASSETS.map(url => precacheAsset(cache, url))
         );
       })
       .then(() => self.skipWaiting())
@@ -252,7 +269,7 @@ self.addEventListener('fetch', event => {
   // stale-while-revalidate，維持 0ms 啟動。
   const reqVersion = url.searchParams.get('v');
   const swVersion = CACHE_VERSION.replace(/^v/, '');
-  if (reqVersion && reqVersion !== swVersion) {
+  if (reqVersion && reqVersion !== swVersion && reqVersion !== assetVersionFor(url.pathname)) {
     event.respondWith(
       fetch(req)
         .then(networkRes => {

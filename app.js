@@ -9439,7 +9439,11 @@
     return window.mdI18n ? window.mdI18n.t(key, params) : key;
   }
 
+  // 動態載入的檔案（md-worker、OpenCC）用全站指紋：頁面上各檔的 ?v= 是各自的內容雜湊，
+  // 借 app.js 的會對不上。全站指紋伺服器與 Service Worker 都認得。
   function assetVersionQuery() {
+    const cfg = window.__APP_CONFIG__ || {};
+    if (cfg.assetVersion) return `?v=${encodeURIComponent(cfg.assetVersion)}`;
     const el = document.querySelector('script[src*="app.js"]');
     const m = el && (el.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
     return m ? `?v=${m[1]}` : '';
