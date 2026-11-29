@@ -280,6 +280,11 @@ describe('account HTTP API', () => {
     assert.ok(act.json.wau.count >= act.json.dau.count);
     assert.equal(act.json.daily.length, 14);
     assert.ok(act.json.dau.admins >= 1);
+    const lst = await request('/api/admin/users/activity/list?window=week', { cookie: adminCookie });
+    assert.equal(lst.status, 200);
+    assert.equal(lst.json.total, act.json.wau.count);
+    assert.ok(lst.json.users.some(u => u.email === 'plain@example.org'));
+    assert.equal((await request('/api/admin/users/activity/list', { cookie: userCookie })).status, 401);
 
     const status = await request('/api/admin/status', { cookie: adminCookie });
     assert.equal(status.json.isAuthenticated, true);
