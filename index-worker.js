@@ -179,34 +179,63 @@ parentPort.on('message', async (msg) => {
       const rawSkip = Number(msg.skip);
       const skip = Number.isFinite(rawSkip) && rawSkip > 0 ? Math.floor(rawSkip) : 0;
       const endExclusive = skip + cap;
-      const fileBuf = await fs.promises.readFile(fullPath);
       const matches = [];
-      const fileSize = fileBuf.length;
       let seen = 0;
       let truncated = false;
-      for (const u of units) {
-        // Early exit: a further match already proved a next page exists, so the
-        // remaining units cannot change the result.
-        if (truncated) break;
-        const offset = u.byteOffset || 0;
-        const length = u.byteLength || 0;
-        if (offset >= fileSize) continue;
-        const end = Math.min(fileSize, offset + length);
-        const slice = fileBuf.subarray(offset, end);
-        const ms = scanText(slice.toString('utf-8'), terms, maxProximityDist, ignorePunct, !!variants);
-        for (const m of ms) {
-          const idx = seen++;
-          if (idx < skip) continue;
-          if (idx >= endExclusive) { truncated = true; break; }
-          matches.push({
-            file: u.file,
-            fileName: u.fileName,
-            entryIndex: u.entryIndex,
-            headword: u.headword,
-            line: u.lineStart + m.line - 1,
-            snippet: m.snippet,
-          });
+      // 大檔（辭典、合輯）索引只挑出其中幾個段落時，只讀那幾段的位元組範圍，不整檔讀入
+      // （例如 23 MB 的辭典每次搜尋都整本讀）。段落合計超過檔案一半時，整檔讀較省事。
+      let fh = null;
+      let fileBuf = null;
+      let fileSize = 0;
+      try {
+        fh = await fs.promises.open(fullPath, 'r');
+        fileSize = (await fh.stat()).size;
+      } catch (err) {
+        // 檔案在索引建好後被刪除或改名：當作沒有符合，不讓整個搜尋失敗
+        if (fh) { try { await fh.close(); } catch (_) {} }
+        if (err && (err.code === 'ENOENT' || err.code === 'EISDIR' || err.code === 'ENOTDIR')) {
+          parentPort.postMessage({ jobId: msg.jobId, ok: true, result: { matches, truncated } });
+          return;
         }
+        throw err;
+      }
+      try {
+        let covered = 0;
+        for (const u of units) covered += Math.max(0, Math.min(fileSize, (u.byteOffset || 0) + (u.byteLength || 0)) - (u.byteOffset || 0));
+        const ranged = units.length > 0 && covered < fileSize / 2;
+        if (!ranged) fileBuf = await fh.readFile();
+        for (const u of units) {
+          // Early exit: a further match already proved a next page exists, so the
+          // remaining units cannot change the result.
+          if (truncated) break;
+          const offset = u.byteOffset || 0;
+          const length = u.byteLength || 0;
+          if (offset >= fileSize) continue;
+          const end = Math.min(fileSize, offset + length);
+          let slice;
+          if (fileBuf) slice = fileBuf.subarray(offset, end);
+          else {
+            slice = Buffer.allocUnsafe(end - offset);
+            const { bytesRead } = await fh.read(slice, 0, end - offset, offset);
+            slice = slice.subarray(0, bytesRead);
+          }
+          const ms = scanText(slice.toString('utf-8'), terms, maxProximityDist, ignorePunct, !!variants);
+          for (const m of ms) {
+            const idx = seen++;
+            if (idx < skip) continue;
+            if (idx >= endExclusive) { truncated = true; break; }
+            matches.push({
+              file: u.file,
+              fileName: u.fileName,
+              entryIndex: u.entryIndex,
+              headword: u.headword,
+              line: u.lineStart + m.line - 1,
+              snippet: m.snippet,
+            });
+          }
+        }
+      } finally {
+        try { await fh.close(); } catch (_) {}
       }
       parentPort.postMessage({ jobId: msg.jobId, ok: true, result: { matches, truncated } });
     } else {
