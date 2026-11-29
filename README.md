@@ -29,13 +29,14 @@
 - 🔖 **書籤與歷程**：右上角選單的「書籤與歷程」會從右側滑出一個面板（手機上是全螢幕）。書籤依資料夾分組，可收合、排序、刪除；歷程依今天／昨天／更早分組。兩個分頁都會顯示每篇讀到幾成的進度條，按「繼續閱讀」回到上次的位置。同一個選單也能直接調整字級大小。
 - 🖍️ **劃重點**：選取經文後，選字小選單最前面有朱、黃、綠、藍四個色點，點一下就在字下畫線；點已劃線的地方可改色、複製或取消。劃線會掛在書籤下，在「書籤與歷程」裡逐條展開、跳回原處。經文日後小改時劃線會跟著新文字走，真的找不到時標成「找不到原處」，不會刪掉。
 - 🔊 **朗讀**（網站接上區域網路的 audio.cpp 才有）：右上角的喇叭一按就打開朗讀選單，第一項就是從畫面上這一段開始讀（朗讀中是暫停／繼續），其他還有從上次位置繼續、朗讀本節、朗讀本句、從頭朗讀、讀完接下一篇、睡眠計時、誦經模式。也可以從標題旁的「朗讀本節」或選取的文字開始，選到半句會自動延伸到完整的句子。畫面跟著朗讀的句子標示與捲動；播放中點一下別的段落，會出現「從這段讀」。
-  - 底部播放列可換音色、調語速，顯示「約剩 N 分鐘」；鎖定畫面與耳機也能控制。切到背景或鎖屏時會先備好約 2 分鐘的音檔，比較不會斷。
+  - 底部播放列可換音色、調語速（常用鍵 0.85／1／1.1／1.25 倍），顯示「約剩 N 分鐘」；鎖定畫面與耳機也能控制。切到背景或鎖屏時會先備好約 2 分鐘的音檔，比較不會斷。
   - 下次打開同一篇，朗讀選單第一項與首頁的「繼續聽」會從上次聽到的地方接著讀。
   - 第一次生成要等幾秒，畫面會顯示「生成中…」；某一句失敗會自動重試，還是不行就略過繼續讀。訪客不能生成新音檔時會提示「登入後繼續」，登入後從那一句接著讀。
+  - 經文的讀音經過整理：佛門讀音（南無、般若、伽、乘…）、兩岸讀音不同時用臺灣（教育部）讀音、罕見字換成同音字念；畫面上的經文不會改。
   - 聽到念錯的字，按面板裡的「這句念錯了」回報，管理員會在後台看到。
   - **誦經模式**是全螢幕大字跟讀；也能下載整篇離線收聽。
   - 快捷鍵 Alt+R 播放／暫停、Alt+←／→ 上下句、Alt+↑／↓ 語速。
-- 🎧 **聽經目錄**：首頁的「🎧 聽經」或朗讀選單的「聽經目錄…」（網址 `/?listen`）列出管理員挑好的常誦經典，依分類排列。每部經可以從頭讀誦，或展開選一品、一卷開始；會記得每部經聽到哪裡，並標出大約要多久。
+- 🎧 **聽經目錄**：首頁的「🎧 聽經」或朗讀選單的「聽經目錄…」（網址 `/?listen`）列出管理員挑好的常誦經典，依分類排列。每部經可以從頭讀誦，或展開選一品、一卷開始；會記得每部經聽到哪裡，並標出大約要多久。經名前後他人寫的序、題記會自動略過，只讀正文。已預先生成好的經會標「可直接聽」，訪客也能聽。
 - 🈳 **罕見字也看得到、念得出**：經文裡的擴充區罕見字（如 𤦲、䟽、𦦨）由自帶的後備字型補上，瀏覽器只下載頁面用到的那一小塊；早安圖也一樣。朗讀時這些字會換成讀音相同的常用字來念。
 - ✂️ **選字小選單**：同一個選單還能朗讀、複製（可附出處）、查辭典、全站搜尋、複製這一行的分享連結，登入後也能把選取的句子做成早安圖。
 - 🔎 **在這一篇裡找字**：按 <kbd>Ctrl</kbd> + <kbd>F</kbd>（Mac 為 <kbd>Cmd</kbd> + <kbd>F</kbd>）就能在目前這篇裡找字，會顯示找到幾個，並可前後跳看。
@@ -162,9 +163,18 @@ NODE_MAX_OLD_SPACE_MB=8192 docker-compose up -d
 
 **朗讀、讀音校正與聽經目錄**
 
-- **朗讀（TTS）**：需要區域網路上另外架一台 [audio.cpp](https://github.com/0xShug0/audio.cpp)。在後台「朗讀（TTS）」填伺服器網址、選模型，按「儲存並檢查」；再勾選要開放給讀者的音色、填中文名稱並產生試聽。讀者的瀏覽器不會直接連 audio.cpp，一律經過本站。同一句、同一音色只生成一次，全站共用。這一頁也能設定訪客能不能生成新音檔、每小時上限、音檔快取，以及預先生成整篇或整個資料夾（可設成「固定保留」）。
-- **讀音校正**：內建一份佛經讀音表（如「南無」「般若」「乘」），可在這一頁開關、逐條試聽「校正後／原讀法」、停用某一條。下面的自訂字典一行一條「詞｜改讀為」，例如 `般若｜波惹`；只寫詞（不寫改讀）表示這個詞不要被斷開。讀者按「這句念錯了」的回報也列在這一頁，可直接試聽、處理。改讀只影響念出來的聲音，畫面上的經文不變。
-- **聽經目錄**（「網站」群組）：預設收 16 部常誦經、6 個分類，可以增刪、排序、改分類。品、卷會自動偵測，偵測不到的可以手動分段，也可以只收錄一部經的一段（如法華經的普門品）。檔案改版後若找不到原本的分段起點，會亮黃燈提醒。可以把整個目錄預先生成，讓訪客也能直接聽。
+- **朗讀（TTS）**：需要區域網路上另外架一台 [audio.cpp](https://github.com/0xShug0/audio.cpp)。在後台「朗讀（TTS）」填伺服器網址、選模型，按「儲存並檢查」；再勾選要開放給讀者的音色、填中文名稱並產生試聽。讀者的瀏覽器不會直接連 audio.cpp，一律經過本站。同一句、同一音色只生成一次，全站共用。這一頁也能設定訪客能不能生成新音檔、每小時上限、音檔快取，以及預先生成整篇、整個資料夾或整個聽經目錄（可設成「固定保留」）。
+  - 主機要裝 **ffmpeg**（把音檔轉成小的 m4a 並統一音量；Docker 映像已內建）。
+  - 「開放朗讀」與每個音色的「開放」只管讀者看不看得到；後台照樣可以設定、試聽、預先生成。建議新音色先不開放，預先生成完再開放。
+  - 預先生成可以先估算句數、時間與空間；進度以「已處理 x／y 句」顯示，可暫停、繼續，後台總覽也看得到。
+  - 選用：裝了 Python 套件 `edge-tts`（Docker 映像已內建）就多 5 個微軟 Edge 線上音色。這是非官方介面、沒有商用授權，需要連外網，有些句子會拿不到音訊，適合當備用。
+- **讀音校正**：內建一份佛經讀音表（如「南無」「般若」「乘」），可在這一頁開關、逐條試聽「校正後／原讀法」、停用某一條。下面的自訂字典一行一條「詞｜改讀為」，例如 `般若｜波惹`；只寫詞（不寫改讀）表示這個詞不要被斷開。讀者按「這句念錯了」的回報也列在這一頁，可直接試聽、處理。改讀只影響念出來的聲音，畫面上的經文不變。存檔後會列出哪些已預先生成的句子受影響，按「補生成」只重做那些句子。內建讀音表的整理原則（預設臺灣讀音、替代字只選單一讀音的字、規則有先後順序）寫在 [`ARCHITECTURE.md`](./ARCHITECTURE.md) §24.15。
+- **聽經目錄**（「網站」群組）：預設收 15 部常誦經、6 個群組，可以增刪、排序、改群組；群組直接在清單上改名、排序、刪除，存檔前會先檢查。經前的序與經末附錄自動略過。品、卷會自動偵測，偵測不到的可以手動分段，也可以只收錄一部經的一段（如法華經的普門品）。檔案改版後若找不到原本的分段起點，會亮黃燈提醒。可以把整個目錄預先生成，讓訪客也能直接聽。
+
+**使用情況**
+
+- 「使用者」頁頂端有日活躍、週活躍、月活躍人數與最近 14 天的長條圖（只算登入的讀者）。
+- 「數據分析」有朗讀的使用統計（收聽人數與時間、音色、熱門經文，「1 天」是 24 小時圖）；每日／每週報表信也附朗讀段落。
 
 **每日經文（首頁正中間那一句）**
 
@@ -353,13 +363,14 @@ npm test       # 執行 tests/ 裡的所有測試
 - 🔖 **Bookmarks & History**: 書籤與歷程 in the top-right menu slides out a panel from the right (full screen on phones). Bookmarks are grouped by folder and can be collapsed, sorted and deleted; recent reading is grouped into today / yesterday / earlier. Both tabs show a progress bar for how far you read each text, and 繼續閱讀 takes you back to where you stopped. The same menu also adjusts the text size.
 - 🖍️ **Highlights**: Select some text and the small selection menu starts with four color dots (vermilion, yellow, green, blue); tap one to underline the passage. Tap a highlight to recolor, copy or remove it. Highlights belong to bookmarks and are listed under each bookmark in Bookmarks & History, where you can jump back to them. When a text is lightly edited later, highlights follow the new wording; if one can no longer be found it is marked as such, never deleted.
 - 🔊 **Read aloud** (when the site is connected to an audio.cpp server on the local network): the speaker button at the top right opens the read-aloud menu, whose first item reads from the passage on screen (or pauses/resumes while playing); it also offers resume where you left off, read this section, read this sentence, read from the start, continue to the next text, sleep timer and chanting mode. You can also start from the "read this section" button beside a heading or from selected text; selecting part of a sentence reads the whole sentence. The current sentence is marked and followed on screen, and while playing you can tap another paragraph to get a "read from here" button.
-  - The bottom player changes voice and speed and shows the time left; the lock screen and headphones can control it. When the screen locks or the page goes to the background, about two minutes of audio is prepared ahead so playback does not stall.
+  - The bottom player changes voice and speed (quick picks 0.85/1/1.1/1.25×) and shows the time left; the lock screen and headphones can control it. When the screen locks or the page goes to the background, about two minutes of audio is prepared ahead so playback does not stall.
   - Next time you open the same text, the first menu item and the home page's "continue listening" pick up where you stopped.
   - The first sentence takes a few seconds to generate and shows "generating…". A sentence that fails is retried automatically, then skipped. If guests may not generate new audio, the player says "sign in to continue" and resumes from that sentence after you sign in.
+  - Readings are curated: Buddhist liturgical readings (南無, 般若, 伽, 乘…), Taiwan (Ministry of Education) readings where Taiwan and mainland differ, and rare characters read through a same-sound character. The text on screen never changes.
   - Hear a word misread? Press "this sentence was misread" in the panel and the administrator sees the report.
   - **Chanting mode** shows the text in large type, full screen; a whole text can also be downloaded for offline listening.
   - Shortcuts: Alt+R play/pause, Alt+←/→ previous/next sentence, Alt+↑/↓ speed.
-- 🎧 **Listening catalog**: "🎧 聽經" on the home page or "Listening catalog…" in the read-aloud menu (URL `/?listen`) lists the sutras the administrator picked, by category. Start a sutra from the beginning, or expand it and start from a chapter or fascicle. Each sutra remembers where you stopped and shows roughly how long it takes.
+- 🎧 **Listening catalog**: "🎧 聽經" on the home page or "Listening catalog…" in the read-aloud menu (URL `/?listen`) lists the sutras the administrator picked, by category. Start a sutra from the beginning, or expand it and start from a chapter or fascicle. Each sutra remembers where you stopped and shows roughly how long it takes. Prefaces and colophons written by others before and after the sutra are skipped automatically. Sutras that are already pre-generated are marked "ready to listen", so guests can play them too.
 - 🈳 **Rare characters display and read correctly**: rare extension-block characters in the texts (such as 𤦲, 䟽, 𦦨) are drawn by a bundled fallback font, and the browser downloads only the small pieces a page needs; greeting cards use it too. Read aloud replaces them with a common character of the same sound.
 - ✂️ **Selection menu**: The same menu reads aloud, copies (optionally with the source), looks up the dictionary, searches the whole library, copies a link to the line, and — when signed in — turns the selected sentence into a greeting card.
 - 🔎 **Find text in this article**: Press <kbd>Ctrl</kbd> + <kbd>F</kbd> (<kbd>Cmd</kbd> + <kbd>F</kbd> on Mac) to search the article you are reading. It shows how many matches there are, and you can step through them.
@@ -486,9 +497,18 @@ On settings pages, a save bar appears at the bottom once you change a field; not
 
 **Read aloud, pronunciation and the listening catalog**
 
-- **Read aloud (TTS)** needs a separate [audio.cpp](https://github.com/0xShug0/audio.cpp) server on the local network. On the admin "Read aloud (TTS)" page, enter its address, pick the model and press Save & check; then choose which voices readers may use, give them names and generate samples. Readers' browsers never talk to audio.cpp directly; everything goes through this site. Each sentence is generated once per voice and shared by everyone. The same page sets whether guests may generate new audio, hourly limits, the audio cache, and pre-generation of a text or folder (optionally pinned so it is never evicted).
-- **Pronunciation** (讀音校正): a built-in Buddhist reading list (南無, 般若, 乘…) can be switched on or off, each entry can be previewed corrected or uncorrected, and single entries can be disabled. The custom dictionary below takes one entry per line, `word｜read as`; a word on its own just keeps it from being split. Reader reports ("this sentence was misread") are listed here too, ready to preview and close. Corrections change only the audio, never the text on screen.
-- **Listening catalog** (Site group): ships with 16 commonly chanted sutras in 6 categories, which you can add to, reorder and recategorize. Chapters and fascicles are detected automatically; where they are not, split by hand, or include only part of a sutra (such as the Universal Gate chapter of the Lotus Sutra). If a text changes and a chapter start can no longer be found, the page shows a yellow light. The whole catalog can be pre-generated so guests can listen right away.
+- **Read aloud (TTS)** needs a separate [audio.cpp](https://github.com/0xShug0/audio.cpp) server on the local network. On the admin "Read aloud (TTS)" page, enter its address, pick the model and press Save & check; then choose which voices readers may use, give them names and generate samples. Readers' browsers never talk to audio.cpp directly; everything goes through this site. Each sentence is generated once per voice and shared by everyone. The same page sets whether guests may generate new audio, hourly limits, the audio cache, and pre-generation of a text, a folder or the whole listening catalog (optionally pinned so it is never evicted).
+  - The host needs **ffmpeg** (to make small m4a files at an even loudness; the Docker image includes it).
+  - "Enable read aloud" and each voice's "enabled" switch only control what readers see; the admin can still configure, preview and pre-generate. Keep a new voice disabled until its pre-generation is done.
+  - Pre-generation can be estimated first (sentences, time and space); progress shows "x / y sentences processed", can be paused and resumed, and also appears on the admin overview.
+  - Optional: with the Python package `edge-tts` installed (included in the Docker image) five Microsoft Edge online voices appear. It is an unofficial interface with no commercial licence, needs internet access and sometimes returns no audio, so treat it as a fallback.
+- **Pronunciation** (讀音校正): a built-in Buddhist reading list (南無, 般若, 乘…) can be switched on or off, each entry can be previewed corrected or uncorrected, and single entries can be disabled. The custom dictionary below takes one entry per line, `word｜read as`; a word on its own just keeps it from being split. Reader reports ("this sentence was misread") are listed here too, ready to preview and close. Corrections change only the audio, never the text on screen. After saving, the page lists which pre-generated sentences are affected and "regenerate" redoes only those. The rules for the built-in list (Taiwan readings by default, single-reading substitutes only, rule order matters) are in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §24.15.
+- **Listening catalog** (Site group): ships with 15 commonly chanted sutras in 6 groups, which you can add to, reorder and regroup; groups are renamed, reordered and deleted right in the list, and the catalog is checked before saving. Prefaces and appendices are skipped automatically. Chapters and fascicles are detected automatically; where they are not, split by hand, or include only part of a sutra (such as the Universal Gate chapter of the Lotus Sutra). If a text changes and a chapter start can no longer be found, the page shows a yellow light. The whole catalog can be pre-generated so guests can listen right away.
+
+**Usage**
+
+- The Users page starts with daily, weekly and monthly active users and a 14-day bar chart (signed-in readers only).
+- Analytics includes read-aloud statistics (listeners and listening time, voices, top texts; "1 day" is a 24-hour chart), and the daily/weekly report emails include a read-aloud section.
 
 **Reader accounts (online site)**
 

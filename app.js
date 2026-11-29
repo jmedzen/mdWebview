@@ -17860,10 +17860,11 @@
       try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch (_) { return null; }
     };
     const tz = encodeURIComponent(getEffectiveTimezone());
-    const [hw, week, today, ov] = await Promise.all([
+    // 「今日」各數字都取 7 天趨勢的最後一格（後台時區的今天 0 點到現在）；
+    // 以前檢索次數用「1 天」＝最近 24 小時，與今日閱讀、訪客不是同一段時間，也多掃一次日誌。
+    const [hw, week, ov] = await Promise.all([
       get('/api/admin/hardware'),
       web ? get(`/api/admin/analytics?range=7d&tz=${tz}`) : null,
-      web ? get(`/api/admin/analytics?range=1d&tz=${tz}`) : null,
       web ? accountApi('/api/admin/accounts-overview').then(r => (r.ok ? r.data : null)) : null
     ]);
     if (web) {
@@ -17874,14 +17875,14 @@
       $('ovKpiViewsNote').textContent = ovDelta(t.views || 0, y.views || 0);
       $('ovKpiVisitors').textContent = (t.uniqueIps || 0).toLocaleString();
       $('ovKpiVisitorsNote').textContent = ovDelta(t.uniqueIps || 0, y.uniqueIps || 0);
-      $('ovKpiSearches').textContent = ((today && today.summary && today.summary.totalSearches) || 0).toLocaleString();
-      $('ovKpiSearchesNote').textContent = today && today.summary ? `辭典查閱 ${(today.summary.dictLookups || 0).toLocaleString()} 次` : '';
+      $('ovKpiSearches').textContent = (t.searches || 0).toLocaleString();
+      $('ovKpiSearchesNote').textContent = week ? `辭典查閱 ${(t.dictLookups || 0).toLocaleString()} 次` : '';
       const c = ov && ov.counts;
       $('ovKpiUsers').textContent = c ? c.users.toLocaleString() : '—';
       $('ovKpiUsersNote').textContent = c ? `未驗證 ${c.unverified}・停用 ${c.disabled}` : '';
       renderOverviewTrend(trend);
       adminOverviewExtra.adminNeedsEmail = !!(ov && ov.adminNeedsEmail);
-      updateAnalyticsPageLight(today);
+      updateAnalyticsPageLight(week);
     }
     renderOverviewHealth(hw, ov && ov.database);
     renderAdminOverviewStatus();
@@ -17913,9 +17914,12 @@
   }
 
   /** 數據分析頁的燈：讀得到今天的數據就是綠燈。 */
-  function updateAnalyticsPageLight(today) {
-    if (!today || !today.summary) { setAdminPageLight('analytics', 'warn', '無法讀取數據分析'); return; }
-    setAdminPageLight('analytics', 'ok', `今日 ${(today.summary.totalViews || 0).toLocaleString()} 次閱讀`);
+  /** week：range=7d 的結果；最後一格是後台時區的今天。 */
+  function updateAnalyticsPageLight(week) {
+    if (!week || !week.summary) { setAdminPageLight('analytics', 'warn', '無法讀取數據分析'); return; }
+    const trend = week.dailyTrend || [];
+    const t = trend[trend.length - 1] || {};
+    setAdminPageLight('analytics', 'ok', `今日 ${(t.views || 0).toLocaleString()} 次閱讀`);
   }
 
   function updateReadingPageLight() {
@@ -17945,7 +17949,7 @@
     if (adminCurrentPane !== 'hardware' && adminCurrentPane !== 'overview') steps.push(() => get('/api/admin/hardware').then(updateHardwarePageLight));
     if (adminCurrentPane !== 'logs') steps.push(() => get('/api/admin/logs').then(updateLogsPageLight));
     if (!state.isSingleUser && adminCurrentPane !== 'overview' && adminCurrentPane !== 'analytics') {
-      steps.push(() => get(`/api/admin/analytics?range=1d&tz=${encodeURIComponent(getEffectiveTimezone())}`).then(updateAnalyticsPageLight));
+      steps.push(() => get(`/api/admin/analytics?range=7d&tz=${encodeURIComponent(getEffectiveTimezone())}`).then(updateAnalyticsPageLight));
     }
     if (adminCurrentPane !== 'suggest') steps.push(() => loadDailyVerseStatus());
     if (adminCurrentPane !== 'listen') {
@@ -21664,6 +21668,11 @@
     box.hidden = false;
     const a = r.data;
     const adminNote = (w) => (w.admins ? `，含管理員 ${w.admins} 位` : '');
+    $('adminActTabN-day').textContent = String(a.dau.count);
+    $('adminActTabN-week').textContent = String(a.wau.count);
+    $('adminActTabN-month').textContent = String(a.mau.count);
+    setupAdminActiveList();
+    selectAdminActiveWindow(adminActiveState.window);
     $('adminDauValue').textContent = String(a.dau.count);
     $('adminDauNote').textContent = adminActivityDelta(a.dau.count, a.dau.previous, '再前 24 小時') + adminNote(a.dau);
     $('adminWauValue').textContent = String(a.wau.count);
@@ -21686,6 +21695,104 @@
         <span class="admin-daily-bar-date${wd === '日' ? ' is-sunday' : ''}">${escHtml(label)}</span>
       </div>`;
     }).join('');
+  }
+
+  // ── 活躍帳號名單：日活躍／週活躍／月活躍三個分頁，各自列出該期間活躍的帳號 ──
+  const ADMIN_ACTIVE_WINDOWS = {
+    day: { label: '日活躍', span: '過去 24 小時', days: 1 },
+    week: { label: '週活躍', span: '過去 7 天', days: 7 },
+    month: { label: '月活躍', span: '過去 30 天', days: 30 }
+  };
+  const adminActiveState = { window: 'day', offset: 0, limit: 20, seq: 0, ready: false };
+
+  function fmtAgo(ms) {
+    const diff = Math.max(0, Date.now() - ms);
+    const min = Math.floor(diff / 60000);
+    if (min < 5) return '剛剛';
+    if (min < 60) return `${min} 分鐘前`;
+    const h = Math.floor(min / 60);
+    if (h < 24) return `${h} 小時前`;
+    return `${Math.floor(h / 24)} 天前`;
+  }
+
+  function setupAdminActiveList() {
+    if (adminActiveState.ready) return;
+    adminActiveState.ready = true;
+    const tabs = [...document.querySelectorAll('.admin-active-tab')];
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => selectAdminActiveWindow(tab.dataset.window));
+      tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        next.focus();
+        selectAdminActiveWindow(next.dataset.window);
+      });
+    });
+    document.querySelectorAll('.admin-kpi-pick').forEach(tile => {
+      const go = () => {
+        selectAdminActiveWindow(tile.dataset.window);
+        const list = document.querySelector('.admin-active-list');
+        if (list) list.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+      tile.addEventListener('click', go);
+      tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+    $('adminActMore').addEventListener('click', () => loadAdminActiveList(true));
+  }
+
+  function selectAdminActiveWindow(win) {
+    if (!ADMIN_ACTIVE_WINDOWS[win]) return;
+    adminActiveState.window = win;
+    document.querySelectorAll('.admin-active-tab').forEach(t => {
+      const on = t.dataset.window === win;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('.admin-kpi-pick').forEach(t => t.classList.toggle('is-picked', t.dataset.window === win));
+    $('adminActivePanel').setAttribute('aria-labelledby', `adminActTab-${win}`);
+    loadAdminActiveList(false);
+  }
+
+  async function loadAdminActiveList(append) {
+    const win = adminActiveState.window;
+    const meta = ADMIN_ACTIVE_WINDOWS[win];
+    if (!append) adminActiveState.offset = 0;
+    const seq = ++adminActiveState.seq;
+    const q = new URLSearchParams({ window: win, limit: String(adminActiveState.limit), offset: String(adminActiveState.offset) });
+    const r = await accountApi(`/api/admin/users/activity/list?${q}`);
+    if (seq !== adminActiveState.seq) return; // 已切到別的分頁
+    const tbody = $('adminActTbody');
+    $('adminActHint').textContent = `${meta.span}內有登入或使用網站的帳號，依最後活躍時間排列；點一列看帳號詳情。`;
+    $('adminActDaysHead').textContent = win === 'day' ? '活躍天數' : `${meta.days} 天中來了幾天`;
+    if (!r.ok) {
+      tbody.innerHTML = `<tr><td colspan="3" class="analytics-empty">${escHtml(r.data.error || '載入失敗')}</td></tr>`;
+      $('adminActMore').hidden = true;
+      return;
+    }
+    const { total, users } = r.data;
+    if (!append) tbody.innerHTML = '';
+    if (!total) {
+      tbody.innerHTML = `<tr><td colspan="3" class="analytics-empty">${meta.span}內沒有活躍的帳號</td></tr>`;
+    }
+    for (const u of users) {
+      const tr = document.createElement('tr');
+      tr.className = 'admin-user-row';
+      tr.tabIndex = 0;
+      const when = fmtDateTime(u.last_active_at);
+      tr.innerHTML = `<td><strong>${escHtml(u.display_name || u.username || '')}</strong>${u.role === 'admin' ? ' <span class="account-badge">管理員</span>' : ''}<br><span class="field-hint">${escHtml(u.email || u.username || '')}</span></td>
+        <td title="${escHtml(when)}${u.last_active_exact ? '' : '（整點，誤差一小時內）'}">${escHtml(fmtAgo(u.last_active_at))}<br><span class="field-hint">${escHtml(when)}</span></td>
+        <td class="admin-active-days${win === 'day' ? ' is-none' : ''}">${win === 'day' ? '—' : `${u.active_days}<span class="field-hint"> / ${meta.days} 天</span>`}</td>`;
+      tr.addEventListener('click', () => loadAdminUserDetail(u.id));
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadAdminUserDetail(u.id); });
+      tbody.appendChild(tr);
+    }
+    adminActiveState.offset += users.length;
+    const shown = adminActiveState.offset;
+    $('adminActInfo').textContent = total ? `${meta.label}共 ${total} 位，已顯示 ${shown} 位` : '';
+    const more = $('adminActMore');
+    more.hidden = shown >= total;
+    more.textContent = `再顯示 ${Math.min(adminActiveState.limit, total - shown)} 位`;
   }
 
   async function loadAdminUsers() {

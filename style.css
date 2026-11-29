@@ -12013,6 +12013,179 @@ a.small-btn {
   font-variant-numeric: tabular-nums;
 }
 
+/* 活躍帳號名單：三個分頁（日／週／月），各列出該期間活躍的帳號 */
+.admin-kpi-pick {
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.admin-kpi-pick:hover,
+.admin-shell .admin-kpi-pick.is-picked {
+  border-color: var(--accent);
+}
+
+.admin-kpi-pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.admin-active-list {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+}
+
+.admin-active-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.admin-active-tab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 6px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  cursor: pointer;
+}
+
+.admin-active-tab[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--bg-primary);
+  font-weight: 600;
+}
+
+.admin-active-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.admin-active-tab-n {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-active-tab-sub {
+  font-size: calc(11.5px * var(--ui-font-scale, 1));
+  opacity: 0.8;
+  font-weight: 400;
+}
+
+/* 名單用「再顯示 N 位」分頁，不要再加內層捲軸 */
+.admin-active-list .analytics-table-wrapper {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.admin-active-hint {
+  margin: 10px 0 8px;
+}
+
+.admin-active-table td {
+  vertical-align: top;
+}
+
+.admin-active-table .admin-user-row {
+  cursor: pointer;
+}
+
+.admin-active-days {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.admin-active-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .admin-active-list {
+    padding: 10px;
+  }
+
+  .admin-active-tab {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  /* 手機：每位一列，左邊名字與 Email，右邊「幾小時前」與來了幾天；完整時間放在 title */
+  .admin-active-table thead {
+    display: none;
+  }
+
+  .admin-shell #adminPaneUsers .analytics-table.admin-active-table,
+  .admin-active-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-active-table tr.admin-user-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .admin-active-table tr.admin-user-row td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .admin-active-table tr.admin-user-row td:first-child {
+    grid-row: span 2;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-active-table tr.admin-user-row td:nth-child(2) {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .admin-active-table tr.admin-user-row td:nth-child(2) .field-hint,
+  .admin-active-table tr.admin-user-row td:nth-child(2) br {
+    display: none;
+  }
+
+  .admin-active-table tr.admin-user-row td.admin-active-days {
+    text-align: right;
+    font-size: calc(12px * var(--ui-font-scale, 1));
+    color: var(--text-muted);
+  }
+
+  .admin-active-table tr.admin-user-row td.admin-active-days::before {
+    content: "來了 ";
+  }
+
+  .admin-active-table tr.admin-user-row td.admin-active-days.is-none {
+    display: none;
+  }
+}
+
 /* 窄畫面（iPad 直向、手機）：期間說明換行，日期隔一天標一次（今天一定有） */
 @media (max-width: 1100px) {
   .admin-daily-bar:nth-child(odd) .admin-daily-bar-date {

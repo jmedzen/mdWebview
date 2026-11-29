@@ -84,6 +84,37 @@ describe('activityStats', () => {
     assert.equal(db.activityStats({ at, tz: 'Not/AZone' }).tz, 'UTC', 'bad time zone falls back to UTC');
   });
 
+  test('listActiveUsers lists the accounts behind each window, newest first, with active days', () => {
+    const at = Date.UTC(2026, 10, 25, 10, 30);
+    const a = newUser({ displayName: '甲' }); const b = newUser({ displayName: '乙' });
+    const c = newUser({ displayName: '丙' }); const off = newUser({ displayName: '停' });
+    db.recordActivity(a.id, at - 1 * HOUR);
+    db.recordActivity(a.id, at - 2 * DAY);
+    db.recordActivity(a.id, at - 2 * DAY - HOUR);
+    db.recordActivity(b.id, at - 3 * DAY);
+    db.recordActivity(c.id, at - 20 * DAY);
+    db.recordActivity(off.id, at - HOUR);
+    db.updateUser(off.id, { status: 'disabled' });
+    const ids = w => db.listActiveUsers({ window: w, at, tz: 'UTC' }).users.map(u => u.id);
+    assert.deepEqual(ids('day'), [a.id]);
+    assert.deepEqual(ids('week'), [a.id, b.id]);
+    assert.deepEqual(ids('month'), [a.id, b.id, c.id]);
+    const week = db.listActiveUsers({ window: 'week', at, tz: 'UTC' });
+    assert.equal(week.total, 2);
+    assert.equal(week.users[0].active_days, 2, 'two different days, the same day counted once');
+    assert.equal(week.users[0].last_active_at, Math.floor((at - HOUR) / HOUR) * HOUR);
+    assert.equal(week.users[0].last_active_exact, false);
+    // 分頁
+    const p1 = db.listActiveUsers({ window: 'month', at, tz: 'UTC', limit: 2 });
+    const p2 = db.listActiveUsers({ window: 'month', at, tz: 'UTC', limit: 2, offset: 2 });
+    assert.equal(p1.total, 3);
+    assert.deepEqual([...p1.users, ...p2.users].map(u => u.id), [a.id, b.id, c.id]);
+    // 不認得的期間退回 day；名單人數與統計一致
+    assert.equal(db.listActiveUsers({ window: 'year', at }).window, 'day');
+    const s = db.activityStats({ at, tz: 'UTC' });
+    assert.equal(db.listActiveUsers({ window: 'month', at }).total, s.mau.count);
+  });
+
   test('logging in and a later session refresh both record activity', () => {
     const u = newUser();
     const headers = { 'user-agent': 'test' };
