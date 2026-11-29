@@ -5,6 +5,7 @@ services:
     build: .
     container_name: mdWebview
     ports:
+      # 只走 Cloudflare Tunnel、不需要區網直接連時，可改成 "127.0.0.1:8330:8330"（cloudflared 在同一台主機時）。
       - "8330:8330"
     # 金鑰（寄信、Turnstile、第三方登入）放在 .env，不要寫進這個檔案。範本見 .env.example。
     env_file:
@@ -12,6 +13,11 @@ services:
         required: false
     environment:
       - PORT=8330
+      # 訪客 IP：映像預設 TRUST_PROXY=true，會採信「私有網段」對端送來的 CF-Connecting-IP／X-Forwarded-For，
+      # 訪客統計因此拿得到真實 IP。代價是區網內的裝置也能自稱任何 IP（繞過限速）。
+      # 想收緊時，改填 cloudflared 的確切位址，例如 TRUST_PROXY=172.18.0.5 或 TRUST_PROXY=127.0.0.1,172.17.0.1；
+      # 填錯會讓所有訪客變成同一個 IP，改完請到後台確認訪客 IP 仍然正常。
+      # - TRUST_PROXY=true
       - CONFIG_PATH=/data/config.json
       - MD_ROOT=/data/md
       - DICTIONARY_PATH=/data/dicts

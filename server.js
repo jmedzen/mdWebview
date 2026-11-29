@@ -101,6 +101,7 @@ const ShareCard = require('./share-card.js');
 const shareQuotes = require('./lib/share-quotes');
 const shareQr = require('./lib/share-qr');
 const shareLink = require('./lib/share-link');
+const ssrGuard = require('./lib/ssr-guard');
 const shareStats = require('./lib/share-stats');
 const tts = require('./lib/tts');
 const listenCatalog = require('./lib/listen-catalog');
@@ -858,18 +859,18 @@ async function handleCrawlerSsr(req, res, filePath, query) {
       return res.end('Access denied');
     }
 
-    const rawMarkdown = await fs.promises.readFile(resolved, 'utf-8');
-    const fallbackName = path.basename(filePath, '.md');
-    const { title, description } = extractMarkdownMetadata(rawMarkdown, fallbackName);
-
-    // Render markdown to static HTML (strip frontmatter and pass lineOffset)
-    const { body: crawlerBody, lineOffset: crawlerLineOffset } = stripFrontmatter(rawMarkdown);
-    let bodyHtml = '';
-    try {
-      bodyHtml = await renderWithWorker(crawlerBody, filePath, crawlerLineOffset);
-    } catch (_) {
-      bodyHtml = marked.parse(crawlerBody);
-    }
+    // 同一篇（大小、修改時間不變）只渲染一次並快取；同時渲染的數量有上限（lib/ssr-guard.js）。
+    // 渲染失敗或排滿時回 503，不再退回主執行緒的 marked.parse（大檔會卡住整個伺服器）。
+    const st = await fs.promises.stat(resolved);
+    const { title, description, bodyHtml } = await ssrGuard.getOrRender(`${resolved}|${st.size}|${st.mtimeMs}`, async () => {
+      const rawMarkdown = await fs.promises.readFile(resolved, 'utf-8');
+      const fallbackName = path.basename(filePath, '.md');
+      const meta = extractMarkdownMetadata(rawMarkdown, fallbackName);
+      // Render markdown to static HTML (strip frontmatter and pass lineOffset)
+      const { body: crawlerBody, lineOffset: crawlerLineOffset } = stripFrontmatter(rawMarkdown);
+      const html = await renderWithWorker(crawlerBody, filePath, crawlerLineOffset);
+      return { title: meta.title, description: meta.description, bodyHtml: html };
+    });
 
     const nonce = crypto.randomBytes(16).toString('base64');
     getIndexHtml(nonce, req, (err, baseHtmlBuffer) => {
@@ -968,6 +969,11 @@ async function handleCrawlerSsr(req, res, filePath, query) {
     if (err.code === 'ENOENT') {
       res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
       return res.end('File not found');
+    }
+    if (err.code === 'SSR_BUSY' || err.code === 'QUEUE_FULL' || err.statusCode === 503) {
+      Logger.warn('SSR', `Crawler SSR busy, answered 503 for "${String(filePath).slice(0, 200)}"`, req);
+      res.writeHead(503, Object.assign({ 'Content-Type': 'text/plain', 'Retry-After': '30' }, SECURITY_HEADERS));
+      return res.end('Service busy, please retry later');
     }
     Logger.error('SSR', 'Crawler SSR rendering failed', err, req);
     res.writeHead(500, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
@@ -5741,6 +5747,16 @@ function announceSetupTokenIfNeeded() {
   console.log('');
 }
 
+/** 匿名 GET /api/admin/status 可以看到的設定欄位（白名單）。 */
+const PUBLIC_STATUS_SETTINGS = Object.freeze([
+  'defaultFontSize', 'defaultTheme', 'defaultSearchMode', 'siteName', 'siteUrl',
+  'enableVersion', 'version', 'enableDownload', 'downloadUrl', 'dictionaryEnabled',
+  'enableAnnouncement', 'announcementMessage', 'announcementUpdatedAt', 'announcementCollapsedCount',
+  'suggestListUpdatedAt', 'maxProximityDistance', 'timezone',
+  'seoSiteDescription', 'seoKeywords', 'seoOgImage', 'seoRobotsIndex', 'seoBlockAiBots', 'seoDisallowPaths',
+  'googleSiteVerification', 'bingSiteVerification', 'baiduSiteVerification', 'seoEnableSearchBox', 'seoHomepageSummary'
+]);
+
 // ── §20 HTTP Server & Main Request Router ────────────────────
 const server = http.createServer((req, res) => {
   const reqStart = Date.now();
@@ -5758,8 +5774,8 @@ const server = http.createServer((req, res) => {
   try {
     const pathname = parsed.pathname;
     const query = Object.fromEntries(parsed.searchParams);
-    // Redact any ?token= session token so it never reaches the HTTP access log.
-    const logSearch = parsed.search ? parsed.search.replace(/([?&]token=)[^&]*/gi, '$1[REDACTED]') : '';
+    // Redact ?token= (session / email links) and OAuth ?code= / ?state= so they never reach the access log.
+    const logSearch = parsed.search ? parsed.search.replace(/([?&](?:token|code|state)=)[^&]*/gi, '$1[REDACTED]') : '';
 
   // HTTP Access Logging Middleware
   const origEnd = res.end;
@@ -5803,6 +5819,12 @@ const server = http.createServer((req, res) => {
     }
     const isBot = isCrawlerRequest(req, query);
     const botName = getCrawlerName(req, query);
+    // 爬蟲版頁面在 /api/ 限速之前處理，而 User-Agent 誰都能偽造：另外用每個 IP 的速率限制保護。
+    if (isBot && (req.method === 'GET' || req.method === 'HEAD') && !ssrGuard.allow(getClientIP(req))) {
+      Logger.warn('RateLimit', `Crawler SSR rate limit exceeded for IP: ${getClientIP(req)} [Bot: ${botName}]`, req);
+      res.writeHead(429, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' }, SECURITY_HEADERS));
+      return res.end('Too Many Requests');
+    }
     if (query.file) {
       Logger.info('ShareLink', `Access file: "${query.file}" at line: ${query.line || 'none'}${isBot ? ` [Bot: ${botName}]` : ''}`, req, { path: query.file, isBot, bot: botName, queryObj: query });
       if (isBot && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -5921,6 +5943,7 @@ const server = http.createServer((req, res) => {
       if (!handled && !res.headersSent) sendJSON(res, 404, { error: 'Not found' });
     }).catch(err => {
       if (err && err.status === 413) { if (!res.headersSent) sendPayloadTooLarge(res); return; }
+      if (err && err.status === 503) { if (!res.headersSent) { res.setHeader('Retry-After', '10'); sendJSON(res, 503, { error: err.message, code: err.code || 'BUSY' }); } return; }
       Logger.error('TTS', `TTS route failed: ${req.method} ${pathname}`, err, req);
       if (!res.headersSent) sendJSON(res, 500, { error: 'Internal Server Error' });
     });
@@ -5943,11 +5966,13 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/admin/status' && req.method === 'GET') {
     // Redact the absolute vault path (and any other filesystem-layout detail) from
     // the anonymous status payload — it is a useful recon primitive for traversal.
-    const safeSettings = Object.assign({}, config.settings);
-    delete safeSettings.mdRoot;
-    delete safeSettings.dictionaryPath;
-    delete safeSettings.listenCatalog; // 聽經目錄很大，讀者用 /api/listen/catalog
-    delete safeSettings.tts; // 朗讀伺服器的區域網路位址與音色對照不給匿名訪客（讀者用 /api/tts/status）
+    // 白名單：只回前端（讀者畫面、首次設定）真正用到的欄位。以後新增的設定預設不公開。
+    // 不公開：mdRoot、dictionaryPath（檔案路徑）、listenCatalog（很大，讀者用 /api/listen/catalog）、
+    // tts（朗讀伺服器的區域網路位址，讀者用 /api/tts/status）、suggestList（管理員的黑名單與推薦清單）。
+    const safeSettings = {};
+    for (const k of PUBLIC_STATUS_SETTINGS) {
+      if (Object.prototype.hasOwnProperty.call(config.settings, k)) safeSettings[k] = config.settings[k];
+    }
     // `authMode` tells the client which kind of deployment it is talking to:
     //   'single-user' — no login exists; a loopback caller is already the owner
     //   'admin'       — the historical web behaviour, administrator login required

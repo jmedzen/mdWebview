@@ -289,7 +289,8 @@ describe('F10 — token 遮蔽與機密安全', () => {
 
   test('原始碼檢查：server.js 保留 token 遮蔽邏輯', () => {
     const src = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
-    assert.match(src, /replace\(\/\(\[\?&\]token=\)\[\^&\]\*\/gi,\s*'\$1\[REDACTED\]'\)/);
+    // token（session、寄信連結）與 OAuth 的 code／state 都要遮蔽
+    assert.match(src, /replace\(\/\(\[\?&\]\(\?:token\|code\|state\)=\)\[\^&\]\*\/gi,\s*'\$1\[REDACTED\]'\)/);
   });
 
   test('記錄含 token 的 URL 時，緩衝中的訊息不含原始 token', () => {
