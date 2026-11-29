@@ -12,6 +12,16 @@
  *
  * 真正的偏好判定與寫入仍由 app.js 負責，這裡不寫入 localStorage。
  */
+// Google Fonts 的樣式表以 media="print" 載入（不擋住第一次繪製），載完再套用到畫面。
+// CSP 不允許 inline onload，所以在這支同步腳本裡切換。
+(function () {
+  var l = null;
+  try { l = document.getElementById('webFontsCss'); } catch (_) { /* 非瀏覽器環境 */ }
+  if (!l) return;
+  var on = function () { l.media = 'all'; };
+  if (l.sheet) on(); else { l.addEventListener('load', on); }
+})();
+
 (function () {
   'use strict';
   var KEY = 'mdWebview-display-script';
@@ -38,7 +48,9 @@
   }
   var s = document.createElement('script');
   s.id = 'mdwOpenccScript';
-  s.src = 'vendor/opencc/t2cn.js' + ver;
+  // index.html 在 data-opencc-src 給了 t2cn.js 自己的指紋網址；沒有時沿用 boot.js 的 ?v=
+  var ocSrc = current && current.getAttribute ? current.getAttribute('data-opencc-src') : null;
+  s.src = ocSrc || ('vendor/opencc/t2cn.js' + ver);
   s.async = true;
   document.head.appendChild(s);
 

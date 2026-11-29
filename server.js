@@ -55,6 +55,7 @@ const zlib = require('zlib');
 const os = require('os');
 const net = require('net');
 const v8 = require('v8');
+const { PackedBigrams, serializeIndex, parseIndex, MAGIC_PACKED } = require('./lib/bigram-store');
 const { Worker } = require('worker_threads');
 const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
@@ -181,6 +182,7 @@ let cachedTree = null;
 let cachedSitemapXml = null;
 let treeWatcher = null;
 const searchCache = new Map(); // key: "mode::variants::folder::q" -> { time, data }
+const searchInflight = new Map(); // cacheKey -> Promise<searchData>，同查詢合併
 const SEARCH_CACHE_MAX = 30;
 
 const searchMetrics = {
@@ -2212,6 +2214,28 @@ async function loadSearchIndexFromBinCacheAsync(expectedVaultSig) {
     const binBuf = await fs.promises.readFile(SEARCH_INDEX_CACHE_BIN);
     if (binBuf.length < 10) return false;
 
+    // 新格式（BGX9，lib/bigram-store.js）：三段陣列直接使用，不逐筆解析
+    if (binBuf.readUInt32BE(0) === MAGIC_PACKED) {
+      const parsed = parseIndex(binBuf, expectedVaultSig);
+      if (!parsed) return false;
+      if (parsed.sigMismatch) {
+        Logger.info('Index', `Disk cache signature mismatch (Expected: ${expectedVaultSig.substring(0, 8)}, Cached: ${String(parsed.vaultSig).substring(0, 8)}), rebuilding...`);
+        return false;
+      }
+      let createdAt = null;
+      try {
+        const stat = await fs.promises.stat(SEARCH_INDEX_CACHE_BIN);
+        createdAt = stat.mtime ? stat.mtime.toISOString() : null;
+      } catch (_) {}
+      searchIndex = {
+        ready: true, building: false, vaultSig: expectedVaultSig, createdAt,
+        fileList: parsed.fileList, fileMap: parsed.fileMap, units: parsed.units, bigrams: parsed.bigrams
+      };
+      const rssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
+      Logger.info('Index', `Loaded Bigram Index from disk cache: ${parsed.fileList.length} files, ${parsed.units.length} units, ${parsed.bigrams.size} bigrams (RSS: ${rssGb} GB) in ${Date.now() - loadStart}ms`);
+      return true;
+    }
+
     let readPos = 0;
     const magic = binBuf.readUInt32BE(readPos); readPos += 4;
     // v5 (BGX7/BGX8): punctuation + whitespace + newline transparent bigrams (loose search mode, v4.12.1)
@@ -2316,6 +2340,8 @@ async function loadSearchIndexFromBinCacheAsync(expectedVaultSig) {
       createdAt = stat.mtime ? stat.mtime.toISOString() : null;
     } catch (_) {}
 
+    // 舊格式（BGX7/BGX8）：轉成緊湊格式，並在背景改存新格式，下次啟動就不必逐筆解析
+    const packed = PackedBigrams.fromMap(bigrams, { consume: true, sorted: true });
     searchIndex = {
       ready: true,
       building: false,
@@ -2324,11 +2350,14 @@ async function loadSearchIndexFromBinCacheAsync(expectedVaultSig) {
       fileList,
       fileMap,
       units,
-      bigrams
+      bigrams: packed
     };
+    setImmediate(() => {
+      saveSearchIndexBinCacheAsync(expectedVaultSig, fileList, units, packed).catch(() => {});
+    });
 
     const loadRssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
-    Logger.info('Index', `Loaded Bigram Index from disk cache: ${fileCount} files, ${unitCount} units, ${bigrams.size} bigrams (RSS: ${loadRssGb} GB) in ${Date.now() - loadStart}ms`);
+    Logger.info('Index', `Loaded legacy Bigram Index from disk cache: ${fileCount} files, ${unitCount} units, ${packed.size} bigrams (RSS: ${loadRssGb} GB) in ${Date.now() - loadStart}ms; converting to packed format`);
     if (global.gc) global.gc();
     return true;
   } catch (err) {
@@ -2429,93 +2458,34 @@ class ChunkedBinaryWriter {
  * Saves Bigram index as compact binary cache file (.bin) atomically (Crash-Safe)
  */
 async function saveSearchIndexBinCacheAsync(vaultSig, fileList, units, bigrams) {
+  // 新格式（BGX9）：檔頭＋三段連續陣列整段寫出。舊寫法每個數字 await 一次（1.37 億次，Mac 上最慢 190 秒）。
   const tmpCacheFile = SEARCH_INDEX_CACHE_BIN + '.tmp';
+  let fh = null;
   try {
     const saveStart = Date.now();
     await fs.promises.mkdir(INDEX_DIR, { recursive: true });
-    const useUint16 = units.length < 65536;
-    // v5 (BGX7/BGX8): punctuation + whitespace + newline transparent bigrams (loose search mode, v4.12.1)
-    const magic = useUint16 ? 0x42475837 : 0x42475838;
-
-    const writer = new ChunkedBinaryWriter(tmpCacheFile, 1024 * 1024);
-
-    await writer.writeUInt32BE(magic);
-    const sigBuf = Buffer.from(vaultSig || '');
-    await writer.writeUInt16BE(sigBuf.length);
-    await writer.writeBuffer(sigBuf);
-
-    await writer.writeUInt32BE(fileList.length);
-    await writer.writeUInt32BE(units.length);
-    await writer.writeUInt32BE(bigrams.size);
-
-    for (const f of fileList) {
-      await writer.writeUInt32BE(f.id);
-
-      const relB = Buffer.from(f.relPath);
-      await writer.writeUInt16BE(relB.length);
-      await writer.writeBuffer(relB);
-
-      const nameB = Buffer.from(f.name);
-      await writer.writeUInt16BE(nameB.length);
-      await writer.writeBuffer(nameB);
-
-      const fullB = Buffer.from(f.fullPath);
-      await writer.writeUInt16BE(fullB.length);
-      await writer.writeBuffer(fullB);
-    }
-
-    for (const u of units) {
-      await writer.writeUInt32BE(u.unitId);
-      await writer.writeUInt32BE(u.fileId);
-      await writer.writeInt32BE(u.entryIndex);
-
-      const hwB = Buffer.from(u.headword || '');
-      await writer.writeUInt16BE(hwB.length);
-      await writer.writeBuffer(hwB);
-
-      await writer.writeUInt32BE(u.byteOffset);
-      await writer.writeUInt32BE(u.byteLength);
-      await writer.writeUInt32BE(u.lineStart);
-    }
-
-    for (const [bg, val] of bigrams.entries()) {
-      const bgB = Buffer.from(bg);
-      const isSingle = typeof val === 'number';
-      const count = isSingle ? 1 : val.length;
-
-      await writer.writeUInt8(bgB.length);
-      await writer.writeBuffer(bgB);
-
-      await writer.writeUInt32BE(count);
-
-      if (useUint16) {
-        if (isSingle) {
-          await writer.writeUInt16BE(val);
-        } else {
-          for (let j = 0; j < count; j++) {
-            await writer.writeUInt16BE(val[j]);
-          }
-        }
-      } else {
-        if (isSingle) {
-          await writer.writeUInt32BE(val);
-        } else {
-          for (let j = 0; j < count; j++) {
-            await writer.writeUInt32BE(val[j]);
-          }
-        }
+    const parts = serializeIndex({ vaultSig, fileList, units, bigrams });
+    fh = await fs.promises.open(tmpCacheFile, 'w');
+    let totalBytes = 0;
+    const CHUNK = 64 * 1024 * 1024;
+    for (const part of parts) {
+      for (let off = 0; off < part.length; off += CHUNK) {
+        const chunk = part.subarray(off, Math.min(part.length, off + CHUNK));
+        await fh.write(chunk, 0, chunk.length);
+        totalBytes += chunk.length;
       }
     }
-
-    await writer.close();
+    await fh.close();
+    fh = null;
 
     // Atomically rename temporary file for 100% crash-safe disk persistence
     await fs.promises.rename(tmpCacheFile, SEARCH_INDEX_CACHE_BIN);
 
-    const sizeMb = (writer.totalBytes / (1024 * 1024)).toFixed(1);
+    const sizeMb = (totalBytes / (1024 * 1024)).toFixed(1);
     const rssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
     Logger.info('Index', `Saved Binary Bigram Index cache (${sizeMb} MB, ${units.length} units, RSS ${rssGb} GB) atomically in ${Date.now() - saveStart}ms`);
   } catch (err) {
+    if (fh) { try { await fh.close(); } catch (_) {} }
     try { await fs.promises.unlink(tmpCacheFile); } catch (_) {}
     Logger.error('Index', 'Failed to save binary search index cache', err);
   }
@@ -2715,13 +2685,8 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       }
     }
 
-    // Release the previous index BEFORE building the new one so old + new never coexist
-    // (this was the dominant ~2x factor in the rebuild RSS peak). Search falls back to the
-    // non-index path while `ready` is false; the new index is swapped in atomically below.
-    if (searchIndex.ready) {
-      searchIndex = { ready: false, building: true, vaultSig: null, createdAt: null, fileList: [], fileMap: new Map(), units: [], bigrams: new Map() };
-      if (global.gc) global.gc();
-    }
+    // 重建期間繼續用舊索引回答搜尋（過去會先清空，重建的 2～3 分鐘內每次搜尋都要掃完整個經文庫）。
+    // 新索引建好後才一次換上。舊索引是緊湊格式，並存只多約 0.6 GB。
 
     const heapLimitMb = Math.round(v8.getHeapStatistics().heap_size_limit / (1024 * 1024));
     const startRssMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
@@ -2817,19 +2782,8 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       return;
     }
 
-    // Sort posting lists for O(n+m) sorted-merge intersection, then compact in-place to TypedArrays
-    const useUint16 = units.length < 65536;
-    for (const [bg, list] of bigrams.entries()) {
-      if (list.n === 1) {
-        bigrams.set(bg, list.buf[0]); // Primitive number (0 bytes V8 Heap overhead!)
-      } else {
-        // Sort in place on the typed array, then copy to an exact-size array so the
-        // over-allocated growth buffer is released immediately (per-key, not all at once).
-        const view = list.buf.subarray(0, list.n);
-        view.sort();
-        bigrams.set(bg, useUint16 ? Uint16Array.from(view) : view.slice());
-      }
-    }
+    // 轉成緊湊格式（排序＋首尾相接，lib/bigram-store.js），邊轉邊清掉暫存的 Map
+    const packedBigrams = PackedBigrams.fromMap(bigrams, { consume: true });
 
     const createdAt = new Date().toISOString();
     searchIndex = {
@@ -2840,16 +2794,16 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       fileList,
       fileMap,
       units,
-      bigrams
+      bigrams: packedBigrams
     };
 
     const buildRssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
-    Logger.info('Index', `Full-text Bigram Index built #${buildId} for ${fileList.length} files / ${units.length} units (${bigrams.size} unique 2-grams, RSS: ${buildRssGb} GB) in ${Date.now() - indexStart}ms`);
+    Logger.info('Index', `Full-text Bigram Index built #${buildId} for ${fileList.length} files / ${units.length} units (${packedBigrams.size} unique 2-grams, RSS: ${buildRssGb} GB) in ${Date.now() - indexStart}ms`);
 
     if (global.gc) global.gc();
 
     // Save binary cache to disk for ultra-fast server restarts
-    await saveSearchIndexBinCacheAsync(vaultSig, fileList, units, bigrams);
+    await saveSearchIndexBinCacheAsync(vaultSig, fileList, units, packedBigrams);
     if (global.gc) global.gc();
   } catch (err) {
     if (err instanceof RangeError) {
@@ -3813,6 +3767,23 @@ async function handleSearch(req, res, query) {
     return sendJSON(res, 200, cached.data);
   }
 
+  // 同一個查詢正在跑：等它的結果，不再各自掃一遍（多人同時搜同一個詞、或前端重送時）
+  const inflight = searchInflight.get(cacheKey);
+  if (inflight) {
+    try {
+      const data = await inflight;
+      searchMetrics.totalQueries++;
+      searchMetrics.cacheHits++;
+      return sendJSON(res, 200, data);
+    } catch (_) {
+      return sendJSON(res, 500, { error: 'Search failed' });
+    }
+  }
+  let settleInflight;
+  const inflightPromise = new Promise((resolve, reject) => { settleInflight = { resolve, reject }; });
+  inflightPromise.catch(() => {});
+  searchInflight.set(cacheKey, inflightPromise);
+
   const results = [];
   const SNIPPET_RADIUS = 60;
   const maxProximityDist = Math.max(10, parseInt(config.settings.maxProximityDistance) || 150);
@@ -3842,8 +3813,23 @@ async function handleSearch(req, res, query) {
     let candidateUnits = null; // narrowed unit list (entry-level for large files); null = full scan
 
     // Bigram Inverted Index filtering using sorted-merge intersection (zero Set allocation)
-    if (searchIndex.ready && terms.some(t => normalizeLooseTerm(t).length >= 2) && !isFilenameOnly && searchIndex.units && searchIndex.units.length > 0) {
-      const finalCandidates = indexCandidates(searchIndex.bigrams, terms, variants, t => normalizeLooseTerm(t).length);
+    // 單字查詢也走索引：含某字的段落＝以它開頭或結尾的雙字位置串聯集（lib/bigram-store.js）
+    const canCharIndex = !!(searchIndex.bigrams && typeof searchIndex.bigrams.unitsWithChar === 'function');
+    const charTerms = canCharIndex ? terms.map(t => normalizeLooseTerm(t)).filter(t => t.length === 1) : [];
+    if (searchIndex.ready && (terms.some(t => normalizeLooseTerm(t).length >= 2) || charTerms.length > 0) && !isFilenameOnly && searchIndex.units && searchIndex.units.length > 0) {
+      let finalCandidates = indexCandidates(searchIndex.bigrams, terms, variants, t => normalizeLooseTerm(t).length);
+      for (const ch of charTerms) {
+        if (finalCandidates && finalCandidates.length === 0) break;
+        const chars = variants ? Array.from(new Set([ch, ...Array.from(String(searchVariants.variantsOf(ch)))])) : [ch];
+        let acc = null;
+        for (const c of chars) {
+          const list = searchIndex.bigrams.unitsWithChar(c, searchIndex.units.length);
+          if (list === null) { acc = null; break; } // 不是可索引的字（標點、拉丁字母…）：照舊全掃
+          acc = acc === null ? list : unionSorted(acc, list);
+        }
+        if (acc === null) continue;
+        finalCandidates = finalCandidates === null ? Array.from(acc) : intersectSorted(finalCandidates, acc);
+      }
 
       if (finalCandidates && finalCandidates.length > 0) {
         candidateUnits = finalCandidates
@@ -3862,6 +3848,7 @@ async function handleSearch(req, res, query) {
     }
 
     const isSingleFile = files.length === 1;
+    let stoppedEarly = false;
     const MAX_RESULTS = isSingleFile ? 5000 : 1500;
     const MAX_FILE_MATCHES = isSingleFile ? 5000 : 250;
 
@@ -3932,15 +3919,18 @@ async function handleSearch(req, res, query) {
       const scanTasks = Array.from(byFile.values());
       const concurrency = Math.max(1, Math.min(os.cpus().length - 1, 8));
 
+      // 結果滿 MAX_RESULTS 就不再派新檔案（過去會把所有候選檔掃完，「如來」要讀 5,233 個檔、1.1 GB）
       await runIndexWorkerPool(scanTasks,
         (task) => ({ type: 'search-scan', payload: { fullPath: task.fullPath, units: task.units, terms, maxProximityDist, maxPerFile: MAX_FILE_MATCHES, ignorePunct: mode === 'loose', variants } }),
         (result) => {
           for (const m of result.matches) {
-            if (results.length >= MAX_RESULTS) break;
+            if (results.length >= MAX_RESULTS) { stoppedEarly = true; break; }
             results.push({ file: m.file, fileName: m.fileName, headword: m.headword, entryIndex: m.entryIndex, line: m.line, snippet: m.snippet });
           }
         },
-        concurrency);
+        concurrency,
+        () => results.length >= MAX_RESULTS);
+      if (results.length >= MAX_RESULTS) stoppedEarly = true;
 
       // Post-processing: deduplicate adjacent matches in same file (within 2 lines).
       // Parallel workers produce non-deterministic order, so sort by (file, line) first.
@@ -3964,7 +3954,7 @@ async function handleSearch(req, res, query) {
     searchMetrics.totalSearchTimeMs += searchDuration;
     searchMetrics.lastSearchTimeMs = searchDuration;
 
-    const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: results.length >= MAX_RESULTS };
+    const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: stoppedEarly || results.length >= MAX_RESULTS };
     if (searchCache.size >= SEARCH_CACHE_MAX) {
       const oldestKey = searchCache.keys().next().value;
       searchCache.delete(oldestKey);
@@ -3973,10 +3963,14 @@ async function handleSearch(req, res, query) {
 
     const indexInfo = usedIndex ? ` (Index Candidates: ${candidateUnits ? candidateUnits.length : 0}/${searchIndex.units.length} units)` : '';
     Logger.info('Search', `[${mode}] Query: "${q}"${targetFolder ? `, Scope: "${targetFolder}"` : ''}${indexInfo} -> ${results.length} matches in ${searchDuration}ms`, req, { query: q });
+    settleInflight.resolve(searchData);
     sendJSON(res, 200, searchData);
   } catch (err) {
+    settleInflight.reject(err);
     Logger.error('Search', `Search failed for query "${q}"`, err, req);
     sendJSON(res, 500, { error: 'Search failed' });
+  } finally {
+    searchInflight.delete(cacheKey);
   }
 }
 

@@ -190,12 +190,39 @@
     return d;
   }
 
+  // 讀音字典依「詞的第一個字」分組：{字 → 規則序號（遞增）}。
+  // 過去每一句都把 1,500 多條規則逐條 indexOf 一遍，968 KB 的經斷句要 0.6 秒；
+  // 改成只看句子裡實際出現的字所對應的規則，結果完全相同。
+  const lexIndexCache = new WeakMap();
+  function lexIndex(lexicon) {
+    let idx = lexIndexCache.get(lexicon);
+    if (idx) return idx;
+    idx = new Map();
+    for (let x = 0; x < lexicon.length; x++) {
+      const w = lexicon[x] && lexicon[x][0];
+      if (!w) continue;
+      const c = w[0];
+      let arr = idx.get(c);
+      if (!arr) { arr = []; idx.set(c, arr); }
+      arr.push(x);
+    }
+    lexIndexCache.set(lexicon, idx);
+    return idx;
+  }
+
   // 不得切開：讀音字典的詞、連續英數字、短夾注內部、UTF-16 代理對。
   function protectedMask(t, lexicon) {
     const p = new Uint8Array(t.length + 1);
-    for (let x = 0; x < lexicon.length; x++) {
-      const w = lexicon[x][0]; let i = -1;
-      while ((i = t.indexOf(w, i + 1)) >= 0) for (let k = i + 1; k < i + w.length; k++) p[k] = 1;
+    const idx = lexIndex(lexicon);
+    if (idx.size) {
+      for (let i = 0; i < t.length; i++) {
+        const arr = idx.get(t[i]);
+        if (!arr) continue;
+        for (let y = 0; y < arr.length; y++) {
+          const w = lexicon[arr[y]][0];
+          if (w.length > 1 && t.startsWith(w, i)) for (let k = i + 1; k < i + w.length; k++) p[k] = 1;
+        }
+      }
     }
     const pr = /[（(][^（()）]{0,12}[)）]/g; let pm;
     while ((pm = pr.exec(t))) for (let k = pm.index + 1; k < pm.index + pm[0].length; k++) p[k] = 1;
@@ -325,9 +352,34 @@
     s = kind === 'verse'
       ? s.replace(/([㐀-鿿][」』]*) (?=[「『]*[㐀-鿿])/g, '$1，')
       : s.replace(/([㐀-鿿」』]) (?=[㐀-鿿「『])/g, '$1');
-    for (let x = 0; x < o.lexicon.length; x++) {
-      const w = o.lexicon[x][0], r = o.lexicon[x][1];
-      if (r && s.indexOf(w) >= 0) s = s.split(w).join(r);
+    // 依序套用讀音字典（序號小的先套，後面的規則看得到前面換出來的字）。
+    // 只檢查句子裡出現過的字開頭的規則；替換帶進新字時，把新字開頭、序號在後面的規則補進來。
+    const lex = o.lexicon;
+    const idx = lexIndex(lex);
+    if (idx.size) {
+      const seen = new Set();
+      let cand = [];
+      const addChars = (str, minX) => {
+        const added = [];
+        for (let i = 0; i < str.length; i++) {
+          const c = str[i];
+          if (seen.has(c)) continue;
+          seen.add(c);
+          const arr = idx.get(c);
+          if (arr) for (let y = 0; y < arr.length; y++) if (arr[y] > minX) added.push(arr[y]);
+        }
+        return added;
+      };
+      cand = addChars(s, -1).sort((a, b) => a - b);
+      for (let k = 0; k < cand.length; k++) {
+        const x = cand[k];
+        const w = lex[x][0], r = lex[x][1];
+        if (r && s.indexOf(w) >= 0) {
+          s = s.split(w).join(r);
+          const more = addChars(r, x);
+          if (more.length) cand = cand.slice(k + 1).concat(more).sort((a, b) => a - b), k = -1;
+        }
+      }
     }
     // 罕見字（𤦲、䟽…）語音模型多半不認得：換成讀音相同的常用字；字典先套，自訂讀法優先
     const map = o.charMap;
