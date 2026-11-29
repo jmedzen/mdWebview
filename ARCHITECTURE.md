@@ -439,6 +439,7 @@ sequenceDiagram
 - **建立時機**：首次搜尋時 lazy build，之後快取（記憶體 + `.bin` 二進位磁碟快取）
 - **標點/空白/換行透明性**：CJK 字元間遇到標點符號、空白或行終止符（`\p{P}`、`\s`——含半形空白、Tab、全形空格 U+3000、NBSP、LF、CR、`\u2028`、`\u2029`——以及 NEL `\u0085`）等透明字元 T 時不中斷 Bigram 產生（如「菩薩，行深」、「菩薩　行深」或跨行「菩薩\n行深」均產生「薩行」）。v4.12.0 以前空白不屬於 T、會斷詞；現在寬鬆比對也忽略空白。查詢字串仍先以空白切成多詞（多詞鄰近比對），切完才正規化。
 - **索引超集不變式 (Index Superset Invariant)**：索引抽取透明集必須 ⊇ 掃描透明集，否則寬鬆查詢的候選檔會缺跨字元 Bigram 而漏掉。目前兩者共用 `lib/text.js` 的同一張表。v4.12.0 把空白納入 T 時已 bump magic（主庫 `BGX5/BGX6` → `BGX7/BGX8`，辭典 `DGX5/DGX6` → `DGX7/DGX8`），舊 `.bin` 讀取時被拒、自動重建一次。日後再改 T 也要 bump。
+- **主庫索引緊湊格式 (BGX9)**：`lib/bigram-store.js` 把 Bigram 倒排表存成三個連續陣列（排序後的鍵 `字1×65536+字2`、位移、段落編號），載入時直接映到 TypedArray，不再建上百萬個 Map 項目（實測 RSS 約 3 GB → 0.6 GB、載入不阻塞事件迴圈）。讀到舊 `BGX7/BGX8` 會轉換後於背景改存 BGX9。BGX9 沿用 BGX8 的透明集，日後改 T 時要再換 magic。重建期間保留舊索引供搜尋使用。
 - **點結果跳到命中行（含註腳）**：結果的 `line` 是原檔行號，閱讀器以 `#L<n>` 行號錨點定位。三份渲染器（`render-worker.js`、`md-worker.js`、`app.js` 內建備援）會把 `[^id]: …` 註腳定義抽出、排在文末；自 v4.13.1 起，正文錨點一律用原檔行號（`cleanNums`，註腳夾在正文中間也不偏移），每行註腳文字也有自己的錨點（`anchorFootnoteLines`，帶 `data-fn`）。`anchorAtOrBefore` 的二分搜尋略過 `data-fn` 錨點，因為排在文末的註腳不一定照行號遞增。v4.13.0 以前命中註腳時會停在正文最後一段。
 - **辭典索引**：獨立於主庫索引，避免辭典大小影響主庫搜尋速度
 - **索引格式與串流寫入**：`bigramMap: Map<string, number|Uint16Array|Uint32Array>` 記錄 unitId 清單；建置時採 in-place 就地壓縮（單元素收納為 number primitive、多元素原地轉換為 TypedArray，避免雙 Map 同時存活），並以分塊串流（`ChunkedBinaryWriter`）寫入二進位磁碟快取（Magic: 0x42475835 / 0x42475836），不再配置單一巨大 Buffer，使建置過程可平穩完成。
