@@ -19561,9 +19561,9 @@
       const doc = x.path.split('/').pop().replace(/\.md$/i, '');
       const renamed = x.voiceName && x.voice && vname[x.voice] && vname[x.voice] !== x.voiceName;
       const gone = x.voice && !vname[x.voice];
-      return `<tr data-key="${escHtml(x.key)}"><td><div class="tts-report-text">${escHtml(x.text)}</div><div class="field-hint">${escHtml(doc)}</div></td>
-        <td class="tts-report-voice">${x.voiceLabel ? escHtml(x.voiceLabel) : '<span class="field-hint">（未記錄）</span>'}${renamed ? `<div class="field-hint">現名：${escHtml(vname[x.voice])}</div>` : ''}${gone ? '<div class="field-hint">已移除</div>' : ''}</td>
-        <td>${escHtml(x.note || '—')}</td><td>${x.n}</td><td>${escHtml(new Date(x.lastAt).toLocaleString('zh-TW', { hour12: false }))}</td>
+      return `<tr data-key="${escHtml(x.key)}"><td class="tts-report-sent"><div class="tts-report-text">${escHtml(x.text)}</div><div class="field-hint">${escHtml(doc)}</div></td>
+        <td class="tts-report-voice" data-label="音色">${x.voiceLabel ? escHtml(x.voiceLabel) : '<span class="field-hint">（未記錄）</span>'}${renamed ? `<div class="field-hint">現名：${escHtml(vname[x.voice])}</div>` : ''}${gone ? '<div class="field-hint">已移除</div>' : ''}</td>
+        <td class="tts-report-note" data-label="讀者備註">${escHtml(x.note || '—')}</td><td data-label="次數">${x.n}</td><td data-label="最後回報">${escHtml(new Date(x.lastAt).toLocaleString('zh-TW', { hour12: false }))}</td>
         <td class="tts-lex-act"><button type="button" class="modal-btn secondary-btn small-btn tts-rep-try" data-no-dirty aria-label="試聽這一句">試聽</button>
           <button type="button" class="modal-btn secondary-btn small-btn tts-rep-fill" data-no-dirty aria-label="把這一句放進下方試聽欄">放進試聽</button>
           <button type="button" class="modal-btn secondary-btn small-btn tts-rep-done" data-no-dirty aria-label="標為已處理">已處理</button></td></tr>`;
