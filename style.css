@@ -14097,8 +14097,27 @@ body.tts-chant-open { overflow: hidden; }
 .tts-report-form { display: flex; gap: 8px; flex: 1 1 100%; }
 .tts-report-form[hidden] { display: none; }
 .tts-report-form input { flex: 1; min-width: 0; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-primary); font: inherit; }
-.tts-report-table .tts-report-text { max-width: 420px; }
-.tts-report-table .tts-report-voice { white-space: nowrap; }
+/* 後台「讀者回報」：句子與備註要換行（後台表格預設 nowrap，長句會蓋到音色、備註欄）。
+   表格區窄於 640px（手機、iPad 直向開著側欄）改成一則一張卡片，不必橫向捲動。 */
+.admin-shell .tts-report-wrap { container: tts-report / inline-size; }
+.admin-shell .tts-report-table td.tts-report-sent,
+.admin-shell .tts-report-table td.tts-report-note { white-space: normal; overflow-wrap: anywhere; line-break: strict; }
+.admin-shell .tts-report-table td.tts-report-sent { min-width: 14em; max-width: 30em; }
+.admin-shell .tts-report-table td.tts-report-note { min-width: 8em; max-width: 18em; }
+.admin-shell .tts-report-table td { vertical-align: top; }
+.admin-shell .tts-report-table .tts-report-voice { white-space: nowrap; }
+@container tts-report (max-width: 639px) {
+  .admin-shell .tts-report-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-shell .tts-report-table, .admin-shell .tts-report-table tbody, .admin-shell .tts-report-table tr { display: block; width: 100%; }
+  .admin-shell .tts-report-table tr { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+  .admin-shell .tts-report-table td { display: block; padding: 2px 0; border: 0; white-space: normal; max-width: none; min-width: 0; }
+  .admin-shell .tts-report-table td[colspan] { padding: 6px 0; }
+  .admin-shell .tts-report-table td.tts-report-sent, .admin-shell .tts-report-table td.tts-report-note { min-width: 0; max-width: none; }
+  .admin-shell .tts-report-table td.tts-report-sent { font-size: 14px; margin-bottom: 4px; }
+  .admin-shell .tts-report-table td[data-label]::before { content: attr(data-label) '：'; color: var(--text-muted); }
+  .admin-shell .tts-report-table td.tts-report-voice > .field-hint { display: inline; margin-left: 6px; }
+  .admin-shell .tts-report-table td.tts-lex-act { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+}
 
 /* 寬版面板（桌面、iPad 橫向）：看播放列本身的寬度（≥ 640px），不是視窗寬，
    側欄打開、閱讀區變窄時自動回到窄版。

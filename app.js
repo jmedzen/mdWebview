@@ -6098,10 +6098,36 @@
     return html;
   }
 
+  // KaTeX（約 275 KB）與 Pele（約 720 KB）只有含數學式／圖表的文章才用得到，
+  // 不再隨首頁一起下載：第一次遇到時才載入，載完再補畫同一個容器。
+  // Service Worker 的靜態資源快取會在第一次用到時存起來，之後離線也能用。
+  const lazyVendorLoads = new Map();
+  function loadVendorOnce(key, files) {
+    if (lazyVendorLoads.has(key)) return lazyVendorLoads.get(key);
+    const p = Promise.all(files.map(src => new Promise(resolve => {
+      const isCss = /\.css$/.test(src);
+      const el = document.createElement(isCss ? 'link' : 'script');
+      if (isCss) { el.rel = 'stylesheet'; el.href = src; } else { el.src = src; }
+      el.onload = () => resolve(true);
+      el.onerror = () => resolve(false);
+      document.head.appendChild(el);
+    }))).then(oks => {
+      if (oks.some(ok => !ok)) lazyVendorLoads.delete(key); // 失敗下次再試
+      return oks.every(Boolean);
+    });
+    lazyVendorLoads.set(key, p);
+    return p;
+  }
+
   function renderMath(container) {
     if (!container) return;
     const blocks = container.querySelectorAll('.math-block, .math-inline');
     if (blocks.length === 0) return;
+    if (!window.katex) {
+      loadVendorOnce('katex', ['/vendor/katex/katex.min.css', '/vendor/katex/katex.min.js'])
+        .then(() => { if (window.katex && container.isConnected) renderMath(container); });
+      return;
+    }
     if (window.katex) {
       blocks.forEach(el => {
         if (el.dataset.katexRendered) return;
@@ -6123,9 +6149,14 @@
   const MERMAID_MIN_SCALE = 0.75;
 
   function renderMermaid(container) {
-    if (!container || !window.pele) return;
+    if (!container) return;
     const blocks = container.querySelectorAll('pre > code.language-mermaid');
     if (blocks.length === 0) return;
+    if (!window.pele) {
+      loadVendorOnce('pele', ['/vendor/pele/pele.global.js'])
+        .then(() => { if (window.pele && container.isConnected) renderMermaid(container); });
+      return;
+    }
     blocks.forEach((codeEl, idx) => {
       if (codeEl.dataset.mermaidRendered) return;
       const pre = codeEl.closest('pre');
@@ -9408,7 +9439,11 @@
     return window.mdI18n ? window.mdI18n.t(key, params) : key;
   }
 
+  // 動態載入的檔案（md-worker、OpenCC）用全站指紋：頁面上各檔的 ?v= 是各自的內容雜湊，
+  // 借 app.js 的會對不上。全站指紋伺服器與 Service Worker 都認得。
   function assetVersionQuery() {
+    const cfg = window.__APP_CONFIG__ || {};
+    if (cfg.assetVersion) return `?v=${encodeURIComponent(cfg.assetVersion)}`;
     const el = document.querySelector('script[src*="app.js"]');
     const m = el && (el.getAttribute('src') || '').match(/[?&]v=([^&]+)/);
     return m ? `?v=${m[1]}` : '';
@@ -19561,9 +19596,9 @@
       const doc = x.path.split('/').pop().replace(/\.md$/i, '');
       const renamed = x.voiceName && x.voice && vname[x.voice] && vname[x.voice] !== x.voiceName;
       const gone = x.voice && !vname[x.voice];
-      return `<tr data-key="${escHtml(x.key)}"><td><div class="tts-report-text">${escHtml(x.text)}</div><div class="field-hint">${escHtml(doc)}</div></td>
-        <td class="tts-report-voice">${x.voiceLabel ? escHtml(x.voiceLabel) : '<span class="field-hint">（未記錄）</span>'}${renamed ? `<div class="field-hint">現名：${escHtml(vname[x.voice])}</div>` : ''}${gone ? '<div class="field-hint">已移除</div>' : ''}</td>
-        <td>${escHtml(x.note || '—')}</td><td>${x.n}</td><td>${escHtml(new Date(x.lastAt).toLocaleString('zh-TW', { hour12: false }))}</td>
+      return `<tr data-key="${escHtml(x.key)}"><td class="tts-report-sent"><div class="tts-report-text">${escHtml(x.text)}</div><div class="field-hint">${escHtml(doc)}</div></td>
+        <td class="tts-report-voice" data-label="音色">${x.voiceLabel ? escHtml(x.voiceLabel) : '<span class="field-hint">（未記錄）</span>'}${renamed ? `<div class="field-hint">現名：${escHtml(vname[x.voice])}</div>` : ''}${gone ? '<div class="field-hint">已移除</div>' : ''}</td>
+        <td class="tts-report-note" data-label="讀者備註">${escHtml(x.note || '—')}</td><td data-label="次數">${x.n}</td><td data-label="最後回報">${escHtml(new Date(x.lastAt).toLocaleString('zh-TW', { hour12: false }))}</td>
         <td class="tts-lex-act"><button type="button" class="modal-btn secondary-btn small-btn tts-rep-try" data-no-dirty aria-label="試聽這一句">試聽</button>
           <button type="button" class="modal-btn secondary-btn small-btn tts-rep-fill" data-no-dirty aria-label="把這一句放進下方試聽欄">放進試聽</button>
           <button type="button" class="modal-btn secondary-btn small-btn tts-rep-done" data-no-dirty aria-label="標為已處理">已處理</button></td></tr>`;

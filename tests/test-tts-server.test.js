@@ -323,7 +323,7 @@ const fs = require('fs'); const a = process.argv.slice(2); const get = (k) => a[
 fs.appendFileSync(${JSON.stringify(EDGE_LOG)}, JSON.stringify(a) + '\\n');
 let mode = ''; try { mode = fs.readFileSync(${JSON.stringify(EDGE_MODE)}, 'utf8').trim(); } catch (_) {}
 if (mode === 'noaudio') { process.stderr.write('edge_tts.exceptions.NoAudioReceived: No audio was received.\\n'); process.exit(1); }
-const n = Array.from(get('--text')).length * 1500; const b = Buffer.alloc(n, 0x55); b[0] = 0xff; b[1] = 0xf3;
+const textArg = a.find((x) => x.startsWith('--text=')); const n = Array.from(textArg ? textArg.slice(7) : get('--text')).length * 1500; const b = Buffer.alloc(n, 0x55); b[0] = 0xff; b[1] = 0xf3;
 fs.writeFileSync(get('--write-media'), b);
 `);
       fs.chmodSync(EDGE_BIN, 0o755);
@@ -361,7 +361,8 @@ fs.writeFileSync(get('--write-media'), b);
       assert.equal(fake.speech.length, 0, '沒有送到 audio.cpp');
       const calls = edgeCalls();
       assert.equal(calls.length, 1);
-      assert.deepEqual(calls[0].slice(0, 4), ['--voice', 'zh-CN-XiaoxiaoNeural', '--text', '一時，佛在舍衛國祇樹給孤獨園，與大比丘眾千二百五十人俱。']);
+      // 文字用 --text=… 一個參數傳：句子以「-」開頭時才不會被當成選項
+      assert.deepEqual(calls[0].slice(0, 3), ['--voice', 'zh-CN-XiaoxiaoNeural', '--text=一時，佛在舍衛國祇樹給孤獨園，與大比丘眾千二百五十人俱。']);
       const a = await request(r.json.items[0].url);
       assert.equal(a.status, 200); assert.equal(a.headers['content-type'], 'audio/mpeg');
       assert.equal(a.body[0], 0xff);
