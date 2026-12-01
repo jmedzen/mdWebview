@@ -14222,7 +14222,8 @@ body.tts-chant-open { overflow: hidden; }
 /* 訪客不能生成時：哪些經已經備好可以直接聽（app.js listenReadyBadge） */
 .listen-ready { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; font-size: 12px; line-height: 20px; border: 1px solid var(--border-color); color: var(--text-secondary); white-space: nowrap; }
 .listen-ready.ok { border-color: var(--tts-accent, var(--accent)); color: var(--tts-accent-text, var(--accent)); }
-.listen-actions { display: flex; gap: 8px; align-items: center; }
+/* 卡片窄（桌機三欄約 325px）時「看經文」會擠出卡片右緣：允許換行，看經文落到下一列仍靠右 */
+.listen-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-width: 0; }
 .listen-actions .listen-btn { min-height: 40px; font-size: 14px; padding: 0 14px; }
 .listen-actions .listen-btn.ghost { padding: 0 6px; }
 .listen-chev { transition: transform .2s; }
