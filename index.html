@@ -122,10 +122,8 @@
             <path fill-rule="evenodd" d="M11.5 7a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z"/>
           </svg>
         </button>
-        <button id="dictToggleBtn" class="control-btn dict-toggle-btn" title="辭典查詢" style="display:none">
-          <svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor">
-            <path d="M448 360V24c0-13.3-10.7-24-24-24H96C43 0 0 43 0 96v320c0 53 43 96 96 96h328c13.3 0 24-10.7 24-24v-16c0-7.5-3.5-14.3-8.9-18.7-4.2-15.4-4.2-59.3 0-74.7 5.4-4.3 8.9-11.1 8.9-18.6zM128 134c0-3.3 2.7-6 6-6h212c3.3 0 6 2.7 6 6v20c0 3.3-2.7 6-6 6H134c-3.3 0-6-2.7-6-6v-20zm0 64c0-3.3 2.7-6 6-6h212c3.3 0 6 2.7 6 6v20c0 3.3-2.7 6-6 6H134c-3.3 0-6-2.7-6-6v-20z"/>
-          </svg>
+        <button id="dictToggleBtn" class="control-btn dict-toggle-btn" title="辭典查詢" aria-label="辭典查詢" style="display:none">
+          <span class="dict-glyph" aria-hidden="true">辭</span>
         </button>
         <!--
           右上角整合選單：帳號狀態、繁簡顯示、主題、偏好設定、我的帳號、後台、登出。
@@ -188,20 +186,20 @@
             </div>
             <div class="user-menu-sep"></div>
             <button type="button" class="user-menu-item" id="userMenuLibraryBtn" aria-haspopup="dialog" aria-controls="libraryDrawer">
-              <span class="user-menu-item-icon" aria-hidden="true">🔖</span><span>書籤與歷程</span><span class="user-menu-count" id="userMenuLibraryCount"></span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span><span>書籤與歷程</span><span class="user-menu-count" id="userMenuLibraryCount"></span>
             </button>
             <button type="button" class="user-menu-item" id="userMenuSettingsBtn">
-              <span class="user-menu-item-icon" aria-hidden="true">⚙️</span><span>偏好設定</span><small>排版、紀錄、備份</small>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span><span>偏好設定</span><small>排版、紀錄、備份</small>
             </button>
             <button type="button" class="user-menu-item" id="userMenuAccountBtn" hidden>
-              <span class="user-menu-item-icon" aria-hidden="true">👤</span><span>我的帳號</span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>我的帳號</span>
             </button>
             <button type="button" class="user-menu-item" id="userMenuAdminBtn" hidden>
-              <span class="user-menu-item-icon" aria-hidden="true">🛠️</span><span id="userMenuAdminLabel">後台系統設定</span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span id="userMenuAdminLabel">後台系統設定</span>
             </button>
             <div class="user-menu-sep" id="userMenuLogoutSep" hidden></div>
             <button type="button" class="user-menu-item" id="userMenuLogoutBtn" hidden>
-              <span class="user-menu-item-icon" aria-hidden="true">↪</span><span>登出</span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></span><span>登出</span>
             </button>
           </div>
         </div>
@@ -679,10 +677,10 @@
 
       <!-- Settings Tabs Navigation (Pinned at top) -->
       <div class="settings-tabs-nav" id="userSettingsTabsNav" role="tablist" aria-label="偏好設定分頁">
-        <button type="button" class="settings-tab-btn active" data-tab="appearance" id="settingsTab-appearance" role="tab" aria-controls="pane-appearance">🎨 視覺排版</button>
-        <button type="button" class="settings-tab-btn tts-settings-tab" data-tab="tts" id="settingsTab-tts" role="tab" aria-controls="pane-tts">🔊 朗讀</button>
-        <button type="button" class="settings-tab-btn" data-tab="recommended" id="settingsTab-recommended" role="tab" aria-controls="pane-recommended">🪷 推薦經論</button>
-        <button type="button" class="settings-tab-btn" data-tab="system" id="settingsTab-system" role="tab" aria-controls="pane-system">💾 備份與管理</button>
+        <button type="button" class="settings-tab-btn active" data-tab="appearance" id="settingsTab-appearance" role="tab" aria-controls="pane-appearance"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>視覺排版</button>
+        <button type="button" class="settings-tab-btn tts-settings-tab" data-tab="tts" id="settingsTab-tts" role="tab" aria-controls="pane-tts"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>朗讀</button>
+        <button type="button" class="settings-tab-btn" data-tab="recommended" id="settingsTab-recommended" role="tab" aria-controls="pane-recommended"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>推薦經論</button>
+        <button type="button" class="settings-tab-btn" data-tab="system" id="settingsTab-system" role="tab" aria-controls="pane-system"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>備份與管理</button>
       </div>
 
       <div class="settings-menu-body">
@@ -1314,7 +1312,7 @@
           <button type="button" class="admin-back-btn" id="adminBackBtn" aria-label="回到後台選單">‹ 後台</button>
           <div class="admin-page-heading">
             <div class="admin-page-crumb" id="adminPageCrumb"></div>
-            <h2 class="admin-page-title" id="adminPageTitle">後台</h2>
+            <h2 class="admin-page-title" id="adminPageTitle" tabindex="-1">後台</h2>
           </div>
           <button type="button" class="admin-main-close" id="adminMainCloseBtn" title="關閉後台，回到閱讀" aria-label="關閉後台"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 011.06 0L8 6.94l3.22-3.22a.75.75 0 111.06 1.06L9.06 8l3.22 3.22a.75.75 0 11-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 01-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 010-1.06z"/></svg></button>
         </header>
