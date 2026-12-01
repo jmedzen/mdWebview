@@ -2148,6 +2148,71 @@
   }
 
   // ── Go Home: close reader, return to welcome screen ────────
+  // ── 開經文的載入過程（UX 第 6 批）─────────────────────────
+  // 快的時候不閃：遮罩延遲 150 毫秒才出現；從一篇換到另一篇時，舊內容先變淡留著，
+  // 遮罩不加模糊。慢的時候（超過 1 秒、畫面又是空的）顯示幾行灰色骨架。
+  // 新內容到了以 150 毫秒淡入。
+  const LOADING_DELAY_MS = 150;
+  const SKELETON_DELAY_MS = 1000;
+  const contentLoadingRt = { showTimer: 0, skeletonTimer: 0 };
+
+  function clearContentLoadingTimers() {
+    clearTimeout(contentLoadingRt.showTimer);
+    clearTimeout(contentLoadingRt.skeletonTimer);
+    contentLoadingRt.showTimer = 0;
+    contentLoadingRt.skeletonTimer = 0;
+  }
+
+  function beginContentLoading() {
+    const loading = $('contentLoading');
+    const welcome = $('welcomeScreen');
+    const wrapper = $('contentWrapper');
+    clearContentLoadingTimers();
+    const keepOld = !!wrapper && getComputedStyle(wrapper).display !== 'none' && !!$('markdownBody')?.firstElementChild;
+    if (welcome) welcome.style.display = 'none';
+    if (wrapper) {
+      wrapper.classList.remove('is-entering');
+      if (keepOld) {
+        wrapper.classList.add('is-stale');
+        wrapper.setAttribute('aria-busy', 'true');
+      } else {
+        wrapper.style.display = 'none';
+      }
+    }
+    if (!loading) return;
+    loading.style.display = 'none';
+    loading.classList.toggle('over-stale', keepOld);
+    loading.classList.remove('is-slow');
+    contentLoadingRt.showTimer = setTimeout(() => { loading.style.display = 'flex'; }, LOADING_DELAY_MS);
+    if (!keepOld) {
+      contentLoadingRt.skeletonTimer = setTimeout(() => loading.classList.add('is-slow'), SKELETON_DELAY_MS);
+    }
+  }
+
+  /** 新內容到了（或載入失敗要顯示訊息）：收遮罩、淡入閱讀區。 */
+  function endContentLoading() {
+    const loading = $('contentLoading');
+    const wrapper = $('contentWrapper');
+    clearContentLoadingTimers();
+    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); }
+    if (!wrapper) return;
+    wrapper.classList.remove('is-stale');
+    wrapper.removeAttribute('aria-busy');
+    wrapper.style.display = 'block';
+    wrapper.classList.remove('is-entering');
+    void wrapper.offsetWidth; // 重新觸發淡入
+    wrapper.classList.add('is-entering');
+  }
+
+  /** 回首頁：不留任何載入狀態。 */
+  function resetContentLoading() {
+    clearContentLoadingTimers();
+    const loading = $('contentLoading');
+    const wrapper = $('contentWrapper');
+    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); }
+    if (wrapper) { wrapper.classList.remove('is-stale', 'is-entering'); wrapper.removeAttribute('aria-busy'); }
+  }
+
   function goHome(clearUrl = true) {
     // Invalidate every pending open, including operations that cannot be aborted
     // (for example response-body decoding), before changing the visible screen.
@@ -2179,6 +2244,7 @@
     const wrapper = $('contentWrapper');
     const loading = $('contentLoading');
 
+    resetContentLoading();
     if (welcome) welcome.style.display = 'flex';
     if (wrapper) wrapper.style.display = 'none';
     if (loading) loading.style.display = 'none';
@@ -5634,8 +5700,7 @@
     $('markdownBody').appendChild(v.spacerBottom);
 
     // Reveal the reader (openFile left the loading spinner up before branching here).
-    $('contentLoading').style.display = 'none';
-    $('contentWrapper').style.display = 'block';
+    endContentLoading();
 
     if (scrollToLineNum) {
       await scrollToLineVirtual(scrollToLineNum, highlightQuery, searchMode);
@@ -5728,9 +5793,7 @@
     const content = $('content');
 
     closeListenView();
-    welcome.style.display = 'none';
-    wrapper.style.display = 'none';
-    loading.style.display = 'flex';
+    beginContentLoading();
 
     // Close page search and reset heading O(1) map for new file
     closePageSearch();
@@ -5785,8 +5848,7 @@
           const cachedMeta = renderCache.__meta ? renderCache.__meta.get(filePath) : {};
           renderContentHeader(filePath, cachedMeta || {});
           
-          loading.style.display = 'none';
-          wrapper.style.display = 'block';
+          endContentLoading();
           updateCachedLineAnchors(el);
           if (scrollToLineNum) {
             setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
@@ -5851,8 +5913,7 @@
       updateCachedLineAnchors(el);
 
       // Reveal text immediately (FCP First)
-      loading.style.display = 'none';
-      wrapper.style.display = 'block';
+      endContentLoading();
 
       if (scrollToLineNum) {
         setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
@@ -5878,8 +5939,7 @@
       if (token !== state._openToken) return;
       headingTextMap.clear();
       cachedLineAnchors = [];
-      loading.style.display = 'none';
-      wrapper.style.display = 'block';
+      endContentLoading();
       $('markdownBody').innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">⚠️</span><span>載入失敗: ${escHtml(err.message)}</span></div>`;
       showToast('經文載入失敗：' + err.message, 'error');
     }
