@@ -136,8 +136,13 @@ describe('手機首頁按鈕：iPhone 觸控實測', () => {
     const h = await openHome(t); if (!h) return;
     try {
       assert.deepEqual(await sidebarState(h.page), { sidebarOpen: false, backdrop: false });
+      // 按鈕在首頁 hero 下方，今日經句較長時會落在第一屏之外（elementFromPoint 對畫面外
+      // 的點回傳 null，測試會隨每天的經句時好時壞）。先捲到畫面中央，再檢查是否被蓋住。
       const top = await h.page.evaluate(() => {
-        const r = document.getElementById('homeBrowse').getBoundingClientRect();
+        const btn = document.getElementById('homeBrowse');
+        btn.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const r = btn.getBoundingClientRect();
+        if (r.bottom <= 0 || r.top >= innerHeight) return 'offscreen';
         const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return el && el.closest('#homeBrowse') ? 'homeBrowse' : (el && (el.id || el.className));
       });
