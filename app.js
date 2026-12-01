@@ -19256,7 +19256,7 @@
     const after = e.cache.usedBytes + t.estBytes;
     const over = e.cache.limitBytes && after > e.cache.limitBytes;
     el.innerHTML = `<table class="tts-lcgen-table">
-        <caption>聽經目錄 ${e.files} 部經${e.missingFiles ? `（另有 ${e.missingFiles} 部找不到檔案，會略過）` : ''}，聽完一遍約 ${fmtTtsDuration(e.voices.length ? e.voices[0].audioMs : 0)}</caption>
+        <caption>聽經目錄 ${e.files} 部經${e.missingFiles ? `（另有 ${e.missingFiles} 部找不到檔案，會略過）` : ''}${e.excludedFiles ? `（已排除 ${e.excludedFiles} 部不預先生成的經）` : ''}，聽完一遍約 ${fmtTtsDuration(e.voices.length ? e.voices[0].audioMs : 0)}</caption>
         <thead><tr><th scope="col">音色</th><th scope="col">句數</th><th scope="col">已生成</th><th scope="col">還缺</th><th scope="col">缺的字數</th><th scope="col">預估時間</th><th scope="col">預估空間</th></tr></thead>
         <tbody>${e.voices.map(row).join('')}</tbody></table>
       <p class="field-hint">${t.missing ? `共要生成 ${t.missing.toLocaleString()} 句，${fmtTtsEta(t.estMs)}、約 ${fmtTtsBytes(t.estBytes)}。` : '全部都已經生成好了，不用再生成。'}${e.rates.measured ? '依這台伺服器最近的生成速度估算。' : '還沒有足夠的生成紀錄，先用一般速度估算。'}一次只跑一個工作、依序生成，讀者的朗讀永遠優先；可隨時暫停、繼續。</p>
@@ -19415,6 +19415,98 @@
       if (state.currentFile && !state.currentFile.startsWith('dict:')) out.unshift(state.currentFile);
       dl.innerHTML = out.filter(Boolean).map(p => `<option value="${escHtml(p)}"></option>`).join('');
     }
+    renderTtsExclude();
+  }
+
+  // ── §21.8b 不預先生成的經論（settings.tts.pregenExclude）─────────────
+  // 經文庫相對路徑：單篇 .md 或資料夾。伺服器在估算、排入、執行（含續做）、讀音訂正補生成時都會跳過。
+  // 用經名搜尋（目錄樹的檔名＋資料夾），點一下就加入並儲存；清單上按 ✕ 移除。
+  function ttsExcludeList() { return (ttsAdmin.data && Array.isArray(ttsAdmin.data.settings.pregenExclude)) ? ttsAdmin.data.settings.pregenExclude : []; }
+
+  function ttsExcludeFolders() {
+    if (ttsAdmin.exFoldersSrc === state.treeData && ttsAdmin.exFolders) return ttsAdmin.exFolders;
+    const out = [];
+    (function walk(nodes) {
+      for (const n of Array.isArray(nodes) ? nodes : []) {
+        if ((n.type === 'folder' || n.children) && n.path && !String(n.path).startsWith('dict:')) out.push({ path: n.path, name: n.name || String(n.path).split('/').pop() });
+        if (n.children) walk(n.children);
+      }
+    })(state.treeData);
+    ttsAdmin.exFoldersSrc = state.treeData; ttsAdmin.exFolders = out;
+    return out;
+  }
+
+  /** 排除清單裡一筆的顯示：經名＋路徑；找得到目錄樹裡的經就用它的名稱。 */
+  function ttsExcludeLabel(p) {
+    const f = homeAllFiles().find(x => x.path === p);
+    if (f) return { icon: '📄', name: f.name, path: p };
+    if (/\.md$/i.test(p)) return { icon: '📄', name: p.split('/').pop().replace(/\.md$/i, ''), path: p };
+    return { icon: '📁', name: p.split('/').pop() + '（整個資料夾）', path: p };
+  }
+
+  function renderTtsExclude() {
+    const ul = $('adminTtsExcludeChips'); if (!ul) return;
+    const list = ttsExcludeList();
+    $('adminTtsExcludeCount').textContent = list.length ? `（${list.length}）` : '';
+    ul.innerHTML = list.length ? list.map(p => {
+      const l = ttsExcludeLabel(p);
+      return `<li class="tts-ex-item" data-path="${escHtml(p)}"><span aria-hidden="true">${l.icon}</span><span class="tts-ex-text"><span class="tts-ex-name">${escHtml(l.name)}</span><span class="tts-ex-path">${escHtml(l.path)}</span></span>` +
+        `<button type="button" class="tts-ex-remove" data-no-dirty title="移除" aria-label="${escHtml(`移除「${l.name}」，恢復預先生成`)}">✕</button></li>`;
+    }).join('') : '<li class="tts-ex-empty field-hint">目前沒有排除任何經論。</li>';
+    renderTtsExcludeResults();
+  }
+
+  /** 搜尋：經名（和首頁找經同一套比對）＋路徑；再加上名稱或路徑相符的資料夾。 */
+  function ttsExcludeMatches(q) {
+    const key = homeSearchKey(q);
+    if (!key) return [];
+    const files = homeAllFiles();
+    const seen = new Set();
+    const out = [];
+    const push = (x) => { if (!seen.has(x.path) && out.length < 12) { seen.add(x.path); out.push(x); } };
+    const folders = ttsExcludeFolders();
+    const folderHit = (d) => push({ path: d.path, name: d.name, sub: d.path + '（整個資料夾）', icon: '📁' });
+    // 資料夾名稱本身相符（例如「法華部類」）排最前面，不然會被底下的經擠到後面
+    for (const d of folders) if (out.length < 4 && homeSearchKey(d.name).includes(key)) folderHit(d);
+    for (const f of homeTitleMatches(files, q, 10)) push({ path: f.path, name: f.name, sub: f.path, icon: '📄' });
+    for (const d of folders) if (out.length < 12 && homeSearchKey(d.path).includes(key)) folderHit(d);
+    for (const f of files) { if (out.length >= 12) break; if (homeSearchKey(f.path).includes(key)) push({ path: f.path, name: f.name, sub: f.path, icon: '📄' }); }
+    return out;
+  }
+
+  function renderTtsExcludeResults() {
+    const ul = $('adminTtsExcludeResults'); const input = $('adminTtsExcludeInput');
+    if (!ul || !input) return;
+    const q = input.value.trim();
+    if (!q) { ul.hidden = true; ul.innerHTML = ''; return; }
+    const list = ttsExcludeList();
+    const isExcluded = (p) => list.some(e => p === e || p.startsWith(e + '/'));
+    const hits = ttsExcludeMatches(q);
+    ttsAdmin.exHits = hits;
+    ul.hidden = false;
+    ul.innerHTML = hits.length ? hits.map((h, i) => {
+      const done = isExcluded(h.path);
+      return `<li><button type="button" class="tts-ex-pick" data-no-dirty data-i="${i}"${done ? ' aria-disabled="true"' : ''} aria-label="${escHtml(done ? `「${h.name}」已排除` : `排除「${h.name}」`)}"><span aria-hidden="true">${h.icon}</span><span class="tts-ex-text"><span class="tts-ex-name">${escHtml(h.name)}</span><span class="tts-ex-path">${escHtml(h.sub)}</span></span>${done ? '<span class="tts-ex-tag">已排除</span>' : ''}</button></li>`;
+    }).join('') : '<li class="field-hint" style="padding:8px">找不到相符的經或資料夾。也可以直接輸入完整路徑再按「加入排除」。</li>';
+  }
+
+  async function saveTtsExclude(list, msg) {
+    const r = await ttsAdminApi('/api/admin/tts/settings', { method: 'POST', body: { settings: { pregenExclude: list } } });
+    if (!r.ok) { showToast(`❌ ${r.data.error || '儲存失敗'}`, 'error', 4000); return false; }
+    ttsAdmin.data = r.data;
+    renderTtsExclude();
+    showToast(msg, 'success', 2500);
+    a11yAnnounce(msg);
+    loadTtsAdminJobs(); // 排隊中的工作總句數會重算
+    return true;
+  }
+
+  async function addTtsExclude(item) {
+    const list = ttsExcludeList();
+    if (list.some(e => item.path === e || item.path.startsWith(e + '/'))) { showToast(`「${item.name}」已在排除清單裡`, 'info', 2500); return; }
+    // 加資料夾時，清單裡原本在它底下的單篇就不用再列
+    const next = list.filter(e => !e.startsWith(item.path + '/')).concat(item.path);
+    if (await saveTtsExclude(next, `已排除「${item.name}」，預先生成會跳過`)) { $('adminTtsExcludeInput').value = ''; renderTtsExcludeResults(); $('adminTtsExcludeInput').focus(); }
   }
 
   function collectTtsAdminSettings() {
@@ -19903,6 +19995,44 @@
       if (!r.ok) { showToast(`❌ ${r.data.error || '無法建立工作'}`, 'error', 5000); return; }
       $('adminTtsJobScope').value = '';
       renderTtsAdminJobs(r.data);
+    });
+    $('adminTtsExcludeInput').addEventListener('input', renderTtsExcludeResults);
+    $('adminTtsExcludeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('adminTtsExcludeAddBtn').click(); }
+      else if (e.key === 'ArrowDown') { const b = document.querySelector('#adminTtsExcludeResults .tts-ex-pick'); if (b) { e.preventDefault(); b.focus(); } }
+      else if (e.key === 'Escape' && e.target.value) { e.target.value = ''; renderTtsExcludeResults(); }
+    });
+    $('adminTtsExcludeAddBtn').addEventListener('click', () => {
+      const q = $('adminTtsExcludeInput').value.trim().replace(/^\/+|\/+$/g, '');
+      if (!q) { $('adminTtsExcludeInput').focus(); return; }
+      // 完整路徑（目錄樹裡的經或資料夾）直接加；不然取搜尋結果的第一筆
+      const f = homeAllFiles().find(x => x.path === q);
+      const d = !f && ttsExcludeFolders().find(x => x.path === q);
+      const hit = f ? { path: f.path, name: f.name } : d ? { path: d.path, name: d.name } : (ttsAdmin.exHits || []).find(h => !ttsExcludeList().some(e => h.path === e || h.path.startsWith(e + '/')));
+      if (hit) addTtsExclude(hit);
+      else if (/\//.test(q) || /\.md$/i.test(q)) addTtsExclude({ path: q, name: q.split('/').pop().replace(/\.md$/i, '') });
+      else showToast('找不到相符的經或資料夾', 'info', 2500);
+    });
+    $('adminTtsExcludeResults').addEventListener('click', (e) => {
+      const b = e.target.closest('.tts-ex-pick'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      const h = (ttsAdmin.exHits || [])[Number(b.dataset.i)]; if (h) addTtsExclude(h);
+    });
+    $('adminTtsExcludeResults').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const all = [...document.querySelectorAll('#adminTtsExcludeResults .tts-ex-pick')];
+      const i = all.indexOf(document.activeElement); if (i < 0) return;
+      e.preventDefault();
+      if (e.key === 'ArrowUp' && i === 0) $('adminTtsExcludeInput').focus();
+      else (all[i + (e.key === 'ArrowDown' ? 1 : -1)] || all[i]).focus();
+    });
+    $('adminTtsExcludeChips').addEventListener('click', async (e) => {
+      const b = e.target.closest('.tts-ex-remove'); if (!b) return;
+      const p = b.closest('[data-path]').dataset.path;
+      const l = ttsExcludeLabel(p);
+      b.disabled = true;
+      if (!(await saveTtsExclude(ttsExcludeList().filter(x => x !== p), `已移除「${l.name}」，恢復預先生成`))) { b.disabled = false; return; }
+      const first = document.querySelector('#adminTtsExcludeChips .tts-ex-remove');
+      (first || $('adminTtsExcludeInput')).focus();
     });
     $('adminTtsLcEstimateBtn').addEventListener('click', async () => {
       const voices = ttsLcSelectedVoices();

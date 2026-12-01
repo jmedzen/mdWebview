@@ -1464,6 +1464,81 @@ fs.writeFileSync(get('--write-media'), b);
       store.clear();
     });
 
+    test('不預先生成的經論：估算、排入、續做、讀音訂正補生成都跳過；全部排除時回 400', async () => {
+      for (const j of store.listJobs(1000)) store.deleteJob(j.id);
+      store.clear();
+      config.settings.tts = baseSettings();
+      const waitJobs = async () => { for (let i = 0; i < 300 && tts._internals.jobRt.running; i++) await new Promise((x) => setTimeout(x, 20)); };
+      fs.mkdirSync(path.join(VAULT, 'ex', 'skip'), { recursive: true });
+      fs.writeFileSync(path.join(VAULT, 'ex', 'keep.md'), '舍利子，色不異空，空不異色。\n');
+      fs.writeFileSync(path.join(VAULT, 'ex', 'drop.md'), '須菩提，於意云何？可以身相見如來不？\n');
+      fs.writeFileSync(path.join(VAULT, 'ex', 'skip', 'deep.md'), '應無所住而生其心。\n');
+      const lcMod = require('../lib/listen-catalog.js');
+      config.settings.listenCatalog = lcMod.sanitizeCatalog({ categories: [{ id: 'f', name: '經' }], items: [
+        { id: 'k', name: '心經節', path: 'ex/keep.md', cat: 'f' }, { id: 'd', name: '金剛經節', path: 'ex/drop.md', cat: 'f' }] });
+      lcMod._internals.resolvedCache.clear();
+
+      // 後台設定：存進 config.settings.tts.pregenExclude（整理過的路徑）
+      const saved = await post('/api/admin/tts/settings', { settings: { pregenExclude: ['/ex/drop.md', 'ex/skip/'] } }, admin);
+      assert.equal(saved.status, 200, JSON.stringify(saved.json));
+      assert.deepEqual(saved.json.settings.pregenExclude, ['ex/drop.md', 'ex/skip']);
+      assert.deepEqual(config.settings.tts.pregenExclude, ['ex/drop.md', 'ex/skip']);
+      assert.deepEqual((await request('/api/admin/tts/settings', { headers: admin })).json.settings.pregenExclude, ['ex/drop.md', 'ex/skip']);
+      assert.equal((await post('/api/admin/tts/settings', { settings: { pregenExclude: 'x' } }, admin)).status, 400);
+
+      // 估算：聽經目錄扣掉排除的那部；資料夾範圍扣掉排除的單篇與子資料夾
+      const e1 = await post('/api/admin/tts/jobs/estimate', { scope: 'listen:catalog', voices: ['v1'] }, admin);
+      assert.equal(e1.status, 200, JSON.stringify(e1.json));
+      assert.equal(e1.json.files, 1); assert.equal(e1.json.excludedFiles, 1);
+      const e2 = await post('/api/admin/tts/jobs/estimate', { scope: 'ex', voices: ['v1'] }, admin);
+      assert.equal(e2.json.files, 1); assert.equal(e2.json.excludedFiles, 2);
+      // 只選排除的那一篇／整個被排除的資料夾：不排工作
+      const r1 = await post('/api/admin/tts/jobs', { scope: 'ex/drop.md', voice: 'v1' }, admin);
+      assert.equal(r1.status, 400); assert.equal(r1.json.code, 'ALL_EXCLUDED');
+      assert.equal((await post('/api/admin/tts/jobs/estimate', { scope: 'ex/skip', voices: ['v1'] }, admin)).json.code, 'ALL_EXCLUDED');
+
+      // 排入資料夾：工作清單本身就不含排除的經；跑完不生成它們
+      fake.mode = 'ok'; fake.speech.length = 0;
+      const r2 = await post('/api/admin/tts/jobs', { scope: 'ex', voice: 'v1' }, admin);
+      assert.equal(r2.status, 200, JSON.stringify(r2.json));
+      assert.equal(store.getJob(r2.json.id).files.length, 1);
+      await waitJobs();
+      assert.ok(fake.speech.length >= 1 && fake.speech.every((b) => /舍利子|色不異空|空不異色/.test(b.input)), JSON.stringify(fake.speech.map((b) => b.input)));
+
+      // 續做：排隊時還沒排除的經，之後加進清單，做到它時跳過；總句數也扣掉
+      await post('/api/admin/tts/settings', { settings: { pregenExclude: [] } }, admin);
+      store.clear(); fake.speech.length = 0;
+      const r3 = await post('/api/admin/tts/jobs', { scope: 'listen:catalog', voices: ['v1'] }, admin);
+      const id3 = r3.json.ids[0];
+      await post(`/api/admin/tts/jobs/${id3}`, { action: 'pause' }, admin);
+      await waitJobs();
+      assert.equal(store.getJob(id3).files.length, 2, '排入時兩部都在');
+      fake.speech.length = 0;
+      await post('/api/admin/tts/settings', { settings: { pregenExclude: ['ex/drop.md'] } }, admin);
+      const before = (await request('/api/admin/tts/jobs', { headers: admin })).json.jobs.find((j) => j.id === id3);
+      await post(`/api/admin/tts/jobs/${id3}`, { action: 'resume' }, admin);
+      await waitJobs();
+      const j3 = (await request('/api/admin/tts/jobs', { headers: admin })).json.jobs.find((j) => j.id === id3);
+      assert.equal(j3.state, 'done', JSON.stringify(j3));
+      assert.ok(fake.speech.every((b) => !/須菩提|身相/.test(b.input)), '排除的經在續做時跳過');
+      assert.ok(before.sentencesTotal === null || before.sentencesTotal === j3.sentencesDone, `總句數扣掉排除的經：${before.sentencesTotal} vs ${j3.sentencesDone}`);
+      const covDrop = await tts.coverage('ex/drop.md', 'v1', 0, 0);
+      assert.equal(covDrop.cached, 0, '排除的經沒有生成');
+
+      // 讀音訂正後補生成：排除的經不算缺、不補
+      const lex = await post('/api/admin/tts/lexicon', { text: '如來｜如萊\n' }, admin);
+      assert.equal(lex.status, 200);
+      let rf;
+      for (let i = 0; i < 300; i++) { rf = (await request('/api/admin/tts/refresh', { headers: admin })).json; if (rf.state !== 'running') break; await new Promise((x) => setTimeout(x, 30)); }
+      assert.equal(rf.result.missing, 0, JSON.stringify(rf.result));
+      await post('/api/admin/tts/lexicon', { text: '' }, admin);
+
+      for (const j of store.listJobs(1000)) store.deleteJob(j.id);
+      delete config.settings.listenCatalog;
+      config.settings.tts = baseSettings();
+      store.clear();
+    });
+
     test('停用（未開放）的音色：讀者看不到也用不了，後台照樣預先生成（單篇、聽經目錄、讀音訂正後補生成）', async () => {
       for (const j of store.listJobs(1000)) store.deleteJob(j.id);
       store.clear();
@@ -1582,6 +1657,24 @@ describe('lib/tts.js 純函式', () => {
     for (const bad of ['voices', './voices', '~/voices', '/a\nb', 'x'.repeat(501)]) assert.equal(I.normalizeVoiceDir(bad), null, bad);
     assert.equal(I.validateSettings({ voiceDir: 'rel' }, {}).field, 'voiceDir');
     assert.equal(I.validateSettings({ voiceDir: '/v' }, {}).settings.voiceDir, '/v');
+  });
+
+  test('不預先生成的清單：路徑整理、資料夾涵蓋底下的經、設定驗證', () => {
+    assert.deepEqual(I.normalizePregenExclude([' /lc/heart.md ', 'lc\\heart.md', '01-大正藏/03般若部類/', '', 'a/../b', 'dict:x', './a', 7, 'x\ny']),
+      ['lc/heart.md', '01-大正藏/03般若部類']);
+    assert.equal(I.normalizePregenExclude('lc/heart.md'), null);
+    assert.equal(I.normalizePregenExclude(Array.from({ length: 600 }, (_, i) => `f${i}.md`)).length, 500);
+    const s = { pregenExclude: ['lc/heart.md', '01-大正藏/03般若部類'] };
+    assert.equal(I.isPregenExcluded('lc/heart.md', s), true);
+    assert.equal(I.isPregenExcluded('lc/heart2.md', s), false);
+    assert.equal(I.isPregenExcluded('01-大正藏/03般若部類/T0220.md', s), true);
+    assert.equal(I.isPregenExcluded('01-大正藏/03般若部類二/T0221.md', s), false, '資料夾名稱只是前綴相同的不算');
+    assert.equal(I.isPregenExcluded('anything.md', {}), false);
+    const f = I.filterPregenExcluded(['lc/heart.md', { p: 'lc/heart.md', from: 3, to: 9, name: '節錄' }, 'lc/lotus.md'], s);
+    assert.deepEqual(f, { files: ['lc/lotus.md'], excluded: 2 });
+    assert.deepEqual(I.validateSettings({ pregenExclude: ['/a.md', 'a.md'] }, {}).settings.pregenExclude, ['a.md']);
+    assert.equal(I.validateSettings({ pregenExclude: 'a.md' }, {}).field, 'pregenExclude');
+    assert.deepEqual(I.validateSettings({ seed: 1 }, { pregenExclude: ['k.md'] }).settings.pregenExclude, ['k.md'], '沒送就保留原本的清單');
   });
 
   test('inspectVoiceDir：列出參考錄音，逐字稿看 .txt 或 prompt_text；inPrompt 只看 prompt_text', () => {
