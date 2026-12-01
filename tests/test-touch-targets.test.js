@@ -32,9 +32,15 @@ test('標題列按鈕、側欄列、選單項目在觸控裝置上至少 44px', 
   }
 });
 
+test('連結／加書籤本體就是 44 高（不靠 ::after）', () => {
+  const b = coarseBlock();
+  assert.match(b, /\.copy-link-btn,\s*\.bookmark-btn \{[^}]*min-height: 44px;[^}]*min-width: 44px;/);
+  assert.ok(!b.includes('.bookmark-btn::after'), '加書籤不應再用 ::after 擴大');
+});
+
 test('外觀要小巧的目標用透明 ::after 擴大點擊區', () => {
   const b = coarseBlock();
-  for (const sel of ['.bookmark-btn::after', '.user-menu-theme::after', '.home-link::after', '.ov-link::after']) {
+  for (const sel of ['.user-menu-theme::after', '.home-link::after', '.ov-link::after']) {
     assert.ok(b.includes(sel), `§T 應包含 ${sel}`);
   }
 });
