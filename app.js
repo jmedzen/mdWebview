@@ -7816,6 +7816,19 @@
     updateSidebarBackdrop();
   }
 
+  // 辭典面板的線條圖示（與使用者選單同一套，取代 📖 ⚠️ 🔍 ⏳ emoji）
+  const DICT_ICONS = {
+    book: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg>',
+    search: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>',
+    warn: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/></svg>',
+  };
+  /** 空狀態／錯誤提示：圖示＋一行字（text 已是安全的 HTML） */
+  function dictPlaceholder(kind, text) {
+    return `<div class="dict-placeholder"${kind === 'warn' ? ' role="alert"' : ''}><span class="dict-ph-ic" aria-hidden="true">${DICT_ICONS[kind] || ''}</span><span>${text}</span></div>`;
+  }
+  // 釋義載入中：骨架（延遲 120ms 才淡入，快的請求不會閃一下）；文字留給讀屏
+  const DICT_ENTRY_SKELETON = '<div class="dict-skeleton" role="status"><span class="dict-sr">載入中…</span><i></i><i></i><i></i><i></i></div>';
+
   function toggleDictSidebar(force) {
     const sidebar = $('dictSidebar');
     if (!sidebar) return;
@@ -7859,10 +7872,23 @@
       const inputVal = ($('dictSearchInput')?.value || '').trim();
       const results = $('dictResults');
       if (!inputVal && results && (!results.querySelector('.dict-result-item') && !results.querySelector('.dict-placeholder'))) {
-        results.innerHTML = '<div class="dict-placeholder"><span>📖</span><span>輸入詞條開始查詢</span></div>';
+        results.innerHTML = dictPlaceholder('book', '輸入詞條開始查詢');
       }
     }
     updateSidebarBackdrop();
+  }
+
+  // 可用方向鍵移動的結果：分組標題＋沒被收合的結果列
+  function dictKeyNavItems() {
+    const box = $('dictResults');
+    if (!box || box.hidden) return [];
+    return Array.from(box.querySelectorAll('.dict-result-file, .dict-result-group:not(.collapsed) .dict-result-item'));
+  }
+
+  // 搜尋框有字才顯示清除鈕
+  function syncDictSearchClear() {
+    const btn = $('dictSearchClear');
+    if (btn) btn.hidden = !($('dictSearchInput')?.value);
   }
 
   // Toggles the collapsible "辭典選擇" file-list box with a slide animation.
@@ -8102,6 +8128,8 @@
     }
     const selected = state.dictSelected || new Set(files.map((_, i) => i));
     const allOn = files.every((_, i) => selected.has(i));
+    // 沒有全選時，辭典選擇的箭頭旁亮一個小點：收起來也看得出只查了部分辭典
+    $('dictFileListToggle')?.classList.toggle('is-filtered', !allOn);
     let html = `<div class="dict-file-list-header"><span>辭典選擇</span><button class="dict-file-all-toggle" data-dict-toggle-all>${allOn ? '全不選' : '全選'}</button></div>`;
     for (const fi of dictFileOrderIndex()) {
       const f = files[fi];
@@ -8135,11 +8163,12 @@
   }
 
   async function runDictSearch(query) {
+    syncDictSearchClear();
     let q = (query || '').trim();
     if (!q) {
       state.dictFulltextCache = null;
       state.dictFulltextScrollTop = 0;
-      $('dictResults').innerHTML = '<div class="dict-placeholder"><span>📖</span><span>輸入詞條開始查詢</span></div>';
+      $('dictResults').innerHTML = dictPlaceholder('book', '輸入詞條開始查詢');
       return;
     }
     if (!state.dictHeadwords) {
@@ -8159,7 +8188,7 @@
     // No dictionaries selected → don't run any search (prefix/fuzzy/fulltext).
     const totalFiles = (state.dictIndex && state.dictIndex.files) ? state.dictIndex.files.length : 0;
     if (totalFiles > 0 && dictSelectedSet().size === 0) {
-      $('dictResults').innerHTML = '<div class="dict-placeholder"><span>⚠️</span><span>未選取任何辭典，請先在「辭典選擇」勾選至少一個</span></div>';
+      $('dictResults').innerHTML = dictPlaceholder('warn', '未選取任何辭典，請先在「辭典選擇」勾選至少一個');
       return;
     }
     if (state.dictMode === 'fulltext') {
@@ -8196,7 +8225,7 @@
     const idx = state.dictIndex;
     const results = $('dictResults');
     if (!idx || idx.sorted.length === 0) {
-      results.innerHTML = '<div class="dict-placeholder"><span>📖</span><span>無可用詞頭</span></div>';
+      results.innerHTML = dictPlaceholder('book', '無可用詞頭');
       return;
     }
     const sel = dictSelectedSet();
@@ -8242,7 +8271,7 @@
     const idx = state.dictIndex;
     const results = $('dictResults');
     if (!idx || idx.sorted.length === 0) {
-      results.innerHTML = '<div class="dict-placeholder"><span>📖</span><span>無可用詞頭</span></div>';
+      results.innerHTML = dictPlaceholder('book', '無可用詞頭');
       return;
     }
     const sel = dictSelectedSet();
@@ -8288,7 +8317,7 @@
   function renderDictHeadwordResults(matched, q) {
     const results = $('dictResults');
     if (matched.length === 0) {
-      results.innerHTML = '<div class="dict-placeholder"><span>🔍</span><span>沒有找到結果</span></div>';
+      results.innerHTML = dictPlaceholder('search', '沒有找到結果');
       return;
     }
     const files = state.dictIndex.files || [];
@@ -8302,9 +8331,9 @@
       const items = groups.get(fi);
       if (!items || items.length === 0) continue;
       const f = files[fi] || { name: '未知', path: '' };
-      html += `<div class="dict-result-group"><div class="dict-result-file">📖 ${escHtml(f.name)}<span class="dict-result-file-count">${items.length}</span></div>`;
+      html += `<div class="dict-result-group"><button type="button" class="dict-result-file" aria-expanded="true"><span class="dict-result-file-name">${escHtml(f.name)}</span><span class="dict-result-file-count">${items.length}</span></button>`;
       for (const it of items) {
-        html += `<div class="dict-result-item" data-file="${escHtml(f.path)}" data-line="${it.line}" data-entry="${it.ei}" data-headword="${escHtml(it.hw)}"><span class="dict-result-headword">${highlightSearchTerm(it.hw, q, s2tQueryEnabled())}</span></div>`;
+        html += `<button type="button" class="dict-result-item" data-file="${escHtml(f.path)}" data-line="${it.line}" data-entry="${it.ei}" data-headword="${escHtml(it.hw)}"><span class="dict-result-headword">${highlightSearchTerm(it.hw, q, s2tQueryEnabled())}</span></button>`;
       }
       html += `</div>`;
     }
@@ -8349,7 +8378,7 @@
         if (err.name === 'AbortError') return;
         if (state.dictAbortController !== controller) return;
         state.dictAbortController = null;
-        results.innerHTML = `<div class="dict-placeholder"><span>⚠️</span><span>搜尋失敗: ${escHtml(err.message)}</span></div>`;
+        results.innerHTML = dictPlaceholder('warn', `搜尋失敗: ${escHtml(err.message)}`);
         showToast('辭典搜尋失敗', 'error');
       });
   }
@@ -8413,7 +8442,7 @@
     const results = $('dictResults');
     const list = data.results || [];
     if (list.length === 0) {
-      results.innerHTML = '<div class="dict-placeholder"><span>🔍</span><span>沒有找到結果</span></div>';
+      results.innerHTML = dictPlaceholder('search', '沒有找到結果');
       return;
     }
     const groups = new Map();
@@ -8428,12 +8457,12 @@
       if (!f) continue;
       const g = groups.get(f.path);
       if (!g || g.items.length === 0) continue;
-      html += `<div class="dict-result-group"><div class="dict-result-file">📖 ${escHtml(g.name)}<span class="dict-result-file-count">${g.items.length}</span></div>`;
+      html += `<div class="dict-result-group"><button type="button" class="dict-result-file" aria-expanded="true"><span class="dict-result-file-name">${escHtml(g.name)}</span><span class="dict-result-file-count">${g.items.length}</span></button>`;
       for (const r of g.items) {
         const cleanHeadword = cleanDictHeadword(r.headword);
         const headwordTag = cleanHeadword ? `<span class="dict-result-headword">${escHtml(cleanHeadword)}</span>` : '';
         const entryAttr = (r.entryIndex !== undefined && r.entryIndex !== null && r.entryIndex >= 0) ? ` data-entry="${escHtml(r.entryIndex)}"` : '';
-        html += `<div class="dict-result-item" data-file="${escHtml(r.file)}" data-line="${escHtml(r.line)}" data-headword="${escHtml(cleanHeadword)}"${entryAttr}>${headwordTag}<span class="dict-result-snippet">${highlightSearchTerm(r.snippet, q, s2tQueryEnabled())}</span></div>`;
+        html += `<button type="button" class="dict-result-item" data-file="${escHtml(r.file)}" data-line="${escHtml(r.line)}" data-headword="${escHtml(cleanHeadword)}"${entryAttr}>${headwordTag}<span class="dict-result-snippet">${highlightSearchTerm(r.snippet, q, s2tQueryEnabled())}</span></button>`;
       }
       html += `</div>`;
     }
@@ -8510,7 +8539,7 @@
         if (err.name === 'AbortError') return;
         if (state.dictAbortController !== controller) return;
         state.dictAbortController = null;
-        if (results) results.innerHTML = `<div class="dict-placeholder"><span>⚠️</span><span>搜尋失敗: ${escHtml(err.message)}</span></div>`;
+        if (results) results.innerHTML = dictPlaceholder('warn', `搜尋失敗: ${escHtml(err.message)}`);
         showToast('辭典搜尋失敗', 'error');
       });
   }
@@ -8685,14 +8714,40 @@
     return res.text();
   }
 
-  function fillDictEntryBody(el, html, highlight) {
+  function fillDictEntryBody(el, html, highlight, focus) {
     setSanitizedHTML(el, html);
+    if (focus) trimDictEntryToHeadword(el, focus);
     postProcessMarkdownDOM(el);
     // 行號錨點、行內分享按鈕在面板裡沒有意義
     el.querySelectorAll('.line-anchor, .line-share-btn').forEach(n => n.remove());
     // 面板內容不能帶 id：會和主閱讀區的行號錨點（#L123）、標題錨點撞號
     el.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
     if (highlight) markDictQueryInEntry(el, highlight);
+  }
+
+  /**
+   * 只留下這一條釋義。小於 1MB 的辭典 render-chunk 會整部回傳（不分塊），
+   * 大辭典的第一條也會帶出檔案開頭的標題行；這裡以詞條標題（行號優先，其次詞頭文字）
+   * 為起點，留到下一個同級或更高級標題之前。找不到標題就維持原樣。
+   */
+  function trimDictEntryToHeadword(root, focus) {
+    const heads = Array.from(root.children).filter(n => /^H[1-6]$/.test(n.tagName));
+    if (!heads.length) return;
+    let start = null;
+    if (focus.line > 0) start = heads.find(h => h.querySelector(`.line-anchor[data-line="${focus.line}"]`));
+    if (!start && focus.hw) {
+      const want = cleanDictHeadword(focus.hw);
+      start = heads.find(h => cleanDictHeadword(h.textContent || '') === want);
+    }
+    if (!start) return;
+    const level = +start.tagName[1];
+    const keep = [];
+    for (let n = start; n; n = n.nextElementSibling) {
+      if (n !== start && /^H[1-6]$/.test(n.tagName) && +n.tagName[1] <= level) break;
+      keep.push(n);
+    }
+    if (keep.length === root.children.length) return;
+    root.replaceChildren(...keep);
   }
 
   // 全文查詢開啟的釋義：把查詢字串在釋義中標出來，並捲到第一處。
@@ -8744,7 +8799,7 @@
     const back = $('dictEntryBack');
     back.textContent = `‹ 查詢結果（${resultCount}）`;
     back.hidden = resultCount <= 1;
-    $('dictEntrySource').textContent = `📖 ${f.name}`;
+    $('dictEntrySource').textContent = f.name;
     const same = dictExactEntries(it.hw);
     const nFiles = new Set(same.map(s => s.fi)).size;
     $('dictEntryCount').textContent = nFiles > 1 ? `${nFiles} 部辭典有此條` : '';
@@ -8762,7 +8817,7 @@
       d.dataset.fi = String(o.fi);
       d.dataset.ei = String(o.ei);
       const s = document.createElement('summary');
-      s.textContent = `📖 ${of.name} · ${o.hw}`;
+      s.textContent = `${of.name} · ${o.hw}`;
       d.appendChild(s);
       const body = document.createElement('div');
       body.className = 'dict-entry-md';
@@ -8770,12 +8825,12 @@
       d.addEventListener('toggle', async () => {
         if (!d.open || d.dataset.loaded) return;
         d.dataset.loaded = '1';
-        body.innerHTML = '<div class="dict-placeholder"><span>⏳</span><span>載入中…</span></div>';
+        body.innerHTML = DICT_ENTRY_SKELETON;
         try {
-          fillDictEntryBody(body, await fetchDictEntryHtml(of.path, o.ei));
+          fillDictEntryBody(body, await fetchDictEntryHtml(of.path, o.ei), null, { line: o.line, hw: o.hw });
         } catch (_) {
           delete d.dataset.loaded;
-          body.innerHTML = '<div class="dict-placeholder"><span>⚠️</span><span>載入失敗</span></div>';
+          body.innerHTML = dictPlaceholder('warn', '載入失敗');
         }
       });
       others.appendChild(d);
@@ -8784,7 +8839,7 @@
     const bodyEl = $('dictEntryBody');
     const entryEl = $('dictEntry');
     if (entryEl) entryEl.scrollTop = 0;
-    bodyEl.innerHTML = '<div class="dict-placeholder"><span>⏳</span><span>載入中…</span></div>';
+    bodyEl.innerHTML = DICT_ENTRY_SKELETON;
     if (dictEntryAbort) dictEntryAbort.abort();
     const ctrl = new AbortController();
     dictEntryAbort = ctrl;
@@ -8792,11 +8847,11 @@
     try {
       const html = await fetchDictEntryHtml(f.path, it.ei, ctrl.signal);
       if (seq !== dictEntrySeq) return;
-      fillDictEntryBody(bodyEl, html, opts.highlight);
+      fillDictEntryBody(bodyEl, html, opts.highlight, { line: it.line, hw: it.hw });
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (seq !== dictEntrySeq) return;
-      bodyEl.innerHTML = '<div class="dict-placeholder"><span>⚠️</span><span>釋義載入失敗</span></div>';
+      bodyEl.innerHTML = dictPlaceholder('warn', '釋義載入失敗');
     } finally {
       if (dictEntryAbort === ctrl) dictEntryAbort = null;
     }
@@ -8837,6 +8892,7 @@
     if (!q) return;
     const input = $('dictSearchInput');
     if (input) input.value = q;
+    syncDictSearchClear();
     if (state.dictMode !== 'prefix') {
       state.dictMode = 'prefix';
       state.dictFulltextCache = null;
@@ -8972,6 +9028,7 @@
           if (pick) {
             const input = $('dictSearchInput');
             if (input) input.value = word;
+            syncDictSearchClear();
             runDictSearch(word).then(() => showDictEntry(pick.fi, dictEntryPos(pick.fi, pick.ei)));
             return;
           }
@@ -14779,11 +14836,24 @@
     const dictSearchInput = $('dictSearchInput');
     if (dictSearchInput) {
       const debouncedDictSearch = debounce((v) => runDictSearch(v), 80);
-      dictSearchInput.addEventListener('input', (e) => { setDictView('results'); debouncedDictSearch(e.target.value); });
+      dictSearchInput.addEventListener('input', (e) => { setDictView('results'); syncDictSearchClear(); debouncedDictSearch(e.target.value); });
+      $('dictSearchClear')?.addEventListener('click', () => {
+        dictSearchInput.value = '';
+        syncDictSearchClear();
+        setDictView('results');
+        runDictSearch('');
+        dictSearchInput.focus();
+      });
       // 點進搜尋框就回到查詢結果（釋義畫面的另一個返回方式）
       dictSearchInput.addEventListener('focus', () => { if (state.dictView === 'entry') setDictView('results'); });
       // Enter：精確命中就直接開釋義
       dictSearchInput.addEventListener('keydown', async (e) => {
+        // ↓：從搜尋框移到第一筆結果（之後在清單裡用 ↑↓ 移動，Enter 開啟）
+        if (e.key === 'ArrowDown' && !e.isComposing) {
+          const first = dictKeyNavItems()[0];
+          if (first) { e.preventDefault(); first.focus(); first.scrollIntoView({ block: 'nearest' }); }
+          return;
+        }
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
         const q = dictSearchInput.value.trim();
@@ -14928,7 +14998,7 @@
         const fileHeader = e.target.closest('.dict-result-file');
         if (fileHeader) {
           const group = fileHeader.closest('.dict-result-group');
-          if (group) group.classList.toggle('collapsed');
+          if (group) fileHeader.setAttribute('aria-expanded', group.classList.toggle('collapsed') ? 'false' : 'true');
           return;
         }
         const item = e.target.closest('.dict-result-item');
@@ -14946,6 +15016,17 @@
         // On touch/narrow screens the right dict panel overlays the reader, so
         // collapse it once a result is opened to reveal the entry.
         if (isMobileBrowser()) toggleDictSidebar(false);
+      });
+      // 鍵盤：清單內 ↑↓ 在結果（與辭典分組標題）之間移動，第一筆再往上回到搜尋框
+      dictResults.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const items = dictKeyNavItems();
+        const i = items.indexOf(document.activeElement);
+        if (i < 0) return;
+        e.preventDefault();
+        const next = items[i + (e.key === 'ArrowDown' ? 1 : -1)];
+        if (next) { next.focus(); next.scrollIntoView({ block: 'nearest' }); }
+        else if (e.key === 'ArrowUp') $('dictSearchInput')?.focus();
       });
       // Per-page scroll memory: record the current page's scroll offset as the user
       // scrolls (also mirrored into state.dictFulltextScrollTop on tab switch).
