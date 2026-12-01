@@ -715,6 +715,21 @@
   // ── DOM Helpers ───────────────────────────────────────────
   const $ = (id) => document.getElementById(id);
   const $$ = (sel, root) => (root || document).querySelectorAll(sel);
+  /**
+   * 退場動畫（UX 檢查第 4 批）：先加 .is-leaving（style.css 150ms 淡出），時間到才執行 hide()，
+   * 對話框、選單不再瞬間消失。開著「減少動態」、或元素本來就看不到時立刻 hide()。
+   * 退場途中又被打開：打開的地方先呼叫 cancelLeave(el)，排好的 hide() 就不會執行。
+   */
+  const LEAVE_MS = 150;
+  const isLeaving = (el) => !!el && el.classList.contains('is-leaving');
+  const cancelLeave = (el) => { if (!el) return; el._leaveToken = (el._leaveToken || 0) + 1; el.classList.remove('is-leaving'); };
+  const animateOut = (el, hide) => {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!el || reduce || el.hidden || getComputedStyle(el).display === 'none') { cancelLeave(el); hide(); return; }
+    const token = (el._leaveToken = (el._leaveToken || 0) + 1);
+    el.classList.add('is-leaving');
+    setTimeout(() => { if (el._leaveToken !== token) return; el.classList.remove('is-leaving'); hide(); }, LEAVE_MS);
+  };
 
   // ═══════════════════════════════════════════════════════════
   // §1 INIT & BOOT HOOKS (loadSettings, initUI, URL params)
@@ -4092,6 +4107,13 @@
   function renderFileTree() {
     const container = $('fileTree');
     if (!container || !Array.isArray(state.treeData)) return;
+    // 目錄樹逐列進場動畫只在第一次顯示時播：之後重畫（展開資料夾、篩選、開關選單或
+    // 抽屜時切換面板）不再每列重新滑入，免得整棵樹看起來在抖（style.css .tree-settled）
+    if (container.dataset.rendered) container.classList.add('tree-settled');
+    else {
+      container.dataset.rendered = '1';
+      setTimeout(() => container.classList.add('tree-settled'), 400);
+    }
     const sorted = sortTreeNodes(state.treeData, state.fileSort);
     const terms = parseSidebarFilterTerms(state.fileTreeFilter);
     const isFiltering = terms.length > 0;
@@ -11661,6 +11683,7 @@
     const rr = !ttsRt.active && state.currentFile ? ttsResumeOf(state.currentFile) : null;
     rs.hidden = !rr;
     if (rr) $('ttsMenuResumeSub').textContent = `從「${rr.text || ''}」開始・${ttsAgo(rr.at)}`;
+    cancelLeave(menu);
     menu.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
     const r = btn.getBoundingClientRect();
@@ -11690,8 +11713,8 @@
 
   function closeTtsStartMenu(refocus) {
     const menu = $('ttsStartMenu'); const btn = $('ttsStartBtn');
-    if (!menu || menu.hidden) return;
-    menu.hidden = true;
+    if (!menu || menu.hidden || isLeaving(menu)) return;
+    animateOut(menu, () => { menu.hidden = true; });
     btn.setAttribute('aria-expanded', 'false');
     if (refocus) btn.focus();
   }
@@ -11739,7 +11762,7 @@
     const btn = $('ttsStartBtn'); const menu = $('ttsStartMenu');
     if (!btn || !menu) return;
     btn.addEventListener('pointerdown', () => { ttsRt.menuRange = ttsSelectionRangeInBody(); });
-    btn.addEventListener('click', () => { hideTtsHint(true); if (menu.hidden) { const keep = ttsRt.menuRange; openTtsStartMenu(false); ttsRt.menuRange = ttsRt.menuRange || keep; } else closeTtsStartMenu(true); });
+    btn.addEventListener('click', () => { hideTtsHint(true); if (menu.hidden || isLeaving(menu)) { const keep = ttsRt.menuRange; openTtsStartMenu(false); ttsRt.menuRange = ttsRt.menuRange || keep; } else closeTtsStartMenu(true); });
     btn.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openTtsStartMenu(e.key === 'ArrowUp'); }
     });
@@ -11753,7 +11776,7 @@
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTtsStartMenu(true); }
       else if (e.key === 'Tab') closeTtsStartMenu(false);
     });
-    document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) closeTtsStartMenu(false); }, true);
+    document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !isLeaving(menu) && !menu.contains(e.target) && !btn.contains(e.target)) closeTtsStartMenu(false); }, true);
     window.addEventListener('resize', () => closeTtsStartMenu(false));
   }
 
@@ -15375,6 +15398,7 @@
       if (vaultBtn) vaultBtn.style.display = 'none';
     }
 
+    cancelLeave($('userSettingsOverlay'));
     $('userSettingsOverlay').style.display = 'flex';
     document.body.classList.add('modal-open');
   }
@@ -15420,8 +15444,10 @@
 
   function closeUserSettingsModal() {
     const overlay = $('userSettingsOverlay');
-    if (overlay) overlay.style.display = 'none';
-    document.body.classList.remove('modal-open');
+    animateOut(overlay, () => {
+      if (overlay) overlay.style.display = 'none';
+      document.body.classList.remove('modal-open');
+    });
   }
 
   function closeAdminModal(force = false) {
@@ -20746,7 +20772,7 @@
 
   function isUserMenuOpen() {
     const panel = $('userMenuPanel');
-    return !!panel && !panel.hidden;
+    return !!panel && !panel.hidden && !isLeaving(panel);
   }
 
   function userMenuItems() {
@@ -20760,6 +20786,7 @@
     updateUserMenu();
     updateUserMenuScript();
     updateUserMenuTheme(state.currentTheme || document.documentElement.getAttribute('data-theme'));
+    cancelLeave(panel);
     panel.hidden = false;
     $('userMenuBtn').setAttribute('aria-expanded', 'true');
     const items = userMenuItems();
@@ -20769,8 +20796,8 @@
 
   function closeUserMenu(returnFocus = false) {
     const panel = $('userMenuPanel');
-    if (!panel || panel.hidden) return;
-    panel.hidden = true;
+    if (!panel || panel.hidden || isLeaving(panel)) return;
+    animateOut(panel, () => { panel.hidden = true; });
     $('userMenuBtn').setAttribute('aria-expanded', 'false');
     if (returnFocus) $('userMenuBtn').focus({ preventScroll: true });
   }
@@ -21260,6 +21287,7 @@
   function openOverlay(id) {
     const el = $(id);
     if (!el) return;
+    cancelLeave(el);
     el.style.display = 'flex';
     document.body.classList.add('modal-open');
   }
@@ -21267,9 +21295,11 @@
   function closeOverlay(id) {
     const el = $(id);
     if (!el) return;
-    el.style.display = 'none';
-    const anyOpen = Array.from(document.querySelectorAll('.modal-overlay')).some(o => o.style.display === 'flex');
-    if (!anyOpen) document.body.classList.remove('modal-open');
+    animateOut(el, () => {
+      el.style.display = 'none';
+      const anyOpen = Array.from(document.querySelectorAll('.modal-overlay')).some(o => o.style.display === 'flex');
+      if (!anyOpen) document.body.classList.remove('modal-open');
+    });
   }
 
   const OAUTH_ERRORS = {
