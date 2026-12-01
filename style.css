@@ -2012,6 +2012,8 @@ section.chunk.chunk-error {
 }
 
 .home-word-alt {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   min-height: 40px;
   padding: 7px 18px;
   background: var(--bg-primary);
@@ -2503,13 +2505,18 @@ section.chunk.chunk-error {
 
 .home-columns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr)：欄寬不被裡面最長的一行（如很長的經名）撐開，手機上才不會整欄超出畫面被切掉 */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 48px;
   margin-top: 40px;
 }
 
+.home-columns > * {
+  min-width: 0;
+}
+
 .home-columns.single {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 兩欄標題同高、同一條細線，左右對齊 */
@@ -2546,6 +2553,8 @@ section.chunk.chunk-error {
   color: var(--bold-color);
   cursor: pointer;
   text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .home-word-head:hover {
@@ -2605,9 +2614,13 @@ section.chunk.chunk-error {
 }
 
 .home-rec-list .suggest-item-name {
+  min-width: 0;
   font-size: calc(14.5px * var(--ui-font-scale, 1));
   font-weight: 400;
   letter-spacing: 0.02em;
+  /* 首頁經名完整顯示，太長就換行，不用 … 截斷 */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .home-rec-list .suggest-item:hover,
@@ -2668,7 +2681,7 @@ section.chunk.chunk-error {
   }
 
   .home-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 36px;
     margin-top: 32px;
   }
