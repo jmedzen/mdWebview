@@ -558,6 +558,11 @@ body,
   min-width: 0;
 }
 
+/* 手機：開著經文時點標題膠囊打開本頁大綱 */
+.header-active-file.is-toc-trigger { cursor: pointer; }
+.header-active-file.is-toc-trigger:active { background-color: var(--active-bg); }
+.header-active-file.is-toc-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .header-active-file.theme-updating,
 .header-active-file.theme-updating * {
   transition: none !important;
@@ -1244,6 +1249,25 @@ body,
   box-sizing: border-box;
   flex-shrink: 0;
 }
+
+/* 「只搜本頁」：全文搜尋框下方，改成在目前經文裡找（UX 第 5 批） */
+.search-this-page-btn {
+  align-self: flex-end;
+  margin: -2px 1% 8px auto;
+  padding: 4px 12px;
+  min-height: 32px;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: calc(var(--sidebar-font-size) * 0.9);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.search-this-page-btn:hover { color: var(--accent); border-color: var(--accent); }
+.search-this-page-btn[hidden] { display: none; }
+@media (pointer: coarse) { .search-this-page-btn { min-height: 44px; } }
 
 .search-input {
   flex: 1;
