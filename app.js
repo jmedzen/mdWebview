@@ -17785,8 +17785,9 @@
     // 分頁裡還有沒儲存的欄位時不重新載入，否則伺服器的舊值會蓋掉使用者剛改的內容。
     if ((paneChanged || opts.reload) && !adminPaneHasDirty(paneKey)) runAdminPaneLoader(paneKey);
     if (opts.focus && isAdminNarrow()) {
-      const back = $('adminBackBtn');
-      if (back) back.focus({ preventScroll: true });
+      // 手機進到分頁：焦點放在頁面標題，螢幕閱讀器先讀頁名；返回鈕就在它前面一格
+      const title = $('adminPageTitle');
+      if (title) title.focus({ preventScroll: true });
     }
   }
 
@@ -23605,6 +23606,9 @@
         // 等打開它的程式把內容與焦點準備好，再判斷要不要接手
         setTimeout(() => {
           if (!isOpen(el) || el.contains(document.activeElement)) return;
+          // 後台：焦點放在頁面標題（讀出「總覽」等），不要一打開就把關閉鈕框起來（UX 第 7 批）
+          const titleTarget = el.id === 'adminSettingsOverlay' ? $('adminPageTitle') : null;
+          if (titleTarget && titleTarget.getClientRects().length) { titleTarget.focus({ preventScroll: true }); return; }
           const first = focusables(el)[0];
           if (first) first.focus({ preventScroll: true });
           else { if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }

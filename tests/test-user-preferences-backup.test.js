@@ -15,8 +15,8 @@ describe('使用者自定義偏好設定與備份還原功能測試 (User Prefer
   const appJsContent = fs.readFileSync(appJsPath, 'utf8');
 
   test('1. index.html UI 結構完整性驗證', () => {
-    // 檢查分頁標籤是否更新為「💾 備份與管理」
-    assert.match(htmlContent, /data-tab="system"[^>]*>💾 備份與管理<\/button>/, '分頁按鈕應顯示 💾 備份與管理');
+    // 檢查分頁標籤為「備份與管理」（圖示改為線條 SVG，UX 第 7 批）
+    assert.match(htmlContent, /data-tab="system"[^>]*>(?:<svg[^>]*>.*?<\/svg>)?備份與管理<\/button>/, '分頁按鈕應顯示 備份與管理');
 
     // 檢查 pane-system 內部是否有 userBackupBox
     assert.match(htmlContent, /id="userBackupBox"/, 'pane-system 內必須包含 #userBackupBox');
