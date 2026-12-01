@@ -201,7 +201,7 @@ function fnSource(name) {
 
 describe('首頁：搜尋與書架', () => {
   // eslint-disable-next-line no-new-func
-  const h = new Function(['bookSlipTitle', 'bookTone', 'homeSearchKey', 'homeTitleMatches'].map(fnSource).join('\n')
+  const h = new Function(['bookSlipTitle', 'bookTone', 'halfwidthAlnum', 'homeSearchKey', 'homeSubsequenceSpan', 'homeTitleMatches'].map(fnSource).join('\n')
     + '\nreturn { bookSlipTitle, bookTone, homeSearchKey, homeTitleMatches };')();
 
   test('題簽取書名號內的經名；沒有書名號時去掉經號', () => {
@@ -226,6 +226,26 @@ describe('首頁：搜尋與書架', () => {
     assert.deepEqual(h.homeTitleMatches(files, '般若 心經').map(f => f.name), ['T0251《般若波羅蜜多心經》']);
     assert.deepEqual(h.homeTitleMatches(files, '《瑜伽》').map(f => f.name), ['T1579《瑜伽師地論》']);
     assert.deepEqual(h.homeTitleMatches(files, '  '), []);
+  });
+
+  test('經名簡稱：字依序出現也算（金剛經 → 金剛般若波羅蜜經），排在完全相符的後面', () => {
+    const files = [
+      { name: 'T0235《金剛般若波羅蜜經》', folder: '03般若部類' },
+      { name: 'T0251《般若波羅蜜多心經》', folder: '03般若部類' },
+      { name: 'X0001《金剛經疏》', folder: '續藏' },
+      { name: 'T0262《妙法蓮華經》', folder: '09法華部類' }
+    ].map(f => ({ ...f, path: f.name + '.md', key: h.homeSearchKey(f.name + ' ' + f.folder) }));
+    assert.deepEqual(h.homeTitleMatches(files, '金剛經').map(f => f.name), ['X0001《金剛經疏》', 'T0235《金剛般若波羅蜜經》']);
+    assert.deepEqual(h.homeTitleMatches(files, '法華經').map(f => f.name), ['T0262《妙法蓮華經》']);
+    // 兩個字不做依序比對，免得太多雜訊
+    assert.deepEqual(h.homeTitleMatches(files, '金經').map(f => f.name), []);
+  });
+
+  test('全形英數轉半形：Ｔ０２３５ 找得到 T0235', () => {
+    const files = [{ name: 'T0235《金剛般若波羅蜜經》', folder: '' }]
+      .map(f => ({ ...f, path: 'a.md', key: h.homeSearchKey(f.name) }));
+    assert.equal(h.homeTitleMatches(files, 'Ｔ０２３５').length, 1);
+    assert.equal(h.homeSearchKey('ＲＵ'), 'ru');
   });
 
   test('首頁有搜尋框、隨手翻一卷、我的書架', () => {

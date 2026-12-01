@@ -2680,21 +2680,55 @@
     return out;
   }
 
-  /** 比對用：去掉書名號、空白、標點，英數轉小寫。 */
-  function homeSearchKey(s) {
-    return String(s || '').toLowerCase().replace(/[《》〈〉「」『』（）()\[\]\s，。、；：·‧_\-]/g, '');
+  /** 全形英數字（Ａ－Ｚ、ａ－ｚ、０－９）轉半形；中文標點不動，經文裡的「！」照樣比對得到。 */
+  function halfwidthAlnum(s) {
+    return String(s || '').replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
   }
 
-  /** 經名比對：每個詞都要出現；經名開頭相符、名稱較短的排前面。 */
+  /** 比對用：全形英數轉半形，去掉書名號、空白、標點，英數轉小寫。 */
+  function homeSearchKey(s) {
+    return halfwidthAlnum(s).toLowerCase().replace(/[《》〈〉「」『』（）()\[\]\s，。、；：·‧_\-]/g, '');
+  }
+
+  /**
+   * 簡稱比對：詞裡的字依序出現在經名裡（金剛經 → 金剛般若波羅蜜經）。
+   * 至少 3 個字、第一個字要對上，且中間跳過的字不超過 8 個，避免「如是我」之類亂配。
+   */
+  function homeSubsequenceSpan(hay, term) {
+    if (term.length < 3) return -1;
+    let best = -1;
+    for (let start = hay.indexOf(term[0]); start >= 0; start = hay.indexOf(term[0], start + 1)) {
+      let pos = start;
+      let ok = true;
+      for (let i = 1; i < term.length; i++) {
+        pos = hay.indexOf(term[i], pos + 1);
+        if (pos < 0) { ok = false; break; }
+      }
+      if (!ok) break;
+      const span = pos - start + 1;
+      if (span - term.length <= 8 && (best < 0 || span < best)) best = span;
+    }
+    return best;
+  }
+
+  /** 經名比對：每個詞都要出現（或依序出現，排後面）；經名開頭相符、名稱較短的排前面。 */
   function homeTitleMatches(files, query, limit = 6) {
     const terms = String(query || '').trim().split(/\s+/).map(homeSearchKey).filter(Boolean);
     if (!terms.length) return [];
     const scored = [];
     for (const f of files) {
-      if (!terms.every(t => f.key.includes(t))) continue;
       const nameKey = homeSearchKey(f.name);
+      let loose = 0;
+      const ok = terms.every((t) => {
+        if (f.key.includes(t)) return true;
+        const span = homeSubsequenceSpan(nameKey, t);
+        if (span < 0) return false;
+        loose += 2000 + span;
+        return true;
+      });
+      if (!ok) continue;
       const titleKey = homeSearchKey(bookSlipTitle(f.name));
-      let score = nameKey.length;
+      let score = nameKey.length + loose;
       if (titleKey.startsWith(terms[0])) score -= 1000;
       else if (nameKey.includes(terms[0])) score -= 500;
       scored.push([score, f]);
@@ -4273,6 +4307,21 @@
     }
   }
 
+  // 手機上開著經文時，標題膠囊可點（打開本頁大綱）：給它按鈕角色與名稱。
+  function syncActivePillRole(indicator, hasFile) {
+    const on = hasFile && isNarrowView();
+    if (on) {
+      indicator.setAttribute('role', 'button');
+      indicator.tabIndex = 0;
+      indicator.setAttribute('aria-label', `本頁大綱：${indicator.textContent.trim()}`);
+    } else {
+      indicator.removeAttribute('role');
+      indicator.removeAttribute('tabindex');
+      indicator.removeAttribute('aria-label');
+    }
+    indicator.classList.toggle('is-toc-trigger', on);
+  }
+
   function updateActiveFileUI(filePath, meta) {
     const indicator = $('headerActiveFile');
     if (!indicator) return;
@@ -4297,6 +4346,9 @@
       indicator.innerHTML = html;
       indicator.title = `當前${isDict ? '辭典' : '經論'}: ${displayPath}`;
     }
+    syncActivePillRole(indicator, !!filePath);
+    const thisPageBtn = $('searchThisPageBtn');
+    if (thisPageBtn) thisPageBtn.hidden = !filePath;
   }
 
   /** 展開某個樹節點列的所有上層資料夾，讓它在檔案樹中可見。 */
@@ -7644,6 +7696,23 @@
     } else {
       backdrop.classList.remove('active');
     }
+  }
+
+  function isNarrowView() {
+    return isMobileBrowser() || window.innerWidth <= 768;
+  }
+
+  /** 打開側欄（手機為抽屜）並切到指定分頁：files／search／toc… */
+  function openSidebarTab(name) {
+    const sidebar = $('sidebar');
+    if (sidebar && sidebar.classList.contains('collapsed')) {
+      sidebar.classList.remove('collapsed');
+      state.sidebarCollapsed = false;
+    }
+    if (isNarrowView() && state.dictSidebarOpen) toggleDictSidebar(false);
+    updateSidebarBackdrop();
+    const tab = $('sidebarTab-' + name);
+    if (tab) tab.click();
   }
 
   function closeMobileSidebars() {
@@ -14463,15 +14532,60 @@
     $('pageSearchClose').addEventListener('click', closePageSearch);
 
     // ── Header Page Search Button ──
+    // 手機（≤768）：標題列放大鏡打開全文搜尋，搜尋框下方「只搜本頁」再切回頁內搜尋；
+    // 桌機側欄的搜尋分頁一直在，放大鏡維持頁內搜尋。Ctrl+F 永遠是頁內搜尋。
     const headerSearchBtn = $('headerPageSearchBtn');
+    const syncHeaderSearchLabel = () => {
+      if (!headerSearchBtn) return;
+      const label = isNarrowView() ? '全文搜尋' : '頁內搜尋';
+      headerSearchBtn.title = isNarrowView() ? label : `${label} (Cmd+F / Ctrl+F)`;
+      headerSearchBtn.setAttribute('aria-label', label);
+      const pill = $('headerActiveFile');
+      if (pill) syncActivePillRole(pill, !!state.currentFile);
+    };
+    syncHeaderSearchLabel();
+    window.addEventListener('resize', debounce(syncHeaderSearchLabel, 150));
     if (headerSearchBtn) {
       headerSearchBtn.addEventListener('click', () => {
+        if (isNarrowView()) {
+          const searchOpen = !$('sidebar')?.classList.contains('collapsed') && state.sidebarTab === 'search';
+          if (searchOpen) closeMobileSidebars();
+          else openSidebarTab('search');
+          return;
+        }
         const bar = $('pageSearchBar');
         if (bar && bar.classList.contains('visible')) {
           closePageSearch();
         } else {
           openPageSearch();
         }
+      });
+    }
+
+    // 「只搜本頁」：把全文搜尋框的字帶到頁內搜尋（手機先收起抽屜）。只在開著經文時顯示。
+    $('searchThisPageBtn')?.addEventListener('click', () => {
+      const q = ($('globalSearchInput')?.value || '').trim();
+      if (isNarrowView()) closeMobileSidebars();
+      openPageSearch();
+      if (q) {
+        const input = $('pageSearchInput');
+        input.value = q;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+
+    // 手機：點標題膠囊（經名）直接打開本頁大綱，少按一次 ☰ → 大綱。
+    const activePillEl = $('headerActiveFile');
+    if (activePillEl) {
+      const openTocFromPill = () => {
+        if (!isNarrowView() || !state.currentFile) return;
+        const tocOpen = !$('sidebar')?.classList.contains('collapsed') && state.sidebarTab === 'toc';
+        if (tocOpen) closeMobileSidebars();
+        else openSidebarTab('toc');
+      };
+      activePillEl.addEventListener('click', openTocFromPill);
+      activePillEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTocFromPill(); }
       });
     }
 
