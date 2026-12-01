@@ -5,7 +5,7 @@
  * 帶刪除時間）。同一路徑在各處的版本中，時間戳最大者勝（last-write-wins），
  * 與裝置、順序、重送次數都無關，因此多次合併的結果一致（可交換、冪等）。
  *
- * 線上格式：{ path, title, updatedAt, deleted?, pct?, line? }（書籤與歷程都帶閱讀進度 pct、line）
+ * 線上格式：{ path, title, updatedAt, deleted?, pct?, line?, a? }（a：書籤閱讀位置的定位資料 { off, q, pre, suf }；書籤與歷程都帶閱讀進度 pct、line）
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -16,6 +16,7 @@
   const LIMITS = {
     maxPathLength: 500,
     maxTitleLength: 200,
+    maxAnchorText: 40,         // 書籤定位文字（行首原文、前後文）各最多幾個字
     maxItemsPerRequest: 500,   // 每次請求、每種資料最多幾筆
     maxBookmarks: 2000,        // 每個帳號
     maxHistory: 200,           // 伺服器保留的歷程筆數（畫面只顯示最近 20 筆）
@@ -38,6 +39,20 @@
     return Math.min(Math.floor(n), now + LIMITS.maxClockSkewMs);
   }
 
+  /** 書籤的閱讀位置定位資料（行首幾個字與前後文，已去標點）。不合格式回傳 null。 */
+  function cleanAnchor(a) {
+    if (!a || typeof a !== 'object' || typeof a.q !== 'string') return null;
+    const q = a.q.slice(0, LIMITS.maxAnchorText);
+    if (q.length < 4) return null;
+    const off = Number(a.off);
+    return {
+      off: Number.isFinite(off) && off >= 0 ? Math.floor(off) : 0,
+      q,
+      pre: typeof a.pre === 'string' ? a.pre.slice(0, LIMITS.maxAnchorText) : '',
+      suf: typeof a.suf === 'string' ? a.suf.slice(0, LIMITS.maxAnchorText) : ''
+    };
+  }
+
   /**
    * 整理一筆來自外部的線上資料。無效時回傳 null。
    * @param {'bookmark'|'history'} kind
@@ -54,6 +69,10 @@
       item.pct = Number.isFinite(pct) ? Math.max(0, Math.min(100, Math.round(pct))) : null;
       const line = raw.line == null ? NaN : Number(raw.line);
       item.line = Number.isFinite(line) && line > 0 ? Math.floor(line) : null;
+    }
+    if (kind === 'bookmark') {
+      const a = cleanAnchor(raw.a);
+      if (a) item.a = a;
     }
     return item;
   }
@@ -106,5 +125,5 @@
     return out;
   }
 
-  return { LIMITS, cleanPath, cleanTs, normalizeWireItem, mergeRemote, pruneTombs };
+  return { LIMITS, cleanAnchor, cleanPath, cleanTs, normalizeWireItem, mergeRemote, pruneTombs };
 });

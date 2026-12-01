@@ -5851,7 +5851,7 @@
           endContentLoading();
           updateCachedLineAnchors(el);
           if (scrollToLineNum) {
-            setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
+            setTimeout(() => scrollToLine(resolveBookmarkLine(filePath, scrollToLineNum), highlightQuery, searchMode), 80);
           } else {
             content.scrollTop = 0;
           }
@@ -5916,7 +5916,7 @@
       endContentLoading();
 
       if (scrollToLineNum) {
-        setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
+        setTimeout(() => scrollToLine(resolveBookmarkLine(filePath, scrollToLineNum), highlightQuery, searchMode), 80);
       } else {
         content.scrollTop = 0;
       }
@@ -9937,6 +9937,7 @@
       const w = { path, title: it.fileName || '', updatedAt: it.ts };
       w.pct = typeof it.pct === 'number' ? it.pct : null;
       w.line = it.line || null;
+      if (isB && it.a) w.a = it.a;
       return w;
     }
     if (tomb) return { path, title: '', updatedAt: tomb, deleted: true };
@@ -10009,6 +10010,7 @@
     if (isB) {
       base.time = new Date(w.updatedAt).toLocaleDateString(activeLocale());
       if (typeof w.pct === 'number') { base.pct = w.pct; base.line = w.line || null; }
+      if (w.a) base.a = w.a;
     } else {
       base.time = new Date(w.updatedAt).toLocaleString(activeLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       if (typeof w.pct === 'number') { base.pct = w.pct; base.line = w.line || null; }
@@ -10239,12 +10241,45 @@
     renderRecentFilesList();
   }
 
+  /** 目前開著的這一篇、第 line 行的閱讀位置定位資料；大檔（分段載入）或取不到時回傳 null。 */
+  function readingAnchorForLine(filePath, line) {
+    if (!HL || !line || filePath !== state.currentFile || isVirtualMode()) return null;
+    const body = $('markdownBody');
+    if (!body) return null;
+    const idx = buildHighlightTextIndex(body);
+    // 簡體顯示時文字節點可能被切開，不記
+    if (idx.conv || !idx.text) return null;
+    return HL.makeReadingAnchor(idx.text, idx.lineStarts, line);
+  }
+
+  /**
+   * 開啟檔案前要跳到 line 時：若這個行號正是某本書籤記的位置、且帶有定位文字，
+   * 就用文字在目前的經文裡重新找，經文改過行數或標點時仍回到原處。找不到沿用原行號。
+   */
+  function resolveBookmarkLine(filePath, line) {
+    try {
+      if (!HL || !line) return line;
+      const bm = (state.bookmarks || []).find(b => b.filePath === filePath);
+      if (!bm || !bm.a || bm.line !== line || isVirtualMode()) return line;
+      const body = $('markdownBody');
+      if (!body) return line;
+      const idx = buildHighlightTextIndex(body);
+      if (idx.conv || !idx.text) return line;
+      const found = HL.resolveReadingLine(idx.text, idx.lineStarts, bm, bm.a);
+      if (found && found !== line) log.info(`書籤位置已依文字重新定位：第 ${line} 行 → 第 ${found} 行`);
+      return found || line;
+    } catch (_) { return line; }
+  }
+
   /** 把目前讀到的位置（百分比、行號）記在最近閱讀那一筆上，給「書籤與歷程」顯示與跳回。 */
   function updateRecentProgress(filePath, pct, line) {
     const bm = (state.bookmarks || []).find(i => i.filePath === filePath);
     if (bm && !(bm.pct === pct && bm.line === (line || null))) {
       bm.pct = pct;
       bm.line = line || null;
+      // 記下這一行開頭的字，經文日後修改（含改標點）時用來找回位置
+      const a = readingAnchorForLine(filePath, line);
+      if (a) bm.a = a; else delete bm.a;
       bm.ts = Date.now();
       persistLibrary('b', { progressOnly: true });
       if (isLibraryOpen() && libraryUi.tab === 'bookmarks') renderLibrary();
