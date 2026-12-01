@@ -4,6 +4,7 @@ const http = require('http');
 const { server, terminateWorkerPools, resetTreeWatcher, resetDictWatcher, resetConfigWatcher, clearSitemapCache, SITEMAP_CACHE_TTL_MS } = require('../server.js');
 const { apiRateLimits } = require('../lib/auth.js');
 const accountsDb = require('../lib/db.js');
+const { skipUnlessCorpus } = require('./helpers/corpus');
 
 // 在帳號資料庫建立一位管理員與一個 session，回傳可放進 X-Admin-Token 的 token 與清除函式。
 function createAdminSession(token) {
@@ -85,7 +86,7 @@ describe('HTTP 伺服器與 REST API 整合測試', () => {
     assert.ok(res.body.includes('window.__APP_CONFIG__'), '應注入 APP_CONFIG 腳本');
   });
 
-  test('GET /api/tree 取得經文檔案樹', async () => {
+  test('GET /api/tree 取得經文檔案樹', { skip: skipUnlessCorpus() }, async () => {
     const res = await request('/api/tree');
     assert.equal(res.statusCode, 200);
     assert.ok(res.headers['content-type'].includes('application/json'));

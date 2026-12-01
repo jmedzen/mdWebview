@@ -101,7 +101,7 @@ describe('朗讀播放器的無障礙語意', () => {
     assert.match(ttsSection, /on\('ttsMoreBtn', 'click'[^\n]*settingsTab-tts/);
     const pane = html.slice(html.indexOf('id="pane-tts"'), html.indexOf('<!-- Tab 2: 推薦經論'));
     for (const id of ['settingTtsContinue', 'settingTtsFollow', 'settingTtsShortcuts', 'settingTtsSelContinue', 'settingTtsExact', 'settingTtsSleep']) assert.match(pane, new RegExp(`id="${id}"`), id);
-    assert.match(html, /data-tab="tts" id="settingsTab-tts" role="tab" aria-controls="pane-tts">🔊 朗讀</);
+    assert.match(html, /data-tab="tts" id="settingsTab-tts" role="tab" aria-controls="pane-tts">(?:<svg[^>]*>.*?<\/svg>)?朗讀</);
     assert.match(css, /body:not\(\.tts-enabled\) \.tts-settings-tab \{ display: none; \}|body:not\(\.tts-enabled\) #ttsSettings, body:not\(\.tts-enabled\) \.tts-settings-tab \{ display: none; \}/);
     // 同一件事全站同一句話
     assert.equal((html.match(/大字全螢幕，跟著念/g) || []).length, 2);
@@ -433,7 +433,7 @@ describe('入口與互動（2026-11-16 體驗審計第三批）', () => {
     const acts = [...menu.matchAll(/data-tts-act="(\w+)"/g)].map(m => m[1]);
     assert.deepEqual(acts.slice(0, 3), ['toggle', 'here', 'resume'], '朗讀中第一項是暫停／繼續；沒在讀時第一項是從這裡讀');
     assert.match(ttsSection, /const label = `朗讀選單\$\{st\}`;/);
-    assert.match(ttsSection, /btn\.addEventListener\('click', \(\) => \{ hideTtsHint\(true\); if \(menu\.hidden\)/);
+    assert.match(ttsSection, /btn\.addEventListener\('click', \(\) => \{ hideTtsHint\(true\); if \(menu\.hidden(?: \|\| isLeaving\(menu\))?\)/);
     assert.match(ttsSection, /e\.key === 'Escape'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); closeTtsStartMenu\(true\);/);
     assert.match(ttsSection, /if \(e\.code === 'KeyR'\) \{ e\.preventDefault\(\); if \(state\.currentFile \|\| ttsRt\.active\) ttsTogglePlay\(\); \}/, 'Alt+R 仍可直接開始／暫停');
   });

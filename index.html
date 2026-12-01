@@ -122,10 +122,8 @@
             <path fill-rule="evenodd" d="M11.5 7a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z"/>
           </svg>
         </button>
-        <button id="dictToggleBtn" class="control-btn dict-toggle-btn" title="辭典查詢" style="display:none">
-          <svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor">
-            <path d="M448 360V24c0-13.3-10.7-24-24-24H96C43 0 0 43 0 96v320c0 53 43 96 96 96h328c13.3 0 24-10.7 24-24v-16c0-7.5-3.5-14.3-8.9-18.7-4.2-15.4-4.2-59.3 0-74.7 5.4-4.3 8.9-11.1 8.9-18.6zM128 134c0-3.3 2.7-6 6-6h212c3.3 0 6 2.7 6 6v20c0 3.3-2.7 6-6 6H134c-3.3 0-6-2.7-6-6v-20zm0 64c0-3.3 2.7-6 6-6h212c3.3 0 6 2.7 6 6v20c0 3.3-2.7 6-6 6H134c-3.3 0-6-2.7-6-6v-20z"/>
-          </svg>
+        <button id="dictToggleBtn" class="control-btn dict-toggle-btn" title="辭典查詢" aria-label="辭典查詢" style="display:none">
+          <span class="dict-glyph" aria-hidden="true">辭</span>
         </button>
         <!--
           右上角整合選單：帳號狀態、繁簡顯示、主題、偏好設定、我的帳號、後台、登出。
@@ -168,14 +166,14 @@
             <div class="user-menu-row">
               <span class="user-menu-label">主題</span>
               <div class="user-menu-themes" id="userMenuThemeGroup" role="group" aria-label="閱讀主題">
-                <button type="button" class="user-menu-theme" data-value="obsidian-light" aria-pressed="false" title="霧灰 Mist" aria-label="霧灰 Mist"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="paper" aria-pressed="false" title="素紙 Paper" aria-label="素紙 Paper"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="moon" aria-pressed="false" title="月白 Moon" aria-label="月白 Moon"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="bamboo" aria-pressed="false" title="竹青 Bamboo" aria-label="竹青 Bamboo"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="zen" aria-pressed="false" title="禪風 Zen" aria-label="禪風 Zen"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="obsidian-dark" aria-pressed="false" title="夜藍 Night" aria-label="夜藍 Night"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="solarized" aria-pressed="false" title="苔夜 Moss" aria-label="苔夜 Moss"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="gruvbox" aria-pressed="false" title="Gruvbox" aria-label="Gruvbox"><span class="swatch"></span></button>
+                <button type="button" class="user-menu-theme" data-value="obsidian-light" aria-pressed="false" title="霧灰 Mist" aria-label="霧灰 Mist"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">霧灰</span></button>
+                <button type="button" class="user-menu-theme" data-value="paper" aria-pressed="false" title="素紙 Paper" aria-label="素紙 Paper"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">素紙</span></button>
+                <button type="button" class="user-menu-theme" data-value="moon" aria-pressed="false" title="月白 Moon" aria-label="月白 Moon"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">月白</span></button>
+                <button type="button" class="user-menu-theme" data-value="bamboo" aria-pressed="false" title="竹青 Bamboo" aria-label="竹青 Bamboo"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">竹青</span></button>
+                <button type="button" class="user-menu-theme" data-value="zen" aria-pressed="false" title="禪風 Zen" aria-label="禪風 Zen"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">禪風</span></button>
+                <button type="button" class="user-menu-theme" data-value="obsidian-dark" aria-pressed="false" title="夜藍 Night" aria-label="夜藍 Night"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">夜藍</span></button>
+                <button type="button" class="user-menu-theme" data-value="solarized" aria-pressed="false" title="苔夜 Moss" aria-label="苔夜 Moss"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">苔夜</span></button>
+                <button type="button" class="user-menu-theme" data-value="gruvbox" aria-pressed="false" title="Gruvbox" aria-label="Gruvbox"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">Gruvbox</span></button>
               </div>
             </div>
             <div class="user-menu-row">
@@ -188,20 +186,20 @@
             </div>
             <div class="user-menu-sep"></div>
             <button type="button" class="user-menu-item" id="userMenuLibraryBtn" aria-haspopup="dialog" aria-controls="libraryDrawer">
-              <span class="user-menu-item-icon" aria-hidden="true">🔖</span><span>書籤與歷程</span><span class="user-menu-count" id="userMenuLibraryCount"></span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span><span>書籤與歷程</span><span class="user-menu-count" id="userMenuLibraryCount"></span>
             </button>
             <button type="button" class="user-menu-item" id="userMenuSettingsBtn">
-              <span class="user-menu-item-icon" aria-hidden="true">⚙️</span><span>偏好設定</span><small>排版、紀錄、備份</small>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span><span>偏好設定</span><small>排版、紀錄、備份</small>
             </button>
             <button type="button" class="user-menu-item" id="userMenuAccountBtn" hidden>
-              <span class="user-menu-item-icon" aria-hidden="true">👤</span><span>我的帳號</span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>我的帳號</span>
             </button>
             <button type="button" class="user-menu-item" id="userMenuAdminBtn" hidden>
-              <span class="user-menu-item-icon" aria-hidden="true">🛠️</span><span id="userMenuAdminLabel">後台系統設定</span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span id="userMenuAdminLabel">後台系統設定</span>
             </button>
             <div class="user-menu-sep" id="userMenuLogoutSep" hidden></div>
             <button type="button" class="user-menu-item" id="userMenuLogoutBtn" hidden>
-              <span class="user-menu-item-icon" aria-hidden="true">↪</span><span>登出</span>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></span><span>登出</span>
             </button>
           </div>
         </div>
@@ -323,6 +321,7 @@
               </svg>
             </button>
           </div>
+          <button type="button" id="searchThisPageBtn" class="search-this-page-btn" hidden>只搜本頁</button>
           <div class="search-results" id="searchResults">
             <div class="panel-placeholder">
               <span class="panel-placeholder-icon">🔍</span>
@@ -516,6 +515,7 @@
 
         <!-- Loading Overlay -->
         <div class="content-loading" id="contentLoading" style="display:none">
+          <div class="content-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div class="spinner large"></div>
           <span>載入中…</span>
         </div>
@@ -528,29 +528,28 @@
       <aside class="dict-sidebar collapsed" id="dictSidebar" aria-label="辭典">
         <!-- 手機底部抽屜的拉把：點一下在半高／全高之間切換，往下滑收起 -->
         <button type="button" class="dict-sheet-handle" id="dictSheetHandle" aria-label="展開或縮小辭典"><span></span></button>
+        <!-- 上方一列：搜尋框＋辭典選擇（篩選鈕）＋關閉；看釋義時也留著，隨時改查 -->
         <div class="dict-sidebar-header">
-          <div class="dict-sidebar-title">
-            <h3>📖 辭典</h3>
-            <button type="button" class="dict-file-list-toggle" id="dictFileListToggle" title="切換辭典選擇" aria-expanded="false">
-              <svg class="dict-file-list-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
+          <h3 class="dict-sr">辭典</h3>
+          <div class="dict-search-wrap">
+            <svg class="dict-search-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+            <input type="search" id="dictSearchInput" class="dict-search-input" placeholder="輸入詞條…" autocomplete="off" enterkeyhint="search" aria-label="查詢辭典">
+            <button type="button" class="dict-search-clear" id="dictSearchClear" aria-label="清除" title="清除" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
           </div>
-          <button class="dict-sidebar-close" id="dictSidebarClose" title="關閉" aria-label="關閉辭典">✕</button>
+          <button type="button" class="dict-file-list-toggle" id="dictFileListToggle" title="切換辭典選擇" aria-label="切換辭典選擇" aria-expanded="false" aria-controls="dictFileList">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          </button>
+          <button class="dict-sidebar-close" id="dictSidebarClose" title="關閉" aria-label="關閉辭典"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
-        <div class="dict-tabs" id="dictTabs">
-          <button class="dict-tab active" data-mode="prefix">詞條</button>
-          <button class="dict-tab" data-mode="fuzzy">模糊</button>
-          <button class="dict-tab" data-mode="fulltext">全文</button>
+        <div class="dict-tabs" id="dictTabs" role="group" aria-label="查詢模式">
+          <button class="dict-tab active" data-mode="prefix" aria-pressed="true">詞條</button>
+          <button class="dict-tab" data-mode="fuzzy" aria-pressed="false">模糊</button>
+          <button class="dict-tab" data-mode="fulltext" aria-pressed="false">全文</button>
         </div>
         <div class="dict-file-list collapsed" id="dictFileList"></div>
-        <div class="dict-search-wrap">
-          <input type="text" id="dictSearchInput" class="dict-search-input" placeholder="輸入詞條…" autocomplete="off">
-        </div>
         <div class="dict-history" id="dictHistory" hidden></div>
         <div class="dict-results" id="dictResults">
-          <div class="dict-placeholder"><span>📖</span><span>輸入詞條開始查詢</span></div>
+          <div class="dict-placeholder"><span class="dict-ph-ic" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg></span><span>輸入詞條開始查詢</span></div>
         </div>
         <!-- 釋義：點查詢結果後直接在面板裡顯示，經文留在主閱讀區不動 -->
         <div class="dict-entry" id="dictEntry" hidden>
@@ -679,10 +678,10 @@
 
       <!-- Settings Tabs Navigation (Pinned at top) -->
       <div class="settings-tabs-nav" id="userSettingsTabsNav" role="tablist" aria-label="偏好設定分頁">
-        <button type="button" class="settings-tab-btn active" data-tab="appearance" id="settingsTab-appearance" role="tab" aria-controls="pane-appearance">🎨 視覺排版</button>
-        <button type="button" class="settings-tab-btn tts-settings-tab" data-tab="tts" id="settingsTab-tts" role="tab" aria-controls="pane-tts">🔊 朗讀</button>
-        <button type="button" class="settings-tab-btn" data-tab="recommended" id="settingsTab-recommended" role="tab" aria-controls="pane-recommended">🪷 推薦經論</button>
-        <button type="button" class="settings-tab-btn" data-tab="system" id="settingsTab-system" role="tab" aria-controls="pane-system">💾 備份與管理</button>
+        <button type="button" class="settings-tab-btn active" data-tab="appearance" id="settingsTab-appearance" role="tab" aria-controls="pane-appearance"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>視覺排版</button>
+        <button type="button" class="settings-tab-btn tts-settings-tab" data-tab="tts" id="settingsTab-tts" role="tab" aria-controls="pane-tts"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>朗讀</button>
+        <button type="button" class="settings-tab-btn" data-tab="recommended" id="settingsTab-recommended" role="tab" aria-controls="pane-recommended"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>推薦經論</button>
+        <button type="button" class="settings-tab-btn" data-tab="system" id="settingsTab-system" role="tab" aria-controls="pane-system"><svg class="settings-tab-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>備份與管理</button>
       </div>
 
       <div class="settings-menu-body">
@@ -1314,7 +1313,7 @@
           <button type="button" class="admin-back-btn" id="adminBackBtn" aria-label="回到後台選單">‹ 後台</button>
           <div class="admin-page-heading">
             <div class="admin-page-crumb" id="adminPageCrumb"></div>
-            <h2 class="admin-page-title" id="adminPageTitle">後台</h2>
+            <h2 class="admin-page-title" id="adminPageTitle" tabindex="-1">後台</h2>
           </div>
           <button type="button" class="admin-main-close" id="adminMainCloseBtn" title="關閉後台，回到閱讀" aria-label="關閉後台"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M3.72 3.72a.75.75 0 011.06 0L8 6.94l3.22-3.22a.75.75 0 111.06 1.06L9.06 8l3.22 3.22a.75.75 0 11-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 01-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 010-1.06z"/></svg></button>
         </header>
@@ -3483,24 +3482,27 @@
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="here"><span class="tts-menu-title">從這裡讀到結尾</span><span class="tts-menu-sub">從畫面上第一句開始</span></button>
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="resume" hidden><span class="tts-menu-title">從上次位置繼續</span><span class="tts-menu-sub" id="ttsMenuResumeSub"></span></button>
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="section"><span class="tts-menu-title">朗讀本節</span><span class="tts-menu-sub">讀到下一個同級標題為止</span></button>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="sentence"><span class="tts-menu-title">朗讀本句</span><span class="tts-menu-sub" id="ttsMenuSentenceSub">只讀畫面上第一句，讀完就停</span></button>
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="top"><span class="tts-menu-title">從頭朗讀整篇</span></button>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="listen" hidden><span class="tts-menu-title">聽經目錄…</span><span class="tts-menu-sub">常誦經典，依品卷收聽</span></button>
-    <div class="tts-menu-sep" role="separator"></div>
-    <button type="button" role="menuitemcheckbox" aria-checked="false" class="tts-menu-item tts-menu-check" data-tts-act="next" id="ttsMenuNext"><span class="tts-menu-title">讀完接下一篇</span><span class="tts-menu-sub">同一個資料夾的下一篇</span><span class="tts-menu-tick" aria-hidden="true"></span></button>
-    <div class="tts-menu-group" role="group" aria-labelledby="ttsMenuSleepLabel">
-      <span class="tts-menu-label" id="ttsMenuSleepLabel">睡眠計時</span>
-      <div class="tts-menu-chips">
-        <button type="button" role="menuitemradio" aria-checked="true" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="" aria-label="睡眠計時：不設定">關</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="15" aria-label="睡眠計時：15 分鐘">15 分</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="30" aria-label="睡眠計時：30 分鐘">30 分</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="60" aria-label="睡眠計時：60 分鐘">60 分</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="section" aria-label="睡眠計時：讀完本節">本節</button>
+    <button type="button" role="menuitem" class="tts-menu-item tts-menu-more-btn" data-tts-act="more" aria-expanded="false" aria-controls="ttsMenuMore"><span class="tts-menu-title">更多…</span></button>
+    <div class="tts-menu-more" id="ttsMenuMore" role="group" aria-label="更多朗讀選項" hidden>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="sentence"><span class="tts-menu-title">朗讀本句</span><span class="tts-menu-sub" id="ttsMenuSentenceSub">只讀畫面上第一句，讀完就停</span></button>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="listen" hidden><span class="tts-menu-title">聽經目錄…</span><span class="tts-menu-sub">常誦經典，依品卷收聽</span></button>
+      <div class="tts-menu-sep" role="separator"></div>
+      <button type="button" role="menuitemcheckbox" aria-checked="false" class="tts-menu-item tts-menu-check" data-tts-act="next" id="ttsMenuNext"><span class="tts-menu-title">讀完接下一篇</span><span class="tts-menu-sub">同一個資料夾的下一篇</span><span class="tts-menu-tick" aria-hidden="true"></span></button>
+      <div class="tts-menu-group" role="group" aria-labelledby="ttsMenuSleepLabel">
+        <span class="tts-menu-label" id="ttsMenuSleepLabel">睡眠計時</span>
+        <div class="tts-menu-chips">
+          <button type="button" role="menuitemradio" aria-checked="true" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="" aria-label="睡眠計時：不設定">關</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="15" aria-label="睡眠計時：15 分鐘">15 分</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="30" aria-label="睡眠計時：30 分鐘">30 分</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="60" aria-label="睡眠計時：60 分鐘">60 分</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="section" aria-label="睡眠計時：讀完本節">本節</button>
+        </div>
       </div>
+      <div class="tts-menu-sep" role="separator"></div>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="chant"><span class="tts-menu-title">誦經模式</span><span class="tts-menu-sub">大字全螢幕，跟著念</span></button>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="panel"><span class="tts-menu-title">播放面板與設定</span><span class="tts-menu-sub">音色、語速、睡眠計時、離線收聽</span></button>
     </div>
-    <div class="tts-menu-sep" role="separator"></div>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="chant"><span class="tts-menu-title">誦經模式</span><span class="tts-menu-sub">大字全螢幕，跟著念</span></button>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="panel"><span class="tts-menu-title">播放面板與設定</span><span class="tts-menu-sub">音色、語速、睡眠計時、離線收聽</span></button>
   </div>
 
   <!-- 誦經模式（B 方案）：全螢幕大字跟讀。開啟時背景 inert、焦點移入，Esc 或「離開」回到原處 -->

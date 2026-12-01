@@ -30,7 +30,8 @@
   const FULL_LEVELS = 5;       // 前 5 層正常縮排
   const INDENT = 14;
   const DEEP_INDENT = 3;
-  const ROW_HEIGHT = 28;
+  // 觸控裝置每列 44px（點擊範圍至少 44×44，style.css §T 同步）
+  const ROW_HEIGHT = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 44 : 28;
   const JUMP_GAP = 12;         // 跳到某科時，標題頂端與黏性地標列底緣的間距（同 app.js 跳行）
 
   // ───────────── 純函式 ─────────────
