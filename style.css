@@ -14228,3 +14228,29 @@ html.kb-open .admin-palette-box {
 .tts-refresh p { margin: 0 0 6px; }
 .tts-refresh .tts-refresh-words { color: var(--text-secondary); }
 .tts-refresh .account-inline-form { margin-top: 4px; }
+
+/* ── §RM 尊重系統「減少動態」（全站）────────────────────────────
+   上面各段落已有個別的 reduced-motion 規則；這裡補上全站一致的底線：
+   滑動、淡入、目錄逐列進場、抽屜與對話框轉場都直接到終點，
+   無限循環的裝飾動畫只播一次（等於不動）。JS 的平滑捲動由
+   app.js smoothBehavior() 依同一個系統設定改為直接跳到位置。
+   動畫時間用 0.01ms 而不是 0：transitionend／animationend 仍會觸發，
+   依賴這些事件收尾的程式（例如抽屜關閉後隱藏）不受影響。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  /* 載入中的轉圈是必要的狀態提示，保留但放慢 */
+  .spinner,
+  .home-verse-btn:disabled svg {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

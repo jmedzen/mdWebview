@@ -715,6 +715,8 @@
   // ── DOM Helpers ───────────────────────────────────────────
   const $ = (id) => document.getElementById(id);
   const $$ = (sel, root) => (root || document).querySelectorAll(sel);
+  /** 平滑捲動要尊重系統「減少動態」：開著就直接跳到位置（'auto'），否則 'smooth'。 */
+  const smoothBehavior = () => (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
   // ═══════════════════════════════════════════════════════════
   // §1 INIT & BOOT HOOKS (loadSettings, initUI, URL params)
@@ -1541,7 +1543,7 @@
 
     containerEl.scrollTo({
       top: Math.max(0, targetScrollTop),
-      behavior: 'smooth'
+      behavior: smoothBehavior()
     });
 
     // iOS Safari Safety Guard: Force window scrollY back to 0 to prevent header shifting
@@ -3856,7 +3858,7 @@
     const cue = $('homeScrollCue');
     if (cue) cue.addEventListener('click', () => {
       const t = homeBelowTarget();
-      if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (t) t.scrollIntoView({ block: 'start', behavior: smoothBehavior() });
     });
     const randomBtn = $('homeRandom');
     if (randomBtn) randomBtn.addEventListener('click', openRandomScripture);
@@ -4358,7 +4360,7 @@
     }
 
     requestAnimationFrame(() => {
-      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.scrollIntoView({ block: 'center', behavior: smoothBehavior() });
       // 移除後強制 reflow 再加回，連續點同一節點也會重新閃爍
       row.classList.remove('tree-reveal-flash');
       void row.offsetWidth;
@@ -4380,7 +4382,7 @@
 
       // Auto-scroll active file item into view in sidebar
       setTimeout(() => {
-        target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        target.scrollIntoView({ block: 'nearest', behavior: smoothBehavior() });
       }, 100);
     }
   }
@@ -8760,7 +8762,7 @@
       const c = scroller.getBoundingClientRect();
       if (!r || (!r.width && !r.height)) return;
       if (r.top >= c.top + 8 && r.bottom <= c.bottom - 8) return;
-      scroller.scrollBy({ top: r.top - (c.top + c.height * 0.35), behavior: 'smooth' });
+      scroller.scrollBy({ top: r.top - (c.top + c.height * 0.35), behavior: smoothBehavior() });
       return;
     }
     const sheet = $('dictSidebar');
@@ -8771,7 +8773,7 @@
     const sheetTop = window.innerHeight - (sheet.offsetHeight || window.innerHeight * 0.55);
     if (r.top >= headerBottom + 8 && r.bottom <= sheetTop - 12) return;
     const target = headerBottom + Math.max(24, (sheetTop - headerBottom) * 0.3);
-    scroller.scrollBy({ top: r.top - target, behavior: 'smooth' });
+    scroller.scrollBy({ top: r.top - target, behavior: smoothBehavior() });
   }
 
   function setupDictEntryPanel() {
@@ -12147,7 +12149,7 @@
     if (!r || !bar || !scroller || bar.hidden || state.currentFile !== ttsRt.path) return;
     let rect; try { rect = r.getBoundingClientRect(); } catch (_) { return; }
     const top = bar.getBoundingClientRect().top;
-    if (rect.bottom > top - 16) scroller.scrollBy({ top: rect.bottom - top + Math.min(120, top / 3), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (rect.bottom > top - 16) scroller.scrollBy({ top: rect.bottom - top + Math.min(120, top / 3), behavior: smoothBehavior() });
   }
 
   // ── 右上角：喇叭一按就開朗讀選單（第一項＝從這裡讀；朗讀中＝暫停／繼續）；Alt+R 仍可直接開始／暫停 ──
@@ -14891,7 +14893,7 @@
       });
     });
     backToTop.addEventListener('click', () => {
-      contentEl.scrollTo({ top: 0, behavior: 'smooth' });
+      contentEl.scrollTo({ top: 0, behavior: smoothBehavior() });
     });
 
     // ── 浮動膠囊（前一科／後一科、前一條／後一條）對齊閱讀區正中 ──
@@ -14916,7 +14918,7 @@
         const tab = btn.getAttribute('data-tab');
         $$('.settings-tab-btn', $('userSettingsTabsNav')).forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        btn.scrollIntoView({ behavior: smoothBehavior(), inline: 'center', block: 'nearest' });
         $$('.settings-tab-pane', $('userSettingsOverlay')).forEach(pane => {
           pane.style.display = pane.id === `pane-${tab}` ? 'flex' : 'none';
         });
@@ -17699,7 +17701,7 @@
         if (t.account) { closeAdminModal(); openAccountSettings(); return; }
         showAdminPage(t.page);
         const card = document.querySelector(`#adminShell .config-card[data-card="${t.card}"]`);
-        if (card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+        if (card) setTimeout(() => card.scrollIntoView({ behavior: smoothBehavior(), block: 'start' }), 50);
       }));
     }
     const sub = $('ovTodoSub');
@@ -18150,7 +18152,7 @@
     if (!target) return;
     requestAnimationFrame(() => {
       const flash = target.closest('.form-group, .toggle-row, .setup-form') || target;
-      flash.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      flash.scrollIntoView({ behavior: smoothBehavior(), block: 'center' });
       flash.classList.remove('admin-search-flash');
       void flash.offsetWidth;
       flash.classList.add('admin-search-flash');
@@ -21898,7 +21900,7 @@
       const go = () => {
         selectAdminActiveWindow(tile.dataset.window);
         const list = document.querySelector('.admin-active-list');
-        if (list) list.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (list) list.scrollIntoView({ behavior: smoothBehavior(), block: 'nearest' });
       };
       tile.addEventListener('click', go);
       tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -22010,7 +22012,7 @@
     if (!r.ok) { adminNotice('adminUsersNotice', r.data.error || '載入失敗'); return; }
     renderAdminUserDetail(r.data.user);
     box.hidden = false;
-    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    box.scrollIntoView({ behavior: smoothBehavior(), block: 'nearest' });
   }
 
   function renderAdminUserDetail(u) {
@@ -22419,7 +22421,7 @@
     const target = ADMIN_SETUP_TARGETS[id];
     if (target === 'config') {
       showAdminPage('site');
-      setTimeout(() => { const el = $('settingsSiteUrl'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } }, 300);
+      setTimeout(() => { const el = $('settingsSiteUrl'); if (el) { el.scrollIntoView({ behavior: smoothBehavior(), block: 'center' }); el.focus(); } }, 300);
       return;
     }
     const el = $(target);
@@ -22428,7 +22430,7 @@
     if (card && card.dataset.card) showAdminPageForCard(card.dataset.card);
     const howto = card && card.querySelector('details.setup-howto');
     if (howto && (id === 'mail' || id === 'turnstile')) howto.open = true;
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.scrollIntoView({ behavior: smoothBehavior(), block: 'start' });
     if (el.tagName === 'INPUT' || el.tagName === 'BUTTON') setTimeout(() => el.focus(), 400);
   }
 
