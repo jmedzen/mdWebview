@@ -11377,7 +11377,7 @@ html[data-display-script="hans"] {
   display: inline-flex; align-items: center; justify-content: center;
   width: 20px; height: 20px;
   border: 1.5px solid currentColor; border-radius: 5px;
-  font-size: 13px; font-weight: 600; line-height: 1;
+  font-size: 14px; font-weight: 600; line-height: 1;
   font-family: var(--cjk-serif, serif);
 }
 /* 只有真的能懸停的裝置才顯示 hover 底色；觸控裝置點完不會殘留高亮 */
