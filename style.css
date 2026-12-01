@@ -14319,6 +14319,7 @@ html.kb-open .admin-palette-box {
   .ov-page { min-height: 44px; }
   .ov-link { position: relative; }
   .ov-link::after { content: ''; position: absolute; inset: -13px -4px; }
+}
 
 /* ── §RM 尊重系統「減少動態」（全站）────────────────────────────
    上面各段落已有個別的 reduced-motion 規則；這裡補上全站一致的底線：
