@@ -36,6 +36,9 @@ function makeElement(tagName) {
       }
       el.parentNode = null;
     },
+    listeners: {},
+    addEventListener(t, fn) { (el.listeners[t] = el.listeners[t] || []).push(fn); },
+    click() { (el.listeners.click || []).forEach(fn => fn({ type: 'click' })); },
     setAttribute(k, v) { el.attributes.set(k, String(v)); },
     getAttribute(k) { return el.attributes.has(k) ? el.attributes.get(k) : null; },
     querySelectorAll(selector) {
@@ -103,7 +106,7 @@ function makeToastModule() {
   const factory = new Function(
     '$', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout',
     `${body}
-    return { showToast, dismissToast, TOAST_ICONS, TOAST_ERROR_MIN_MS, TOAST_MAX_VISIBLE, TOAST_HAS_ICON_RE };`
+    return { showToast, dismissToast, TOAST_ICONS, TOAST_ERROR_MIN_MS, TOAST_MAX_VISIBLE, TOAST_HAS_ICON_RE, TOAST_ACTION_MIN_MS };`
   );
   const api = factory(dom.$, dom.document, dom.requestAnimationFrame, dom.setTimeout, dom.clearTimeout);
   return { api, dom };
@@ -444,5 +447,73 @@ describe('T5 持久型 Toast 生命週期（handle 真實行為）', () => {
     dom.fireAll();
     assert.equal(dom.container.childNodes.length, 0);
     assert.equal(dom.timers.size, 0, '不應留下孤兒計時器');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+describe('Toast 補齊與手機呈現（2026-12）', () => {
+  test('帶「復原」按鈕的 toast：可點、至少停 6 秒、按了執行並收起', () => {
+    const { api, dom } = makeToastModule();
+    let undone = 0;
+    const t = api.showToast('已刪除劃線', 'success', 2200, { action: { label: '復原', onClick: () => { undone++; } } });
+    assert.ok(t.el.classList.contains('toast-has-action'));
+    const btn = t.el.childNodes.find(n => n.tagName === 'BUTTON');
+    assert.ok(btn, '應有按鈕');
+    assert.equal(btn.textContent, '復原');
+    assert.equal(btn.type, 'button');
+    const timer = Array.from(dom.timers.values())[0];
+    assert.ok(timer.ms >= api.TOAST_ACTION_MIN_MS, `停留時間 ${timer.ms} 應 ≥ ${api.TOAST_ACTION_MIN_MS}`);
+    btn.click();
+    assert.equal(undone, 1);
+    assert.ok(t.el.classList.contains('hide'), '按完要收起');
+  });
+
+  test('帶按鈕的 toast 不與同文字的一般 toast 合併', () => {
+    const { api } = makeToastModule();
+    const a = api.showToast('已刪除劃線', 'success', 2200, { action: { label: '復原', onClick() {} } });
+    const b = api.showToast('已刪除劃線', 'success', 2200, { action: { label: '復原', onClick() {} } });
+    assert.notEqual(a.el, b.el, '每次刪除都有自己的復原');
+  });
+
+  test('型別別名 warn／ok 轉成正式型別（邊框顏色才對）', () => {
+    const { api } = makeToastModule();
+    assert.ok(api.showToast('a', 'warn').el.classList.contains('toast-warning'));
+    assert.ok(api.showToast('b', 'ok').el.classList.contains('toast-success'));
+    assert.ok(api.showToast('c', 'whatever').el.classList.contains('toast-info'));
+  });
+
+  test('app.js 不再用 warn 型別；補上的 toast 都在', () => {
+    const src = fs.readFileSync(APP, 'utf8');
+    assert.ok(!src.split('\n').some(l => /showToast\(/.test(l) && /'warn'/.test(l)), '請用 warning');
+    assert.match(src, /showToast\('已刪除劃線', 'success', TOAST_ACTION_MIN_MS, \{ action: \{ label: '復原'/);
+    assert.match(src, /showToast\('已移除這筆閱讀紀錄', 'success', TOAST_ACTION_MIN_MS, \{ action: \{ label: '復原'/);
+    assert.match(src, /showToast\('已移除這一篇的離線檔', 'success'\)/);
+    assert.match(src, /showToast\('邀請碼已作廢', 'success'\)/);
+    assert.match(src, /showToast\('已解除鎖定', 'success'\)/);
+    assert.match(src, /已還原，這一頁回到上次儲存的設定/);
+  });
+
+  test('樣式：長訊息換行不截斷、手機滿寬、按鈕 44px、尊重減少動態', () => {
+    const css = fs.readFileSync(CSS, 'utf8');
+    const base = css.match(/\.toast-notification \{([^}]*)\}/);
+    assert.ok(base);
+    assert.doesNotMatch(base[1], /white-space:\s*nowrap/, '手機上長訊息不可被截成「…」');
+    assert.match(base[1], /line-clamp:\s*3/);
+    assert.match(css, /\.toast-action-btn \{[^}]*min-height:\s*44px/);
+    const stack = css.match(/\.toast-stack \{([^}]*)\}/);
+    assert.ok(stack && /var\(--toast-lift/.test(stack[1]) && /safe-area-inset-left/.test(stack[1]));
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.toast-stack \{ transition: none; \}/);
+  });
+
+  test('index.html：#toastContainer 與 #toastActions 都在 #toastStack 裡', () => {
+    const html = fs.readFileSync(HTML, 'utf8');
+    assert.match(html, /<div id="toastStack" class="toast-stack">\s*<div id="toastContainer"[^>]*><\/div>\s*<div id="toastActions" class="toast-actions"><\/div>\s*<\/div>/);
+  });
+
+  test('layoutToastStack 會避開朗讀列、前後科、後台儲存列與螢幕鍵盤', () => {
+    const src = fs.readFileSync(APP, 'utf8');
+    assert.match(src, /const TOAST_OBSTACLES = '\.tts-bar, #kepanNav, #entryNav, \.admin-savebar';/);
+    assert.match(src, /visualViewport/);
+    assert.match(src, /stack\.style\.setProperty\('--toast-lift'/);
   });
 });

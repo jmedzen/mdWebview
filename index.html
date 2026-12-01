@@ -3526,7 +3526,12 @@
   </div>
 
   <span id="a11yLive" class="tts-sr-only" role="status" aria-live="polite"></span>
-  <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
+  <!-- Toast 堆疊（app.js §16）：一般 toast 在上、需要按的提示（新版本）固定在最下面，
+       位置由 layoutToastStack() 避開朗讀列、前後科膠囊、後台儲存列與螢幕鍵盤。 -->
+  <div id="toastStack" class="toast-stack">
+    <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="toastActions" class="toast-actions"></div>
+  </div>
 
   <!-- ── §SCRIPTS ───────────────────────────────────────── -->
   <script src="marked.min.js?v=__APP_VERSION__" defer></script>

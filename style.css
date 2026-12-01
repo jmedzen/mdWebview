@@ -6886,21 +6886,56 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   gap: 8px;
 }
 
-/* ── §30 Toast Notification ─────────────────────────────────── */
-.toast-container {
+/* ── §30 Toast Notification ─────────────────────────────────────
+   整疊 toast 放在 #toastStack（app.js §16）：
+   - 底部留白 = 安全區＋間距；底下有朗讀列、前後科膠囊、後台儲存列或螢幕鍵盤時，
+     app.js layoutToastStack() 量出高度寫進 --toast-lift，整疊抬到它們上面。
+   - 手機（≤768px）左右各留 12px（含瀏海安全區）滿寬顯示、文字可換行（最多 3 行），
+     不再被截成「…」；桌機置中、最寬 560px。
+   - 一般 toast 不擋點擊（pointer-events: none）；有按鈕的（復原、新版本）才可點，按鈕 44px 高。
+   - 新版本提示在 #toastActions，永遠在最下面、位置不動；一般 toast 疊在它上方。 */
+.toast-stack {
+  --toast-gap: 28px;
   position: fixed;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: max(calc(var(--toast-lift, 0px) + 12px), calc(var(--toast-gap) + env(safe-area-inset-bottom, 0px)));
+  z-index: 10001;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+  transition: bottom 0.2s var(--ease-out);
+}
+
+.toast-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
   z-index: 10000;
   pointer-events: none;
 }
 
+.toast-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.toast-actions:empty,
+.toast-container:empty {
+  display: none;
+}
+
 .toast-notification {
+  box-sizing: border-box;
+  max-width: min(560px, 100%);
   background: var(--bg-tertiary);
   color: var(--text-primary);
   border: 1px solid var(--accent);
@@ -6908,13 +6943,18 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   border-radius: 24px;
   font-size: calc(14px * var(--ui-font-scale, 1));
   font-weight: 550;
+  line-height: 1.5;
+  text-align: center;
   box-shadow: var(--elev-3);
   pointer-events: none;
   backdrop-filter: blur(12px);
-  white-space: nowrap;
-  max-width: 90vw;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
   opacity: 0;
   transform: translateY(12px) scale(0.96);
   transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out);
@@ -6955,21 +6995,54 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   box-shadow: 0 4px 18px var(--accent-dim);
 }
 
-/* ── §30a 新版本提示橫幅（app.js §16.4）─────────────────────────
-   常駐、可點擊；位置在 toast 之上，避免被短暫的 toast 蓋住。顏色一律用主題變數；
-   強調色底的文字用 --bg-primary（見 mdwebview-css-accent-text-color）。 */
-.update-banner {
-  position: fixed;
-  left: 50%;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  z-index: 10001;
+/* 帶按鈕的 toast（復原等）：文字＋右側按鈕，可點 */
+.toast-notification.toast-has-action {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  padding: 4px 4px 4px 18px;
+  pointer-events: auto;
+  text-align: left;
+}
+
+.toast-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.toast-action-btn {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast-action-btn:hover { background: var(--accent-dim); }
+.toast-action-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ── §30a 新版本提示（app.js §16.4）───────────────────────────────
+   與 toast 同一套外觀，放在 toast 堆疊最下面（#toastActions），常駐、可點。
+   寬度一律以堆疊為準（過去用 left:50% + translateX，手機上可用寬度只剩半個螢幕，
+   文字被擠成一字一行）。按鈕 44px 高；窄螢幕時按鈕換到第二行靠右。
+   強調色底的文字用 --bg-primary（見 mdwebview-css-accent-text-color）。 */
+.update-banner {
+  position: relative;
+  z-index: 10002;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
   box-sizing: border-box;
-  max-width: 92vw;
-  padding: 8px 10px 8px 18px;
+  width: min(560px, 100%);
+  padding: 6px 6px 6px 18px;
   background: var(--bg-tertiary);
   color: var(--text-primary);
   border: 1px solid var(--accent);
@@ -6977,30 +7050,79 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   box-shadow: 0 4px 18px var(--accent-dim);
   font-size: calc(14px * var(--ui-font-scale, 1));
   font-weight: 550;
+  line-height: 1.5;
+  pointer-events: auto;
+  animation: update-banner-in 0.25s var(--ease-out);
+}
+
+@keyframes update-banner-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 
 .update-banner-text {
-  flex: 1 1 auto;
+  flex: 1 1 220px;
   min-width: 0;
+  padding: 4px 0;
+}
+
+.update-banner-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
 }
 
 .update-banner-btn {
   flex: none;
+  min-height: 44px;
+  min-width: 44px;
   border: 0;
-  border-radius: 16px;
-  padding: 6px 14px;
+  border-radius: 22px;
+  padding: 0 18px;
   font: inherit;
   cursor: pointer;
 }
 
+.update-banner-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .update-banner-reload {
   background: var(--accent);
   color: var(--bg-primary);
+  font-weight: 700;
 }
 
 .update-banner-later {
   background: transparent;
   color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+  .toast-stack { --toast-gap: 16px; }
+  /* 手機：卡片滿寬、文字靠左，長訊息換行而不是被截斷 */
+  .toast-notification {
+    width: 100%;
+    border-radius: 14px;
+    padding: 10px 16px;
+    text-align: left;
+  }
+  .toast-notification.toast-has-action { padding: 4px 4px 4px 16px; }
+  .update-banner {
+    width: 100%;
+    border-radius: 16px;
+    padding: 8px 8px 8px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-stack { transition: none; }
+  .toast-notification,
+  .toast-notification.show,
+  .toast-notification.hide {
+    transform: none;
+    transition: opacity 0.15s linear;
+  }
+  .update-banner { animation: none; }
 }
 
 /* ── §31a 後台外框（v4.4.0）：全頁、左側分組導覽、右側一頁一件事 ──────────
@@ -14012,8 +14134,9 @@ body.tts-enabled .markdown-body .tts-head-btn:focus-visible {
 
 /* 播放列出現時：內文留白，其他浮動元件（前後科、前後條、回到頂部、Toast）往上讓 */
 body.tts-active #markdownBody { padding-bottom: calc(var(--tts-bar-h) + 40px); }
-body.tts-active .entry-nav,
-body.tts-active .toast-container { bottom: calc(var(--tts-bar-h) + 20px + env(safe-area-inset-bottom, 0px)); }
+body.tts-active .entry-nav { bottom: calc(var(--tts-bar-h) + 20px + env(safe-area-inset-bottom, 0px)); }
+/* toast 疊在播放列上方（app.js 也會量實際高度寫進 --toast-lift，這行是還沒量到之前的底線） */
+body.tts-active .toast-stack { bottom: max(calc(var(--toast-lift, 0px) + 12px), calc(var(--tts-bar-h) + 12px + env(safe-area-inset-bottom, 0px))); }
 body.tts-active .back-to-top { bottom: calc(var(--tts-bar-h) + 20px + env(safe-area-inset-bottom, 0px)); }
 body.focus-mode .tts-start-btn { display: none; }
 
