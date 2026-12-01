@@ -72,6 +72,11 @@ html {
   --table-border-color: var(--border);
   --accent-color: var(--accent);
   --bold-color: var(--accent);
+  /* 緩動曲線（UX 檢查第 4 批）：進場用 --ease-out（快出慢停）、退場用 --ease-in、
+     狀態切換（hover、顏色）用 --ease-std；循環的呼吸、浮動仍用 ease-in-out */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-std: cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
   height: 100%;
   width: 100%;
@@ -468,7 +473,7 @@ body {
 
 /* ── §3 Smooth Theme Transition ────────────────────────────── */
 html {
-  transition: background-color 0.4s ease, color 0.4s ease;
+  transition: background-color 0.4s var(--ease-std), color 0.4s var(--ease-std);
 }
 
 body,
@@ -487,7 +492,7 @@ body,
 .page-search-bar,
 .page-search-input,
 .markdown-body {
-  transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease;
+  transition: background-color 0.4s var(--ease-std), color 0.4s var(--ease-std), border-color 0.4s var(--ease-std);
 }
 
 /* ── §4 App Layout ─────────────────────────────────────────── */
@@ -545,7 +550,7 @@ body,
   color: var(--text-secondary);
   cursor: default;
   user-select: none;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), color 0.2s var(--ease-std);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -607,7 +612,7 @@ body,
   color: var(--text-secondary);
   cursor: pointer;
   border-radius: 6px;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
   will-change: transform, opacity;
 }
 .sidebar-toggle:hover {
@@ -661,7 +666,7 @@ body,
   font-weight: 600;
   cursor: pointer;
   border-radius: 6px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
   padding: 0 6px;
 }
 .control-btn:hover {
@@ -698,7 +703,7 @@ body,
   font-size: calc(14px * var(--ui-font-scale, 1));
   cursor: pointer;
   outline: none;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%236c7086' viewBox='0 0 16 16'%3E%3Cpath d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 8px center;
@@ -769,7 +774,7 @@ body,
   font-weight: 500;
   cursor: pointer;
   position: relative;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
   border-bottom: 2px solid transparent;
 }
 
@@ -801,7 +806,7 @@ body,
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  animation: fadeIn 0.2s ease;
+  animation: fadeIn 0.2s var(--ease-out);
 }
 
 .sidebar-panel.active {
@@ -866,7 +871,7 @@ body,
   justify-content: center;
 }
 #searchModeBtn svg {
-  transition: transform 0.12s ease;
+  transition: transform 0.12s var(--ease-std);
 }
 #searchModeBtn:active svg {
   transform: scale(0.9);
@@ -907,7 +912,7 @@ body,
   display: none;
   flex-direction: column;
   gap: 1px;
-  animation: dropdownFadeIn 0.12s ease;
+  animation: dropdownFadeIn 0.12s var(--ease-out);
   will-change: transform, opacity;
 }
 .sort-dropdown.open {
@@ -1042,7 +1047,7 @@ body,
   font-family: var(--cjk-serif), 'Inter', sans-serif;
   font-size: var(--sidebar-small-font-size);
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std);
   box-sizing: border-box;
 }
 
@@ -1071,7 +1076,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.12s var(--ease-std), color 0.12s var(--ease-std);
 }
 
 .sidebar-filter-clear[hidden] {
@@ -1115,7 +1120,7 @@ body,
   padding: 6px 12px;
   cursor: pointer;
   border-radius: 0;
-  transition: all 0.1s ease;
+  transition: background-color 0.1s var(--ease-std), color 0.1s var(--ease-std), border-color 0.1s var(--ease-std), box-shadow 0.1s var(--ease-std), opacity 0.1s var(--ease-std), transform 0.1s var(--ease-std);
   position: relative;
   gap: 6px;
   color: var(--text-secondary);
@@ -1151,7 +1156,7 @@ body,
   justify-content: center;
   flex-shrink: 0;
   color: var(--text-muted);
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-std);
   font-size: var(--sidebar-small-font-size);
   margin-top: 2px;
 }
@@ -1218,7 +1223,7 @@ body,
   font-size: var(--sidebar-small-font-size);
   outline: none;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
   white-space: nowrap;
   text-overflow: ellipsis;
   box-sizing: border-box;
@@ -1252,7 +1257,7 @@ body,
   font-family: var(--cjk-serif), 'Inter', sans-serif;
   font-size: var(--sidebar-font-size);
   outline: none;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
   box-sizing: border-box;
 }
 .search-input:focus {
@@ -1274,7 +1279,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
   flex-shrink: 0;
   box-sizing: border-box;
 }
@@ -1345,7 +1350,7 @@ body,
   cursor: pointer;
   border-radius: 4px;
   margin: 0 4px;
-  transition: background 0.1s ease;
+  transition: background 0.1s var(--ease-std);
   /* A single search can return thousands of matches; skip layout/paint for
      off-screen rows so the list stays cheap to render and to re-show. */
   content-visibility: auto;
@@ -1396,7 +1401,7 @@ body,
   font-family: inherit;
   cursor: pointer;
   text-align: center;
-  transition: background 0.1s ease, border-color 0.1s ease;
+  transition: background 0.1s var(--ease-std), border-color 0.1s var(--ease-std);
 }
 .search-load-more:hover {
   background: var(--hover-bg);
@@ -1439,7 +1444,7 @@ body,
   color: var(--text-secondary);
   cursor: pointer;
   border-radius: 4px;
-  transition: background 0.1s ease, color 0.1s ease;
+  transition: background 0.1s var(--ease-std), color 0.1s var(--ease-std);
   user-select: none;
   line-height: 1.35;
   position: relative;
@@ -1478,7 +1483,7 @@ body,
   margin-right: 3px;
   flex-shrink: 0;
   cursor: pointer;
-  transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.18s var(--ease-std), opacity 0.15s var(--ease-std), background-color 0.15s var(--ease-std);
   opacity: 0.7;
   border-radius: 4px;
   user-select: none;
@@ -1590,7 +1595,7 @@ section.chunk.chunk-error {
   background: transparent;
   color: var(--text-primary);
   font-size: calc(14px * var(--ui-font-scale, 1));
-  transition: background 0.15s ease;
+  transition: background 0.15s var(--ease-std);
 }
 .chunk-retry-btn:hover {
   background: rgba(255, 255, 255, 0.08);
@@ -1601,7 +1606,7 @@ section.chunk.chunk-error {
   width: 6px;
   cursor: col-resize;
   background: transparent;
-  transition: background 0.2s ease;
+  transition: background 0.2s var(--ease-std);
   flex-shrink: 0;
   z-index: 20;
   position: relative;
@@ -1617,7 +1622,7 @@ section.chunk.chunk-error {
   background: var(--border-subtle);
   border-radius: 4px;
   opacity: 0;
-  transition: opacity 0.2s ease, box-shadow 0.2s ease;
+  transition: opacity 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std);
 }
 .resize-handle:hover::after,
 .resize-handle.active::after {
@@ -1640,7 +1645,7 @@ section.chunk.chunk-error {
   width: 100%;
   margin: 0 auto;
   padding: 32px 48px 80px;
-  transition: max-width 0.25s ease;
+  transition: max-width 0.25s var(--ease-std);
 }
 
 .content-header {
@@ -1674,7 +1679,7 @@ section.chunk.chunk-error {
 .content-header .file-path-link {
   cursor: pointer;
   border-radius: 3px;
-  transition: color 0.15s ease;
+  transition: color 0.15s var(--ease-std);
 }
 
 .content-header .file-path-link:hover,
@@ -1822,7 +1827,7 @@ section.chunk.chunk-error {
   padding: 24px 16px;
   box-sizing: border-box;
   text-align: center;
-  animation: fadeIn 0.6s ease;
+  animation: fadeIn 0.3s var(--ease-out);
 }
 
 /* ── 首頁（v4.5.0）──────────────────────────────────────────────
@@ -1864,7 +1869,8 @@ section.chunk.chunk-error {
   font-size: 64px;
   line-height: 1.1;
   margin-bottom: 10px;
-  animation: float 3s ease-in-out infinite;
+  /* 浮兩次就停：一直動會在讀經句時搶餘光 */
+  animation: float 3s ease-in-out 2;
 }
 
 .welcome-title {
@@ -2004,7 +2010,7 @@ section.chunk.chunk-error {
   font-weight: 600;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s var(--ease-std);
 }
 
 .home-continue-btn:hover {
@@ -2047,7 +2053,7 @@ section.chunk.chunk-error {
   letter-spacing: 0.08em;
   color: var(--text-primary);
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s var(--ease-std), color 0.15s var(--ease-std), background 0.15s var(--ease-std);
 }
 
 .home-word-alt:hover,
@@ -2075,7 +2081,7 @@ section.chunk.chunk-error {
   border: 1px solid var(--border);
   border-radius: 999px;
   box-shadow: 0 8px 28px var(--shadow-color);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std);
   text-align: left;
 }
 
@@ -2197,7 +2203,7 @@ section.chunk.chunk-error {
   letter-spacing: 0.08em;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s var(--ease-std), color 0.15s var(--ease-std), background 0.15s var(--ease-std);
 }
 
 .home-chip:hover,
@@ -2273,7 +2279,7 @@ section.chunk.chunk-error {
   box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.5) inset, 2px 0 3px rgba(40, 30, 20, 0.1);
   cursor: pointer;
   transform-origin: 50% 100%;
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease;
+  transition: transform 0.28s var(--ease-out), box-shadow 0.28s var(--ease-std);
 }
 
 /* 上下兩道細箍（像書衣的包角線） */
@@ -2928,7 +2934,7 @@ body.focus-mode .app {
   z-index: 10000;
   cursor: pointer;
   user-select: none;
-  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: opacity 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std);
 }
 
 /* 點擊區至少 44px 高（pill 本身維持小巧，用透明的 ::before 擴大可點範圍） */
@@ -3214,7 +3220,7 @@ body.focus-mode .focus-mode-pill {
   background: var(--bg-secondary);
   border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
   border-radius: 12px;
-  animation: installCardIn 400ms ease-out both;
+  animation: installCardIn 400ms var(--ease-out) both;
 }
 
 /* hidden 屬性在 display:flex 之下會失效，必須明確覆蓋，
@@ -3273,7 +3279,7 @@ body.focus-mode .focus-mode-pill {
   line-height: 1.4;
   cursor: pointer;
   white-space: nowrap;
-  transition: filter 140ms ease, background 140ms ease;
+  transition: filter 140ms var(--ease-std), background 140ms var(--ease-std);
 }
 
 .install-card-btn.primary {
@@ -3403,7 +3409,7 @@ body.focus-mode .focus-mode-pill {
   text-decoration: none;
   font-weight: 500;
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color 0.15s var(--ease-std);
 }
 
 .welcome-download-link:hover {
@@ -3421,7 +3427,7 @@ body.focus-mode .focus-mode-pill {
   border-radius: 0;
   overflow: visible;
   box-shadow: none;
-  animation: fadeIn 0.5s ease 0.2s both;
+  animation: fadeIn 0.5s var(--ease-out) 0.2s both;
 }
 
 .suggest-list-header {
@@ -3463,7 +3469,7 @@ body.focus-mode .focus-mode-pill {
   border: 1px solid var(--border-subtle);
   border-radius: 20px;
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.22s var(--ease-out), color 0.22s var(--ease-out), border-color 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out), opacity 0.22s var(--ease-out), transform 0.22s var(--ease-out);
   text-align: left;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
@@ -3480,7 +3486,7 @@ body.focus-mode .focus-mode-pill {
   font-size: calc(16px * var(--ui-font-scale, 1));
   flex-shrink: 0;
   opacity: 0.9;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-std);
 }
 
 .suggest-item:hover .suggest-item-icon {
@@ -3505,7 +3511,7 @@ body.focus-mode .focus-mode-pill {
   padding: 3px 9px;
   border-radius: 12px;
   letter-spacing: 0.5px;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
 .suggest-badge-admin {
@@ -3647,7 +3653,7 @@ body.focus-mode .focus-mode-pill {
   border-radius: 5px;
   color: var(--text-primary);
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s var(--ease-std);
 }
 
 .suggest-count-control input[type="number"]:focus {
@@ -3670,7 +3676,7 @@ body.focus-mode .focus-mode-pill {
   line-height: 1.6;
   flex: 1;
   min-height: 80px;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s var(--ease-std);
 }
 
 .suggest-textarea:focus {
@@ -3867,7 +3873,7 @@ body.focus-mode .focus-mode-pill {
   border-radius: 5px;
   color: var(--text-primary);
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s var(--ease-std);
 }
 
 .suggest-rotate-input:focus {
@@ -3900,7 +3906,7 @@ body.focus-mode .focus-mode-pill {
   font-size: calc(14px * var(--ui-font-scale, 1));
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
 }
 
 .suggest-dict-btn-group button:hover {
@@ -3981,7 +3987,7 @@ kbd {
   cursor: pointer;
   opacity: 0;
   transform: translateY(20px);
-  transition: all 0.3s ease;
+  transition: background-color 0.3s var(--ease-std), color 0.3s var(--ease-std), border-color 0.3s var(--ease-std), box-shadow 0.3s var(--ease-std), opacity 0.3s var(--ease-std), transform 0.3s var(--ease-std);
   box-shadow: 0 4px 12px var(--shadow-color);
   z-index: 50;
   display: flex;
@@ -4043,12 +4049,12 @@ kbd {
   visibility: hidden;
   transform: translateY(-10px) scale(0.97);
   pointer-events: none;
-  transition: all 0.2s ease, visibility 0s linear 0.2s;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std), visibility 0s linear 0.2s;
 }
 
 .page-search-bar.visible {
   visibility: visible;
-  transition: all 0.2s ease, visibility 0s;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std), visibility 0s;
   opacity: 1;
   transform: translateY(0) scale(1);
   pointer-events: all;
@@ -4106,7 +4112,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
 }
 .page-search-nav:hover,
 .page-search-close:hover {
@@ -4213,7 +4219,7 @@ kbd {
   color: var(--link-color);
   text-decoration: none;
   border-bottom: 1px solid transparent;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-std);
 }
 .markdown-body a:hover {
   border-bottom-color: var(--link-color);
@@ -4355,7 +4361,7 @@ kbd {
   text-decoration: none;
   border-bottom: 1px dashed var(--accent);
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color 0.15s var(--ease-std), border-color 0.15s var(--ease-std);
   padding-bottom: 1px;
 }
 
@@ -4375,7 +4381,7 @@ kbd {
   text-decoration: none;
   padding: 0 2px;
   font-weight: 600;
-  transition: color 0.15s ease;
+  transition: color 0.15s var(--ease-std);
 }
 
 .markdown-body .footnote-ref:hover {
@@ -4407,7 +4413,7 @@ kbd {
   align-items: start;
   padding: 4px 8px;
   border-radius: 4px;
-  transition: background-color 0.3s ease;
+  transition: background-color 0.3s var(--ease-std);
 }
 
 .footnote-label {
@@ -4432,7 +4438,7 @@ kbd {
   text-decoration: none;
   margin-left: 6px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
   display: inline-block;
 }
 
@@ -4454,7 +4460,7 @@ kbd {
 }
 
 .highlight-flash {
-  animation: flash-highlight 2s ease-out;
+  animation: flash-highlight 2s var(--ease-out);
 }
 
 /* Images */
@@ -4469,7 +4475,7 @@ img.markdown-img {
   cursor: zoom-in;
   touch-action: manipulation;
   -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
-  transition: opacity 0.15s ease, filter 0.15s ease;
+  transition: opacity 0.15s var(--ease-std), filter 0.15s var(--ease-std);
 }
 
 .markdown-body img:hover,
@@ -4531,14 +4537,51 @@ img.markdown-img:hover {
   to { transform: rotate(360deg); }
 }
 
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 退場（UX 檢查第 4 批）：app.js animateOut() 先加 .is-leaving，150ms 後才真的隱藏，
+   對話框、選單不再瞬間消失 */
+@keyframes mdwLeave {
+  to { opacity: 0; transform: translateY(4px) scale(0.98); }
+}
+@keyframes mdwFadeOut {
+  to { opacity: 0; }
+}
+.is-leaving {
+  animation: mdwLeave 0.15s var(--ease-in) forwards;
+  pointer-events: none;
+}
+.modal-overlay.is-leaving {
+  animation: mdwFadeOut 0.15s var(--ease-in) forwards;
+}
+.modal-overlay.is-leaving .modal-card {
+  animation: mdwLeave 0.15s var(--ease-in) forwards;
+}
+
+/* 按下回饋（擠壓）：按鈕按下時微縮 0.96，放開即回彈；文字列改用底色加深 */
+:is(.home-chip, .home-verse-btn, .listen-btn, .tts-btn, .tts-chip, .tts-rate-preset, .tts-pill,
+    .modal-btn, .segment-btn, .copy-link-btn, .bookmark-btn, .panel-action-btn, .sidebar-toggle,
+    .user-menu-font-btn, .search-go-btn, .settings-tab-btn, .user-menu-seg-btn):active:not(:disabled):not(#ttsBackBtn) {
+  transform: scale(0.96);
+}
+:is(.tree-item-row, .toc-item-row, .search-result-file, .search-result-item, .user-menu-item, .ov-page, .tts-menu-item):active {
+  background-color: var(--active-bg);
+}
+
 @keyframes slideInFromLeft {
   from { opacity: 0; transform: translateX(-8px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
-/* Staggered entrance for tree items */
+/* Staggered entrance for tree items：只在第一次顯示時播（app.js renderFileTree 會加 .tree-settled） */
 .tree-item {
-  animation: slideInFromLeft 0.2s ease both;
+  animation: slideInFromLeft 0.2s var(--var(--ease-out)) both;
+}
+.file-tree.tree-settled .tree-item {
+  animation: none;
 }
 
 /* ── §23 Mobile Sidebar Backdrop ────────────────────────────── */
@@ -4565,7 +4608,7 @@ img.markdown-img:hover {
     z-index: 85;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.25s var(--ease-std);
   }
 
   .sidebar-backdrop.active {
@@ -4608,7 +4651,7 @@ img.markdown-img:hover {
     box-shadow: 0 -8px 28px var(--shadow-color);
     border-radius: 16px 16px 0 0;
     transform: translateY(0);
-    transition: transform 0.3s ease, height 0.25s ease, visibility 0.3s ease;
+    transition: transform 0.3s var(--ease-std), height 0.25s var(--ease-std), visibility 0.3s var(--ease-std);
     visibility: visible;
     border-left: none;
     border-top: 1px solid var(--border-subtle);
@@ -4672,7 +4715,7 @@ img.markdown-img:hover {
     width: 280px !important;
     max-width: calc(100vw - 44px) !important;
     transform: translateX(0);
-    transition: transform 0.3s ease, visibility 0.3s ease;
+    transition: transform 0.3s var(--ease-std), visibility 0.3s var(--ease-std);
     visibility: visible;
   }
 
@@ -5015,7 +5058,7 @@ img.markdown-img:hover {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  animation: fadeIn 0.25s ease-out;
+  animation: fadeIn 0.2s var(--ease-out);
 }
 
 .modal-card {
@@ -5027,7 +5070,8 @@ img.markdown-img:hover {
   max-width: 440px;
   padding: 28px;
   box-sizing: border-box;
-  animation: slideInFromLeft 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  /* 置中的對話框由下往上、微微放大進場（原本由左滑入，方向與位置不合） */
+  animation: modalIn 0.22s var(--ease-out);
 }
 
 
@@ -5053,7 +5097,7 @@ img.markdown-img:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
 }
 
 .modal-close-btn:hover {
@@ -5108,7 +5152,7 @@ img.markdown-img:hover {
   flex-direction: column;
   gap: 10px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std);
 }
 
 .config-card:hover {
@@ -5175,7 +5219,7 @@ img.markdown-img:hover {
   line-height: 1;
   padding: 2px 4px;
   cursor: pointer;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-std);
 }
 .config-card-header .account-badge + .config-card-toggle { margin-left: 6px; }
 .config-card.collapsed .config-card-toggle { transform: rotate(-90deg); }
@@ -5241,7 +5285,7 @@ img.markdown-img:hover {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s var(--ease-std);
 }
 
 .footer-setting-item .toggle-switch-wrapper {
@@ -5262,7 +5306,7 @@ img.markdown-img:hover {
 }
 
 .footer-input-wrap input {
-  transition: opacity 0.2s ease, background 0.2s ease;
+  transition: opacity 0.2s var(--ease-std), background 0.2s var(--ease-std);
 }
 
 .footer-input-wrap input:disabled {
@@ -5290,7 +5334,7 @@ img.markdown-img:hover {
   border: 1px solid var(--border-color);
   border-radius: 6px;
   text-decoration: none;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
 .seo-link-btn:hover {
@@ -5873,7 +5917,7 @@ img.markdown-img:hover {
   top: 0; left: 0; right: 0; bottom: 0;
   background-color: var(--bg-tertiary);
   border: 1px solid var(--border-color);
-  transition: .3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: .3s var(--ease-out);
   border-radius: 24px;
 }
 
@@ -5886,7 +5930,7 @@ img.markdown-img:hover {
   left: 2px;
   bottom: 2px;
   background-color: #ffffff;
-  transition: .3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: .3s var(--ease-out);
   border-radius: 50%;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
@@ -5978,7 +6022,7 @@ img.markdown-img:hover {
   color: var(--text-primary);
   font-size: 14px;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), background-color 0.2s var(--ease-std);
   box-sizing: border-box;
 }
 
@@ -6072,7 +6116,7 @@ img.markdown-img:hover {
   font-size: 14px;
   outline: none;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
 .theme-select-inline:focus {
@@ -6128,7 +6172,7 @@ img.markdown-img:hover {
   font-size: 14px;
   font-weight: 550;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
   border: none;
 }
 
@@ -6204,7 +6248,7 @@ img.markdown-img:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.12);
   border-radius: 10px;
   padding: 4px 5px;
-  animation: popupFadeIn 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: popupFadeIn 0.15s var(--ease-std);
   pointer-events: auto;
   /* 點彈窗不應開始選字或叫出長按選單（手機） */
   -webkit-user-select: none;
@@ -6236,7 +6280,7 @@ img.markdown-img:hover {
   line-height: 1.2;
   cursor: pointer;
   border-radius: 7px;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s var(--ease-std), color 0.15s var(--ease-std);
   white-space: nowrap;
 }
 
@@ -6346,7 +6390,7 @@ img.markdown-img:hover {
 .line-highlight {
   position: relative;
   border-radius: 4px;
-  animation: lineHighlightAnim 2.5s ease-out;
+  animation: lineHighlightAnim 2.5s var(--ease-out);
 }
 
 /* ── Line Search Keyword Highlight ── */
@@ -6461,7 +6505,7 @@ mark.search-keyword-highlight {
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
 .settings-tab-btn:hover {
@@ -6562,7 +6606,7 @@ mark.search-keyword-highlight {
   padding: 6px 12px;
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
   white-space: nowrap;
 }
 
@@ -6767,7 +6811,7 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   text-overflow: ellipsis;
   opacity: 0;
   transform: translateY(12px) scale(0.96);
-  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out);
 }
 
 .toast-notification.show {
@@ -8268,7 +8312,7 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
 
 .admin-search-flash {
   border-radius: 8px;
-  animation: adminSearchFlash 1.8s ease-out;
+  animation: adminSearchFlash 1.8s var(--ease-out);
 }
 
 @media (max-width: 768px) {
@@ -8525,7 +8569,7 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   font-weight: 600;
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
 .analytics-range-btn:hover {
@@ -8729,7 +8773,7 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   border: 1px solid var(--callout-border);
   background-color: var(--callout-bg);
   overflow: hidden;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.2s var(--ease-std), background-color 0.2s var(--ease-std);
 }
 
 /* Callout Color Themes by Type */
@@ -8840,7 +8884,7 @@ details.callout > summary.callout-title::-webkit-details-marker {
 .callout-fold-icon {
   font-size: 16px;
   line-height: 1;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-std);
   color: var(--callout-color);
   opacity: 0.7;
   flex-shrink: 0;
@@ -9185,7 +9229,7 @@ details.callout[open] > summary .callout-fold-icon {
   height: 100%;
   background: #2ecc71;
   border-radius: 3px;
-  transition: width 0.3s ease, background-color 0.3s ease;
+  transition: width 0.3s var(--ease-std), background-color 0.3s var(--ease-std);
 }
 
 .progress-bar-fill.fill-accent {
@@ -9233,7 +9277,7 @@ details.callout[open] > summary .callout-fold-icon {
   pointer-events: none;
   z-index: 200;
   white-space: nowrap;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
 }
 
 .svg-donut-container {
@@ -9328,7 +9372,7 @@ details.callout[open] > summary .callout-fold-icon {
   width: 6px;
   cursor: col-resize;
   background: transparent;
-  transition: background 0.2s ease;
+  transition: background 0.2s var(--ease-std);
   flex-shrink: 0;
   z-index: 20;
   position: relative;
@@ -9344,7 +9388,7 @@ details.callout[open] > summary .callout-fold-icon {
   background: var(--border-subtle);
   border-radius: 4px;
   opacity: 0;
-  transition: opacity 0.2s ease, box-shadow 0.2s ease;
+  transition: opacity 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std);
 }
 .dict-resize-handle:hover::after,
 .dict-resize-handle.active::after {
@@ -9386,7 +9430,7 @@ details.callout[open] > summary .callout-fold-icon {
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s var(--ease-std), color 0.15s var(--ease-std);
 }
 
 .dict-file-list-toggle:hover {
@@ -9395,7 +9439,7 @@ details.callout[open] > summary .callout-fold-icon {
 }
 
 .dict-file-list-chevron {
-  transition: transform 0.25s ease;
+  transition: transform 0.25s var(--ease-std);
 }
 
 .dict-file-list-toggle.open .dict-file-list-chevron {
@@ -9414,7 +9458,7 @@ details.callout[open] > summary .callout-fold-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
 }
 
 .dict-sidebar-close:hover {
@@ -9444,7 +9488,7 @@ details.callout[open] > summary .callout-fold-icon {
   font-weight: 500;
   cursor: pointer;
   position: relative;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
   border-bottom: 2px solid transparent;
 }
 
@@ -9465,7 +9509,7 @@ details.callout[open] > summary .callout-fold-icon {
   flex-shrink: 0;
   max-height: 220px;
   overflow-y: auto;
-  transition: max-height 0.28s ease, padding 0.28s ease, opacity 0.28s ease, border-color 0.28s ease;
+  transition: max-height 0.28s var(--ease-std), padding 0.28s var(--ease-std), opacity 0.28s var(--ease-std), border-color 0.28s var(--ease-std);
 }
 
 .dict-file-list.collapsed {
@@ -9590,7 +9634,7 @@ details.callout[open] > summary .callout-fold-icon {
   font-family: 'Inter', var(--cjk-serif), sans-serif;
   font-size: calc(var(--dict-font-size) * 12 / 13);
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s var(--ease-std);
 }
 
 .dict-search-input:focus {
@@ -9859,7 +9903,7 @@ details.callout[open] > summary .callout-fold-icon {
   margin: 2px 0;
   border-radius: 0;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background 0.12s var(--ease-std);
   border-left: 2px solid transparent;
 }
 
@@ -9919,7 +9963,7 @@ details.callout[open] > summary .callout-fold-icon {
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background 0.12s var(--ease-std), border-color 0.12s var(--ease-std), color 0.12s var(--ease-std);
 }
 
 .dict-pager-btn:hover:not(:disabled) {
@@ -9998,7 +10042,7 @@ details.callout[open] > summary .callout-fold-icon {
   cursor: pointer;
   border-radius: 16px;
   padding: 6px 12px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
   white-space: nowrap;
 }
 
@@ -10123,7 +10167,7 @@ mark.obsidian-highlight,
 /* 與 §3 html 的主題轉場同步，切換主題時圖表不會比頁面先換色 */
 .markdown-body .mermaid-container svg,
 .markdown-body .mermaid-container svg * {
-  transition: fill 0.4s ease, stroke 0.4s ease, color 0.4s ease;
+  transition: fill 0.4s var(--ease-std), stroke 0.4s var(--ease-std), color 0.4s var(--ease-std);
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -10143,7 +10187,7 @@ mark.obsidian-highlight,
   font-family: inherit;
   resize: vertical;
   box-sizing: border-box;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  transition: border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std);
 }
 
 .announcement-textarea:focus {
@@ -10181,7 +10225,7 @@ body.modal-open {
   padding: 2px 8px;
   border-radius: 4px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
 .btn-diagnose:hover {
@@ -10223,7 +10267,8 @@ body.modal-open {
   padding: 4px 10px;
   border-radius: 6px;
   font-weight: 500;
-  animation: pulseUnsaved 2s infinite ease-in-out;
+  /* 閃三次提醒就停在醒目色，不一直閃 */
+  animation: pulseUnsaved 2s 3 ease-in-out;
 }
 
 @keyframes pulseUnsaved {
@@ -10290,7 +10335,7 @@ body.modal-open {
   cursor: pointer;
   font-size: 14px;
   border-bottom: 1px solid var(--border-subtle);
-  transition: background 0.15s ease;
+  transition: background 0.15s var(--ease-std);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -10412,7 +10457,7 @@ body.modal-open {
   border-radius: 6px;
   font-size: calc(14px * var(--ui-font-scale, 1));
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
 .log-cat-btn:hover {
@@ -10461,7 +10506,7 @@ body.modal-open {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   z-index: 50;
   white-space: nowrap;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
   /* 位置完全由 JS 以像素算出（放在游標線側邊以免蓋住資料點），
      因此不做任何位移，left/top 即為實際左上角 */
   transform: none;
@@ -10478,7 +10523,7 @@ body.modal-open {
   stroke-dasharray: 2, 2;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity 0.12s var(--ease-std);
 }
 
 /* ── Analytics Trend Chart ─────────────────────────────────────────────────
@@ -10540,7 +10585,7 @@ body.modal-open {
 
 .trend-focus {
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity 0.12s var(--ease-std);
   pointer-events: none;
 }
 
@@ -10655,7 +10700,7 @@ linearGradient[class*="ichart-tone-"] .trend-grad-2 { stop-color: currentColor; 
   fill: currentColor;
   fill-opacity: 0.82;
   pointer-events: none;
-  transition: fill-opacity 0.12s ease;
+  transition: fill-opacity 0.12s var(--ease-std);
 }
 
 .analytics-trend-svg.is-focusing .ichart-bar { fill-opacity: 0.55; }
@@ -10667,7 +10712,7 @@ linearGradient[class*="ichart-tone-"] .trend-grad-2 { stop-color: currentColor; 
   fill-opacity: 0.08;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s ease;
+  transition: opacity 0.12s var(--ease-std);
 }
 
 .ichart-empty {
@@ -10737,7 +10782,7 @@ linearGradient[class*="ichart-tone-"] .trend-grad-2 { stop-color: currentColor; 
   padding: 2px 6px;
   border-radius: 4px;
   background: rgba(56, 139, 253, 0.1);
-  transition: background 0.15s ease;
+  transition: background 0.15s var(--ease-std);
 }
 
 .table-action-link:hover {
@@ -10768,7 +10813,7 @@ button.table-action-link {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: fadeIn 0.2s var(--ease-out);
 }
 
 .media-lightbox-overlay.open {
@@ -10819,7 +10864,7 @@ button.table-action-link {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  transition: background 0.15s var(--ease-std), color 0.15s var(--ease-std), transform 0.1s var(--ease-std);
 }
 
 .media-lightbox-btn:hover {
@@ -11003,7 +11048,7 @@ html[data-display-script="hans"] {
   line-height: 1;
 }
 .user-menu-btn.pulse {
-  animation: userMenuPulse 1.2s ease-out 3;
+  animation: userMenuPulse 1.2s var(--ease-out) 3;
 }
 @keyframes userMenuPulse {
   0%   { box-shadow: 0 0 0 0 var(--accent-dim); }
@@ -11288,7 +11333,7 @@ html[data-display-script="hans"] {
   z-index: 955;
   background: rgba(0, 0, 0, 0.35);
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s var(--ease-std);
 }
 .library-scrim.open {
   opacity: 1;
@@ -11310,7 +11355,7 @@ html[data-display-script="hans"] {
   border-left: 1px solid var(--border);
   box-shadow: -12px 0 32px var(--shadow-color);
   transform: translateX(100%);
-  transition: transform 0.22s ease;
+  transition: transform 0.22s var(--ease-std);
 }
 .library-drawer.open {
   transform: none;
@@ -11607,7 +11652,7 @@ html[data-display-script="hans"] {
   line-height: 1.6;
   opacity: 0;
   transform: translateY(-6px);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 .display-script-notice.show {
   opacity: 1;
@@ -12097,7 +12142,7 @@ a.small-btn {
 /* 活躍帳號名單：三個分頁（日／週／月），各列出該期間活躍的帳號 */
 .admin-kpi-pick {
   cursor: pointer;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s var(--ease-std);
 }
 
 .admin-kpi-pick:hover,
@@ -12876,7 +12921,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
 .home-verse-btn-share:hover { background: #05b34c; border-color: #05b34c; color: #fff; }
 
 @keyframes homeVerseSpin { to { transform: rotate(360deg); } }
-.home-verse-swap { animation: homeVerseSwap 0.5s ease-out; }
+.home-verse-swap { animation: homeVerseSwap 0.3s var(--ease-out); }
 @keyframes homeVerseSwap { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .share-card-card {
@@ -13057,7 +13102,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
     max-width: none;
     border-radius: 20px 20px 0 0;
     padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
-    animation: shareCardUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: shareCardUp 0.3s var(--ease-out);
   }
   .share-card-grab { display: block; width: 40px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--border); }
   .share-card-slides { gap: 12px; padding: 6px 13%; scroll-padding: 0 13%; }
@@ -13465,7 +13510,7 @@ body.tts-enabled .markdown-body .tts-head-btn {
   border: 0; border-radius: 0.2em;
   background: transparent; color: var(--text-muted);
   font-size: 1em; line-height: 1; cursor: pointer; opacity: 0.7;
-  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: opacity 0.15s var(--ease-std), background 0.15s var(--ease-std), color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std);
   user-select: none; -webkit-user-select: none;
 }
 body.tts-enabled .markdown-body .tts-head-btn:has(+ h1) { font-size: 1.75em; }
@@ -13521,7 +13566,7 @@ body.tts-enabled .markdown-body .tts-head-btn:focus-visible {
 .tts-bar[hidden] { display: none; }
 .tts-bar:focus { outline: none; }
 .tts-progress { height: 3px; background: var(--border-subtle); border-radius: 14px 14px 0 0; overflow: hidden; }
-.tts-progress-fill { height: 100%; width: 0; background: var(--tts-accent); transition: width 0.25s ease; }
+.tts-progress-fill { height: 100%; width: 0; background: var(--tts-accent); transition: width 0.25s var(--ease-std); }
 /* 迷你列：上下各 6px＋44px 按鈕＝56px；左右 10px，讓前後兩端的圖示與圓角邊框等距 */
 .tts-mini { display: flex; align-items: center; gap: 4px; padding: 6px 10px; min-height: 56px; box-sizing: border-box; }
 .tts-btn {
@@ -13778,7 +13823,7 @@ body.focus-mode .tts-start-btn { display: none; }
   position: relative; flex: none; display: flex; align-items: center; scroll-snap-align: start;
   min-height: 44px; max-width: 16em; border: 1px solid var(--border); border-radius: 999px;
   background: var(--bg-primary); color: var(--text-primary);
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s var(--ease-std), border-color 0.15s var(--ease-std);
 }
 .tts-voice-card:has(input:checked) { border-color: var(--tts-accent); background: var(--tts-accent-bg); }
 .tts-voice-card:has(input:focus-visible) { outline: 2px solid var(--tts-accent); outline-offset: 2px; }
@@ -13811,11 +13856,11 @@ body.focus-mode .tts-start-btn { display: none; }
 .tts-switch input { position: absolute; right: 0; top: 50%; width: 44px; height: 44px; margin: -22px 0 0; opacity: 0; cursor: pointer; z-index: 1; }
 .tts-switch-ui {
   position: relative; flex: none; width: 40px; height: 24px; border-radius: 999px;
-  background: var(--border); transition: background 0.18s ease;
+  background: var(--border); transition: background 0.18s var(--ease-std);
 }
 .tts-switch-ui::after {
   content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.18s ease;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.18s var(--ease-std);
 }
 .tts-switch input:checked + .tts-switch-ui { background: var(--tts-accent); }
 .tts-switch input:checked + .tts-switch-ui::after { transform: translateX(16px); }
@@ -13904,7 +13949,7 @@ body.tts-chant-open { overflow: hidden; }
 }
 .tts-chant-current.is-verse { white-space: pre-wrap; word-spacing: 0.6em; }
 .tts-chant-current.is-heading { color: var(--heading-color, var(--text-primary)); font-weight: 700; }
-.tts-chant-current.tts-fade { animation: tts-chant-in 0.45s ease; }
+.tts-chant-current.tts-fade { animation: tts-chant-in 0.45s var(--ease-out); }
 @keyframes tts-chant-in { from { opacity: 0.2; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .tts-chant-controls { display: flex; justify-content: center; align-items: center; gap: 28px; padding: 12px 0; }
 .tts-chant-btn {
@@ -13953,11 +13998,11 @@ body.tts-chant-open { overflow: hidden; }
 .tts-menu-check { padding-right: 52px; }
 .tts-menu-tick {
   position: absolute; right: 12px; top: 50%; width: 36px; height: 22px; margin-top: -11px; border-radius: 999px;
-  background: var(--border); transition: background 0.18s ease;
+  background: var(--border); transition: background 0.18s var(--ease-std);
 }
 .tts-menu-tick::after {
   content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.18s ease;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.18s var(--ease-std);
 }
 .tts-menu-check[aria-checked="true"] .tts-menu-tick { background: var(--tts-accent); }
 .tts-menu-check[aria-checked="true"] .tts-menu-tick::after { transform: translateX(14px); }
