@@ -2727,6 +2727,17 @@
                 </div>
                 <div id="adminTtsLcEstimate" class="tts-lcgen-est" aria-live="polite"></div>
               </section>
+              <!-- 不預先生成的經論（settings.tts.pregenExclude；app.js §21.8b ttsExclude）：單篇或整個資料夾，預先生成、聽經目錄、讀音訂正補生成都跳過 -->
+              <section class="tts-lcgen tts-ex" id="adminTtsExclude" aria-labelledby="adminTtsExcludeTitle">
+                <h4 id="adminTtsExcludeTitle">🚫 不預先生成的經論<span id="adminTtsExcludeCount" class="tts-ex-count"></span></h4>
+                <p class="field-hint">列在這裡的經（或整個資料夾）在預先生成、聽經目錄一次生成、讀音訂正後補生成時都會跳過；已經排隊或暫停中的工作做到它時也會跳過。讀者打開這部經時照樣可以即時朗讀，已經生成的音檔不會刪除。</p>
+                <div class="tts-ex-search">
+                  <input type="search" id="adminTtsExcludeInput" data-no-dirty autocomplete="off" placeholder="搜尋經名或路徑" aria-label="搜尋要排除的經或資料夾" aria-describedby="adminTtsExcludeTitle" aria-controls="adminTtsExcludeResults">
+                  <button type="button" class="modal-btn secondary-btn small-btn" id="adminTtsExcludeAddBtn" data-no-dirty>加入排除</button>
+                </div>
+                <ul id="adminTtsExcludeResults" class="tts-ex-results" aria-label="搜尋結果" hidden></ul>
+                <ul id="adminTtsExcludeChips" class="tts-ex-list" aria-label="不預先生成的經論"></ul>
+              </section>
               <div id="adminTtsJobs" class="account-list"></div>
             </div>
           </div>

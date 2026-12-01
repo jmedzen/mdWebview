@@ -259,6 +259,53 @@ describe('偈頌與咒語', () => {
   });
 });
 
+describe('疊用的呼語不切開（世尊！世尊！）', () => {
+  test('開頭兩聲呼語與後文同一句', () => {
+    assert.deepEqual(texts('世尊！世尊！我今欲問如來甚深之義，唯願慈悲為我解說。'),
+      ['世尊！世尊！我今欲問如來甚深之義，唯願慈悲為我解說。']);
+  });
+
+  test('引號沒在本行收尾時（驚嘆號算正式句點），兩聲仍在同一句', () => {
+    // 原本：「世尊告曰：「止！」｜「止！阿難！守護此言，慎莫說是。」
+    const t = texts('世尊告曰：「止！止！阿難！守護此言，慎莫說是。');
+    assert.ok(t.some((x) => x.includes('止！止！')), JSON.stringify(t));
+    const u = texts('佛告阿難：「如是！如是！有一人作如是念：『我此識身及外境界一切相，無有我、我所見、我慢繫著使，及心解脫、慧解脫，現法自知作證具足住。』');
+    assert.ok(u.some((x) => x.includes('如是！如是！')), JSON.stringify(u));
+    for (const w of ['善哉！善哉！', '諦聽！諦聽！', '汝所為非！汝所為非！']) {
+      const v = texts('佛告比丘：「' + w + '於我略說法中，廣解其義，汝當善思念之，吾當為汝分別解說。');
+      assert.ok(v.some((x) => x.includes(w)), w + ' ' + JSON.stringify(v));
+    }
+  });
+
+  test('三聲也不切開', () => {
+    const t = texts('時諸天眾高聲唱言：「善哉！善哉！善哉！大士乃能如是勇猛精進，為諸眾生不惜身命。');
+    assert.ok(t.some((x) => x.includes('善哉！善哉！善哉！')), JSON.stringify(t));
+  });
+
+  test('句子太長要再切時，也不切在兩聲之間', () => {
+    const long = '世尊！世尊！' + '我等今者於此大眾之中，'.repeat(12) + '唯願為說。';
+    const t = texts(long, { maxLen: 40 });
+    assert.ok(t[0].startsWith('世尊！世尊！'), JSON.stringify(t));
+    assert.ok(t.every((x) => x !== '世尊！' && !x.startsWith('世尊！我')), JSON.stringify(t));
+  });
+
+  test('偈頌每四小句一單位，也不把兩聲拆到兩個單位', () => {
+    const t = texts('雲在青天，水在瓶中，蒼天！蒼天！月照長空，風吹古木，春來草青，秋至葉落。');
+    assert.ok(t.some((x) => x.includes('蒼天！蒼天！')), JSON.stringify(t));
+  });
+
+  test('保守：只認同一段緊接重複的全形驚嘆號；不同的呼語、問號照常切', () => {
+    // 不同的兩聲（止！住！）照舊規則，在第一聲後切
+    assert.deepEqual(texts('佛告阿難：「止！住！阿難！守護此言，慎莫說是。'), ['佛告阿難：「止！', '住！阿難！守護此言，慎莫說是。']);
+    // 「何以故？何以故？」不在這條規則內：長句後面的問句照常在問號切
+    const q = texts('我等今者於此大眾之中聞說是法，心生歡喜踊躍無量，何以故？何以故？以佛世尊久遠劫來修習此法，今乃得聞。', { maxLen: 30 });
+    assert.ok(q.length >= 2, JSON.stringify(q));
+    // 半形驚嘆號不認
+    const h = Seg.segmentDoc('世尊!世尊!').units.map((u) => u.text);
+    assert.deepEqual(h, ['世尊!世尊!']);
+  });
+});
+
 describe('標題與章節四層後備', () => {
   test('# 標題與卷品文字行獨立成句；文字行需單獨成段、≤ 30 字、無句讀', () => {
     const u = Seg.segmentDoc('# 金剛經\n\n法會因由分第一\n\n如是我聞，一時佛在舍衛國。\n\n此分第一，義甚深。\n').units;

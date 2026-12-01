@@ -19,7 +19,7 @@
   'use strict';
 
   /** 規則版本：只供除錯與後台顯示，不進快取鍵（規則改了只有切法變動的句子重生）。 */
-  const RULES_VERSION = '3'; // 2：編號咒語逐句切；3：超長句先在引號內的句讀切，不在詞中間硬切
+  const RULES_VERSION = '4'; // 2：編號咒語逐句切；3：超長句先在引號內的句讀切，不在詞中間硬切；4：疊用的呼語「世尊！世尊！」不切開
 
   const DEFAULTS = {
     maxLen: 100,        // 句長硬上限（後台可調，40–200）
@@ -210,7 +210,21 @@
     return idx;
   }
 
-  // 不得切開：讀音字典的詞、連續英數字、短夾注內部、UTF-16 代理對。
+  // 疊用的呼語、讚歎：「世尊！世尊！」「善哉！善哉！」「如是！如是！」「汝所為非！汝所為非！」。
+  // 同一段（1–6 字、不含句讀與括號）緊接著重複、中間只隔一個全形驚嘆號，兩個（或三個）要放在同一句。
+  // 只認全形「！」：「何以故？何以故？」這類問句照常切。
+  const REPEAT_CALL = /([^\s，。、；：！？,.;:!?「」『』（）()《》〈〉“”‘’［］【】〔〕]{1,6})！(?=\1！)/gu;
+
+  /** 疊用呼語中間（第一個「！」之後）的位置。 */
+  function repeatCalls(t) {
+    const out = new Set();
+    if (t.indexOf('！') < 0) return out;
+    REPEAT_CALL.lastIndex = 0; let m;
+    while ((m = REPEAT_CALL.exec(t))) out.add(m.index + m[0].length);
+    return out;
+  }
+
+  // 不得切開：讀音字典的詞、連續英數字、短夾注內部、疊用的呼語、UTF-16 代理對。
   function protectedMask(t, lexicon) {
     const p = new Uint8Array(t.length + 1);
     const idx = lexIndex(lexicon);
@@ -226,6 +240,7 @@
     }
     const pr = /[（(][^（()）]{0,12}[)）]/g; let pm;
     while ((pm = pr.exec(t))) for (let k = pm.index + 1; k < pm.index + pm[0].length; k++) p[k] = 1;
+    repeatCalls(t).forEach((k) => { p[k] = 1; });
     for (let k = 1; k < t.length; k++) {
       const a = t.charCodeAt(k - 1), b = t.charCodeAt(k);
       const an = (a >= 48 && a <= 57) || (a >= 65 && a <= 90) || (a >= 97 && a <= 122);
@@ -332,9 +347,11 @@
     const ends = []; const re = /[，。；、！？：: ]+[」』]*/g; let m;
     while ((m = re.exec(t))) ends.push(m.index + m[0].length);
     if (!ends.length || ends[ends.length - 1] !== t.length) ends.push(t.length);
-    const units = []; let a = 0;
+    const rep = repeatCalls(t);
+    const units = []; let a = 0; let n = 0;
     for (let x = 0; x < ends.length; x++) {
-      if ((x + 1) % 4 === 0 || ends[x] === t.length) { if (ends[x] > a) units.push({ a, b: ends[x], kind: 'verse' }); a = ends[x]; }
+      n++;
+      if (ends[x] === t.length || (n >= 4 && !rep.has(ends[x]))) { if (ends[x] > a) units.push({ a, b: ends[x], kind: 'verse' }); a = ends[x]; n = 0; }
     }
     if (units.length > 1) {
       const l = units[units.length - 1], p = units[units.length - 2];
