@@ -27,6 +27,8 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const vm = require('vm');
+const { skipUnlessCorpus } = require('./helpers/corpus');
+const { resolveTestMdRoot } = require('./helpers/md-root');
 
 const ROOT_DIR = path.join(__dirname, '..');
 const APP_JS = path.join(ROOT_DIR, 'app.js');
@@ -467,8 +469,10 @@ describe('全庫搜尋深層連結 3：WebSite + SearchAction 伺服器端輸出
     }
   });
 
-  test('經文 SSR 頁面不得輸出站台層級的 SearchAction', async () => {
+  test('經文 SSR 頁面不得輸出站台層級的 SearchAction', { skip: skipUnlessCorpus('01-大正藏/03般若部類/T0251《般若波羅蜜多心經》.md') }, async () => {
     const { child, port } = await startServer({
+      // 子行程用隔離的 config.json（沒有 mdRoot），明確指定經文庫，與上面的跳過判斷一致。
+      MD_ROOT: resolveTestMdRoot(),
       SEO_ENABLE_SEARCH_BOX: 'true',
       SITE_URL: 'https://example.test'
     });
