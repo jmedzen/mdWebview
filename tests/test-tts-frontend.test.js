@@ -433,7 +433,7 @@ describe('入口與互動（2026-11-16 體驗審計第三批）', () => {
     const acts = [...menu.matchAll(/data-tts-act="(\w+)"/g)].map(m => m[1]);
     assert.deepEqual(acts.slice(0, 3), ['toggle', 'here', 'resume'], '朗讀中第一項是暫停／繼續；沒在讀時第一項是從這裡讀');
     assert.match(ttsSection, /const label = `朗讀選單\$\{st\}`;/);
-    assert.match(ttsSection, /btn\.addEventListener\('click', \(\) => \{ hideTtsHint\(true\); if \(menu\.hidden\)/);
+    assert.match(ttsSection, /btn\.addEventListener\('click', \(\) => \{ hideTtsHint\(true\); if \(menu\.hidden(?: \|\| isLeaving\(menu\))?\)/);
     assert.match(ttsSection, /e\.key === 'Escape'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); closeTtsStartMenu\(true\);/);
     assert.match(ttsSection, /if \(e\.code === 'KeyR'\) \{ e\.preventDefault\(\); if \(state\.currentFile \|\| ttsRt\.active\) ttsTogglePlay\(\); \}/, 'Alt+R 仍可直接開始／暫停');
   });

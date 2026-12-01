@@ -715,6 +715,23 @@
   // ── DOM Helpers ───────────────────────────────────────────
   const $ = (id) => document.getElementById(id);
   const $$ = (sel, root) => (root || document).querySelectorAll(sel);
+  /** 平滑捲動要尊重系統「減少動態」：開著就直接跳到位置（'auto'），否則 'smooth'。 */
+  const smoothBehavior = () => (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+  /**
+   * 退場動畫（UX 檢查第 4 批）：先加 .is-leaving（style.css 150ms 淡出），時間到才執行 hide()，
+   * 對話框、選單不再瞬間消失。開著「減少動態」、或元素本來就看不到時立刻 hide()。
+   * 退場途中又被打開：打開的地方先呼叫 cancelLeave(el)，排好的 hide() 就不會執行。
+   */
+  const LEAVE_MS = 150;
+  const isLeaving = (el) => !!el && el.classList.contains('is-leaving');
+  const cancelLeave = (el) => { if (!el) return; el._leaveToken = (el._leaveToken || 0) + 1; el.classList.remove('is-leaving'); };
+  const animateOut = (el, hide) => {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!el || reduce || el.hidden || getComputedStyle(el).display === 'none') { cancelLeave(el); hide(); return; }
+    const token = (el._leaveToken = (el._leaveToken || 0) + 1);
+    el.classList.add('is-leaving');
+    setTimeout(() => { if (el._leaveToken !== token) return; el.classList.remove('is-leaving'); hide(); }, LEAVE_MS);
+  };
 
   // ═══════════════════════════════════════════════════════════
   // §1 INIT & BOOT HOOKS (loadSettings, initUI, URL params)
@@ -1541,7 +1558,7 @@
 
     containerEl.scrollTo({
       top: Math.max(0, targetScrollTop),
-      behavior: 'smooth'
+      behavior: smoothBehavior()
     });
 
     // iOS Safari Safety Guard: Force window scrollY back to 0 to prevent header shifting
@@ -2131,6 +2148,71 @@
   }
 
   // ── Go Home: close reader, return to welcome screen ────────
+  // ── 開經文的載入過程（UX 第 6 批）─────────────────────────
+  // 快的時候不閃：遮罩延遲 150 毫秒才出現；從一篇換到另一篇時，舊內容先變淡留著，
+  // 遮罩不加模糊。慢的時候（超過 1 秒、畫面又是空的）顯示幾行灰色骨架。
+  // 新內容到了以 150 毫秒淡入。
+  const LOADING_DELAY_MS = 150;
+  const SKELETON_DELAY_MS = 1000;
+  const contentLoadingRt = { showTimer: 0, skeletonTimer: 0 };
+
+  function clearContentLoadingTimers() {
+    clearTimeout(contentLoadingRt.showTimer);
+    clearTimeout(contentLoadingRt.skeletonTimer);
+    contentLoadingRt.showTimer = 0;
+    contentLoadingRt.skeletonTimer = 0;
+  }
+
+  function beginContentLoading() {
+    const loading = $('contentLoading');
+    const welcome = $('welcomeScreen');
+    const wrapper = $('contentWrapper');
+    clearContentLoadingTimers();
+    const keepOld = !!wrapper && getComputedStyle(wrapper).display !== 'none' && !!$('markdownBody')?.firstElementChild;
+    if (welcome) welcome.style.display = 'none';
+    if (wrapper) {
+      wrapper.classList.remove('is-entering');
+      if (keepOld) {
+        wrapper.classList.add('is-stale');
+        wrapper.setAttribute('aria-busy', 'true');
+      } else {
+        wrapper.style.display = 'none';
+      }
+    }
+    if (!loading) return;
+    loading.style.display = 'none';
+    loading.classList.toggle('over-stale', keepOld);
+    loading.classList.remove('is-slow');
+    contentLoadingRt.showTimer = setTimeout(() => { loading.style.display = 'flex'; }, LOADING_DELAY_MS);
+    if (!keepOld) {
+      contentLoadingRt.skeletonTimer = setTimeout(() => loading.classList.add('is-slow'), SKELETON_DELAY_MS);
+    }
+  }
+
+  /** 新內容到了（或載入失敗要顯示訊息）：收遮罩、淡入閱讀區。 */
+  function endContentLoading() {
+    const loading = $('contentLoading');
+    const wrapper = $('contentWrapper');
+    clearContentLoadingTimers();
+    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); }
+    if (!wrapper) return;
+    wrapper.classList.remove('is-stale');
+    wrapper.removeAttribute('aria-busy');
+    wrapper.style.display = 'block';
+    wrapper.classList.remove('is-entering');
+    void wrapper.offsetWidth; // 重新觸發淡入
+    wrapper.classList.add('is-entering');
+  }
+
+  /** 回首頁：不留任何載入狀態。 */
+  function resetContentLoading() {
+    clearContentLoadingTimers();
+    const loading = $('contentLoading');
+    const wrapper = $('contentWrapper');
+    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); }
+    if (wrapper) { wrapper.classList.remove('is-stale', 'is-entering'); wrapper.removeAttribute('aria-busy'); }
+  }
+
   function goHome(clearUrl = true) {
     // Invalidate every pending open, including operations that cannot be aborted
     // (for example response-body decoding), before changing the visible screen.
@@ -2162,6 +2244,7 @@
     const wrapper = $('contentWrapper');
     const loading = $('contentLoading');
 
+    resetContentLoading();
     if (welcome) welcome.style.display = 'flex';
     if (wrapper) wrapper.style.display = 'none';
     if (loading) loading.style.display = 'none';
@@ -2680,21 +2763,55 @@
     return out;
   }
 
-  /** 比對用：去掉書名號、空白、標點，英數轉小寫。 */
-  function homeSearchKey(s) {
-    return String(s || '').toLowerCase().replace(/[《》〈〉「」『』（）()\[\]\s，。、；：·‧_\-]/g, '');
+  /** 全形英數字（Ａ－Ｚ、ａ－ｚ、０－９）轉半形；中文標點不動，經文裡的「！」照樣比對得到。 */
+  function halfwidthAlnum(s) {
+    return String(s || '').replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
   }
 
-  /** 經名比對：每個詞都要出現；經名開頭相符、名稱較短的排前面。 */
+  /** 比對用：全形英數轉半形，去掉書名號、空白、標點，英數轉小寫。 */
+  function homeSearchKey(s) {
+    return halfwidthAlnum(s).toLowerCase().replace(/[《》〈〉「」『』（）()\[\]\s，。、；：·‧_\-]/g, '');
+  }
+
+  /**
+   * 簡稱比對：詞裡的字依序出現在經名裡（金剛經 → 金剛般若波羅蜜經）。
+   * 至少 3 個字、第一個字要對上，且中間跳過的字不超過 8 個，避免「如是我」之類亂配。
+   */
+  function homeSubsequenceSpan(hay, term) {
+    if (term.length < 3) return -1;
+    let best = -1;
+    for (let start = hay.indexOf(term[0]); start >= 0; start = hay.indexOf(term[0], start + 1)) {
+      let pos = start;
+      let ok = true;
+      for (let i = 1; i < term.length; i++) {
+        pos = hay.indexOf(term[i], pos + 1);
+        if (pos < 0) { ok = false; break; }
+      }
+      if (!ok) break;
+      const span = pos - start + 1;
+      if (span - term.length <= 8 && (best < 0 || span < best)) best = span;
+    }
+    return best;
+  }
+
+  /** 經名比對：每個詞都要出現（或依序出現，排後面）；經名開頭相符、名稱較短的排前面。 */
   function homeTitleMatches(files, query, limit = 6) {
     const terms = String(query || '').trim().split(/\s+/).map(homeSearchKey).filter(Boolean);
     if (!terms.length) return [];
     const scored = [];
     for (const f of files) {
-      if (!terms.every(t => f.key.includes(t))) continue;
       const nameKey = homeSearchKey(f.name);
+      let loose = 0;
+      const ok = terms.every((t) => {
+        if (f.key.includes(t)) return true;
+        const span = homeSubsequenceSpan(nameKey, t);
+        if (span < 0) return false;
+        loose += 2000 + span;
+        return true;
+      });
+      if (!ok) continue;
       const titleKey = homeSearchKey(bookSlipTitle(f.name));
-      let score = nameKey.length;
+      let score = nameKey.length + loose;
       if (titleKey.startsWith(terms[0])) score -= 1000;
       else if (nameKey.includes(terms[0])) score -= 500;
       scored.push([score, f]);
@@ -3856,7 +3973,7 @@
     const cue = $('homeScrollCue');
     if (cue) cue.addEventListener('click', () => {
       const t = homeBelowTarget();
-      if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (t) t.scrollIntoView({ block: 'start', behavior: smoothBehavior() });
     });
     const randomBtn = $('homeRandom');
     if (randomBtn) randomBtn.addEventListener('click', openRandomScripture);
@@ -4092,6 +4209,13 @@
   function renderFileTree() {
     const container = $('fileTree');
     if (!container || !Array.isArray(state.treeData)) return;
+    // 目錄樹逐列進場動畫只在第一次顯示時播：之後重畫（展開資料夾、篩選、開關選單或
+    // 抽屜時切換面板）不再每列重新滑入，免得整棵樹看起來在抖（style.css .tree-settled）
+    if (container.dataset.rendered) container.classList.add('tree-settled');
+    else {
+      container.dataset.rendered = '1';
+      setTimeout(() => container.classList.add('tree-settled'), 400);
+    }
     const sorted = sortTreeNodes(state.treeData, state.fileSort);
     const terms = parseSidebarFilterTerms(state.fileTreeFilter);
     const isFiltering = terms.length > 0;
@@ -4273,6 +4397,21 @@
     }
   }
 
+  // 手機上開著經文時，標題膠囊可點（打開本頁大綱）：給它按鈕角色與名稱。
+  function syncActivePillRole(indicator, hasFile) {
+    const on = hasFile && isNarrowView();
+    if (on) {
+      indicator.setAttribute('role', 'button');
+      indicator.tabIndex = 0;
+      indicator.setAttribute('aria-label', `本頁大綱：${indicator.textContent.trim()}`);
+    } else {
+      indicator.removeAttribute('role');
+      indicator.removeAttribute('tabindex');
+      indicator.removeAttribute('aria-label');
+    }
+    indicator.classList.toggle('is-toc-trigger', on);
+  }
+
   function updateActiveFileUI(filePath, meta) {
     const indicator = $('headerActiveFile');
     if (!indicator) return;
@@ -4297,6 +4436,9 @@
       indicator.innerHTML = html;
       indicator.title = `當前${isDict ? '辭典' : '經論'}: ${displayPath}`;
     }
+    syncActivePillRole(indicator, !!filePath);
+    const thisPageBtn = $('searchThisPageBtn');
+    if (thisPageBtn) thisPageBtn.hidden = !filePath;
   }
 
   /** 展開某個樹節點列的所有上層資料夾，讓它在檔案樹中可見。 */
@@ -4358,7 +4500,7 @@
     }
 
     requestAnimationFrame(() => {
-      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.scrollIntoView({ block: 'center', behavior: smoothBehavior() });
       // 移除後強制 reflow 再加回，連續點同一節點也會重新閃爍
       row.classList.remove('tree-reveal-flash');
       void row.offsetWidth;
@@ -4380,7 +4522,7 @@
 
       // Auto-scroll active file item into view in sidebar
       setTimeout(() => {
-        target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        target.scrollIntoView({ block: 'nearest', behavior: smoothBehavior() });
       }, 100);
     }
   }
@@ -5558,8 +5700,7 @@
     $('markdownBody').appendChild(v.spacerBottom);
 
     // Reveal the reader (openFile left the loading spinner up before branching here).
-    $('contentLoading').style.display = 'none';
-    $('contentWrapper').style.display = 'block';
+    endContentLoading();
 
     if (scrollToLineNum) {
       await scrollToLineVirtual(scrollToLineNum, highlightQuery, searchMode);
@@ -5652,9 +5793,7 @@
     const content = $('content');
 
     closeListenView();
-    welcome.style.display = 'none';
-    wrapper.style.display = 'none';
-    loading.style.display = 'flex';
+    beginContentLoading();
 
     // Close page search and reset heading O(1) map for new file
     closePageSearch();
@@ -5709,8 +5848,7 @@
           const cachedMeta = renderCache.__meta ? renderCache.__meta.get(filePath) : {};
           renderContentHeader(filePath, cachedMeta || {});
           
-          loading.style.display = 'none';
-          wrapper.style.display = 'block';
+          endContentLoading();
           updateCachedLineAnchors(el);
           if (scrollToLineNum) {
             setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
@@ -5775,8 +5913,7 @@
       updateCachedLineAnchors(el);
 
       // Reveal text immediately (FCP First)
-      loading.style.display = 'none';
-      wrapper.style.display = 'block';
+      endContentLoading();
 
       if (scrollToLineNum) {
         setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
@@ -5802,8 +5939,7 @@
       if (token !== state._openToken) return;
       headingTextMap.clear();
       cachedLineAnchors = [];
-      loading.style.display = 'none';
-      wrapper.style.display = 'block';
+      endContentLoading();
       $('markdownBody').innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">⚠️</span><span>載入失敗: ${escHtml(err.message)}</span></div>`;
       showToast('經文載入失敗：' + err.message, 'error');
     }
@@ -5859,11 +5995,14 @@
 
     let html = `<div class="file-path-row">`;
     html += `<div class="file-path">${crumbHtml}</div>`;
-    html += `<button class="copy-link-btn" id="copyLinkBtn" title="複製連結">`;
-    html += `<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4.715 6.542L3.343 7.914a3 3 0 104.243 4.243l1.828-1.829A3 3 0 008.586 5.5L8 6.086a1 1 0 00-.154.199 2 2 0 01.861 3.337L6.88 11.45a2 2 0 11-2.83-2.83l.793-.792a4 4 0 01-.128-1.287zm5.57-1.084a3 3 0 10-4.243-4.243L4.214 3.043A3 3 0 007.407 10.5l.585-.585a1 1 0 00.154-.199 2 2 0 01-.861-3.337l1.827-1.828a2 2 0 112.83 2.83l-.793.792a4 4 0 01.128 1.287z"/></svg>`;
-    html += `<span class="copy-link-label" id="copyLinkLabel">連結</span></button>`;
-    html += `<button class="bookmark-btn" id="bookmarkBtn" title="加入/取消書籤">`;
-    html += `<span class="bookmark-icon">🔖</span>`;
+    // 連結／加書籤：同一套線條圖示（與標題列一致），狀態只靠 class 切換圖示，不重畫按鈕
+    const ico = (cls, d) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+    html += `<button type="button" class="copy-link-btn" id="copyLinkBtn" title="複製連結">`;
+    html += ico('hdr-btn-icon icon-link', '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>');
+    html += ico('hdr-btn-icon icon-check', '<path d="M20 6 9 17l-5-5"/>');
+    html += `<span class="copy-link-label" id="copyLinkLabel" aria-live="polite">連結</span></button>`;
+    html += `<button type="button" class="bookmark-btn" id="bookmarkBtn" title="加入/取消書籤" aria-pressed="false">`;
+    html += ico('hdr-btn-icon bookmark-icon', '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>');
     html += `<span class="bookmark-label" id="bookmarkLabel">加書籤</span></button>`;
     html += `</div>`;
 
@@ -7646,6 +7785,23 @@
     }
   }
 
+  function isNarrowView() {
+    return isMobileBrowser() || window.innerWidth <= 768;
+  }
+
+  /** 打開側欄（手機為抽屜）並切到指定分頁：files／search／toc… */
+  function openSidebarTab(name) {
+    const sidebar = $('sidebar');
+    if (sidebar && sidebar.classList.contains('collapsed')) {
+      sidebar.classList.remove('collapsed');
+      state.sidebarCollapsed = false;
+    }
+    if (isNarrowView() && state.dictSidebarOpen) toggleDictSidebar(false);
+    updateSidebarBackdrop();
+    const tab = $('sidebarTab-' + name);
+    if (tab) tab.click();
+  }
+
   function closeMobileSidebars() {
     const isNarrow = isMobileBrowser() || window.innerWidth <= 768;
     if (!isNarrow) return;
@@ -8761,7 +8917,7 @@
       const c = scroller.getBoundingClientRect();
       if (!r || (!r.width && !r.height)) return;
       if (r.top >= c.top + 8 && r.bottom <= c.bottom - 8) return;
-      scroller.scrollBy({ top: r.top - (c.top + c.height * 0.35), behavior: 'smooth' });
+      scroller.scrollBy({ top: r.top - (c.top + c.height * 0.35), behavior: smoothBehavior() });
       return;
     }
     const sheet = $('dictSidebar');
@@ -8772,7 +8928,7 @@
     const sheetTop = window.innerHeight - (sheet.offsetHeight || window.innerHeight * 0.55);
     if (r.top >= headerBottom + 8 && r.bottom <= sheetTop - 12) return;
     const target = headerBottom + Math.max(24, (sheetTop - headerBottom) * 0.3);
-    scroller.scrollBy({ top: r.top - target, behavior: 'smooth' });
+    scroller.scrollBy({ top: r.top - target, behavior: smoothBehavior() });
   }
 
   function setupDictEntryPanel() {
@@ -10201,10 +10357,12 @@
 
     if (isBookmarked) {
       btn.classList.add('bookmarked');
+      btn.setAttribute('aria-pressed', 'true');
       if (lbl) lbl.textContent = '已加書籤';
       btn.title = '取消書籤';
     } else {
       btn.classList.remove('bookmarked');
+      btn.setAttribute('aria-pressed', 'false');
       if (lbl) lbl.textContent = '加書籤';
       btn.title = '加入書籤與最愛';
     }
@@ -11661,6 +11819,7 @@
     const rr = !ttsRt.active && state.currentFile ? ttsResumeOf(state.currentFile) : null;
     rs.hidden = !rr;
     if (rr) $('ttsMenuResumeSub').textContent = `從「${rr.text || ''}」開始・${ttsAgo(rr.at)}`;
+    cancelLeave(menu);
     menu.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
     const r = btn.getBoundingClientRect();
@@ -11690,8 +11849,8 @@
 
   function closeTtsStartMenu(refocus) {
     const menu = $('ttsStartMenu'); const btn = $('ttsStartBtn');
-    if (!menu || menu.hidden) return;
-    menu.hidden = true;
+    if (!menu || menu.hidden || isLeaving(menu)) return;
+    animateOut(menu, () => { menu.hidden = true; });
     btn.setAttribute('aria-expanded', 'false');
     if (refocus) btn.focus();
   }
@@ -11739,7 +11898,7 @@
     const btn = $('ttsStartBtn'); const menu = $('ttsStartMenu');
     if (!btn || !menu) return;
     btn.addEventListener('pointerdown', () => { ttsRt.menuRange = ttsSelectionRangeInBody(); });
-    btn.addEventListener('click', () => { hideTtsHint(true); if (menu.hidden) { const keep = ttsRt.menuRange; openTtsStartMenu(false); ttsRt.menuRange = ttsRt.menuRange || keep; } else closeTtsStartMenu(true); });
+    btn.addEventListener('click', () => { hideTtsHint(true); if (menu.hidden || isLeaving(menu)) { const keep = ttsRt.menuRange; openTtsStartMenu(false); ttsRt.menuRange = ttsRt.menuRange || keep; } else closeTtsStartMenu(true); });
     btn.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openTtsStartMenu(e.key === 'ArrowUp'); }
     });
@@ -11753,7 +11912,7 @@
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTtsStartMenu(true); }
       else if (e.key === 'Tab') closeTtsStartMenu(false);
     });
-    document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) closeTtsStartMenu(false); }, true);
+    document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !isLeaving(menu) && !menu.contains(e.target) && !btn.contains(e.target)) closeTtsStartMenu(false); }, true);
     window.addEventListener('resize', () => closeTtsStartMenu(false));
   }
 
@@ -12148,7 +12307,7 @@
     if (!r || !bar || !scroller || bar.hidden || state.currentFile !== ttsRt.path) return;
     let rect; try { rect = r.getBoundingClientRect(); } catch (_) { return; }
     const top = bar.getBoundingClientRect().top;
-    if (rect.bottom > top - 16) scroller.scrollBy({ top: rect.bottom - top + Math.min(120, top / 3), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (rect.bottom > top - 16) scroller.scrollBy({ top: rect.bottom - top + Math.min(120, top / 3), behavior: smoothBehavior() });
   }
 
   // ── 右上角：喇叭一按就開朗讀選單（第一項＝從這裡讀；朗讀中＝暫停／繼續）；Alt+R 仍可直接開始／暫停 ──
@@ -14463,15 +14622,60 @@
     $('pageSearchClose').addEventListener('click', closePageSearch);
 
     // ── Header Page Search Button ──
+    // 手機（≤768）：標題列放大鏡打開全文搜尋，搜尋框下方「只搜本頁」再切回頁內搜尋；
+    // 桌機側欄的搜尋分頁一直在，放大鏡維持頁內搜尋。Ctrl+F 永遠是頁內搜尋。
     const headerSearchBtn = $('headerPageSearchBtn');
+    const syncHeaderSearchLabel = () => {
+      if (!headerSearchBtn) return;
+      const label = isNarrowView() ? '全文搜尋' : '頁內搜尋';
+      headerSearchBtn.title = isNarrowView() ? label : `${label} (Cmd+F / Ctrl+F)`;
+      headerSearchBtn.setAttribute('aria-label', label);
+      const pill = $('headerActiveFile');
+      if (pill) syncActivePillRole(pill, !!state.currentFile);
+    };
+    syncHeaderSearchLabel();
+    window.addEventListener('resize', debounce(syncHeaderSearchLabel, 150));
     if (headerSearchBtn) {
       headerSearchBtn.addEventListener('click', () => {
+        if (isNarrowView()) {
+          const searchOpen = !$('sidebar')?.classList.contains('collapsed') && state.sidebarTab === 'search';
+          if (searchOpen) closeMobileSidebars();
+          else openSidebarTab('search');
+          return;
+        }
         const bar = $('pageSearchBar');
         if (bar && bar.classList.contains('visible')) {
           closePageSearch();
         } else {
           openPageSearch();
         }
+      });
+    }
+
+    // 「只搜本頁」：把全文搜尋框的字帶到頁內搜尋（手機先收起抽屜）。只在開著經文時顯示。
+    $('searchThisPageBtn')?.addEventListener('click', () => {
+      const q = ($('globalSearchInput')?.value || '').trim();
+      if (isNarrowView()) closeMobileSidebars();
+      openPageSearch();
+      if (q) {
+        const input = $('pageSearchInput');
+        input.value = q;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+
+    // 手機：點標題膠囊（經名）直接打開本頁大綱，少按一次 ☰ → 大綱。
+    const activePillEl = $('headerActiveFile');
+    if (activePillEl) {
+      const openTocFromPill = () => {
+        if (!isNarrowView() || !state.currentFile) return;
+        const tocOpen = !$('sidebar')?.classList.contains('collapsed') && state.sidebarTab === 'toc';
+        if (tocOpen) closeMobileSidebars();
+        else openSidebarTab('toc');
+      };
+      activePillEl.addEventListener('click', openTocFromPill);
+      activePillEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTocFromPill(); }
       });
     }
 
@@ -14744,10 +14948,12 @@
           const lbl = copyBtn.querySelector('#copyLinkLabel');
           const url = currentPageShareUrl(window.location, state.currentFile);
           const doConfirm = () => {
-            if (lbl) lbl.textContent = '✓ 已複製';
+            // 勾勾改由圖示呈現（.copied 時連結圖示換成勾），字仍是「已複製」
+            if (lbl) lbl.textContent = '已複製';
             copyBtn.classList.add('copied');
+            clearTimeout(copyBtn._copiedTimer);
             showToast('🔗 已複製經文連結至剪貼簿', 'success');
-            setTimeout(() => {
+            copyBtn._copiedTimer = setTimeout(() => {
               if (lbl) lbl.textContent = '連結';
               copyBtn.classList.remove('copied');
             }, 2000);
@@ -14769,7 +14975,15 @@
           if (currentFile) {
             const titleEl = contentHeader.querySelector('.file-title');
             const title = titleEl ? titleEl.textContent : '';
+            const was = bkmBtn.classList.contains('bookmarked');
             toggleBookmark(currentFile, title);
+            // 剛加入書籤：圖示彈一下（減少動態時 CSS 不播）
+            if (!was && bkmBtn.classList.contains('bookmarked')) {
+              bkmBtn.classList.remove('just-added');
+              void bkmBtn.offsetWidth;
+              bkmBtn.classList.add('just-added');
+              bkmBtn.addEventListener('animationend', () => bkmBtn.classList.remove('just-added'), { once: true });
+            }
           }
         }
       });
@@ -14892,7 +15106,7 @@
       });
     });
     backToTop.addEventListener('click', () => {
-      contentEl.scrollTo({ top: 0, behavior: 'smooth' });
+      contentEl.scrollTo({ top: 0, behavior: smoothBehavior() });
     });
 
     // ── 浮動膠囊（前一科／後一科、前一條／後一條）對齊閱讀區正中 ──
@@ -14917,7 +15131,7 @@
         const tab = btn.getAttribute('data-tab');
         $$('.settings-tab-btn', $('userSettingsTabsNav')).forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        btn.scrollIntoView({ behavior: smoothBehavior(), inline: 'center', block: 'nearest' });
         $$('.settings-tab-pane', $('userSettingsOverlay')).forEach(pane => {
           pane.style.display = pane.id === `pane-${tab}` ? 'flex' : 'none';
         });
@@ -15375,6 +15589,7 @@
       if (vaultBtn) vaultBtn.style.display = 'none';
     }
 
+    cancelLeave($('userSettingsOverlay'));
     $('userSettingsOverlay').style.display = 'flex';
     document.body.classList.add('modal-open');
   }
@@ -15420,8 +15635,10 @@
 
   function closeUserSettingsModal() {
     const overlay = $('userSettingsOverlay');
-    if (overlay) overlay.style.display = 'none';
-    document.body.classList.remove('modal-open');
+    animateOut(overlay, () => {
+      if (overlay) overlay.style.display = 'none';
+      document.body.classList.remove('modal-open');
+    });
   }
 
   function closeAdminModal(force = false) {
@@ -17701,7 +17918,7 @@
         if (t.account) { closeAdminModal(); openAccountSettings(); return; }
         showAdminPage(t.page);
         const card = document.querySelector(`#adminShell .config-card[data-card="${t.card}"]`);
-        if (card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+        if (card) setTimeout(() => card.scrollIntoView({ behavior: smoothBehavior(), block: 'start' }), 50);
       }));
     }
     const sub = $('ovTodoSub');
@@ -18152,7 +18369,7 @@
     if (!target) return;
     requestAnimationFrame(() => {
       const flash = target.closest('.form-group, .toggle-row, .setup-form') || target;
-      flash.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      flash.scrollIntoView({ behavior: smoothBehavior(), block: 'center' });
       flash.classList.remove('admin-search-flash');
       void flash.offsetWidth;
       flash.classList.add('admin-search-flash');
@@ -20747,7 +20964,7 @@
 
   function isUserMenuOpen() {
     const panel = $('userMenuPanel');
-    return !!panel && !panel.hidden;
+    return !!panel && !panel.hidden && !isLeaving(panel);
   }
 
   function userMenuItems() {
@@ -20761,6 +20978,7 @@
     updateUserMenu();
     updateUserMenuScript();
     updateUserMenuTheme(state.currentTheme || document.documentElement.getAttribute('data-theme'));
+    cancelLeave(panel);
     panel.hidden = false;
     $('userMenuBtn').setAttribute('aria-expanded', 'true');
     const items = userMenuItems();
@@ -20770,8 +20988,8 @@
 
   function closeUserMenu(returnFocus = false) {
     const panel = $('userMenuPanel');
-    if (!panel || panel.hidden) return;
-    panel.hidden = true;
+    if (!panel || panel.hidden || isLeaving(panel)) return;
+    animateOut(panel, () => { panel.hidden = true; });
     $('userMenuBtn').setAttribute('aria-expanded', 'false');
     if (returnFocus) $('userMenuBtn').focus({ preventScroll: true });
   }
@@ -21261,6 +21479,7 @@
   function openOverlay(id) {
     const el = $(id);
     if (!el) return;
+    cancelLeave(el);
     el.style.display = 'flex';
     document.body.classList.add('modal-open');
   }
@@ -21268,9 +21487,11 @@
   function closeOverlay(id) {
     const el = $(id);
     if (!el) return;
-    el.style.display = 'none';
-    const anyOpen = Array.from(document.querySelectorAll('.modal-overlay')).some(o => o.style.display === 'flex');
-    if (!anyOpen) document.body.classList.remove('modal-open');
+    animateOut(el, () => {
+      el.style.display = 'none';
+      const anyOpen = Array.from(document.querySelectorAll('.modal-overlay')).some(o => o.style.display === 'flex');
+      if (!anyOpen) document.body.classList.remove('modal-open');
+    });
   }
 
   const OAUTH_ERRORS = {
@@ -21900,7 +22121,7 @@
       const go = () => {
         selectAdminActiveWindow(tile.dataset.window);
         const list = document.querySelector('.admin-active-list');
-        if (list) list.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (list) list.scrollIntoView({ behavior: smoothBehavior(), block: 'nearest' });
       };
       tile.addEventListener('click', go);
       tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -22012,7 +22233,7 @@
     if (!r.ok) { adminNotice('adminUsersNotice', r.data.error || '載入失敗'); return; }
     renderAdminUserDetail(r.data.user);
     box.hidden = false;
-    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    box.scrollIntoView({ behavior: smoothBehavior(), block: 'nearest' });
   }
 
   function renderAdminUserDetail(u) {
@@ -22421,7 +22642,7 @@
     const target = ADMIN_SETUP_TARGETS[id];
     if (target === 'config') {
       showAdminPage('site');
-      setTimeout(() => { const el = $('settingsSiteUrl'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } }, 300);
+      setTimeout(() => { const el = $('settingsSiteUrl'); if (el) { el.scrollIntoView({ behavior: smoothBehavior(), block: 'center' }); el.focus(); } }, 300);
       return;
     }
     const el = $(target);
@@ -22430,7 +22651,7 @@
     if (card && card.dataset.card) showAdminPageForCard(card.dataset.card);
     const howto = card && card.querySelector('details.setup-howto');
     if (howto && (id === 'mail' || id === 'turnstile')) howto.open = true;
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.scrollIntoView({ behavior: smoothBehavior(), block: 'start' });
     if (el.tagName === 'INPUT' || el.tagName === 'BUTTON') setTimeout(() => el.focus(), 400);
   }
 

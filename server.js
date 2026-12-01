@@ -3735,10 +3735,16 @@ async function handleTreeFilterEvent(req, res) {
  * @param {Object}               query - 查詢參數：q（必要）、folder（可選，限制搜尋範圍）、
  *   mode（strict|loose）、variants（1 = 字組比對；未帶時沿用舊的 s2t 參數，見 isVariantSearch）
  */
+/** 全形英數字轉半形、全形空白轉半形空白；其餘字元（含中文全形標點）不動。 */
+function halfwidthAlnum(s) {
+  return String(s || '').replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+}
+
 async function handleSearch(req, res, query) {
   const searchStart = Date.now();
   const mode = query.mode === 'loose' ? 'loose' : 'strict';
-  const q = (query.q || '').trim();
+  // 全形英數（ＲＵ、Ｔ０２３５）先轉半形；中文全形標點不動。
+  const q = halfwidthAlnum(query.q || '').trim();
   const variants = isVariantSearch(query);
   if (!q || q.length === 0) {
     return sendJSON(res, 400, { error: 'Missing query parameter' });
