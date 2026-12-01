@@ -53,3 +53,19 @@ test('小辭典整部回傳時只留下這一條', () => {
   assert.match(app, /function trimDictEntryToHeadword\(root, focus\)/);
   assert.match(app, /fillDictEntryBody\(bodyEl, html, opts\.highlight, \{ line: it\.line, hw: it\.hw \}\)/);
 });
+
+test('方案 A：上方一列＝搜尋框＋辭典選擇（篩選鈕）＋關閉；模式是分段按鈕', () => {
+  const a = html.indexOf('<div class="dict-sidebar-header">');
+  const head = html.slice(a, html.indexOf('<div class="dict-tabs"', a));
+  for (const id of ['dictSearchInput', 'dictFileListToggle', 'dictSidebarClose']) assert.match(head, new RegExp(`id="${id}"`));
+  assert.match(html, /<div class="dict-tabs" id="dictTabs" role="group" aria-label="查詢模式">/);
+  assert.match(app, /t\.setAttribute\('aria-pressed', String\(t === tab\)\)/);
+  // 看釋義時收起最近查過；手機再收起模式
+  assert.match(dictSection(), /\.dict-sidebar\.dict-showing-entry \.dict-history \{\s*display: none;/);
+});
+
+test('字放大時底部操作列改兩列，不會被擠出面板', () => {
+  assert.match(dictSection(), /container: dict-entry \/ inline-size;/);
+  assert.match(dictSection(), /@container dict-entry \(width < calc\(15\.5em \+ 24px\)\) \{[^}]*flex-wrap: wrap;/);
+  assert.match(dictSection(), /\.dict-entry-btn \{[^}]*min-width: 0;/);
+});

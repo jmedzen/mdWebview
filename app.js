@@ -8896,7 +8896,7 @@
     if (state.dictMode !== 'prefix') {
       state.dictMode = 'prefix';
       state.dictFulltextCache = null;
-      $$('.dict-tab', $('dictTabs')).forEach(t => t.classList.toggle('active', t.getAttribute('data-mode') === 'prefix'));
+      $$('.dict-tab', $('dictTabs')).forEach(t => { const on = t.getAttribute('data-mode') === 'prefix'; t.classList.toggle('active', on); t.setAttribute('aria-pressed', String(on)); });
     }
     setDictView('results');
     await runDictSearch(q);
@@ -14829,7 +14829,7 @@
         state.dictFulltextCache = null;
         state.dictMode = newMode;
         setDictView('results');
-        $$('.dict-tab', dictTabs).forEach(t => t.classList.toggle('active', t === tab));
+        $$('.dict-tab', dictTabs).forEach(t => { t.classList.toggle('active', t === tab); t.setAttribute('aria-pressed', String(t === tab)); });
         runDictSearch($('dictSearchInput')?.value || '');
       });
     }

@@ -4780,7 +4780,7 @@ img.markdown-img:hover {
   .dict-sidebar .dict-sidebar-header {
     padding-top: 0;
   }
-  /* 抽屜高度有限：看釋義時收起查詢模式分頁，把空間留給內容 */
+  /* 抽屜高度有限：看釋義時再收起查詢模式與辭典選擇 */
   .dict-sidebar.dict-showing-entry .dict-tabs,
   .dict-sidebar.dict-showing-entry .dict-file-list {
     display: none;
@@ -9512,11 +9512,16 @@ details.callout[open] > summary .callout-fold-icon {
 }
 
 .dict-sidebar-header {
+  /* 搜尋框＋辭典選擇（篩選鈕）＋關閉一列 */
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px 8px;
+  gap: 4px;
+  padding: 12px 10px 10px 12px;
   flex-shrink: 0;
+}
+/* 看釋義時收起「最近查過」，把空間留給釋義（搜尋框與模式仍在，隨時改查） */
+.dict-sidebar.dict-showing-entry .dict-history {
+  display: none;
 }
 
 .dict-sidebar-header h3 {
@@ -9564,12 +9569,10 @@ details.callout[open] > summary .callout-fold-icon {
   color: var(--text-primary);
 }
 
-.dict-file-list-chevron {
-  transition: transform 0.25s var(--ease-std);
-}
 
-.dict-file-list-toggle.open .dict-file-list-chevron {
-  transform: rotate(90deg);
+.dict-file-list-toggle.open {
+  background: var(--active-bg);
+  color: var(--accent);
 }
 
 .dict-sidebar-close {
@@ -9593,9 +9596,13 @@ details.callout[open] > summary .callout-fold-icon {
 
 /* Tabs */
 .dict-tabs {
+  /* 查詢模式：分段按鈕（三選一，一眼看出目前模式） */
   display: flex;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-secondary);
+  gap: 2px;
+  margin: 0 12px 10px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-tertiary);
   flex-shrink: 0;
 }
 
@@ -9604,8 +9611,10 @@ details.callout[open] > summary .callout-fold-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 38px;
+  min-height: 30px;
+  padding: 2px 4px;
   border: none;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
   font-family: 'Inter', var(--cjk-serif), sans-serif;
@@ -9613,35 +9622,39 @@ details.callout[open] > summary .callout-fold-icon {
   font-weight: 500;
   cursor: pointer;
   position: relative;
-  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
-  border-bottom: 2px solid transparent;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std);
 }
 
 .dict-tab:hover {
-  color: var(--text-secondary);
-  background: var(--hover-bg);
+  color: var(--text-primary);
 }
 
 .dict-tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  box-shadow: var(--elev-1);
 }
 
 /* Dictionary file checklist */
 .dict-file-list {
-  padding: 8px 12px 10px;
-  border-bottom: 1px solid var(--border-subtle);
+  /* 辭典選擇：篩選鈕打開的一張卡片 */
+  margin: 0 12px 10px;
+  padding: 8px 10px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-primary);
   flex-shrink: 0;
-  max-height: 220px;
+  max-height: 240px;
   overflow-y: auto;
-  transition: max-height 0.28s var(--ease-std), padding 0.28s var(--ease-std), opacity 0.28s var(--ease-std), border-color 0.28s var(--ease-std);
+  transition: max-height 0.28s var(--ease-std), padding 0.28s var(--ease-std), margin 0.28s var(--ease-std), opacity 0.28s var(--ease-std), border-color 0.28s var(--ease-std);
 }
 
 .dict-file-list.collapsed {
   max-height: 0;
+  margin-bottom: 0;
   padding-top: 0;
   padding-bottom: 0;
-  border-bottom-color: transparent;
+  border-color: transparent;
   opacity: 0;
   overflow: hidden;
   pointer-events: none;
@@ -9750,14 +9763,14 @@ details.callout[open] > summary .callout-fold-icon {
 
 /* Search input */
 .dict-search-wrap {
-  padding: 10px 12px;
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
   position: relative;
 }
 /* 放大鏡在左、清除鈕在右（Jakob：一般搜尋框的樣子） */
 .dict-search-ic {
   position: absolute;
-  left: 23px;
+  left: 11px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-muted);
@@ -9788,7 +9801,7 @@ details.callout[open] > summary .callout-fold-icon {
 }
 .dict-search-clear {
   position: absolute;
-  right: 16px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   width: var(--dict-hit);
@@ -9904,7 +9917,9 @@ details.callout[open] > summary .callout-fold-icon {
 .dict-entry {
   flex: 1;
   overflow-y: auto;
-  padding: 0 16px;
+  padding: 0 20px;
+  /* 底部操作列依面板寬度（與字級）決定一列或兩列，見下方 @container */
+  container: dict-entry / inline-size;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
@@ -9917,7 +9932,9 @@ details.callout[open] > summary .callout-fold-icon {
   color: var(--accent);
   background: transparent;
   border: 0;
+  border-radius: 8px;
   padding: 4px 8px 4px 0;
+  margin-top: 2px;
   cursor: pointer;
 }
 .dict-entry-back[hidden] {
@@ -9926,20 +9943,23 @@ details.callout[open] > summary .callout-fold-icon {
 .dict-entry-back:hover {
   text-decoration: underline;
 }
+.dict-entry-meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .dict-entry-meta {
+  /* 出處與「N 部辭典有此條」：小字一行，字放大時自動換行 */
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 2px 12px;
   font-size: var(--dict-fs-sm);
   color: var(--text-muted);
   border-top: 1px solid var(--border-subtle);
-  padding-top: 10px;
+  padding-top: 12px;
 }
 .dict-entry-md {
   font-family: var(--cjk-serif), serif;
   /* 釋義和經文同字級 */
   font-size: var(--content-font-size, 16px);
-  line-height: 1.85;
+  line-height: 1.9;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
@@ -9947,11 +9967,13 @@ details.callout[open] > summary .callout-fold-icon {
 .dict-entry-md h2,
 .dict-entry-md h3,
 .dict-entry-md h4 {
-  font-size: 1.35em;
+  /* 詞頭：閱讀頁的主角 */
+  font-size: 1.6em;
   font-weight: 700;
   color: var(--h3-color, var(--accent));
-  margin: 0.3em 0 0.4em;
-  line-height: 1.4;
+  margin: 0.35em 0 0.45em;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
   border: 0;
   padding: 0;
 }
@@ -10021,15 +10043,23 @@ details.callout[open] > summary .callout-fold-icon {
   display: flex;
   justify-content: space-between;
   gap: 6px;
-  margin: 10px -16px 0;
+  margin: 16px -20px 0;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--border-subtle);
-  background: var(--dict-surface);
+  /* 面板底色是半透明的 --sidebar-bg：疊在不透明底上，捲到下面的釋義文字不會透出來 */
+  background: linear-gradient(var(--dict-surface), var(--dict-surface)), var(--bg-primary);
+}
+/* 字放大或面板窄到一列放不下：上一條／下一條一列，全文開啟獨占第二列（不再被擠出面板） */
+@container dict-entry (width < calc(15.5em + 24px)) {
+  .dict-entry-actions { flex-wrap: wrap; }
+  .dict-entry-actions .dict-entry-btn { flex: 1 1 0; }
+  #dictEntryOpen { order: 3; flex-basis: 100%; }
 }
 .dict-entry-btn {
   font: inherit;
   font-size: var(--dict-fs-sm);
   min-height: var(--dict-hit);
+  min-width: 0;
   padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
@@ -10091,7 +10121,7 @@ details.callout[open] > summary .callout-fold-icon {
   padding: 4px 6px;
   border: 0;
   border-radius: 6px;
-  background: var(--dict-surface);
+  background: linear-gradient(var(--dict-surface), var(--dict-surface)), var(--bg-primary);
   font: inherit;
   font-size: var(--dict-fs-sm);
   font-weight: 600;
@@ -10310,7 +10340,8 @@ details.callout[open] > summary .callout-fold-icon {
 /* 觸控：所有可點的東西至少 44px（UX 檢查第 1 批同一規則）；小圓鈕外觀不變，用 ::after 擴大 */
 @media (pointer: coarse) {
   .dict-sidebar { --dict-hit: 44px; }
-  .dict-tab { height: 44px; }
+  .dict-tab { min-height: 40px; }
+  .dict-tab::after { content: ''; position: absolute; inset: -3px 0; } /* 外觀 40，點擊範圍 46 */
   .dict-history { padding-top: 6px; }
   .dict-sheet-handle { height: 28px; }
   .dict-history-chip,
