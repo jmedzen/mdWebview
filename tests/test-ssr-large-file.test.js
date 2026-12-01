@@ -16,6 +16,7 @@ const {
   resetDictWatcher,
   resetConfigWatcher
 } = require('../server.js');
+const { skipUnlessCorpus } = require('./helpers/corpus');
 
 let baseUrl = '';
 
@@ -100,7 +101,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       assert.ok(res.headers['content-security-policy'].includes('nonce-'), '應具備動態 CSP nonce');
     });
 
-    test('GET /?file=...&ssr=1 經文文件 SSR 動態注入完整 SEO 標籤與正文', async () => {
+    test('GET /?file=...&ssr=1 經文文件 SSR 動態注入完整 SEO 標籤與正文', { skip: skipUnlessCorpus(SMALL_FILE_REL) }, async () => {
       const res = await request(`/?file=${encodeURIComponent(SMALL_FILE_REL)}&ssr=1`);
       assert.equal(res.statusCode, 200);
       assert.ok(res.headers['content-type'].includes('text/html'));
@@ -122,7 +123,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       assert.ok(res.body.includes('class="line-anchor"'), '正文應注入行號錨點');
     });
 
-    test('User-Agent 爬蟲識別自動啟用 SSR（無須手動加 &ssr=1）', async () => {
+    test('User-Agent 爬蟲識別自動啟用 SSR（無須手動加 &ssr=1）', { skip: skipUnlessCorpus(SMALL_FILE_REL) }, async () => {
       const res = await request(`/?file=${encodeURIComponent(SMALL_FILE_REL)}`, {
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }
       });
@@ -147,7 +148,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
   // 2. 標準 Markdown 文件渲染 API (GET /api/render)
   // ─────────────────────────────────────────────────────────────
   describe('2. Markdown 文件渲染 API (GET /api/render)', () => {
-    test('標準渲染小檔案並提取 Frontmatter (X-Document-Meta)', async () => {
+    test('標準渲染小檔案並提取 Frontmatter (X-Document-Meta)', { skip: skipUnlessCorpus(SMALL_FILE_REL) }, async () => {
       const res = await request(`/api/render?path=${encodeURIComponent(SMALL_FILE_REL)}`);
       assert.equal(res.statusCode, 200);
       assert.ok(res.headers['content-type'].includes('text/html'));
@@ -159,7 +160,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       assert.ok(res.body.includes('id="L1"') || res.body.includes('data-line="1"'), '首行應有 L1 行號錨點');
     });
 
-    test('支援 ETag 與 If-None-Match 回傳 304 Not Modified', async () => {
+    test('支援 ETag 與 If-None-Match 回傳 304 Not Modified', { skip: skipUnlessCorpus(SMALL_FILE_REL) }, async () => {
       const resInitial = await request(`/api/render?path=${encodeURIComponent(SMALL_FILE_REL)}`);
       const etag = resInitial.headers['etag'];
       assert.ok(etag, '必須有 ETag');
@@ -171,7 +172,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       assert.equal(resCached.body, '', '304 回應主體應為空');
     });
 
-    test('支援 Gzip 壓縮內容協商 (Accept-Encoding: gzip)', async () => {
+    test('支援 Gzip 壓縮內容協商 (Accept-Encoding: gzip)', { skip: skipUnlessCorpus(SMALL_FILE_REL) }, async () => {
       const res = await request(`/api/render?path=${encodeURIComponent(SMALL_FILE_REL)}`, {
         headers: { 'Accept-Encoding': 'gzip' }
       });
@@ -200,14 +201,14 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
   // 3. 大型檔案章節索引引擎 (GET /api/section-index)
   // ─────────────────────────────────────────────────────────────
   describe('3. 大型檔案章節索引引擎 (GET /api/section-index)', () => {
-    test('小型檔案 (< 1MB) 回傳 { large: false }', async () => {
+    test('小型檔案 (< 1MB) 回傳 { large: false }', { skip: skipUnlessCorpus(SMALL_FILE_REL) }, async () => {
       const res = await request(`/api/section-index?path=${encodeURIComponent(SMALL_FILE_REL)}`);
       assert.equal(res.statusCode, 200);
       const data = JSON.parse(res.body);
       assert.equal(data.large, false, '小於 1MB 的檔案 large 屬性應為 false');
     });
 
-    test('大型經文 (>= 1MB, 如《瑜伽師地論》) 建立章節索引與分塊邊界', async () => {
+    test('大型經文 (>= 1MB, 如《瑜伽師地論》) 建立章節索引與分塊邊界', { skip: skipUnlessCorpus(LARGE_FILE_REL) }, async () => {
       const res = await request(`/api/section-index?path=${encodeURIComponent(LARGE_FILE_REL)}`);
       assert.equal(res.statusCode, 200);
       const data = JSON.parse(res.body);
@@ -237,7 +238,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       }
     });
 
-    test('大型佛學辭典多根目錄索引 (dict: 前綴支援)', async () => {
+    test('大型佛學辭典多根目錄索引 (dict: 前綴支援)', { skip: skipUnlessCorpus(DICT_FILE_REL) }, async () => {
       const res = await request(`/api/section-index?path=${encodeURIComponent(DICT_FILE_REL)}`);
       assert.equal(res.statusCode, 200);
       const data = JSON.parse(res.body);
@@ -248,7 +249,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       assert.ok(data.chunks.length > 0, '應包含計算好的分塊區間');
     });
 
-    test('Section Index 支援 ETag 與 304 快速協商', async () => {
+    test('Section Index 支援 ETag 與 304 快速協商', { skip: skipUnlessCorpus(LARGE_FILE_REL) }, async () => {
       const res1 = await request(`/api/section-index?path=${encodeURIComponent(LARGE_FILE_REL)}`);
       const etag = res1.headers['etag'];
       assert.ok(etag, 'Section index 應回傳 ETag');
@@ -264,7 +265,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
   // 4. 大型檔案分塊動態渲染 API (GET /api/render-chunk)
   // ─────────────────────────────────────────────────────────────
   describe('4. 大型檔案分塊動態渲染 API (GET /api/render-chunk)', () => {
-    test('動態渲染大型經文首塊 (from=0, to=5)', async () => {
+    test('動態渲染大型經文首塊 (from=0, to=5)', { skip: skipUnlessCorpus(LARGE_FILE_REL) }, async () => {
       const res = await request(`/api/render-chunk?path=${encodeURIComponent(LARGE_FILE_REL)}&from=0&to=5`);
       assert.equal(res.statusCode, 200);
       assert.ok(res.headers['content-type'].includes('text/html'));
@@ -283,7 +284,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       assert.ok(res.body.includes('id="L1"') || res.body.includes('data-line="1"'), '首個分塊應包含 L1 行號錨點');
     });
 
-    test('動態渲染大型經文深層分塊 (from=10, to=15) 保持行號錨點精確對齊', async () => {
+    test('動態渲染大型經文深層分塊 (from=10, to=15) 保持行號錨點精確對齊', { skip: skipUnlessCorpus(LARGE_FILE_REL) }, async () => {
       const res = await request(`/api/render-chunk?path=${encodeURIComponent(LARGE_FILE_REL)}&from=10&to=15`);
       assert.equal(res.statusCode, 200);
 
@@ -300,7 +301,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       );
     });
 
-    test('大型辭典分塊動態渲染 (dict: 前綴路徑)', async () => {
+    test('大型辭典分塊動態渲染 (dict: 前綴路徑)', { skip: skipUnlessCorpus(DICT_FILE_REL) }, async () => {
       const res = await request(`/api/render-chunk?path=${encodeURIComponent(DICT_FILE_REL)}&from=0&to=3`);
       assert.equal(res.statusCode, 200);
       assert.ok(res.headers['x-chunk-meta'], '辭典分塊渲染應具備 X-Chunk-Meta');
@@ -321,7 +322,7 @@ describe('SSR 與大型檔案動態分塊渲染 (SSR & Large File Chunked API)',
       assert.equal(res3.statusCode, 400);
     });
 
-    test('小型檔案請求 render-chunk 自動平滑降級為完整渲染', async () => {
+    test('小型檔案請求 render-chunk 自動平滑降級為完整渲染', { skip: skipUnlessCorpus(SMALL_FILE_REL) }, async () => {
       const res = await request(`/api/render-chunk?path=${encodeURIComponent(SMALL_FILE_REL)}&from=0&to=5`);
       assert.equal(res.statusCode, 200);
       // 小型檔案降級走 handleRender，具備 X-Document-Meta 而非 X-Chunk-Meta
