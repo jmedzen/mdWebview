@@ -4950,7 +4950,8 @@
   // window can be derived from tocList.scrollTop with exact arithmetic; only a
   // small window (~viewport + buffer) is ever in the DOM. Building all 32K rows
   // at once was the source of the sidebar/TOC tab freeze.
-  const TOC_ROW_H = 34;         // px height of a virtualized TOC entry row
+  // 觸控裝置每列 44px（點擊範圍至少 44×44，style.css §T 同步）
+  const TOC_ROW_H = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 44 : 34; // px height of a virtualized TOC entry row
   const TOC_GROUP_H = 30;       // px height of a virtualized TOC group header
   const TOC_WINDOW_BUFFER = 12; // extra rows mounted above/below the viewport
 
