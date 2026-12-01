@@ -9905,6 +9905,8 @@ details.callout[open] > summary .callout-fold-icon {
   flex: 1;
   overflow-y: auto;
   padding: 0 16px;
+  /* 底部操作列依面板寬度（與字級）決定一列或兩列，見下方 @container */
+  container: dict-entry / inline-size;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
@@ -9926,10 +9928,12 @@ details.callout[open] > summary .callout-fold-icon {
 .dict-entry-back:hover {
   text-decoration: underline;
 }
+.dict-entry-meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .dict-entry-meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 2px 12px;
   font-size: var(--dict-fs-sm);
   color: var(--text-muted);
   border-top: 1px solid var(--border-subtle);
@@ -10024,12 +10028,20 @@ details.callout[open] > summary .callout-fold-icon {
   margin: 10px -16px 0;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--border-subtle);
-  background: var(--dict-surface);
+  /* 面板底色是半透明的 --sidebar-bg：疊在不透明底上，捲到下面的釋義文字不會透出來 */
+  background: linear-gradient(var(--dict-surface), var(--dict-surface)), var(--bg-primary);
+}
+/* 字放大或面板窄到一列放不下：上一條／下一條一列，全文開啟獨占第二列（不再被擠出面板） */
+@container dict-entry (width < calc(15.5em + 24px)) {
+  .dict-entry-actions { flex-wrap: wrap; }
+  .dict-entry-actions .dict-entry-btn { flex: 1 1 0; }
+  #dictEntryOpen { order: 3; flex-basis: 100%; }
 }
 .dict-entry-btn {
   font: inherit;
   font-size: var(--dict-fs-sm);
   min-height: var(--dict-hit);
+  min-width: 0;
   padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
@@ -10091,7 +10103,7 @@ details.callout[open] > summary .callout-fold-icon {
   padding: 4px 6px;
   border: 0;
   border-radius: 6px;
-  background: var(--dict-surface);
+  background: linear-gradient(var(--dict-surface), var(--dict-surface)), var(--bg-primary);
   font: inherit;
   font-size: var(--dict-fs-sm);
   font-weight: 600;
