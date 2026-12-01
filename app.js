@@ -5859,11 +5859,14 @@
 
     let html = `<div class="file-path-row">`;
     html += `<div class="file-path">${crumbHtml}</div>`;
-    html += `<button class="copy-link-btn" id="copyLinkBtn" title="複製連結">`;
-    html += `<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4.715 6.542L3.343 7.914a3 3 0 104.243 4.243l1.828-1.829A3 3 0 008.586 5.5L8 6.086a1 1 0 00-.154.199 2 2 0 01.861 3.337L6.88 11.45a2 2 0 11-2.83-2.83l.793-.792a4 4 0 01-.128-1.287zm5.57-1.084a3 3 0 10-4.243-4.243L4.214 3.043A3 3 0 007.407 10.5l.585-.585a1 1 0 00.154-.199 2 2 0 01-.861-3.337l1.827-1.828a2 2 0 112.83 2.83l-.793.792a4 4 0 01.128 1.287z"/></svg>`;
-    html += `<span class="copy-link-label" id="copyLinkLabel">連結</span></button>`;
-    html += `<button class="bookmark-btn" id="bookmarkBtn" title="加入/取消書籤">`;
-    html += `<span class="bookmark-icon">🔖</span>`;
+    // 連結／加書籤：同一套線條圖示（與標題列一致），狀態只靠 class 切換圖示，不重畫按鈕
+    const ico = (cls, d) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+    html += `<button type="button" class="copy-link-btn" id="copyLinkBtn" title="複製連結">`;
+    html += ico('hdr-btn-icon icon-link', '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>');
+    html += ico('hdr-btn-icon icon-check', '<path d="M20 6 9 17l-5-5"/>');
+    html += `<span class="copy-link-label" id="copyLinkLabel" aria-live="polite">連結</span></button>`;
+    html += `<button type="button" class="bookmark-btn" id="bookmarkBtn" title="加入/取消書籤" aria-pressed="false">`;
+    html += ico('hdr-btn-icon bookmark-icon', '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>');
     html += `<span class="bookmark-label" id="bookmarkLabel">加書籤</span></button>`;
     html += `</div>`;
 
@@ -10201,10 +10204,12 @@
 
     if (isBookmarked) {
       btn.classList.add('bookmarked');
+      btn.setAttribute('aria-pressed', 'true');
       if (lbl) lbl.textContent = '已加書籤';
       btn.title = '取消書籤';
     } else {
       btn.classList.remove('bookmarked');
+      btn.setAttribute('aria-pressed', 'false');
       if (lbl) lbl.textContent = '加書籤';
       btn.title = '加入書籤與最愛';
     }
@@ -14744,10 +14749,12 @@
           const lbl = copyBtn.querySelector('#copyLinkLabel');
           const url = currentPageShareUrl(window.location, state.currentFile);
           const doConfirm = () => {
-            if (lbl) lbl.textContent = '✓ 已複製';
+            // 勾勾改由圖示呈現（.copied 時連結圖示換成勾），字仍是「已複製」
+            if (lbl) lbl.textContent = '已複製';
             copyBtn.classList.add('copied');
+            clearTimeout(copyBtn._copiedTimer);
             showToast('🔗 已複製經文連結至剪貼簿', 'success');
-            setTimeout(() => {
+            copyBtn._copiedTimer = setTimeout(() => {
               if (lbl) lbl.textContent = '連結';
               copyBtn.classList.remove('copied');
             }, 2000);
@@ -14769,7 +14776,15 @@
           if (currentFile) {
             const titleEl = contentHeader.querySelector('.file-title');
             const title = titleEl ? titleEl.textContent : '';
+            const was = bkmBtn.classList.contains('bookmarked');
             toggleBookmark(currentFile, title);
+            // 剛加入書籤：圖示彈一下（減少動態時 CSS 不播）
+            if (!was && bkmBtn.classList.contains('bookmarked')) {
+              bkmBtn.classList.remove('just-added');
+              void bkmBtn.offsetWidth;
+              bkmBtn.classList.add('just-added');
+              bkmBtn.addEventListener('animationend', () => bkmBtn.classList.remove('just-added'), { once: true });
+            }
           }
         }
       });
