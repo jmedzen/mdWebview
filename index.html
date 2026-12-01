@@ -323,6 +323,7 @@
               </svg>
             </button>
           </div>
+          <button type="button" id="searchThisPageBtn" class="search-this-page-btn" hidden>只搜本頁</button>
           <div class="search-results" id="searchResults">
             <div class="panel-placeholder">
               <span class="panel-placeholder-icon">🔍</span>
@@ -516,6 +517,7 @@
 
         <!-- Loading Overlay -->
         <div class="content-loading" id="contentLoading" style="display:none">
+          <div class="content-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div class="spinner large"></div>
           <span>載入中…</span>
         </div>

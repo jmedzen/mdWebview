@@ -59,8 +59,8 @@ describe('手機版本排版與 RWD 審計自動化測試 (Mobile Layout & RWD A
     assert.ok(shared, '兩顆按鈕必須共用同一條尺寸規則');
     const body = shared[1];
     assert.match(body, /align-items:\s*center;/, '必須垂直置中');
-    assert.match(body, /height:\s*calc\(24px \* var\(--ui-font-scale, 1\)\);/, '必須固定同一高度');
-    assert.match(body, /font-size:\s*calc\(12px \* var\(--ui-font-scale, 1\)\);/, '必須同一字級');
+    assert.match(body, /height:\s*calc\(32px \* var\(--ui-font-scale, 1\)\);/, '必須固定同一高度（桌機 32）');
+    assert.match(body, /font-size:\s*calc\(14px \* var\(--ui-font-scale, 1\)\);/, '必須同一字級（可點文字最小 14）');
     assert.match(body, /line-height:\s*1;/, '必須同一行高');
     // 個別規則不得再覆寫尺寸，否則兩顆按鈕又會高低不一
     for (const sel of ['copy-link-btn', 'bookmark-btn']) {
