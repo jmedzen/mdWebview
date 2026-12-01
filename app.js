@@ -11803,7 +11803,21 @@
     return body.contains(r.commonAncestorContainer) && sel.toString().trim() ? r.cloneRange() : null;
   }
 
-  function ttsMenuItems() { return [...$('ttsStartMenu').querySelectorAll('.tts-menu-item:not([hidden])')]; }
+  // 收起的「更多…」裡的項目不算（方向鍵只在看得到的項目間移動）
+  function ttsMenuItems() { return [...$('ttsStartMenu').querySelectorAll('.tts-menu-item:not([hidden])')].filter(it => !it.closest('.tts-menu-more[hidden]')); }
+
+  /** 朗讀選單第一層只留常用的三種讀法，其餘收在「更多…」（UX 第 10 項）。 */
+  function setTtsMenuMore(open, focusFirst) {
+    const more = $('ttsMenuMore');
+    const btn = $('ttsStartMenu')?.querySelector('[data-tts-act="more"]');
+    if (!more || !btn) return;
+    more.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && focusFirst) {
+      const first = [...more.querySelectorAll('.tts-menu-item:not([hidden])')][0];
+      if (first) first.focus();
+    }
+  }
 
   function openTtsStartMenu(focusLast) {
     const menu = $('ttsStartMenu'); const btn = $('ttsStartBtn');
@@ -11815,6 +11829,8 @@
     $('ttsMenuNext').setAttribute('aria-checked', ttsPrefs().continueNext ? 'true' : 'false');
     syncTtsMenuSleep();
     $('ttsMenuSentenceSub').textContent = ttsRt.menuRange ? '只讀選取的句子，讀完就停' : '只讀畫面上第一句，讀完就停';
+    // 有選取文字時「朗讀本句」是要讀選取的那句：直接展開「更多…」讓它看得到
+    setTtsMenuMore(!!ttsRt.menuRange, false);
     const rs = menu.querySelector('[data-tts-act="resume"]');
     const rr = !ttsRt.active && state.currentFile ? ttsResumeOf(state.currentFile) : null;
     rs.hidden = !rr;
@@ -11863,6 +11879,10 @@
       item.setAttribute('aria-checked', p.continueNext ? 'true' : 'false');
       const c = $('settingTtsContinue'); if (c) c.checked = p.continueNext;
       ttsAnnounce(p.continueNext ? '讀完會接著讀下一篇' : '讀完這一篇就停');
+      return;
+    }
+    if (act === 'more') {
+      setTtsMenuMore($('ttsMenuMore').hidden, true);
       return;
     }
     if (act === 'sleep') {
@@ -13102,6 +13122,12 @@
     document.body.classList.add('listen-open');
     if (push && !/[?&]listen\b/.test(location.search)) history.pushState(null, '', '/?listen');
     document.title = `聽經 — ${state.siteName}`;
+    // 標題膠囊顯示「聽經」，不再寫「首頁」（UX 第 13 項）
+    const pill = $('headerActiveFile');
+    if (pill) {
+      pill.innerHTML = '<span class="active-file-icon">🎧</span><span class="active-file-title">聽經</span>';
+      pill.title = '聽經目錄';
+    }
     renderListenView();
     const content = $('content'); if (content) content.scrollTop = 0;
     const d = await listenLoad(false);

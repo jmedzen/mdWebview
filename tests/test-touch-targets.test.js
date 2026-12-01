@@ -40,9 +40,14 @@ test('連結／加書籤本體就是 44 高（不靠 ::after）', () => {
 
 test('外觀要小巧的目標用透明 ::after 擴大點擊區', () => {
   const b = coarseBlock();
-  for (const sel of ['.user-menu-theme::after', '.home-link::after', '.ov-link::after']) {
+  for (const sel of ['.home-link::after', '.ov-link::after']) {
     assert.ok(b.includes(sel), `§T 應包含 ${sel}`);
   }
+});
+
+test('主題色票加上名稱後本身就有 52×44，不再需要透明外框', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  assert.match(css, /\.user-menu-theme \{[^}]*width: 52px;[^}]*min-height: 44px;/);
 });
 
 test('虛擬捲動列高與 CSS 一致：觸控時 44', () => {

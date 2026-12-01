@@ -168,14 +168,14 @@
             <div class="user-menu-row">
               <span class="user-menu-label">主題</span>
               <div class="user-menu-themes" id="userMenuThemeGroup" role="group" aria-label="閱讀主題">
-                <button type="button" class="user-menu-theme" data-value="obsidian-light" aria-pressed="false" title="霧灰 Mist" aria-label="霧灰 Mist"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="paper" aria-pressed="false" title="素紙 Paper" aria-label="素紙 Paper"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="moon" aria-pressed="false" title="月白 Moon" aria-label="月白 Moon"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="bamboo" aria-pressed="false" title="竹青 Bamboo" aria-label="竹青 Bamboo"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="zen" aria-pressed="false" title="禪風 Zen" aria-label="禪風 Zen"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="obsidian-dark" aria-pressed="false" title="夜藍 Night" aria-label="夜藍 Night"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="solarized" aria-pressed="false" title="苔夜 Moss" aria-label="苔夜 Moss"><span class="swatch"></span></button>
-                <button type="button" class="user-menu-theme" data-value="gruvbox" aria-pressed="false" title="Gruvbox" aria-label="Gruvbox"><span class="swatch"></span></button>
+                <button type="button" class="user-menu-theme" data-value="obsidian-light" aria-pressed="false" title="霧灰 Mist" aria-label="霧灰 Mist"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">霧灰</span></button>
+                <button type="button" class="user-menu-theme" data-value="paper" aria-pressed="false" title="素紙 Paper" aria-label="素紙 Paper"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">素紙</span></button>
+                <button type="button" class="user-menu-theme" data-value="moon" aria-pressed="false" title="月白 Moon" aria-label="月白 Moon"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">月白</span></button>
+                <button type="button" class="user-menu-theme" data-value="bamboo" aria-pressed="false" title="竹青 Bamboo" aria-label="竹青 Bamboo"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">竹青</span></button>
+                <button type="button" class="user-menu-theme" data-value="zen" aria-pressed="false" title="禪風 Zen" aria-label="禪風 Zen"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">禪風</span></button>
+                <button type="button" class="user-menu-theme" data-value="obsidian-dark" aria-pressed="false" title="夜藍 Night" aria-label="夜藍 Night"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">夜藍</span></button>
+                <button type="button" class="user-menu-theme" data-value="solarized" aria-pressed="false" title="苔夜 Moss" aria-label="苔夜 Moss"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">苔夜</span></button>
+                <button type="button" class="user-menu-theme" data-value="gruvbox" aria-pressed="false" title="Gruvbox" aria-label="Gruvbox"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">Gruvbox</span></button>
               </div>
             </div>
             <div class="user-menu-row">
@@ -3485,24 +3485,27 @@
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="here"><span class="tts-menu-title">從這裡讀到結尾</span><span class="tts-menu-sub">從畫面上第一句開始</span></button>
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="resume" hidden><span class="tts-menu-title">從上次位置繼續</span><span class="tts-menu-sub" id="ttsMenuResumeSub"></span></button>
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="section"><span class="tts-menu-title">朗讀本節</span><span class="tts-menu-sub">讀到下一個同級標題為止</span></button>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="sentence"><span class="tts-menu-title">朗讀本句</span><span class="tts-menu-sub" id="ttsMenuSentenceSub">只讀畫面上第一句，讀完就停</span></button>
     <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="top"><span class="tts-menu-title">從頭朗讀整篇</span></button>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="listen" hidden><span class="tts-menu-title">聽經目錄…</span><span class="tts-menu-sub">常誦經典，依品卷收聽</span></button>
-    <div class="tts-menu-sep" role="separator"></div>
-    <button type="button" role="menuitemcheckbox" aria-checked="false" class="tts-menu-item tts-menu-check" data-tts-act="next" id="ttsMenuNext"><span class="tts-menu-title">讀完接下一篇</span><span class="tts-menu-sub">同一個資料夾的下一篇</span><span class="tts-menu-tick" aria-hidden="true"></span></button>
-    <div class="tts-menu-group" role="group" aria-labelledby="ttsMenuSleepLabel">
-      <span class="tts-menu-label" id="ttsMenuSleepLabel">睡眠計時</span>
-      <div class="tts-menu-chips">
-        <button type="button" role="menuitemradio" aria-checked="true" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="" aria-label="睡眠計時：不設定">關</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="15" aria-label="睡眠計時：15 分鐘">15 分</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="30" aria-label="睡眠計時：30 分鐘">30 分</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="60" aria-label="睡眠計時：60 分鐘">60 分</button>
-        <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="section" aria-label="睡眠計時：讀完本節">本節</button>
+    <button type="button" role="menuitem" class="tts-menu-item tts-menu-more-btn" data-tts-act="more" aria-expanded="false" aria-controls="ttsMenuMore"><span class="tts-menu-title">更多…</span></button>
+    <div class="tts-menu-more" id="ttsMenuMore" role="group" aria-label="更多朗讀選項" hidden>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="sentence"><span class="tts-menu-title">朗讀本句</span><span class="tts-menu-sub" id="ttsMenuSentenceSub">只讀畫面上第一句，讀完就停</span></button>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="listen" hidden><span class="tts-menu-title">聽經目錄…</span><span class="tts-menu-sub">常誦經典，依品卷收聽</span></button>
+      <div class="tts-menu-sep" role="separator"></div>
+      <button type="button" role="menuitemcheckbox" aria-checked="false" class="tts-menu-item tts-menu-check" data-tts-act="next" id="ttsMenuNext"><span class="tts-menu-title">讀完接下一篇</span><span class="tts-menu-sub">同一個資料夾的下一篇</span><span class="tts-menu-tick" aria-hidden="true"></span></button>
+      <div class="tts-menu-group" role="group" aria-labelledby="ttsMenuSleepLabel">
+        <span class="tts-menu-label" id="ttsMenuSleepLabel">睡眠計時</span>
+        <div class="tts-menu-chips">
+          <button type="button" role="menuitemradio" aria-checked="true" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="" aria-label="睡眠計時：不設定">關</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="15" aria-label="睡眠計時：15 分鐘">15 分</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="30" aria-label="睡眠計時：30 分鐘">30 分</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="60" aria-label="睡眠計時：60 分鐘">60 分</button>
+          <button type="button" role="menuitemradio" aria-checked="false" class="tts-menu-item tts-menu-chip" data-tts-act="sleep" data-sleep="section" aria-label="睡眠計時：讀完本節">本節</button>
+        </div>
       </div>
+      <div class="tts-menu-sep" role="separator"></div>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="chant"><span class="tts-menu-title">誦經模式</span><span class="tts-menu-sub">大字全螢幕，跟著念</span></button>
+      <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="panel"><span class="tts-menu-title">播放面板與設定</span><span class="tts-menu-sub">音色、語速、睡眠計時、離線收聽</span></button>
     </div>
-    <div class="tts-menu-sep" role="separator"></div>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="chant"><span class="tts-menu-title">誦經模式</span><span class="tts-menu-sub">大字全螢幕，跟著念</span></button>
-    <button type="button" role="menuitem" class="tts-menu-item" data-tts-act="panel"><span class="tts-menu-title">播放面板與設定</span><span class="tts-menu-sub">音色、語速、睡眠計時、離線收聽</span></button>
   </div>
 
   <!-- 誦經模式（B 方案）：全螢幕大字跟讀。開啟時背景 inert、焦點移入，Esc 或「離開」回到原處 -->
