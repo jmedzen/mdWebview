@@ -196,6 +196,39 @@
     return { ids: ids.slice(0, limit), total: ids.length, inScope: near.length };
   }
 
+  /** 地標列的位置字樣：「第 126／1,804 科」（2026-12-02 起取代百分比，免得被看成讀完幾成） */
+  function posLabel(id, total) {
+    const f = x => Number(x).toLocaleString('en-US');
+    return `第 ${f(id)}／${f(total)} 科`;
+  }
+
+  /**
+   * 搜尋篇名（2026-12-02）：讀者常打品名（「譬喻品」），但品名是檔名不是科名。
+   * 檔名（去掉「長老-」之類前綴不影響，正規化後比對）含有全部關鍵字的篇，回傳該篇第一科。
+   * @returns {{ f: number, id: number, name: string }[]}
+   */
+  function searchFiles(payload, N, query) {
+    const terms = String(query || '').split(/[\s\u3000]+/).map(normalizeQuery).filter(Boolean);
+    const files = (payload && payload.files) || [];
+    if (!terms.length || files.length < 2) return [];
+    const first = new Map();
+    for (let id = 1; id < N.length; id++) if (N[id].f >= 0 && !first.has(N[id].f)) first.set(N[id].f, id);
+    const out = [];
+    files.forEach((name, f) => {
+      const h = normalizeQuery(name);
+      if (first.has(f) && terms.every(t => h.includes(t))) out.push({ f, id: first.get(f), name });
+    });
+    return out;
+  }
+
+  /** 前後科和目前這一科的關係：前一科常是上層、後一科常是子科，按鈕上要寫出來，免得兩邊同名分不出 */
+  function navRel(N, id, t) {
+    if (!t || !N[id]) return '';
+    if (N[id].p === t) return '上層';
+    if (N[t] && N[t].p === id) return '子科';
+    return '';
+  }
+
   // 前後科（文件順序）：首科沒有前一科、末科沒有後一科，回傳 0
   function navTargets(N, id) {
     return { prev: id > 1 && N[id - 1] ? id - 1 : 0, next: N[id + 1] ? id + 1 : 0 };
@@ -226,7 +259,7 @@
   }
 
   /**
-   * 單擊／雙擊分流（v4.26.0）：有子科的列，單擊跳到該科、雙擊展開／收合。
+   * 單擊／雙擊分流（v4.26.0；2026-12-02 起側欄不再使用，留給測試與日後需要）：有子科的列，單擊跳到該科、雙擊展開／收合。
    * 第一下先等 delay 毫秒；期間同一列再點一下就算雙擊（不跳轉、只切換），
    * 否則時間到才當單擊。點了別列時，前一列待決的單擊立即生效。
    * 不靠瀏覽器的 dblclick 事件：手機上的雙點也走同一條路。
@@ -332,7 +365,7 @@
     SCOPE_DEPTH, FULL_LEVELS, INDENT, DEEP_INDENT, JUMP_GAP,
     expandNodes, ancestors, scopeOf, altFor, roundTarget, indentFor, computeExpanded, visibleRows,
     hereFromLine, headingSegments, juanOf, jumpScrollTop, spyLine, normalizeQuery, searchNodes,
-    navTargets, navLabel, roundDetail, roundGroups, scopeOptions, pathKeep, roundPickerLabel, shortTitle,
+    navTargets, navLabel, navRel, posLabel, searchFiles, roundDetail, roundGroups, scopeOptions, pathKeep, roundPickerLabel, shortTitle,
   };
   if (typeof document === 'undefined') return api;
 
@@ -342,6 +375,7 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const LEAF_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 1.8h5.5L12.5 5v9.2H4z"/><path d="M6.3 8h4M6.3 10.8h4"/></svg>';
   const MM_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="6" width="4" height="4" rx="1"/><rect x="10.5" y="1.5" width="4" height="3" rx="1"/><rect x="10.5" y="6.5" width="4" height="3" rx="1"/><rect x="10.5" y="11.5" width="4" height="3" rx="1"/><path d="M5.5 8h2.5M8 3v10M8 3h2.5M8 8h2.5M8 13h2.5"/></svg>';
+  const SPEAK_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2v3.6h2.4L8.2 12.6V3.4L4.9 6.2z"/><path d="M10.4 5.8a3.2 3.2 0 010 4.4M12.2 4a5.8 5.8 0 010 8"/></svg>';
   const STORE = 'mdw-kepan-v1';
   const PATH_STORE = 'mdw-kepan-path-open';
 
@@ -449,13 +483,13 @@
   }
   function helpHtml(touch) {
     const rows = [
-      ['點科名', '跳到那一科閱讀'],
-      [touch ? '點 ＋／−，或連點兩下' : '點 ＋／−，或雙擊', '展開、收合子科'],
-      ['搜尋框', '打科名或科判字（如 丙一）'],
+      ['點科名', '跳到那一科閱讀，並展開子科'],
+      ['點 ＋／−', '只展開、收合子科'],
+      ['搜尋框', '打科名、科判字（如 丙一）或品名'],
       ['範圍選單', '只看其中一段，或全文'],
     ];
     rows.push(['樹狀圖小鈕', '打開整頁心智圖']);
-    if (!touch) rows.push(['鍵盤 [ ／ ]', '前一科／後一科'], ['鍵盤 M', '整頁心智圖']);
+    if (!touch) rows.push(['鍵盤 ↑↓←→、Enter', '在科判樹裡移動、展開、前往'], ['鍵盤 [ ／ ]', '前一科／後一科'], ['鍵盤 M', '整頁心智圖']);
     return '<div class="kepan-help-head"><span>科判樹怎麼用</span>'
       + '<button type="button" class="kepan-help-close" data-help-close aria-label="關閉說明">✕</button></div>'
       + '<dl class="kepan-help-list">' + rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') + '</dl>';
@@ -531,6 +565,8 @@
     const tabId = shown.includes(S.focusId) ? S.focusId : shown.includes(S.hereId) ? S.hereId : shown[0];
     const active = document.activeElement;
     const hadFocus = !!(active && active.classList && active.classList.contains('kepan-row') && tree.contains(active));
+    // 朗讀此科（2026-12-02，與大綱的「朗讀本節」、心智圖的「朗讀此科」一致）
+    const canSpeak = !!(window.mdwTts && window.mdwTts.enabled() && window.MdwMindmap && window.MdwMindmap.speakRange);
     let html = '';
     for (let i = from; i < to; i++) {
       const id = S.rows[i], n = N[id], kids = n.k.length, open = S.expanded.has(id);
@@ -543,10 +579,12 @@
       const toggle = kids
         ? `<button type="button" class="kepan-toggle" data-toggle tabindex="-1" title="${open ? '收合' : '展開'}（分${kids}科）" aria-label="${open ? '收合' : '展開'} ${esc(n.m + ' ' + shortTitle(n.t, (n.k || []).length))}（分${kids}科）" aria-expanded="${open}">${open ? '−' : '+'}</button>`
         : `<span class="kepan-leaf" title="末端科，點選閱讀">${LEAF_ICON}</span>`;
-      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" tabindex="${id === tabId ? 0 : -1}" aria-level="${n.d + 1}" aria-setsize="${sib.length}" aria-posinset="${sib.indexOf(id) + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${i * ROW_HEIGHT}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層${kids ? `；雙擊${open ? '收合' : '展開'}` : ''}）">`
+      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" tabindex="${id === tabId ? 0 : -1}" aria-level="${n.d + 1}" aria-setsize="${sib.length}" aria-posinset="${sib.indexOf(id) + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${i * ROW_HEIGHT}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層）">`
         + guides + toggle + `<span class="kepan-mark">${esc(n.m)}</span><span class="kepan-title">${esc(shortTitle(n.t, (n.k || []).length))}</span>`
         + (alt && alt[id] && alt[id].length ? `<span class="kepan-alt-dot" title="其他講次也講到這一科：${esc(alt[id].map(h => (S.payload.rounds[h[0]] || {}).label).join('、'))}"></span>` : '')
-        + (kids && !open ? `<span class="kepan-count">分${kids}</span>` : '') + '</div>';
+        + (kids && !open ? `<span class="kepan-count">分${kids}</span>` : '')
+        + (canSpeak ? `<button type="button" class="kepan-tts-btn" data-speak tabindex="-1" title="朗讀此科（讀到下一科之前）" aria-label="朗讀此科：${esc(n.m + ' ' + shortTitle(n.t, kids))}">${SPEAK_ICON}</button>` : '')
+        + '</div>';
     }
     $('kepanSpacer').innerHTML = html;
     // 重畫會換掉列元素：原本焦點在樹裡，就還給同一科
@@ -745,7 +783,7 @@
       + (N[id].pg ? `<span>《披尋記》p.${N[id].pg}</span>` : '')
       + `<span>第 ${N[id].d + 1} 層</span>`
       + `<button type="button" class="kepan-mm-btn" data-mm-open title="整頁心智圖（鍵盤 M）" aria-label="打開整頁心智圖">${MM_ICON}<span>心智圖</span></button>`
-      + `<span class="kepan-progress" title="目前這一科在「${esc(P.title)}」全部 ${N.length - 1} 科中的位置"><i style="width:${pct}%"></i></span><span>${pct}%</span>`
+      + `<span class="kepan-progress" title="目前這一科在「${esc(P.title)}」全部 ${N.length - 1} 科中的位置（不是讀完的比例）"><i style="width:${pct}%"></i></span><span class="kepan-pos">${posLabel(id, N.length - 1)}</span>`
       + alt;
     // 路徑預設只留最後幾層（目前科一定看得到），前面收成「⋯ 上 N 層」，點了展開完整路徑（v4.27.7）
     const chain = ancestors(N, id).concat(id);
@@ -765,19 +803,26 @@
     path.innerHTML = more + links + less;
     if (S.pathOpen) path.scrollTop = path.scrollHeight;   // 展開後若仍在列內捲動，停在目前科
     const t = navTargets(N, id), nx = t.next ? N[t.next] : null, pv = t.prev ? N[t.prev] : null;
-    setNavBtn($('kepanPrev'), pv, '前一科', '已是第一科');
-    setNavBtn($('kepanNext'), nx, '後一科', '已是最後一科');
+    setNavBtn($('kepanPrev'), pv, '前一科', '已是第一科', navRel(N, id, t.prev));
+    setNavBtn($('kepanNext'), nx, '後一科', '已是最後一科', navRel(N, id, t.next));
   }
 
   // 前後科按鈕：按鈕上寫該科科名（不寫目前科名）；首末科停用
-  function setNavBtn(btn, n, kind, edge) {
+  function setNavBtn(btn, n, kind, edge, rel) {
     if (!btn) return;
     const name = navLabel(n, edge);
     btn.disabled = !n;
     const span = btn.querySelector('.kepan-nav-name');
-    if (span) span.textContent = name; else btn.textContent = name;
+    if (span) {
+      span.textContent = name;
+      // 「子科・」「上層・」另放一個小標，名字本身保持乾淨（截斷、測試都只看名字）
+      let tag = btn.querySelector('.kepan-nav-rel');
+      if (!tag) { tag = document.createElement('span'); tag.className = 'kepan-nav-rel'; span.before(tag); }
+      tag.textContent = rel && n ? rel + '・' : '';
+      tag.hidden = !(rel && n);
+    } else btn.textContent = (rel && n ? rel + '・' : '') + name;
     btn.title = n ? `${kind}：${n.m}、${n.t}（鍵盤 ${kind === '前一科' ? '[' : ']'}）` : edge;
-    btn.setAttribute('aria-label', n ? `${kind}：${n.m} ${n.t}` : edge);
+    btn.setAttribute('aria-label', n ? `${kind}${rel ? '（' + rel + '）' : ''}：${n.m} ${n.t}` : edge);
   }
 
   // 點側欄或路徑上的科：打開所在講記並捲到該科標題
@@ -931,14 +976,26 @@
     const q = input.value.trim();
     $('kepanSearchClear').hidden = !input.value;
     if (!q) { showResults(false); return; }
-    const { ids, total, inScope } = searchNodes(S.N, q, { rootId: S.rootId, limit: RESULT_LIMIT, hay: S.hay, scopeDepth: S.scopeDepth });
+    const r = searchNodes(S.N, q, { rootId: S.rootId, limit: RESULT_LIMIT, hay: S.hay, scopeDepth: S.scopeDepth });
+    const { total, inScope } = r;
+    const files = searchFiles(S.payload, S.N, q);
+    const ids = files.map(x => x.id).concat(r.ids);
     S.found = ids;
     S.active = ids.length ? 0 : -1;
     const { N } = S;
+    const head = [files.length ? `找到 ${files.length} 篇` : '',
+      total ? `${total} 科${S.rootId && inScope && inScope < total ? `（目前範圍內 ${inScope}）` : ''}${total > r.ids.length ? `，先列 ${r.ids.length} 科` : ''}` : ''].filter(Boolean);
     let html = `<div class="kepan-results-head" role="presentation">`
-      + (total ? `找到 ${total} 科${S.rootId && inScope && inScope < total ? `（目前範圍內 ${inScope}）` : ''}${total > ids.length ? `，先列 ${ids.length} 科` : ''}` : '沒有符合的科名')
+      + (head.length ? (files.length ? '' : '找到 ') + head.join('、') : '沒有符合的科名或篇名')
       + `<span class="kepan-results-keys">Enter 前往・Esc 清除</span></div>`;
-    ids.forEach((id, i) => {
+    files.forEach((x, i) => {
+      const n = N[x.id];
+      html += `<div class="kepan-hit is-file${i === S.active ? ' is-active' : ''}" id="kepanHit${i}" role="option" aria-selected="${i === S.active}" data-hit="${x.id}" title="${esc(x.name)}">`
+        + `<div class="kepan-hit-title"><span class="kepan-mark">篇</span>${markHit(x.name, q)}</div>`
+        + `<div class="kepan-hit-where">從 ${esc(n.m + ' ' + shortTitle(n.t, (n.k || []).length))} 開始</div></div>`;
+    });
+    r.ids.forEach((id, j) => {
+      const i = j + files.length;
       const n = N[id], sc = scopeOf(N, id, S.scopeDepth), par = n.p > 0 ? N[n.p] : null;
       const where = [sc && sc !== id ? N[sc].m + ' ' + shortTitle(N[sc].t, (N[sc].k || []).length) : '', par && par.id !== sc ? par.m + ' ' + shortTitle(par.t, (par.k || []).length) : '']
         .filter(Boolean).join(' › ');
@@ -1115,8 +1172,24 @@
     setTabMode(false);
   }
 
-  /** 點選或 Enter 一科：前往閱讀 */
+  /** 朗讀這一科：從這一科讀到下一科之前（範圍與心智圖相同，kepan-mindmap.js speakRange） */
+  function speak(id) {
+    const r = window.MdwMindmap && window.MdwMindmap.speakRange(S.N, id), tts = window.mdwTts;
+    if (!r || !tts) return;
+    const P = S.payload;
+    tts.read((P.dir ? P.dir + '/' : '') + P.files[r.f] + '.md', r.line, r.stopLine);
+  }
+
+  /**
+   * 點選或 Enter 一科（2026-12-02 使用者決定）：單擊＝閱讀＋展開，不再分單擊／雙擊、不等 0.26 秒。
+   * 已展開的科再點只前往、不收起；收起用 ＋／− 鈕（或 ←）。
+   */
   function activate(id) {
+    if (!S.N || !S.N[id]) return;
+    if (S.N[id].k.length && !S.expanded.has(id)) {
+      S.userOpen.add(id); S.userClosed.delete(id);
+      savePrefs();
+    }
     goTo(id);
   }
 
@@ -1127,20 +1200,15 @@
       const row = e.target.closest('.kepan-row');
       if (row) S.focusId = +row.dataset.id;
     });
-    // 有子科的列：單擊跳轉（稍等一下）、雙擊展開／收合；末端科與 +/− 鈕立即反應。
-    // 鍵盤（Enter／空白鍵觸發的 click，detail 為 0）不等。
-    const gate = makeTapGate(DOUBLE_TAP_MS);
+    // 單擊科名＝閱讀＋展開（2026-12-02 起拿掉雙擊）；＋／− 鈕只展開、收合
     $('kepanSpacer').addEventListener('click', e => {
       const row = e.target.closest('.kepan-row');
       if (!row) return;
       const id = +row.dataset.id;
-      if (e.target.closest('[data-toggle]')) { gate.cancel(); toggle(id); return; }
-      if (!S.N || !S.N[id] || !S.N[id].k.length || e.detail === 0) { gate.flush(); goTo(id); return; }
-      gate.tap(id, goTo, toggle);
-    });
-    // 雙擊時不要選取文字
-    $('kepanSpacer').addEventListener('mousedown', e => {
-      if (e.detail > 1 && e.target.closest('.kepan-row')) e.preventDefault();
+      S.focusId = id;
+      if (e.target.closest('[data-toggle]')) { toggle(id); return; }
+      if (e.target.closest('[data-speak]')) { speak(id); return; }
+      activate(id);
     });
     $('kepanTree').addEventListener('scroll', () => {
       S.busyInTree = true;

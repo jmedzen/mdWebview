@@ -13887,6 +13887,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 300px;
   font-family: var(--cjk-serif), serif; font-weight: 500;
 }
+.kepan-nav-rel { flex-shrink: 0; color: var(--text-muted); font-size: .9em; }
 .kepan-nav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kepan-nav-arrow { flex: none; font-family: 'Inter', sans-serif; font-weight: 600; }
 @media (hover: none) {
@@ -14013,14 +14014,18 @@ body:not(.tts-enabled) #ttsSettings, body:not(.tts-enabled) .tts-settings-tab { 
 /* 右上角喇叭是唯一的朗讀入口：外觀不變，觸控點擊範圍加高到 44px（左右只多 3px，不吃到隔壁的搜尋鈕） */
 .header-right .tts-start-btn { position: relative; }
 @media (hover: none) { .header-right .tts-start-btn::after { content: ''; position: absolute; inset: -8px -3px; } }
-.toc-tts-btn { display: none; }
-body.tts-enabled .toc-tts-btn {
+.toc-tts-btn, .kepan-tts-btn { display: none; }
+body.tts-enabled .toc-tts-btn, body.tts-enabled .kepan-tts-btn {
   display: inline-flex; flex: none; align-items: center; justify-content: center; margin-left: auto;
   width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent;
   color: var(--text-muted); opacity: 0; cursor: pointer;
 }
 body.tts-enabled .toc-item-row:hover .toc-tts-btn, body.tts-enabled .toc-tts-btn:focus-visible { opacity: 1; color: var(--tts-accent-text); }
 @media (hover: none) { body.tts-enabled .toc-tts-btn { opacity: 0.8; width: 44px; height: 44px; } }
+/* 科判樹每列的朗讀鈕：滑過或目前所在的科才明顯；觸控一直可見（列高 44） */
+body.tts-enabled .kepan-row:hover .kepan-tts-btn, body.tts-enabled .kepan-row.is-here .kepan-tts-btn, body.tts-enabled .kepan-row:focus-visible .kepan-tts-btn { opacity: 1; color: var(--tts-accent-text); }
+body.tts-enabled .kepan-row .kepan-tts-btn { margin-left: auto; height: 24px; }
+@media (hover: none) { body.tts-enabled .kepan-row .kepan-tts-btn { opacity: 0.8; width: 40px; height: 40px; } }
 body.tts-enabled:not(.tts-has-file):not(.tts-active) .tts-start-btn { display: none; }
 body.tts-active .tts-start-btn { color: var(--tts-accent-text); }
 
@@ -15329,7 +15334,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   font: 14px var(--mm-ui); opacity: 0; transition: opacity .2s ease; pointer-events: none;
 }
 .mm-toast.is-on { opacity: .94; }
-/* 文字大綱（螢幕閱讀器、鍵盤、列印的替代檢視） */
+/* 科判列表／大綱列表（螢幕閱讀器、鍵盤、列印的替代檢視） */
 .mm-outline { flex: 1; overflow: auto; padding: 12px 16px 80px; font-size: 16px; line-height: 1.6; }
 .mm-outline[hidden] { display: none; }
 .mm-outline ul { list-style: none; margin: 0; padding-left: 1.1em; border-left: 1px solid var(--border); }
@@ -15370,8 +15375,14 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-hint { display: none; }
   .mm-mini { width: 120px; height: 80px; }
   .mm-zoom { right: calc(8px + env(safe-area-inset-right, 0px)); }
-  .kepan-mm-btn span { display: none; }
+  /* 手機（2026-12-02）：次要按鈕收進 ⋯，展開時工具列換行顯示；縮圖會蓋住樹上的科，手機不顯示 */
+  .mm-bar:not(.is-more) .mm-fold-phone { display: none; }
+  .mm-bar.is-more { flex-wrap: wrap; overflow-x: visible; }
+  .mm-bar.is-more .mm-close { position: static; box-shadow: none; }
+  .mm-mini { display: none !important; }
 }
+.mm-only-phone { display: none; }
+@media (max-width: 600px) { .mm-only-phone { display: inline-flex; } .mm-btn.mm-only-phone { font-size: 20px; } }
 /* 手指操作：工具列、動作列每顆至少 44×44 */
 @media (pointer: coarse) {
   .mm-btn, .mm-search, .mm-crumb button { min-height: 44px; min-width: 44px; }

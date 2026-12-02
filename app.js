@@ -5447,6 +5447,8 @@
       el.appendChild(label);
 
       el.addEventListener('click', () => {
+        // 單擊＝閱讀＋展開（2026-12-02，與科判樹一致）：收合中的節點順便展開
+        if (item.hasChildren && item.isCollapsed) chevron.click();
         if (item.entryIndex >= 0) jumpToEntry(item.entryIndex);
         else jumpToTocLine(item.line);
       });
@@ -7082,6 +7084,8 @@
       });
 
       row.addEventListener('click', () => {
+        // 單擊＝閱讀＋展開（2026-12-02，與科判樹一致）：收合中的標題順便展開
+        if (row.classList.contains('collapsed')) chevron.click();
         safeScrollToElement(h, $('content'), 'start');
         // Immediate visual active feedback
         rows.forEach(r => r.classList.remove('active'));

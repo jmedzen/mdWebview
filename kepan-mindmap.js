@@ -15,7 +15,7 @@
  *   - 預設直排（2026-12-02 起）；讀者按成橫排才記住。
  *   - 縮圖：圖比畫面大時，右下角有小地圖，可點、可拖。
  *   - 分享某一科：短連結結尾加 M（/F…L行M），打開後直接顯示心智圖並選取那一科。
- *   - 文字大綱：同一份資料的巢狀清單，給螢幕閱讀器與想用清單看的人。
+ *   - 科判列表／大綱列表（2026-12-02 前叫「文字大綱」，和側欄「大綱」分頁撞名而改）：同一份資料的巢狀清單，給螢幕閱讀器與想用清單看的人。
  *   - 大綱心智圖（v5.3.x）：沒有科判的文章，用「大綱」分頁的標題（h1–h6）畫同一張圖。
  *     末端標題附標題下第一段（預設收成前三行）；偏好、分享連結結尾（O、&mm=2）都和科判分開。
  *
@@ -258,8 +258,8 @@
   const lineOnLoad = (() => { const m = /[?&]line=(\d+)/.exec(location.search); return m ? Number(m[1]) : 0; })();
   // 兩種來源的用語
   const WORDS = {
-    kepan: { title: '科判心智圖', u: '科', search: '搜尋科名或科判字（如 丙三）', text: '經文', list: '科判大綱' },
-    outline: { title: '大綱心智圖', u: '節', search: '搜尋標題', text: '內文', list: '大綱' },
+    kepan: { title: '科判心智圖', u: '科', search: '搜尋科名、科判字或品名', text: '經文', list: '科判列表' },
+    outline: { title: '大綱心智圖', u: '節', search: '搜尋標題', text: '內文', list: '大綱列表' },
   };
   const W = () => WORDS[M.src] || WORDS.kepan;
 
@@ -328,6 +328,7 @@
     $('mmNext').textContent = `下一${u} ›`; $('mmNext').title = `下一${u}（依閱讀順序，鍵盤 ]）`; $('mmNext').setAttribute('aria-label', `下一${u}`);
     $('mmHere').title = `回到目前閱讀的${u}`;
     $('mmSutra').textContent = w.text;
+    $('mmOutline').textContent = w.list;
     $('mmSutra').title = M.src === 'outline' ? '在末端標題下顯示該節的第一段內文' : '在末端科下顯示該科經文';
     $('mmWorld').setAttribute('aria-label', w.title);
     $('mmRead').textContent = `閱讀此${u}`;
@@ -352,17 +353,18 @@
         <span class="mm-grp" role="group" aria-label="顯示層數">
           <button type="button" class="mm-btn" id="mmLess" aria-label="少顯示一層">−</button><span class="mm-lv" id="mmLv" aria-live="polite"></span><button type="button" class="mm-btn" id="mmMore" aria-label="多顯示一層">＋</button>
         </span>
-        <span class="mm-grp" role="group" aria-label="導覽">
+        <span class="mm-grp mm-fold-phone" role="group" aria-label="導覽">
           <button type="button" class="mm-btn" id="mmPrev" title="上一科（依閱讀順序，鍵盤 [）" aria-label="上一科">‹ 上一科</button><button type="button" class="mm-btn" id="mmNext" title="下一科（依閱讀順序，鍵盤 ]）" aria-label="下一科">下一科 ›</button>
         </span>
-        <button type="button" class="mm-btn" id="mmHere" title="回到目前閱讀的科">目前位置</button>
-        <button type="button" class="mm-btn" id="mmFit" title="縮放到整張圖">全圖</button>
-        <button type="button" class="mm-btn" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
-        <button type="button" class="mm-btn" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
-        <button type="button" class="mm-btn" id="mmOutline" aria-pressed="false" title="改用文字大綱（螢幕閱讀器、列印適用）">文字大綱</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmHere" title="回到目前閱讀的科">目前位置</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmFit" title="縮放到整張圖">全圖</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmOutline" aria-pressed="false" title="改用列表檢視（螢幕閱讀器、列印適用）">科判列表</button>
         <span class="mm-grp mm-tts" id="mmTts" role="group" aria-label="朗讀" hidden>
           <span class="mm-tts-lbl" id="mmTtsLbl" aria-live="polite"></span><button type="button" class="mm-btn" id="mmTtsPlay">暫停</button><button type="button" class="mm-btn" id="mmTtsStop" aria-label="停止朗讀">停止</button>
         </span>
+        <button type="button" class="mm-btn mm-only-phone" id="mmMoreBtn" aria-expanded="false" aria-label="更多功能：目前位置、全圖、直排、經文、列表" title="更多功能">⋯</button>
         <span class="mm-sp"></span>
         <button type="button" class="mm-btn mm-close" id="mmClose" aria-label="關閉心智圖" title="關閉（Esc）">✕</button>
       </div>
@@ -854,7 +856,10 @@
   }
   function search(q) {
     const r = K().searchNodes(M.N, q, { limit: 60 });
-    M.hits = r.ids;
+    // 科判也比對篇名（品名）：選中該篇第一科（2026-12-02）
+    const files = M.src === 'kepan' && K().searchFiles ? K().searchFiles(M.payload, M.N, q) : [];
+    M.hits = files.map(x => x.id).concat(r.ids.filter(id => !files.some(x => x.id === id)));
+    r.total += files.length;
     M.hitIdx = M.hits.length ? 0 : -1;
     M.hitPath = new Set();
     for (const h of M.hits) for (let x = M.N[h].p; x > 0; x = M.N[x].p) M.hitPath.add(x);
@@ -959,6 +964,12 @@
   function wire() {
     const stage = $('mmStage'), world = $('mmWorld');
     $('mmClose').addEventListener('click', close);
+    // 手機：工具列放不下，「目前位置、全圖、直排、經文、列表、上一科／下一科」收進 ⋯（2026-12-02）
+    $('mmMoreBtn').addEventListener('click', () => {
+      const bar = M.el.querySelector('.mm-bar'), on = !bar.classList.contains('is-more');
+      bar.classList.toggle('is-more', on);
+      $('mmMoreBtn').setAttribute('aria-expanded', String(on));
+    });
     $('mmLess').addEventListener('click', () => { M.levels = Math.max(1, M.levels - 1); M.open.clear(); M.closed.clear(); render(); });
     $('mmMore').addEventListener('click', () => { M.levels = Math.min(12, M.levels + 1); M.open.clear(); M.closed.clear(); render(); });
     $('mmFit').addEventListener('click', () => { glide(); fit(); });
@@ -1075,7 +1086,7 @@
     mini.addEventListener('pointermove', e => { if (mini.dataset.drag) miniPan(e); });
     mini.addEventListener('pointerup', () => { delete mini.dataset.drag; });
 
-    // 文字大綱
+    // 科判列表／大綱列表
     $('mmOutlineBox').addEventListener('click', e => {
       const t = e.target.closest('[data-ol-tog]');
       if (t) { const id = +t.dataset.olTog; if (openFn(id)) { M.open.delete(id); M.closed.add(id); } else { M.closed.delete(id); M.open.add(id); } render(true); const b = $('mmOutlineBox').querySelector(`[data-ol-tog="${id}"]`); if (b) b.focus(); return; }
