@@ -341,6 +341,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const LEAF_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 1.8h5.5L12.5 5v9.2H4z"/><path d="M6.3 8h4M6.3 10.8h4"/></svg>';
+  const MM_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="6" width="4" height="4" rx="1"/><rect x="10.5" y="1.5" width="4" height="3" rx="1"/><rect x="10.5" y="6.5" width="4" height="3" rx="1"/><rect x="10.5" y="11.5" width="4" height="3" rx="1"/><path d="M5.5 8h2.5M8 3v10M8 3h2.5M8 8h2.5M8 13h2.5"/></svg>';
   const STORE = 'mdw-kepan-v1';
   const PATH_STORE = 'mdw-kepan-path-open';
 
@@ -453,7 +454,8 @@
       ['搜尋框', '打科名或科判字（如 丙一）'],
       ['範圍選單', '只看其中一段，或全文'],
     ];
-    if (!touch) rows.push(['鍵盤 [ ／ ]', '前一科／後一科']);
+    rows.push(['樹狀圖小鈕', '打開整頁心智圖']);
+    if (!touch) rows.push(['鍵盤 [ ／ ]', '前一科／後一科'], ['鍵盤 M', '整頁心智圖']);
     return '<div class="kepan-help-head"><span>科判樹怎麼用</span>'
       + '<button type="button" class="kepan-help-close" data-help-close aria-label="關閉說明">✕</button></div>'
       + '<dl class="kepan-help-list">' + rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') + '</dl>';
@@ -651,6 +653,8 @@
     renderRows();
     if (!fromScroll || !S.busyInTree) keepVisible(id);
     renderBar();
+    // 心智圖（kepan-mindmap.js）跟著目前閱讀位置走，末端科停留夠久記為讀過
+    document.dispatchEvent(new CustomEvent('mdw:kepan-here', { detail: { id } }));
   }
 
   function toggle(id) {
@@ -691,6 +695,7 @@
       (juan ? `<span>卷${esc(juan)}</span>` : '')
       + (N[id].pg ? `<span>《披尋記》p.${N[id].pg}</span>` : '')
       + `<span>第 ${N[id].d + 1} 層</span>`
+      + `<button type="button" class="kepan-mm-btn" data-mm-open title="整頁心智圖（鍵盤 M）" aria-label="打開整頁心智圖">${MM_ICON}<span>心智圖</span></button>`
       + `<span class="kepan-progress" title="目前這一科在「${esc(P.title)}」全部 ${N.length - 1} 科中的位置"><i style="width:${pct}%"></i></span><span>${pct}%</span>`
       + alt;
     // 路徑預設只留最後幾層（目前科一定看得到），前面收成「⋯ 上 N 層」，點了展開完整路徑（v4.27.7）
@@ -1046,6 +1051,7 @@
       spy();
     }
     if (!S.hereId) { rebuild(); renderBar(); }
+    document.dispatchEvent(new CustomEvent('mdw:kepan-ready'));
   }
 
   /** 大檔虛擬捲動新掛上一段（app.js 呼叫）：改繪其中的科判標題 */
@@ -1184,5 +1190,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  return Object.assign(api, { onDocumentRendered, onDocumentClosed, onChunkMounted, _state: S });
+  return Object.assign(api, { onDocumentRendered, onDocumentClosed, onChunkMounted, goTo, _state: S });
 });
