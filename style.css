@@ -15369,6 +15369,17 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-act-lbl { font-size: 14px; color: var(--text-secondary); max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
 .mm-hint { position: absolute; left: 12px; bottom: 12px; font: 12px var(--mm-ui); color: var(--text-muted); pointer-events: none; }
 .mm-act:not([hidden]) ~ .mm-hint { display: none; }
+/* 框內選字（2026-12-02）：動作列換成選字模式，科的按鈕先收起 */
+.mm-act:not(.is-selmode) .mm-sel-only, .mm-act.is-selmode > :not(.mm-sel-only) { display: none; }
+.mm-act .mm-sel-only[hidden] { display: none; }
+/* 從心智圖開的辭典：疊在心智圖上面（桌機、iPad 靠右整高；手機原本就是底部抽屜） */
+body.mm-dict .dict-sidebar { z-index: 10010 !important; }
+@media (min-width: 769px) {
+  body.mm-dict .dict-sidebar:not(.collapsed) {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 92vw) !important;
+    background: var(--bg-secondary); box-shadow: -8px 0 28px var(--mm-shadow, rgba(0, 0, 0, .2));
+  }
+}
 .mm-toast {
   position: absolute; left: 50%; top: 64px; transform: translateX(-50%); max-width: 90%; z-index: 2;
   padding: 8px 14px; border-radius: 10px; background: var(--text-primary); color: var(--bg-primary);

@@ -61,7 +61,7 @@ describe('大綱閱讀審計第三批', () => {
 
   test('回報修正：沒有選取也收起動作列；showAct 遇到不在這份資料的 id 不出錯', () => {
     assert.match(MM, /showAct\(M\.sel\);\n    if \(M\.sel\) center\(M\.sel, mem \? mem\.z : 1\); else fit\(\);/);
-    assert.match(MM, /if \(!id \|\| !n\) \{ box\.hidden = true; return; \}/);
+    assert.match(MM, /if \(!id \|\| !n\) \{ box\.hidden = !M\.selMode; return; \}/);   // 選字模式（2026-12-02）時動作列留著
   });
 
   test('回報修正：心智圖開著時換篇，資料不同就關掉', () => {
