@@ -26,7 +26,7 @@ describe('心智圖長科名與置中：結構', () => {
       '.mm-vert .mm-t 要排在 flex-shrink:0 之後覆蓋它');
   });
   test('置中目標：經文抓到、折疊鈕、經文開關都會重新置中', () => {
-    assert.match(MM_JS, /else if \(!M\.pending\.size\) reaim\(\);/, '經文抓回來後重新置中');
+    assert.match(MM_JS, /else if \(!M\.pending\.size && !M\.xpending\.size\) reaim\(\);/, '經文抓回來後重新置中');
     assert.match(MM_JS, /M\.folded\.add\(id\); render\(true\); reaim\(\);/, '折疊鈕後重新置中');
     assert.match(MM_JS, /if \(!reaim\(\) && M\.sel && M\.pos\.has\(M\.sel\)\) center\(M\.sel\);/, '經文開關後重新置中');
     assert.match(MM_JS, /function aimValid\(\) \{ return !!\(M\.aim && M\.userMoveAt <= M\.aim\.at/, '讀者拖動後就不再搶畫面');

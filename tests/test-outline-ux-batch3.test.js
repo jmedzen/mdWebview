@@ -33,7 +33,7 @@ describe('大綱閱讀審計第三批', () => {
     assert.match(MM, /const INTRO = 'mdw-mindmap-intro-v1'/);
     assert.match(MM, /maybeIntro\(\);\n  \}/);
     assert.match(MM, /class="mm-btn mm-help-btn mm-fold-phone" id="mmHelpBtn"/);
-    assert.match(MM, /e\.key === 'Escape' && !\$\('mmIntro'\)\.hidden/);
+    assert.match(MM, /function escape\(\) \{\n    if \(!\$\('mmIntro'\)\.hidden\) \{ showIntro\(false\); \$\('mmHelpBtn'\)\.focus\(\); return; \}/);
     assert.match(MM, /三種看法，同一份大綱/);
     assert.match(SIDE, /三種看法，同一份科判/);
     assert.match(CSS, /\.mm-intro \{/);
