@@ -1,8 +1,8 @@
 # 🏗️ mdWebview — Architecture Reference
 
-> **目的**：讓 AI 模型與開發者在 **不需要通讀近四萬行程式碼**（v5.2.7 dev：`app.js` 23,985、`server.js` 6,715、`style.css` 14,015、`index.html` 3,515，加上 `lib/` 39 個模組、根目錄 10 個前端／Worker 檔）的情況下，快速理解整個系統的架構、資料流與關鍵設計決策。
+> **目的**：讓 AI 模型與開發者在 **不需要通讀近四萬行程式碼**（v5.4.0 dev：`app.js` 25,393、`server.js` 6,893、`style.css` 15,389、`index.html` 3,561，加上 `lib/` 44 個模組、根目錄 11 個前端／Worker 檔）的情況下，快速理解整個系統的架構、資料流與關鍵設計決策。
 >
-> 第一次看這份文件：先讀 [§0 檔案配置與資料位置](#0-檔案配置與資料位置v4310)，再依需要跳到各節。開發、測試、部署與分支流程見 [§23](#23-開發測試部署與分支流程)。朗讀、聽經目錄、罕見字與無障礙是 v4.33 起新增的子系統，見 [§24](#24-朗讀tts)–[§27](#27-無障礙voiceover與螢幕鍵盤)。
+> 第一次看這份文件：先讀 [§0 檔案配置與資料位置](#0-檔案配置與資料位置v4310)，再依需要跳到各節。開發、測試、部署與分支流程見 [§23](#23-開發測試部署與分支流程)。朗讀、聽經目錄、罕見字與無障礙是 v4.33 起新增的子系統，見 [§24](#24-朗讀tts)–[§27](#27-無障礙voiceover與螢幕鍵盤)。v5.2.8–v5.4.0 新增的資料夾總覽見 [§6.1](#61-資料夾總覽與分享資料夾v53x376)，整頁心智圖見 [§20.1](#201-整頁心智圖科判與大綱v53x378381383)，全站觸控與動態規範見 [§16.5](#165-觸控動態陰影與字級的全站規範v53x)。
 
 ---
 
@@ -20,6 +20,7 @@
    - [5.3 字組比對：簡繁變體互相命中](#53-字組比對簡繁變體互相命中v3110)
    - [5.4 辭典釋義面板](#54-辭典釋義面板v520292295)
 6. [首頁（晨嵐）與公告](#6-首頁晨嵐與公告)
+   - [6.1 資料夾總覽與分享資料夾](#61-資料夾總覽與分享資料夾v53x376)
 7. [使用者偏好與排版控制](#7-使用者偏好與排版控制)
    - [7.1 集中式常數池與安全儲存封裝](#71-集中式常數池與安全儲存封裝)
    - [7.2 偏好備份與還原機制](#72-偏好備份與還原機制)
@@ -41,6 +42,7 @@
 15. [前端高並發與競態防護設計](#15-前端高並發與競態防護設計)
 16. [CSS 樣式系統與響應式斷點設計](#16-css-樣式系統與響應式斷點設計)
     - [16.4 首頁垂直溢出防護](#164-首頁垂直溢出防護v3102)
+    - [16.5 觸控、動態、陰影與字級的全站規範](#165-觸控動態陰影與字級的全站規範v53x)
 17. [PWA 安裝引導](#17-pwa-安裝引導v3101)
 18. [為何 app.js / server.js 不做模組化重構](#18-為何-appjs-serverjs-不做模組化重構)
 19. [使用者帳號](#19-使用者帳號v3126)
@@ -50,6 +52,7 @@
     - [19.4 尚未包含（下一階段）](#194-尚未包含下一階段)
     - [19.5 活躍使用者統計](#195-活躍使用者統計v527333)
 20. [科判側欄](#20-科判側欄v4200)
+    - [20.1 整頁心智圖（科判與大綱）](#201-整頁心智圖科判與大綱v53x378381383)
 21. [後台介面結構](#21-後台介面結構v4310)
 22. [資料流總覽：一份經文從磁碟到畫面](#22-資料流總覽一份經文從磁碟到畫面)
 23. [開發、測試、部署與分支流程](#23-開發測試部署與分支流程)
@@ -69,16 +72,16 @@
 | 位置 | 跑在哪裡 | 內容 |
 | :--- | :--- | :--- |
 | `server.js` | Node 主執行緒 | HTTP 伺服器與主路由、檔案樹與監視、SEO、爬蟲 SSR、大檔分塊、章節索引、全文 Bigram 索引、辭典索引、首頁推薦與每日經文、早安圖 API、後台維護 API（段落見 §8.2） |
-| `lib/`（39 個 JS 模組＋2 份讀音表） | Node | 從 `server.js` 抽出的模組：設定、日誌、統計、帳號與 session、寄信、報表、科判、早安圖、朗讀、聽經目錄、索引目錄、檔案監視過濾等（逐一見 §8.1）；`tts-lexicon-buddhist.txt`（內建佛經讀音表）、`tts-lexicon-rare.txt`（罕見字讀音表，§26） |
+| `lib/`（44 個 JS 模組＋2 份讀音表） | Node | 從 `server.js` 抽出的模組：設定、日誌、統計與時間分格、帳號與 session、寄信、報表、科判、早安圖、朗讀、聽經目錄、資料夾總覽、全文索引存放格式、爬蟲版頁面保護、索引目錄、檔案監視過濾等（逐一見 §8.1）；`tts-lexicon-buddhist.txt`（內建佛經讀音表）、`tts-lexicon-rare.txt`（罕見字讀音表，§26） |
 | `render-worker.js` | Node Worker | Markdown → HTML（SSR、`/api/render`、分塊） |
 | `index-worker.js` | Node Worker | Bigram 索引建置、章節解析、全文掃描 |
 | `lib/share-card-render-worker.js` | Node Worker | 早安圖畫圖（`@napi-rs/canvas`，按需開的執行緒池） |
 | `index.html` | 瀏覽器 | 單頁殼：閱讀器、側欄、彈窗，以及整個後台（`#adminShell`，見 §21） |
-| `app.js` | 瀏覽器 | 前端主程式（IIFE，§0–§23 段落見 §9）：目錄、閱讀、搜尋、辭典、偏好、書籤與歷程、劃重點、選字彈窗、朗讀（§17c）、聽經目錄（§17d）、螢幕鍵盤避讓（§20a）、無障礙補強、後台 |
+| `app.js` | 瀏覽器 | 前端主程式（IIFE，§0–§23 段落見 §9）：目錄、閱讀、搜尋、辭典、偏好、書籤與歷程、劃重點、選字彈窗、朗讀（§17c）、資料夾總覽（§17e）、聽經目錄（§17d）、螢幕鍵盤避讓（§20a）、無障礙補強、後台 |
 | `style.css` | 瀏覽器 | 全站樣式、八種配色、後台外觀（§31a–§31b 外框與總覽，§31e–§31f 為 v4.31.0 改版） |
 | `md-worker.js` | 瀏覽器 Web Worker | 前端備援的 Markdown 解析 |
 | `kepan-sidebar.js` | 瀏覽器 | 科判側欄（`window.MdwKepan`，見 §20） |
-| `kepan-mindmap.js` | 瀏覽器 | 科判整頁心智圖（`window.MdwMindmap`，見 §20） |
+| `kepan-mindmap.js` | 瀏覽器＋Node 測試 | 整頁心智圖：科判樹或大綱標題（`window.MdwMindmap`；上半部純函式供 Node 測試 require，見 §20.1） |
 | `tts-segment.js` | 瀏覽器＋Node 共用 | 朗讀的標準斷句、章節後備、選取吸附（純函式，`MdwTtsSegment`；見 §24） |
 | `highlights.js` | 瀏覽器＋Node 共用 | 劃重點的定位與合併規則（純函式，`MdwHighlights`；伺服器由 `lib/library-store.js` 引用） |
 | `library-sync.js` | 瀏覽器＋Node 共用 | 書籤與歷程的同步規則（last-write-wins＋墓碑，`MdwLibrarySync`） |
@@ -86,7 +89,7 @@
 | `sw.js`、`manifest.json` | 瀏覽器 | Service Worker 離線快取、PWA 設定 |
 | `i18n/` | 瀏覽器 | 繁簡顯示（`display-script.js`）、字組比對表（`search-variants.js`，由 `tools/build-search-variants.js` 產生）、介面字串（`zh-TW.js`／`zh-CN.js`） |
 | `vendor/` | 瀏覽器 | 自帶的第三方程式：KaTeX、Pele（Mermaid 語法圖表）、OpenCC、`qrcode`、手寫體字型、罕見字後備字型 `fonts/rare/`（mdRare，§26） |
-| `tests/` | 開發 | `node --test` 測試（90 個檔案）；`tests/fixtures/make-test-corpus.js` 產生測試用經文庫 |
+| `tests/` | 開發 | `node --test` 測試（118 個檔案）；`tests/fixtures/make-test-corpus.js` 產生測試用經文庫；`tests/helpers/corpus.js` 的 `skipUnlessCorpus()` 讓需要真實經文的測試在缺檔時記為略過 |
 | `tools/` | 開發 | `build-search-variants.js`、`sim-pic-pick.js`（早安圖挑圖機率模擬）、`rare-chars/`（掃語料、建罕見字子集字型與讀音表，Python；§26） |
 | `Dockerfile`、`docker-compose.yml`、`docker-entrypoint.sh` | 部署 | 見 §23.3 |
 | `.github/workflows/` | CI | `docker-image.yml`（建映像）、`cleanup-ghcr.yml`（清舊映像），見 §14 |
@@ -107,7 +110,7 @@
 | 早安圖背景圖庫 | `/data/pic-card/` | `PIC_CARD_DIR` | ✅ |
 | 早安圖字型 | `/data/fonts/` → `/app/fonts/`（建置時下載 Noto Serif TC）→ `vendor/fonts/` | `SHARE_CARD_FONT_DIR` 優先 | 選擇性 |
 | 存取日誌與統計 | `/data/logs/`（`access-*.jsonl`、`analytics-aggregates.json`） | `LOG_DIR` | 想留統計就備份 |
-| 索引快取 | `/data/index/`（`search-index-cache.bin`、`dict-index-cache.bin`、`section-index-cache.bin`、`dict-section-index-cache.bin`） | `INDEX_DIR`；v4.19.0 以前在 `LOG_DIR`，啟動時自動搬（`lib/index-dir.js`） | 不必，可重建 |
+| 索引快取 | `/data/index/`（`search-index-cache.bin`〔主庫，BGX9 緊湊格式，§5〕、`dict-index-cache.bin`、`section-index-cache.bin`、`dict-section-index-cache.bin`） | `INDEX_DIR`；v4.19.0 以前在 `LOG_DIR`，啟動時自動搬（`lib/index-dir.js`） | 不必，可重建 |
 | 朗讀音檔快取 | `/data/tts-cache/`（`blobs/`、`tmp/`、`tts.db`） | `TTS_CACHE_DIR`、上限 `settings.tts.cacheMb`（預設 20480，`TTS_CACHE_MB` 優先） | 建議（可重生但很花 GPU 時間） |
 | 朗讀讀音字典 | `/data/tts-lexicon.txt` | `TTS_LEXICON_PATH`（預設與 `config.json` 同目錄） | ✅ |
 | 早安圖成品快取 | `/data/index/share-card/` | `SHARE_CARD_CACHE_DIR`（`off` 關閉）、上限 `SHARE_CARD_CACHE_MB`（預設 200） | 不必 |
@@ -207,6 +210,10 @@ flowchart TD
 
 **Bot 偵測**：符合 `CRAWLER_UA_REGEX` 的 User-Agent 或帶有 `?ssr=1` 參數的請求，自動觸發 SSR 預渲染，回傳完整 HTML（含 schema.org JSON-LD）供搜尋引擎索引。
 
+**爬蟲版頁面保護**（v5.2.9，#347，`lib/ssr-guard.js`）：爬蟲判斷只看 User-Agent，任何人都能自稱 Googlebot，而爬蟲版頁面不走 `/api/` 的限速。所以這條路徑有自己的保護：每 IP token bucket（每秒補 `RATE_PER_SEC` 5、突發 `RATE_BURST` 20，超過回 429；最多追蹤 10,000 個 IP）、同時渲染最多 `MAX_CONCURRENT` 4 篇（排隊 `MAX_WAITING` 16，滿了回 503）、渲染結果依檔案大小＋修改時間快取（總量約 48M 字元，單篇超過 16M 字元不快取），同時到的請求共用同一次渲染（`getOrRender()`）。主執行緒的 `marked.parse` 後備已拿掉，一律走 Render Worker。
+
+**短連結**：`/F<14碼>[L<行>][M|O]`（某篇某行，結尾 `M`／`O` 打開科判／大綱心智圖）與 `/D<14碼>`（整個資料夾）在路由最前面就 302 轉成 `/?file=…`／`/?dir=…`（§8.3）。
+
 ### 2.1 Sitemap 防抖與 Stale-While-Revalidate 機制
 
 為防止大量 Markdown 檔案寫入或同步時（如批次上傳數千篇經論）造成伺服器頻繁重新掃描磁碟建立 Sitemap，引發 CPU 與磁碟 I/O 尖峰，系統採用**沉降防抖 + Stale-While-Revalidate** 快取架構：
@@ -259,8 +266,10 @@ sequenceDiagram
 
 | 層 | 做法 | 位置 |
 |----|------|------|
-| **資源指紋** | `index.html` 的每個 `?v=` 與 `sw.js` 的 `CACHE_VERSION` 都換成 `<package 版本>-<前端檔案內容雜湊>`（例：`4.31.8-94a269be93`）。內容有任何變動指紋就變，**不必記得升版號**。掃描範圍＝根目錄的 `.js/.css/.html/.json/.svg/.png/.ico/字型`（排除 `server.js`、`render-worker.js`、`index-worker.js`、`package*.json`、`config.json`）＋ `i18n/` ＋ `vendor/`；文件與 `lib/` 不納入。每 5 秒最多 stat 一次，size／mtime 簽章不變就不重讀。 | `lib/asset-version.js` |
-| **HTML** | `Cache-Control: no-cache`，不送 ETag（每次回應的 CSP nonce 不同）。 | `lib/static-cache.js` |
+| **資源指紋** | `index.html` 的每個 `?v=` 都換成**該檔自己的**內容指紋（v5.2.9，#348，`getAssetFileVersion()`；`index.html` 裡寫 `檔名?v=__APP_VERSION__`，伺服器依檔名代換），所以只改 `app.js` 時其他資源的網址不變，SW 只重抓有變動的檔（200 回應從 33 個降到 7 個）。`sw.js` 的 `CACHE_VERSION` 與 `/api/version` 仍是 `<package 版本>-<所有前端檔案的合併雜湊>`（例：`4.31.8-94a269be93`），`sw.js` 另外內嵌逐檔指紋表 `ASSET_FILE_VERSIONS`（`assetVersionFor()`）。內容有任何變動指紋就變，**不必記得升版號**。掃描範圍＝根目錄的 `.js/.css/.html/.json/.svg/.png/.ico/字型`（排除 `server.js`、`render-worker.js`、`index-worker.js`、`package*.json`、`config.json`）＋ `i18n/` ＋ `vendor/`；文件與 `lib/` 不納入。每 5 秒最多 stat 一次，size／mtime 簽章不變就不重讀。 | `lib/asset-version.js` |
+| **HTML** | `Cache-Control: no-cache`，不送 ETag（每次回應的 CSP nonce 不同）。v5.2.9 起組好的首頁 HTML 會快取（`indexRenderCache`，設定與模板沒變就沿用），每次請求只把 nonce 佔位符換成新的 nonce。 | `lib/static-cache.js` |
+| **壓縮** | 靜態檔每種編碼只壓一次並快取；支援 Brotli（`app.js`：gzip 約 390 KB → br 約 250 KB），Brotli 在 libuv 執行緒池非同步壓，還沒壓好時先送 gzip 最快等級的現壓版本。KaTeX、Pele 只在頁面有數學式或圖表時才載入；Google Fonts 不擋首次繪製。 | `sendCompressed()` |
+| **JSON 快取協商** | `/api/tree`、`/api/suggest-list`、`/api/listen/catalog` 用 `sendJSONCached()`：ETag＋`Cache-Control: no-cache`，`If-None-Match` 相同回 304，gzip 結果依 ETag 重用（v5.2.8，#343）。三條路由各自的伺服器端快取：目錄樹只允許一個重掃、同一棵樹只序列化一次；首頁熱門閱讀改加總 `analyticsStore.daily`（10 分鐘快取、single-flight，不再每次重讀 7 天原始日誌）；聽經目錄以檔案簽章（大小＋mtime＋斷句設定＋字典版本）快取解析結果。 | `lib/static-cache.js` |
 | **罕見字字型分塊** | `vendor/fonts/rare/rare-*-<10 碼雜湊>.woff2` 檔名本身帶內容雜湊，由 `rare-font.css` 以相對網址引用、不帶 `?v=` → 一律 `immutable`（否則每換一頁要重新驗證幾十個字型檔）。見 §26 | `HASHED_FONT_RE` |
 | **帶 `?v=` 的資源** | `?v=` **等於目前指紋** → `public, max-age=31536000, immutable`；`?v=` 與目前指紋不同（舊頁面、手打網址）→ `no-cache`，避免舊網址把新內容永久釘在瀏覽器；沒有 `?v=` → `no-cache`（圖片 1 天）。Cache-Control 在**每次請求**依網址計算，不存進記憶體快取項目（否則先到的網址決定所有人的政策）。 | `staticCacheControl()` |
 | **ETag** | 內容雜湊（`W/"<sha1 前 20 碼>"`），不再用 `size-mtime`——同大小的修改搭配被正規化的 mtime 會被誤回 304。 | `contentEtag()` |
@@ -277,6 +286,7 @@ sequenceDiagram
     participant MD as md/ 目錄
 
     Bot->>S: GET /?file=path.md<br/>(crawler UA)
+    S->>S: ssr-guard：每 IP 限速、同時渲染上限、結果快取
     S->>MD: fs.readFile(filePath)
     MD-->>S: rawMarkdown
     S->>W: renderWithWorker(rawMarkdown)
@@ -441,11 +451,13 @@ sequenceDiagram
 - **標點/空白/換行透明性**：CJK 字元間遇到標點符號、空白或行終止符（`\p{P}`、`\s`——含半形空白、Tab、全形空格 U+3000、NBSP、LF、CR、`\u2028`、`\u2029`——以及 NEL `\u0085`）等透明字元 T 時不中斷 Bigram 產生（如「菩薩，行深」、「菩薩　行深」或跨行「菩薩\n行深」均產生「薩行」）。v4.12.0 以前空白不屬於 T、會斷詞；現在寬鬆比對也忽略空白。查詢字串仍先以空白切成多詞（多詞鄰近比對），切完才正規化。
 - **索引超集不變式 (Index Superset Invariant)**：索引抽取透明集必須 ⊇ 掃描透明集，否則寬鬆查詢的候選檔會缺跨字元 Bigram 而漏掉。目前兩者共用 `lib/text.js` 的同一張表。v4.12.0 把空白納入 T 時已 bump magic（主庫 `BGX5/BGX6` → `BGX7/BGX8`，辭典 `DGX5/DGX6` → `DGX7/DGX8`），舊 `.bin` 讀取時被拒、自動重建一次。日後再改 T 也要 bump。
 - **主庫索引緊湊格式 (BGX9)**：`lib/bigram-store.js` 把 Bigram 倒排表存成三個連續陣列（排序後的鍵 `字1×65536+字2`、位移、段落編號），載入時直接映到 TypedArray，不再建上百萬個 Map 項目（實測 RSS 約 3 GB → 0.6 GB、載入不阻塞事件迴圈）。讀到舊 `BGX7/BGX8` 會轉換後於背景改存 BGX9。BGX9 沿用 BGX8 的透明集，日後改 T 時要再換 magic。重建期間保留舊索引供搜尋使用。
+- **搜尋提早停止與按需讀檔**（v5.2.9，#348）：命中達 `MAX_RESULTS`（全庫 1500、單檔 5000）就停；候選段落不到檔案一半時只讀那些段落的位元組範圍（「如來」讀檔量 5,233 檔／1.1 GB → 52 檔／6.3 MB）。相同查詢同時進來只算一次（`searchInflight`，single-flight）。
+- **單字查詢走索引**：只有一個字的詞改用「以該字開頭或結尾的 Bigram」聯集（含異體字）縮小候選，不再全庫掃描。行為變化：多個單字詞的查詢（如「法 地」）現在和多字查詢一樣，限定在同一段落裡比對。
 - **點結果跳到命中行（含註腳）**：結果的 `line` 是原檔行號，閱讀器以 `#L<n>` 行號錨點定位。三份渲染器（`render-worker.js`、`md-worker.js`、`app.js` 內建備援）會把 `[^id]: …` 註腳定義抽出、排在文末；自 v4.13.1 起，正文錨點一律用原檔行號（`cleanNums`，註腳夾在正文中間也不偏移），每行註腳文字也有自己的錨點（`anchorFootnoteLines`，帶 `data-fn`）。`anchorAtOrBefore` 的二分搜尋略過 `data-fn` 錨點，因為排在文末的註腳不一定照行號遞增。v4.13.0 以前命中註腳時會停在正文最後一段。
 - **辭典索引**：獨立於主庫索引，避免辭典大小影響主庫搜尋速度
-- **索引格式與串流寫入**：`bigramMap: Map<string, number|Uint16Array|Uint32Array>` 記錄 unitId 清單；建置時採 in-place 就地壓縮（單元素收納為 number primitive、多元素原地轉換為 TypedArray，避免雙 Map 同時存活），並以分塊串流（`ChunkedBinaryWriter`）寫入二進位磁碟快取（Magic: 0x42475835 / 0x42475836），不再配置單一巨大 Buffer，使建置過程可平穩完成。
+- **索引格式與串流寫入**（建置階段；存檔與載入見上方 BGX9）：建置時 `bigramMap: Map<string, number|Uint16Array|Uint32Array>` 記錄 unitId 清單；建置時採 in-place 就地壓縮（單元素收納為 number primitive、多元素原地轉換為 TypedArray，避免雙 Map 同時存活），並以分塊串流（`ChunkedBinaryWriter`）寫入二進位磁碟快取（Magic: 0x42475835 / 0x42475836），不再配置單一巨大 Buffer，使建置過程可平穩完成。
 - **部署記憶體需求與 NODE_MAX_OLD_SPACE_MB 調校**：
-  - 磁碟快取約 650MB（4.55M unique bigrams），建置峰值記憶體需 ≥ 索引大小之 2 倍。
+  - 真實經文庫（7,063 檔、8.1 萬段、440 萬 Bigram、1.37 億筆 postings）的 BGX9 索引檔約 561MB；載入只要讀檔＋直接映成 TypedArray，RSS 約 0.6GB、事件迴圈最長停頓約 46 ms；存檔改成每次寫 64 MB 區塊（12–190 秒 → 0.5 秒）。建置與舊格式轉換時仍走 Map，峰值記憶體約為舊格式載入量（約 3GB）。
   - 建議容器或主機記憶體至少 **4GB**（推薦 **8GB**）。
   - 透過 Dockerfile 預設 `NODE_OPTIONS="--max-old-space-size=6144"` 與 `docker-compose.yml` 的 `NODE_MAX_OLD_SPACE_MB` 可自訂 V8 old-space 上限（請勿使用嚴苛的容器 mem_limit 以免未達 GC 門檻即遭 OOM Killer 終止）。
 
@@ -557,6 +569,7 @@ sequenceDiagram
 - 「‹ 查詢結果（N）」、聚焦或在搜尋框打字、Esc 都回到結果列表；查詞或 Enter 完全命中時直接開釋義。
 - 面板上方「最近查過」（localStorage，最多 12 個）；前一條／後一條；「在辭典中全文開啟」保留舊的整頁閱讀路徑。
 - 兩個側欄同時開會把經文擠得太窄時，自動收起左側欄。面板字級跟隨使用者的字級設定；選字選單的「查辭典」開的是詞條列表（#295）。
+- **UX 重新設計**（v5.3.0，#368、#369「方案 A 單頁精簡」）：上方一列只有搜尋框（放大鏡＋清除鈕）、辭典選擇（篩選鈕，沒有全選時亮小點，打開是一張卡片）、關閉；面板標題「辭典」只給讀屏。查詢模式是分段按鈕（`aria-pressed`）。結果列與分組標題是 `<button>`，搜尋框按 ↓ 進清單、↑↓ 移動、Enter 開啟，分組標題有 `aria-expanded` 並黏在清單頂端。看釋義時收起「最近查過」（手機上再收起模式與辭典選擇）；「最近查過」一列可左右滑。釋義區是 container（`dict-entry`），底部「上一條／全文開啟／下一條」黏在面板底部、底色不透明，寬度不夠時改兩列，字級 12–32px 都不溢出。釋義載入用骨架（延遲 120ms 才淡入）。面板內字級只用 16／14／12（`--dict-fs-sm`、`--dict-fs-xs`），觸控目標 ≥ 44（小圓鈕以 `::after` 擴大），圖示是線條 SVG。手機抽屜進場 ease-out 0.3s、退場 ease-in 0.2s。修正：小於 1MB 的辭典點一條會顯示整部（`trimDictEntryToHeadword()` 只留下這一條）。測試 `tests/test-dict-panel-ux.test.js`。
 
 ## 6. 首頁（晨嵐）與公告
 
@@ -564,7 +577,7 @@ v4.5.0 起首頁不再有「每日訊息」彈窗，公告與推薦都直接放�
 
 1. **問候與日期**：依當地時間「早安／午安／晚安」，日期用中文數字，後面接目前節氣（`currentSolarTerm()`，21 世紀通式，可能差一天）。
 2. **蓮花、站名與每日經文**：經句有兩個來源，`collectDailyVerses()`（server.js）依序合併並以 `home.verseKey()`（去標點空白）去重：① 後台「推薦清單 → 每日經文」文字框（`settings.suggestList.dailyVerses`，一行一句：`經句｜出處｜路徑`；從未設定時用 `lib/home.js` 的 `DEFAULT_DAILY_VERSES`，清空就是沒有）；② 經句資料夾（`lib/sutra-quotes.js`，預設 `config.json` 旁的 `sutra-quote/`，可用環境變數 `SUTRA_QUOTE_DIR` 改），遞迴讀所有 `.md`，含全形「｜」的行才算（`home.parseQuoteMarkdown()`，半形 `|` 是表格不算），每 10 秒最多重掃一次、只重新解析 mtime/大小變了的檔。v4.11.0 起改由伺服器挑句：每 `settings.suggestList.dailyVerseRotateHours`（預設 6，1–168）小時換一句，時段從網站時區（後台時區；「自動」時用報表信時區，預設 Asia/Taipei）午夜起算（`home.verseSlot()`），用與清單長度互質的步長跳著走（`verseIndexForSlot()`），同一時段所有讀者同一句。`/api/suggest-list` 回 `verse`、`verseNextAt`，前端到時重抓（`scheduleHomeVerseRefresh()`）。經句有路徑就開該經，沒有就用經句在全文搜尋。兩個來源都沒有經句就不顯示。後台「每日經文」區塊用 `GET /api/admin/daily-verses` 顯示各來源筆數與狀態燈。
-3. **首頁搜尋（v4.7.0）**：經句下方一個大搜尋框。打字即時比對經名（`homeTitleMatches()`，從 `/api/tree` 攤平，去掉書名號與空白，多詞都要出現，經名開頭相符的排前面），最多六筆；最後一列與 Enter 是全文搜尋（`activateSearchPanel()`）。首頁按「/」直接聚焦。下面一排按鈕依序為：「聽經」（開聽經目錄）、「繼續聽」（接著上次聽到的地方）、「隨手翻一卷」（隨機開一部）、「瀏覽全部經目」（打開左側檔案瀏覽器）；前兩顆只在有朗讀時才顯示。
+3. **首頁搜尋（v4.7.0）**：經句下方一個大搜尋框。打字即時比對經名（`homeTitleMatches()`，從 `/api/tree` 攤平，去掉書名號與空白，多詞都要出現，經名開頭相符的排前面），最多六筆；最後一列與 Enter 是全文搜尋（`activateSearchPanel()`）。首頁按「/」直接聚焦。下面一排按鈕（`.home-quick`）依序為：「聽經」（開聽經目錄）、「繼續聽」（接著上次聽到的地方）、「隨手翻一卷」（隨機開一部）、「瀏覽全部經目」（`openHomeBrowse()`：打開最上層的資料夾總覽，§6.1；檔案樹還沒載入時退回打開左側檔案瀏覽器）；前兩顆只在有朗讀時才顯示。順序由 `tests/test-home.test.js` 鎖定（#382）。
 4. **我的書架（v4.7.0）**：`recentFiles` 前八篇（略過辭典條目）立在一塊木板上：書脊直書經名（`bookSlipTitle()` 取書名號內經名），書衣是傳統顏色（磁青、栗殼、黛綠、赭石、墨灰，各混兩成主題色），高矮厚薄依路徑固定（`bookTone()`／`bookSize()`），最後一本斜靠；已讀比例從下往上加深，最近讀的那本插著絲帶。指到（或 Tab 到）哪本就抽出來，右側說明（`renderHomeShelfInfo()`）跟著換；點書脊直接打開。手機上說明在上、書架在下。沒有紀錄時整塊隱藏。
 5. **公告**（v4.8.2 改版）：圓角卡片、左側主題色細邊；標題列「公告」＋更新日期＋✕。公告文字一行一則，行首手打的「* 」「- 」「• 」會去掉，改由樣式畫小圓點；只有一則時當一般段落。預設先列幾則由後台「首頁公告 → 預設顯示則數」決定（`settings.announcementCollapsedCount`，預設 3，0 = 全部顯示；改這個不會更新 `announcementUpdatedAt`，已收起的讀者不會被重新打擾）；超過的項目被標上 `is-extra`，收合時由 CSS 隱藏，並出現「展開全部 N 則」。按 ✕ 收起後，同一則公告不再出現，直到公告文字或更新時間改變。
 6. **每日一詞**（附釋義摘要，`lib/home.js` `readDictExcerpt()` 依 section index 位元組位置讀前 4KB）與**今日推薦**（站長推薦／本週熱門，附人次）左右兩欄；手機上下排。
@@ -586,9 +599,21 @@ flowchart TD
 
 ### 首頁「入室」版面（v4.8.0）
 
-- 第一屏（`.home-hero`，`min-height: calc(100svh - 70px)`）只留問候、浮動蓮花 emoji、每日經文、搜尋框與兩顆快捷鈕，背後一圈主題色柔光；底部的 `#homeScrollCue`「向下」會捲到下方第一個有內容的區塊，下面什麼都沒有時隱藏（`renderHomeCue()`）。
+- 第一屏（`.home-hero`，`min-height: calc(100svh - 70px)`）只留問候、浮動蓮花 emoji、每日經文、搜尋框與快捷鈕（現為四顆，見上），背後一圈主題色柔光；底部的 `#homeScrollCue`「向下」會捲到下方第一個有內容的區塊，下面什麼都沒有時隱藏（`renderHomeCue()`）。
 - 往下是書架、公告（卡片）、每日一詞＋今日推薦；區塊標題置中、上方一條主題色細線，不再用卡片框住。經句與區塊標題同為 `--cjk-serif` 字重 600。
 - 書架：書衣是明亮的粉彩（天藍／蜜桃／薄荷／奶黃／淡紫，各混一成主題色），書名深墨色。**手機（≤768px）不畫書架**，`renderHomeContinue()` 同時輸出 `.home-shelf-list`：一列一部經（`.home-item`，≥72px，整列可點、`data-file`／`data-continue` 沿用書架的點擊處理），最近讀的有主題色邊框與「繼續讀」；桌機隱藏清單、手機隱藏書架與說明欄。
+
+### 6.1 資料夾總覽與分享資料夾（v5.3.x，#376）
+
+沒有手作總目錄的資料夾（大正藏、卍續藏等大多數），自動呈現整個資料夾的經目；也可以把整個資料夾分享出去。
+
+- **網址**：`/?dir=<資料夾路徑>`（`parseUrlParams()` 回 `{ dir }`；空字串＝最上層）。前端 `app.js` §17e `openFolderView()`。
+- **版面**（使用者選的第 5 版「清單＋右側預覽」）：左邊經目清單（篩選、鍵盤 listbox），右邊預覽（譯者、卷數、字數、閱讀時間、讀到幾 %、前幾個標題可直接跳、開頭一段；開始閱讀／繼續讀／朗讀／複製連結）。手機（≤768）點經名從下方滑出預覽。上層資料夾列子資料夾卡片；有「在這個資料夾上次讀到」的繼續讀卡。
+- **有手作總目錄就直接開那份**：`lib/folder-overview.js` `isIndexName()`（經名本身含「目錄」的不算，如 `T2171《青龍寺求法目錄》`）。`isIndexName`／`parseName` 必須與 app.js `folderIndexName()`／`folderParseName()` 逐字相同（測試對照）。
+- **入口**：檔案樹資料夾列右邊的「總覽 ›」（取代原本的檔案數膠囊，點擊區以 `::after` 加大；檔案樹鍵盤 Enter 開總覽、空白鍵展開）、經文上方路徑列的資料夾段、首頁「瀏覽全部經目」（最上層）。
+- **預覽摘要**：`GET /api/file-brief?path=`（路徑穿越擋掉；超過 8 MB 只讀前 2 MB），回譯者、卷數、前 12 個標題（含行號）、開頭一段、字數。
+- **分享**：短連結 `/D<14碼>`（與 `/F` 同一套 cyrb53 雜湊，`dirCode()`；伺服器用經文清單推出所有資料夾反查，`resolveDir()`）。`/?dir=` 的首頁 HTML 換成資料夾自己的 og 標題、描述（前幾部經名）與 `/api/folder-card.jpg`。分享對話框三種：連結預覽（`size=og` 1200×630）、目錄卡片（`size=portrait` 1080×1350，米色紙底＋QR）、純文字目錄。圖由 `lib/folder-card.js` 以早安圖同一套 `@napi-rs/canvas` 與字型畫出。
+- **測試**：`tests/test-folder-overview.test.js`（總目錄判斷、檔名拆解、預覽摘要、/D 反查、app.js 與 lib 函式逐字相同、/D 轉址、/?dir= og、/api/file-brief）。
 
 ---
 
@@ -769,11 +794,11 @@ if (existing === 'true' || existing === 'false') return false;
 
 ### 8.1 lib/ 原生模組職責劃分
 
-`lib/` 目前共 **36 個原生模組**（下表逐一列出）。下圖只畫出最常被引用的核心，其餘（帳號／科判／早安圖／首頁／整合金鑰等）見表格：
+`lib/` 目前共 **44 個原生模組**（下表逐一列出）。下圖只畫出最常被引用的核心，其餘（帳號／科判／早安圖／首頁／整合金鑰等）見表格：
 
 ```mermaid
 flowchart TD
-    ServerEntry["server.js (主服務入口 6,565 行)\nHTTP 生命週期 / 主路由分發 / 定時維護排程"]
+    ServerEntry["server.js (主服務入口 6,893 行)\nHTTP 生命週期 / 主路由分發 / 定時維護排程"]
 
     ServerEntry --> ConstMod["lib/constants.js\n全域常數 / MIME / 安全標頭"]
     ServerEntry --> UtilMod["lib/utils.js\n時區 / PRNG / 爬蟲辨識 / 路徑安全"]
@@ -810,8 +835,11 @@ flowchart TD
 | `lib/worker-pool.js` | 背景 Worker Thread 池生命週期調度：Render Pool 與 Index Pool 管理、Backpressure 佇列上限、逾時熔斷重生、指數退避防 Crash Loop | `workerPool`, `indexWorkerPool`, `initWorkerPool`, `initIndexWorkerPool`, `renderWithWorker`, `executeIndexJob`, `runIndexWorkerPool`, `terminateWorkerPools` |
 | `lib/analytics.js` | 訪客統計與行為日誌：90 天持久化存取紀錄、7 天自動修剪排程、動態指標即時聚合、時區校正查詢、CSV/JSON 匯出 | `analyticsStore`（**getter**，見 §13.1）, `getLogFilePath`, `appendToPersistentLog`, `getAnalyticsEventId`, `assignAnalyticsEventSeq`, `updateAnalyticsStoreEntry`, `saveAnalyticsStore`, `queueAnalyticsStoreEntry`, `initializeAnalyticsStore`, `cleanOldLogsJob`, `pruneAnalyticsLogEntry`, `buildAggregateAnalyticsData`, `getAnalyticsData`, `parseAnalyticsRange`, `setInMemoryLogBufferRef` |
 | `lib/logger.js` | 記憶體結構化系統日誌：600 筆環狀緩衝（Ring Buffer）、後台 API 輸出、標準控制台日誌封裝、**唯一 URL 解碼點** | `systemLogBuffer`, `pushToLogBuffer`, `Logger` (`info`, `warn`, `error`, `debug`) |
-| `lib/static-cache.js` | 靜態資產快取與 SSR 注入：記憶體 LRU 快取（5s TTL）、內容雜湊 ETag 與 If-None-Match 304 快速協商、依請求網址決定的 Cache-Control（`?v=` 等於目前指紋才 immutable）、sw.js 現讀現換、Gzip 壓縮、首頁動態 SSR 注入、**I/O 失敗記錄** | `serveStatic`, `staticCache`, `sendCompressed`, `sendJSON`, `indexHtmlHeaders`, `escapeHtmlString`, `safeJsonForScript`, `getIndexHtml` |
-| `lib/asset-version.js` | 前端資源內容指紋（`<版本>-<雜湊>`）：破快取用 `?v=` 與 `sw.js` `CACHE_VERSION` 的唯一來源；5s TTL 重新 stat、簽章改變才重算 | `getAssetVersion`, `createAssetVersioner`, `listClientFiles` |
+| `lib/static-cache.js` | 靜態資產快取與 SSR 注入：記憶體 LRU 快取（5s TTL）、內容雜湊 ETag 與 If-None-Match 304 快速協商、依請求網址決定的 Cache-Control（`?v=` 等於目前指紋或該檔指紋才 immutable）、sw.js 現讀現換（並內嵌逐檔指紋表）、Gzip／Brotli 壓縮（每種編碼只壓一次）、首頁動態 SSR 注入與組好後快取（只換 nonce）、JSON 的 ETag／304 協商（`sendJSONCached`）、**I/O 失敗記錄** | `serveStatic`, `staticCache`, `sendCompressed`, `sendJSON`, `sendJSONCached`, `indexHtmlHeaders`, `escapeHtmlString`, `safeJsonForScript`, `getIndexHtml`, `contentEtag`, `staticCacheControl` |
+| `lib/asset-version.js` | 前端資源內容指紋（`<版本>-<雜湊>`）：破快取用 `?v=`（逐檔，`getAssetFileVersion`）與 `sw.js` `CACHE_VERSION`（全部檔案合併）的唯一來源；5s TTL 重新 stat、簽章改變才重算 | `getAssetVersion`, `getAssetFileVersion`, `getAssetFileVersions`, `createAssetVersioner`, `listClientFiles` |
+| `lib/bigram-store.js` | 主庫全文索引的緊湊存放格式 BGX9（v5.2.9，#348）：`PackedBigrams`（排序鍵 `Uint32Array`、位移、postings 三段連續陣列，二分搜尋；介面與 Map 相容 `get/size/has/entries`），非 BMP 等特殊鍵放 `extra` 小 Map；序列化與解析（舊 BGX7/8 轉換） | `PackedBigrams`, `serializeIndex`, `parseIndex`, `encodeKey`, `decodeKey`, `MAGIC_PACKED`, `EMPTY` |
+| `lib/ssr-guard.js` | 爬蟲版頁面保護（v5.2.9，#347，§2）：每 IP token bucket、同時渲染上限與排隊、依大小＋mtime 的渲染快取（同時到的請求共用一次渲染） | `allow`, `acquire`, `release`, `getOrRender`, `reset`, `stats`, `RATE_PER_SEC`, `RATE_BURST`, `MAX_CONCURRENT`, `MAX_WAITING`, `MAX_RATE_ENTRIES` |
+| `lib/time-buckets.js` | 數據分析的統一期間定義（v5.2.8，#342）：`1d`＝最近 24 個當地整點小時（24 格），`Nd`＝後台時區最近 N 個日曆日（含今天，N 格）；處理日光節約與 :30 偏移時區；Intl 格式器每時區只建一次。網站流量、朗讀統計、活躍使用者、報表信共用 | `HOUR_MS`, `DAY_MS`, `RANGE_DAYS`, `validTz`, `tzParts`, `tzOffset`, `zonedMidnight`, `dateKey`, `localClock`, `analyticsWindow`, `dayWindow` |
 | `lib/markdown.js` | Markdown 與 Frontmatter 文本處理：YAML 標頭剝離、metadata 解析與行號偏移 (lineOffset) 計算 | `stripFrontmatter` |
 | `lib/text.js` | 索引與搜尋共用的文本正規化層：CJK 判定、標點/換行透明集合判定、Bigram 抽取、寬鬆模式比對與文本掃描（Index/Render Worker 皆引用，確保索引抽取透明集 ⊇ 掃描透明集） | `isCJKIdeograph`, `isTransparent`, `extractBigramsFromText`, `normalizeLooseTerm`, `SNIPPET_RADIUS`, `localLineAt`, `findLoose`, `matchLooseSequence`, `scanText` |
 | `lib/home.js` | 首頁內容的伺服器端純函式：每日經文預設清單與解析、時段輪換（同一時段所有讀者看到同一句）、經句代號 `verseId`、辭典釋義摘要 | `DEFAULT_DAILY_VERSES`, `MAX_VERSES`, `parseVerses`, `versesToText`, `resolveVerses`, `verseKey`, `verseId`, `parseQuoteMarkdown`, `mergeVerses`, `DEFAULT_VERSE_ROTATE_HOURS`, `normalizeRotateHours`, `timezoneOffsetMs`, `verseSlot`, `verseIndexForSlot`, `pickRotatingVerse`, `excerptFromMarkdown` |
@@ -820,9 +848,9 @@ flowchart TD
 | `lib/library-store.js` | 書籤與閱讀歷程的伺服器端同步（`POST /api/me/sync`）：以使用者遞增 `seq` 當游標（不受裝置時鐘影響）、墓碑、配額與列數上限 | `syncLibrary` |
 | `lib/share-quotes.js` | 選字製作的早安圖（選句）純函式：到原檔核對選取的字（只比 `\p{L}\p{N}`、簡繁 fold）、卡片文字一律取自原檔、代號產生 | `MAX_CHARS`, `MIN_CHARS`, `MAX_INPUT_CHARS`, `QUOTA_PER_HOUR`, `QUOTA_PER_DAY`, `ID_RE`, `cleanMarkdownLine`, `buildKey`, `cardLength`, `tidyCardText`, `locate`, `extractQuote`, `textKey` |
 | `lib/share-qr.js` | 早安圖 QR 碼的短網址：`/V<7碼><版型>`（每日經句）、`/Q<7碼><版型>`（經文選句），全大寫英數以縮小 QR 密度；掃描後 302 轉到原文那一行並記 `qrScan` | `CODE_LEN`, `shortCode`, `qrUrl`, `parseQrPath`, `findLine`, `candidateFiles`, `locateVerse`, `fileUrl` |
-| `lib/share-link.js` | 經文某一行的短分享連結：`/F<14碼>[L<行>]`，14 碼 = 經文路徑（NFC）的 53 位元 cyrb53 雜湊（小寫十六進位），整條只有英數字，貼進 LINE、Google Chat 都不會斷；伺服器用經文清單反查，無需資料庫。雜湊必須與 `app.js` 的 `shareHash53()` 逐字相同 | `hash53`, `pathCode`, `parsePath`, `indexFor`, `resolve` |
-| `lib/folder-overview.js` | 資料夾總覽（沒有手作總目錄的資料夾自動列出經目，`/?dir=`，app.js §17e）：資料夾短連結 `/D<14碼>`（與 `/F` 同一套雜湊，用經文清單推出所有資料夾反查）、手作總目錄檔名判斷、檔名拆編號、右側預覽摘要。`isIndexName`／`parseName` 必須與 app.js `folderIndexName()`／`folderParseName()` 逐字相同（測試對照） | `parseDirPath`, `dirCode`, `resolveDir`, `isIndexName`, `parseName`, `parseBrief` |
-| `lib/folder-card.js` | 分享資料夾的圖：`/api/folder-card.jpg?dir=&size=og\|portrait`（1200×630 連結預覽、1080×1350 目錄卡片含 QR），用早安圖同一套 @napi-rs/canvas 與字型 | `render`, `draw`, `available` |
+| `lib/share-link.js` | 經文某一行的短分享連結：`/F<14碼>[L<行>]`，14 碼 = 經文路徑（NFC）的 53 位元 cyrb53 雜湊（小寫十六進位），整條只有英數字，貼進 LINE、Google Chat 都不會斷；伺服器用經文清單反查，無需資料庫。結尾 `M`／`O`（`parsePath()` 的 `mindmap`／`outlineMap`）轉成 `&mm=1`／`&mm=2`，打開後直接顯示科判／大綱心智圖。雜湊必須與 `app.js` 的 `shareHash53()` 逐字相同 | `hash53`, `pathCode`, `parsePath`, `indexFor`, `resolve` |
+| `lib/folder-overview.js` | 資料夾總覽（沒有手作總目錄的資料夾自動列出經目，`/?dir=`，app.js §17e，見 §6.1）：資料夾短連結 `/D<14碼>`（與 `/F` 同一套雜湊，用經文清單推出所有資料夾反查）、手作總目錄檔名判斷、檔名拆編號、右側預覽摘要。`isIndexName`／`parseName` 必須與 app.js `folderIndexName()`／`folderParseName()` 逐字相同（測試對照） | `parseDirPath`, `dirCode`, `dirIndexFor`, `resolveDir`, `isIndexName`, `parseName`, `parseBrief` |
+| `lib/folder-card.js` | 分享資料夾的圖：`/api/folder-card.jpg?dir=&size=og\|portrait`（1200×630 連結預覽、1080×1350 目錄卡片含 QR），用早安圖同一套 @napi-rs/canvas 與字型 | `SIZES`, `normalizeSize`, `render`, `draw`, `available` |
 | `lib/share-card-draw.js` | 早安圖真正畫圖的那一段（v4.24.0）：背景圖解碼快取、`bg` 變體縮圖（第一次用到就縮成剛好蓋滿 1620×2025 存到 `bgDir`，重開機後沿用）、畫圖＋JPEG 編碼。給 Worker 與主執行緒備援共用 | `createDrawer`, `bgVariantSize`, `bgVariantName`, `writeAtomic`, `lruGet`, `lruSet` |
 | `lib/share-card-render-worker.js` | 早安圖的畫圖工作執行緒（v4.24.0）：`ShareCard.draw` 是同步的，8 張壓在主執行緒會讓全站卡 0.4–1.6 秒，搬到這裡後主執行緒只收發訊息；v4.30.0 起 Worker 是按需開的執行緒池（`SHARE_CARD_WORKERS`，預設可用核心數 − 1、上限 4，Docker 有 CPU 限制時跟著縮），8 張預覽可多條並行；每條各留一份背景圖解碼快取（約 100MB） | （Worker 入口，無具名導出） |
 | `lib/share-card-server.js` | 早安圖伺服器端：`pic-card/` 背景圖庫遞迴掃描（每分鐘最多重掃一次）、依「經句＋日期」雜湊挑圖、`@napi-rs/canvas` 延遲載入（失敗＝不能畫，回 503）、字型註冊、成品磁碟快取與 Worker 管理 | `picDir`, `fontDirs`, `listPics`, `describePics`, `readImageSize`, `pickPic`, `resolvePic`, `isRealPicPath`, `available`, `status`, `render`, `cacheDir`, `cacheStatus`, `shutdown`, `decodeCount` |
@@ -831,13 +859,13 @@ flowchart TD
 | `lib/tts-store.js` | 朗讀音檔的內容定址快取與 `tts.db`（blob 索引、每日統計、LRU 清理） | `open`, `lookup`, `get`, `put`, `touch`, `gc`, `clear`, `usage` |
 | `lib/listen-catalog.js` | 聽經目錄（§25）：經目的驗證與存檔（`config.settings.listenCatalog`）、品卷偵測、錨點對位、`/api/listen/catalog` 與 `/api/admin/listen/*` | `init`, `isListenRoute`, `handle`, `publicCatalog`, `adminCatalog`, `detect`, `catalogFiles` |
 | `lib/tts-lexicon.js` | 朗讀讀音字典：自訂字典 `tts-lexicon.txt` 的讀取、熱重載與儲存；疊上內建佛經讀音表 `tts-lexicon-buddhist.txt`（詞）與罕見字讀音表 `tts-lexicon-rare.txt`（逐字 `charMap`，§26），兩表同一個開關 `settings.tts.builtinLexicon` | `entries`, `charMap`, `version`, `describe`, `save` |
-| `lib/tts-segment-worker.js` | ≥ 1 MB 的檔案在 Worker 裡斷句（一次一個、做完即結束） | （Worker 進入點） |
+| `lib/tts-segment-worker.js` | ≥ 256 KB（`WORKER_MIN_BYTES`，v5.2.9 前是 1 MB）的檔案在 Worker 裡斷句（做完即結束）；`lib/tts.js` 同時最多開 `SEGMENT_MAX_WORKERS` 2 個，排隊 `SEGMENT_MAX_WAITING` 32，滿了回 503 `TTS_BUSY`（#347） | （Worker 進入點） |
 | `lib/kepan.js` | 從講記標題抽取科判樹（v4.20.0）：依「甲乙…→子丑…→天地玄黃…」字序判層級（**不看 `#` 數**）、一行多層拆段、跨卷重述同一科不重建、字序重複用字與「巳／己」誤植以「編號能否接續」判定；frontmatter `round`／`kepan` 分講輪與合輯、各輪另講對照、章節式標題（v4.25.0）；v4.30.0 起動態科判也掃不帶 `#` 的純文字干支行（`parseHeadingSegments(line, { plain: true })`）；沒有總目錄與 round 的全集資料夾（演培法師、印順法師、太虛大師全書…）依 CBETA 檔頭 No. 或「甲一重新開始」切成各部作品、各自成樹（`splitWorks`），黏在同一行沒空白的多層科判（「甲一　序分乙一　通序」）也拆開（`splitGlued`）；依資料夾（檔案數＋最新 mtime）快取 | `LEVELS`, `MIN_NODES`, `MIN_NODES_FORCED`, `MIN_NODES_SINGLE`, `parseChapterHeading`, `usesChapters`, `buildChapterTree`, `pickScopeDepth`, `kepanFlag`, `groupFiles`, `splitWorks`, `cbetaWorkId`, `linkRounds`, `topicOfTitle`, `bookOfTitle`, `roundTopic`, `describeRounds`, `buildFolder`, `cnNum`, `parseHeadingSegments`, `orderFiles`, `buildKepanTree`, `toClientPayload`, `getKepanForFile`, `clearKepanCache` |
 
 
 ### 8.2 server.js 段落分區表（Section Map）
 
-`server.js` 約 **6,565 行**（v4.31.0）。下表行號為 **v4.27.15 實測值**，改動後會位移——**請以區段標題或函式名搜尋**。
+`server.js` 約 **6,893 行**（v5.4.0）。下表行號為 **v4.27.15 實測值**，改動後會位移——**請以區段標題或函式名搜尋**。
 
 | 段落 | 起始行 | 行數 | 職責 |
 | :--- | ---: | ---: | :--- |
@@ -873,7 +901,7 @@ flowchart TD
 | `/api/version` | GET / HEAD | `handleVersion()` | ❌ | 目前前端資源指紋 `{ version, assetVersion }`，`no-store`；前端比對後提示重新載入 |
 | `/robots.txt` | GET | `handleRobotsTxt()` | ❌ | SEO 搜尋引擎檢索指令 |
 | `/sitemap.xml` | GET | `handleSitemapXml()` | ❌ | SEO 站點地圖（20s 沉降防抖 + Stale 快取） |
-| `/api/tree` | GET | `handleTree()` | ❌ | 取得經論 Markdown 目錄樹（支援快取與熱失效） |
+| `/api/tree` | GET | `handleTree()` | ❌ | 取得經論 Markdown 目錄樹（支援快取與熱失效；`sendJSONCached` ETag／304，重掃 single-flight） |
 | `/api/file` | GET | `handleFile()` | ❌ | 取得經論 .md 原文內容 |
 | `/api/media` | GET | `handleMedia()` | ❌ | 靜態媒體服務（圖片、PDF、音訊，支援 Range） |
 | `/api/render` | GET | `handleRender()` | ❌ | 經文渲染 API（小型檔案完整渲染並提取 Meta） |
@@ -892,7 +920,7 @@ flowchart TD
 | `/api/admin/setup` | POST | 伺服器首次管理員初始化 | ❌ | 首次部署管理員帳號與 siteUrl 設定 |
 | `/api/admin/login` | POST | PBKDF2 驗證 (`lib/auth.js`) | ❌ | 管理員登入（防暴力破解鎖定 15m） |
 | `/api/admin/logout` | POST | Session 註銷 (`lib/auth.js`) | ✅ | 登出並使 Token 失效 |
-| `/api/admin/status` | GET | 狀態偵測 | ❌ | 檢查系統是否已初始化及管理員認證狀態；已認證時另含 `sectionIndexCache`（章節索引三層快取的 `lruHit`/`mirrorHit`/`build`/`evictions`/`hitRatePct` 統計） |
+| `/api/admin/status` | GET | 狀態偵測 | ❌ | 檢查系統是否已初始化及管理員認證狀態；匿名時設定只回白名單 `PUBLIC_STATUS_SETTINGS` 內的欄位（v5.2.9，#347，以後新增的設定預設不公開）；已認證時另含 `sectionIndexCache`（章節索引三層快取的 `lruHit`/`mirrorHit`/`build`/`evictions`/`hitRatePct` 統計） |
 | `/api/admin/settings` | GET | 讀取設定 (`lib/config.js`) | ✅ | 取得當前伺服器 config.settings |
 | `/api/admin/daily-verses` | GET | `handleAdminDailyVerses()` | ✅ | 每日經文兩個來源（文字框、經句資料夾）的筆數、資料夾路徑、目前這句與下次換句時間 |
 | `/api/daily-verse` | GET | `handleDailyVerseApi()` | ❌ | `?id=` 依經句代號取一句（分享連結用） |
@@ -906,6 +934,7 @@ flowchart TD
 | `/F<14碼>[L<行>]` | GET／HEAD | `handleShortFileRedirect()` | ❌ | 經文某一行的短分享連結（選字分享、頁首「連結」鈕、點行號複製都用它）：反查路徑後 302 轉到 `/?file=…&line=…`；找不到（改名、刪除）回首頁。辭典與帶 `q` 參數的頁面仍用純 ASCII 的長連結 `?file=` |
 | `/D<14碼>` | GET／HEAD | `handleShortDirRedirect()` | ❌ | 資料夾短分享連結：反查資料夾後 302 轉到 `/?dir=…`（首頁 HTML，og 換成資料夾名、前幾部經名、`/api/folder-card.jpg`）；找不到回首頁 |
 | `/api/file-brief?path=` | GET | `handleFileBrief()` | ❌ | 資料夾總覽右側預覽：譯者、卷數、前 12 個標題（含行號）、開頭一段、字數；超過 8 MB 只讀前 2 MB |
+| `/api/folder-card.jpg` | GET | `lib/folder-card.js` | ❌ | 分享資料夾的圖：`dir`、`size=og`（1200×630 連結預覽）或 `portrait`（1080×1350 目錄卡片含 QR）（§6.1） |
 | `/api/share-card/quote` | POST | `handleCreateShareQuote()` | 登入 | 選字製作早安圖：`{path, line, text}` → 伺服器核對原文、建立選句 `{quote}`（v4.17.0） |
 | `/api/share-card/quote` | GET | `handleGetShareQuote()` | ❌ | `?id=` 選句內容（已隱藏回 404） |
 | `/api/admin/share-quotes` | GET | `handleAdminShareQuotes()` | ✅ | 選句清單（最新 50 筆，`q`、`offset`） |
@@ -937,7 +966,7 @@ flowchart TD
 | `/api/me`、`/api/me/email`、`/api/me/sessions`、`/api/me/export`、`/api/me/reauth`、`/api/me/sync` | 我的帳號；`sync` 同步書籤、歷程、劃重點（`lib/library-store.js`） |
 | `/privacy`、`/terms` | 條款頁 |
 | `/api/health` | 健康檢查（Docker `HEALTHCHECK` 用，帳號資料庫不可用回 503） |
-| `/api/admin/accounts-overview`、`/api/admin/users…`、`/api/admin/registration`、`/api/admin/invites…` | 後台使用者、註冊方式、邀請碼 |
+| `/api/admin/accounts-overview`、`/api/admin/users…`、`/api/admin/registration`、`/api/admin/invites…` | 後台使用者、註冊方式、邀請碼；`/api/admin/users/activity`（活躍統計）與 `/api/admin/users/activity/list?window=day\|week\|month`（日／週／月活躍帳號名單，分頁 `limit`／`offset`）見 §19.5 |
 | `/api/admin/auth-providers…`、`/api/admin/mail…`、`/api/admin/turnstile…` | 第三方登入、寄信、Turnstile 設定與檢查 |
 | `/api/admin/bot-stats`、`/api/admin/auth-events`、`/api/admin/lockouts…` | 安全與攔截 |
 | `/api/admin/db-backups…` | 帳號資料庫備份下載與還原 |
@@ -958,7 +987,7 @@ flowchart TD
 
 #### 1. 邏輯段落分區表（Section Map）
 
-`app.js` 為單一 IIFE（約 **18,349 行、605 個函式**），所有函式共用同一閉包。下表行號為 **v4.27.15 的實測值**，改動後會位移——**請以區塊標題搜尋，勿依賴行號**。
+`app.js` 為單一 IIFE（v4.27.15 時約 **18,349 行、605 個函式**；v5.4.0 為 25,393 行），所有函式共用同一閉包。下表行號為 **v4.27.15 的實測值**，改動後會位移——**請以區塊標題搜尋，勿依賴行號**。
 
 | 段落 | 起始行 | 行數 | 核心模組 | 職責與功能概述 |
 | :--- | ---: | ---: | :--- | :--- |
@@ -981,11 +1010,12 @@ flowchart TD
 | `§14` | 8,346 | 380 | Text/Layout Preferences | 對齊、行高、閱讀版寬、簡繁字形一併比對開關 |
 | `§14b` | 8,726 | 355 | Library Sync | 書籤／閱讀歷程／劃重點跨裝置同步（`persistLibrary`、待送出佇列、`sendBeacon`；見 §19「書籤與歷程同步」） |
 | `§15` | 9,081 | 56 | Recent Files | 最近閱讀經文紀錄（最多 20 筆） |
-| `§16` | 9,137 | 97 | Toast Notifications | 全域浮動提示通知（`showToast`） |
+| `§16` | 9,137 | 97 | Toast Notifications | 全域浮動提示通知（`showToast`）；v5.3.0 起 `#toastStack` 堆疊、`layoutToastStack()` 避開底部列與鍵盤（見 §13.1） |
 | `§17` | 9,234 | 66 | Bookmarks | 經本書籤收藏管理 |
 | `§17b` | 9,300 | 531 | Highlights | 劃重點（朱筆底線）：CSS Custom Highlight API 著色、錨定與隨書籤同步（見 §19「劃重點」） |
 | `§17c` | — | 約 900 | Read Aloud | 朗讀播放器（v4.33）：句子佇列、單一 `<audio>`、預取、跟讀高亮（`mdw-tts-current`）、Media Session、播放列與設定面板、選字「朗讀」、標題後「朗讀本節」、快捷鍵。狀態在閉包內的 `ttsRt`（不放進 `state`），偏好在 `STORAGE_KEYS.TTS_PREFS`（見 §24.11） |
-| `§17d` | — | 約 330 | Listen Catalog | 聽經目錄讀者頁（`/?listen`、`#listenView`）：經卡、品卷清單、聽經進度（見 §25.4） |
+| `§17e` | — | 約 540 | Folder Overview | 資料夾總覽（`/?dir=`）：經目清單＋右側預覽、子資料夾卡片、分享資料夾（見 §6.1）；位在 §17d 之前 |
+| `§17d` | — | 約 340 | Listen Catalog | 聽經目錄讀者頁（`/?listen`、`#listenView`）：經卡、品卷清單、聽經進度（見 §25.4） |
 | `§18` | 9,831 | 119 | Read Progress | 閱讀進度二分搜尋測量與自動恢復 |
 | `§18.5` | 9,950 | 263 | Preferences Backup | 使用者偏好匯出／匯入 JSON |
 | `§19` | 10,213 | 98 | Sidebar Resize | 側邊欄拖曳調整寬度 |
@@ -996,7 +1026,7 @@ flowchart TD
 | `§22` | 17,810 | 536 | Utilities | 通用轉義、時區格式化、通用 Helper |
 | `§23` | 18,346 | 5 | Boot Entry | DOMContentLoaded 初始化啟動入口 |
 
-> **編號非遞增**：實際排列為 §0 → §1 → §16.4 → §16.5 → §2 … → §17b → §17c → §17d → §18 … → §19 → §6.5 → §20a → §20 → §21（內部 §21.1–§21.6 → §21.8 → §21.9 → §21.7）→ §22 → §23。上表 §17c 之後的行號仍是 v4.27.15 的值，已大幅位移。
+> **編號非遞增**：實際排列為 §0 → §1 → §16.4 → §16.5 → §2 … → §17b → §17c → §17e → §17d → §18 … → §19 → §6.5 → §20a → §20 → §21（內部 §21.1–§21.6 → §21.8 → §21.9 → §21.7）→ §22 → §23。上表 §17c 之後的行號仍是 v4.27.15 的值，已大幅位移。
 > §6.5、§14b、§16.5、§17b、§21.7 都是後續功能插入時就地放置，未重排既有程式碼。搜尋時請用標題關鍵字。
 > **§14b 與 §17b 是獨立大區塊**（355 行與 531 行），不是 §14／§17 的附屬小節——跨裝置同步與劃重點都是完整子系統。
 
@@ -1216,10 +1246,11 @@ flowchart TD
 | 路徑 | `USERS_DB_PATH`、`DB_BACKUP_DIR` | `config.json` 旁的 `users.db`、`backups/` | 帳號資料庫與每日備份（`lib/db.js`） |
 | 路徑 | `TTS_CACHE_DIR`、`TTS_LEXICON_PATH`、`TTS_FFMPEG` | `<MDW_USER_DATA>/tts-cache`（Docker 映像 `/data/tts-cache`）、`config.json` 旁的 `tts-lexicon.txt`、從 PATH 找 | 朗讀音檔快取、讀音字典、ffmpeg 路徑（`off`＝不轉檔，存 WAV）；見 §24 |
 | 朗讀 | `TTS_BASE_URL`、`TTS_MODEL`、`TTS_CACHE_MB` | — | audio.cpp 位址、模型、快取上限；有設定時優先於後台並顯示鎖定（`lib/tts.js`） |
+| 朗讀 | `TTS_EDGE_TTS` | 從 PATH 找（Docker 映像 `/opt/edge-tts`） | edge-tts 命令列工具路徑；設 `off` 停用微軟 Edge 音色（§24.10） |
 | 路徑 | `SUTRA_QUOTE_DIR`、`PIC_CARD_DIR`、`SHARE_CARD_FONT_DIR` | `config.json` 旁的 `sutra-quote/`、`pic-card/`、`fonts/` | 每日經文資料夾、早安圖背景圖庫與字型 |
 | 網路 | `PORT`、`HOST` | `8330`、`0.0.0.0`（單機模式 `127.0.0.1`） | 監聽埠與位址 |
 | 網路 | `MDW_PORT_SCAN` | 關 | 埠被占用時往後找 10 個 |
-| 網路 | `TRUST_PROXY` | 關（Docker 映像預設 `true`） | 採信轉發標頭的代理範圍（§13） |
+| 網路 | `TRUST_PROXY` | 關（Docker 映像預設 `true`） | 採信轉發標頭的代理範圍（§13）；`docker-compose.yml` 註解說明如何改成 cloudflared 的確切位址（如 `172.18.0.5` 或 `127.0.0.1,172.17.0.1`），只走 Cloudflare Tunnel 時埠可改成 `127.0.0.1:8330:8330` |
 | 網路 | `PUBLIC_BASE_URL` | 後台「網站網址」 | 驗證信與第三方登入回調用的對外網址 |
 | 網路 | `COOKIE_SECURE` | `auto` | session cookie 是否加 Secure（`lib/session.js`） |
 | 部署 | `MDW_DEPLOY_TARGET`、`MDW_ALLOW_LAN` | `web`、關 | 單機模式與區網閱讀（§13、README） |
@@ -1356,8 +1387,13 @@ mdWebview 使用兩組獨立的 Worker Thread Pool，各司其職，具備嚴格
 | **密碼雜湊** | `lib/password.js` | scrypt（PHC 字串，`SCRYPT_LN` 可調成本）；舊 PBKDF2 雜湊仍可登入，登入成功時自動升級 |
 | **Session 管理** | `lib/session.js` | 存在 `users.db` 的 cookie session（`__Host-mdw_sid`／`mdw_sid`，HttpOnly、SameSite=Lax；`COOKIE_SECURE=auto`）；一般 30 天、管理員 7 天沒用才過期；敏感操作要求 10 分鐘內重新驗證 |
 | **IP Rate Limiting** | `checkApiRateLimit()` | 每 IP 30 req/s 滑動視窗；超限 HTTP 429 |
+| **爬蟲版頁面防阻斷**（v5.2.9，#347） | `lib/ssr-guard.js` | 偽裝 Googlebot 的請求不經 `/api/` 限速：每 IP 每秒 5、突發 20（429）、同時渲染 4 篇＋排隊 16（503）、渲染結果快取。實測同一 IP 150 個大檔請求時 `/api/health` 由 15.4 秒降到 0.8 秒（見 §2） |
+| **朗讀斷句 Worker 上限**（#347） | `lib/tts.js` `acquireSegmentSlot()` | 不需登入的 `/api/tts/doc` 等端點對大檔開斷句 Worker：同時最多 2 個、排隊 32，滿了回 503 `TTS_BUSY` |
+| **匿名狀態白名單**（#347） | `server.js` `PUBLIC_STATUS_SETTINGS` | 匿名 `/api/admin/status` 只回白名單欄位（原本是排除清單，會帶出 `suggestList` 黑名單），以後新增的設定預設不公開 |
+| **無上限 Map 封頂**（#347） | `lib/tts.js` 念錯回報、事件、listener | 超過上限時丟掉最舊的，大量來源也不會無限成長 |
+| **edge-tts 參數** | `lib/tts.js` `requestEdgeSpeech()` | 改用 `--text=…`，句子以「-」開頭也不會被當成選項 |
 | **XSS 防護** | `escapeHtmlString()` | 所有 SSR 注入的設定值均 HTML 轉義 |
-| **Bot token 遮蔽** | 存取日誌中介 | URL 中的 `?token=...` 在記錄前自動遮蔽（`server.js` `parsed.search.replace(/([?&]token=)[^&]*/gi, '$1[REDACTED]')`） |
+| **Bot token 遮蔽** | 存取日誌中介 | URL 中的 `?token=`、OAuth 回調的 `code=`、`state=` 在記錄前自動遮蔽（`server.js` `parsed.search.replace(/([?&](?:token\|code\|state)=)[^&]*/gi, '$1[REDACTED]')`，#347） |
 | **認證稽核軌跡** | `Logger` tag `Auth` | 登入成功／每次失敗（含次數）／15 分鐘鎖定／登出皆記錄；**僅記錄使用者名稱與 IP，絕不記錄密碼、雜湊、salt 或 session token** |
 | **單機模式授權（deploy target）** | `lib/auth.js` `requireAdmin()` | 非 `web` 部署無管理員帳號，改以「來源是否為迴環」授權。`web` 模式行為完全不變（仍須 session），且 `requireAdmin` 先檢查 `isAuthenticated` 再檢查單機，兩者不得互相放寬 |
 | **迴環判定不可偽造** | `lib/auth.js` `isLoopbackRequest()` | 取 `req.socket.remoteAddress`，**不取** `getClientIP()`。後者在 `TRUST_PROXY` 下信任 `X-Forwarded-For`／`CF-Connecting-IP`，遠端可送 `X-Forwarded-For: 127.0.0.1` 冒充本機並取得維護權限。接受 `127.0.0.0/8`、`::1`、`::ffff:127.0.0.0/8`；無 socket 或位址一律 `false`（fail-closed） |
@@ -1383,6 +1419,7 @@ mdWebview 使用兩組獨立的 Worker Thread Pool，各司其職，具備嚴格
 | **Toast 時長下限** | `showToast()` 對 `type === 'error'` 套用 `TOAST_ERROR_MIN_MS = 4000` 下限（僅墊高，不縮短呼叫端指定的更長值；`0`/`Infinity` 持久型不受影響） | 錯誤訊息常內插 `err.message`，2200ms 預設值不足以閱讀 |
 | **Toast 訊息層級去重** | `showToast()` 比對畫面上同 `type` + 同解析後文字的節點，存在則重用並重置計時器 | 一個 mounted window 可能同時拒絕多個 chunk，產生多則完全相同訊息 |
 | **Toast 無障礙** | `#toastContainer` 具 `role="status" aria-live="polite" aria-atomic="true"`；`type==='error'` 的節點另加 `role="alert"` | 過去全站無任何 live region，螢幕閱讀器不會朗讀任何提示。`textContent` 寫入已結構性阻絕 HTML 注入，故不影響 XSS 防護 |
+| **Toast 堆疊與手機版面**（v5.3.0，#374） | `#toastStack` 手機滿寬（左右 12px＋安全區），一般 toast 最多 3 則、新的在下、長訊息最多 3 行；新版本提示固定在堆疊最下面的 `#toastActions`（自己的 `role=status`，在 live 區外）；`layoutToastStack()` 量出底部朗讀列、前後科膠囊、辭典前後條、後台儲存列與 iOS 鍵盤（visualViewport），把整疊抬到上面；`warn` 統一為 `warning`；刪除劃線、移除閱讀紀錄附「復原」（停 6 秒）；減少動態時只淡入淡出 | 手機上新版本提示原本一字一行、toast 會蓋住前後科膠囊；部分操作（離線檔、邀請碼作廢、解除鎖定）原本畫面上沒有回饋 |
 | **日誌分類** | 前端 `filterLogEntries()` 的分類包含 `all`/`error`/`security`/`http`/`search`/`render`/`bot`；`Auth` 同時歸入 `error` 與 `security`，`Config` 歸入 `security` | 新增伺服器 tag 需在用戶端分類中可達；`security` 以子字串比對，可涵蓋 `AuthDB`、`ConfigSave` 等衍生 tag |
 
 ---
@@ -1550,6 +1587,17 @@ flowchart TD
 **防護措施**：`tests/test-welcome-overflow.test.js`（4 項）斷言 `.welcome-screen` 不得使用 `height: 100%`、必須使用 `min-height: 100%`、保留置中，並確認安裝卡片位於 `#welcomeScreen` 內以隨首頁一起捲動。測試的失敗訊息直接寫明後果，避免後人以「看起來比較簡潔」為由改回固定高度。
 
 > ⚠️ 同類陷阱：任何 `display: flex` + 固定高度 + `justify-content: center` 且內容可能超出的容器，都有相同的「頂端不可及」問題。此類容器應改用 `min-height`，或改用 `justify-content: safe center`（需留意瀏覽器支援度）。
+
+### 16.5 觸控、動態、陰影與字級的全站規範（v5.3.x）
+
+2026-12-01 依 20 條 UX／動畫原則檢查後（#356、#357–#366）定下的全站規則，新元件請照用：
+
+- **觸控 44×44**（`style.css` §T，只在 `@media (pointer: coarse)`）：手機、平板上每個可點目標至少 44×44，桌機滑鼠版面不變。外觀要小的鈕（色點、小圓鈕、科判展開鈕）用透明的 `::after` 擴大點擊區。虛擬捲動的列高要跟著改：`app.js` `TOC_ROW_H`、`kepan-sidebar.js` `ROW_HEIGHT` 在觸控裝置是 44。只有 ≤340px 的極窄手機，朗讀列幾顆鈕維持 40。測試 `tests/test-touch-targets.test.js`。
+- **減少動態**（§RM）：系統開「減少動態」時全站動畫與轉場直接到終點；JS 捲動一律用 `smoothBehavior()`（減少動態時回 `'auto'`）。
+- **緩動曲線**（`:root`）：進場 `--ease-out`、退場 `--ease-in`、狀態切換（hover、顏色）`--ease-std`；退場用 `animateOut()`／`cancelLeave()`（app.js DOM Helpers）。
+- **陰影四級**（§2b）：`--elev-1`～`--elev-4`（小元件／卡片與下拉／選單與浮動面板／對話框）。淺色主題多疊一層近距離暗影；深色主題（夜藍、苔夜、Gruvbox）加一圈亮邊，浮層底色稍微提亮。帶顏色的光暈、內陰影、側欄抽屜側影不在四級內。
+- **字級階梯**：介面字級收斂到 12／14／16／18（手機最小字見 §24b），零碎的 13、15 等由測試擋下。
+- **圖示**：帳號選單、偏好設定分頁、辭典面板的表情符號改成同一套線條 SVG（`tests/test-staging-icons.test.js`）；標題列辭典鈕是「辭」字。主題色票下方寫名稱（52×44）。
 
 ---
 
@@ -1728,6 +1776,8 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **資料**：`users.db` v6 遷移新增 `user_activity(user_id, hour)`（每位使用者每小時一列，`hour`＝Unix 毫秒 ÷ 1 小時），`INSERT OR IGNORE`。寫入時機：登入成功與 session 續期（`lib/session.js` 呼叫 `db.recordActivity()`，同一小時只留一列）。遷移時從 session、最近登入、閱讀歷程、書籤、劃重點、偏好、早安圖紀錄回填，所以升級當下就有歷史。保留 400 天，刪帳號時一併刪除。
 - **API**：`GET /api/admin/users/activity?days=14`（管理員，`lib/accounts.js` → `db.activityStats({ tz, days })`）：過去 24 小時／7 天／30 天的活躍人數（日活躍、週活躍、月活躍，各附前一段比較與其中的管理員人數）、使用者總數，以及最近 N 天每日活躍人數。切日用報表信的時區（預設 `Asia/Taipei`）。
 - **畫面**：後台「使用者」卡片頂端四格數字（日活躍、週活躍、月活躍、黏著度＝日活躍 ÷ 月活躍）＋14 天長條圖，淺色／暗色、手機、iPad 版面都有。只算登入的使用者；訪客的人數看「數據分析」的獨立訪客 IP。
+- **名單**（#341、#344）：`GET /api/admin/users/activity/list?window=day|week|month&limit=&offset=`（`db.listActiveUsers()`，最近 24／168／720 小時，只列 `status='active'`，每頁最多 200）分別列出日／週／月活躍的帳號。日期切法用 `lib/time-buckets.js` 的 `dateKey`／`validTz`。
+- **期間一致**（#342）：每日圖改用 `lib/time-buckets.js`，與網站流量、朗讀統計同一套切日（有日光節約的時區不會漏掉 23 小時那天）。
 
 ### 後台區塊狀態燈與收合（v3.12.7）
 
@@ -1764,6 +1814,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **第一次登入**：把這台裝置原有的資料全部標記為待送出，與帳號合併，不會遺失。同一台電腦換另一個帳號登入時，上一個帳號留在本機的資料會被清掉，不會併進新帳號。
 - **登出**：先送出待同步異動，成功才清掉本機書籤與歷程；送不出去（離線）就保留本機資料。
 - **跨裝置繼續閱讀**：同步後若歷程第一筆比本機的上次閱讀新，「繼續閱讀」改用那一筆（以行號定位）。
+- **依行首文字重新定位**（v5.3.0，#373）：書籤除了行號，另記讀到那一行開頭約 16 字與前後文（先去掉標點與空白），存在既有的 `bookmarks.anchor` 欄位隨同步送出（不需資料庫遷移）。從書籤／繼續讀開啟時，若行號仍是書籤記的那個，就用 `highlights.js` `resolveReadingLine()` 在目前經文重新找：增刪行、換新標點版、斷行不同都能回到原處，文字小改容許近似比對，找不到沿用舊行號（`app.js` `readingAnchorForLine()`）。大檔（分段載入）與簡體顯示時不記、不重新定位。舊書籤下次閱讀時自動補上。測試 `tests/test-bookmark-reading-anchor.test.js`。
 - 偏好設定（主題、字級等）目前不同步。
 
 ### 選字彈窗（v4.10.0）
@@ -1859,8 +1910,27 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **審計第一批**（v4.27.7）：≥1 MB 講記走虛擬捲動時也接上科判（`tryOpenVirtualFile()` 呼叫 `onDocumentRendered`，新掛片段經 `onChunkMounted` 改繪標題；定位用 `window.mdwVirtualTopLine`／`mdwScrollToLine`）。地標列路徑預設只留最後幾層（`pathKeep()`：手機 2、桌機 3），前面收成「⋯ 上 N 層」可展開，偏好存 `mdw-kepan-path-open`。範圍選單依上層分組（`scopeOptions()`，`<optgroup>`）。測試 `tests/test-kepan-ux-batch1.test.js`。
 - **審計第二批**（v4.27.8）：同一部經裡沒有科判標題的篇，`buildFolder()` 給 `{ none, dir, title, others }`，`/api/kepan` 以 `{ kepan: null, nearby }` 回傳；側欄 `setTabMode('none')` 同時留「大綱」「科判」分頁，科判分頁列出本經有科判的講次（`#kepanNone`）。範圍不再叫「地」（搜尋「目前範圍內 N」、選單提示「切換科判範圍」）。講次按鈕 `roundPickerLabel()`：一段內容一行「講次 … 共 N 講」，多段內容分「內容」「講次」兩行。測試 `tests/test-kepan-ux-batch2.test.js`。
 - **審計第三批**（v4.27.9）：第一次讀到某部科判系列時從「檔案」分頁自動換到「科判」（`mdw-kepan-seen`，搜尋分頁不搶）；觸控時＋／−可按範圍放大；樹頂一次性操作提示（`#kepanHint`，`mdw-kepan-hint-done`）；「另講」改「其他講次：」，樹上有對照的科加小點；顯示時以 `shortTitle()` 拿掉「(分N科)」；拿掉側欄重複的「科判」標題；開檔後第一次定位不提示「已進入」；鍵盤 `[` `]` 前一科／後一科；搜尋結果層數改小字。進度仍只寫百分比（師父先前決定），滑過說明是全部幾科中的位置。測試 `tests/test-kepan-ux-batch3.test.js`。
-- **整頁心智圖**（`kepan-mindmap.js`）：側欄搜尋框旁、地標列的「心智圖」鈕或鍵盤 M 打開全螢幕對話框。資料就是側欄已載入的樹（`MdwKepan._state`），不存檔。預設 3 層（手機 2 層）＋目前閱讀路徑；一次最多畫 `MAX_VISIBLE` 800 科，超過 `BIG_TREE` 3,000 科的樹從目前所在那一段（`scopeDepth`）開始。節點是 HTML、連線是 SVG，`layout()` 非遞迴（四十層不爆堆疊）。末端科附經文（`/api/kepan/sutra`，畫到才抓，每批 120 科；規則：`>` 引言 → 連續粗體行 → 標題下第一段，遇標題停），預設全文、框內鈕折成三行。單擊選取（動作列：閱讀此科／聚焦此科／標為已讀／分享），雙擊有子科者展開收起、末端科直接閱讀；展開收起後「這一科＋子科」整塊置中。滑鼠滑過或鍵盤移動時突顯根到該科的路徑。橫排／直排（`.mm-vert`，由上往下、同層由右往左，`writing-mode: vertical-rl`）、經文開關存 `localStorage mdw-mindmap-v1`。與正文同步：側欄 `setHere()` 發 `mdw:kepan-here`，末端科停留 `READ_DWELL_MS` 4 秒記為讀過（只存本機 `mdw-kepan-read-v1`，鍵＝檔名｜科判字｜科名），上層顯示「讀過／共幾科」。導覽「上一科／下一科」（`[` `]`）依閱讀順序走。圖大於畫面時右下（手機右上）有縮圖。分享某科：短連結結尾加 `M`（`/F碼L行M` → `&mm=1`，`lib/share-link.js parsePath()` 的 `mindmap`），開頁後 `mdw:kepan-ready` 時自動打開。另有「文字大綱」巢狀清單給螢幕閱讀器。測試 `tests/test-kepan-mindmap.test.js`。
+- **全集資料夾**（v5.3.x，#379）：沒有總目錄設定、也沒有 `round` 的資料夾（`11-近代/演培法師` 49 部書、太虛、印順、韓清淨…），`splitWorks()` 依序切成「作品」：CBETA 檔頭（全集＋No.，`cbetaWorkId()`）不同，或這篇第一個「甲」科與目前作品衝突（甲N 已存在且科名不同、或已有更後面的甲）就另起一部；跨卷接續仍算同一部。每部 ≥ 5 科就成樹（整個資料夾合計仍要 ≥ 30 科），`key`＝`資料夾#檔名`、`title`＝該書篇名、沒有 `rounds`；沒有科判的書回 `null`（不再給「本經其他講次」）。`splitGlued()` 把黏在同一行、沒有空白的多層科判（`甲一 序分乙一 通序丙一 敘事由`）拆開，只在每段都像科判、層級逐段加深、切點不在括號（夾註）裡時才拆。科名去掉前導全形空白。`/api/kepan` 格式不變。測試 `tests/test-kepan-collection.test.js`；用整個真實語料比對修正前後，74 個科判資料夾中 59 個完全相同、15 個全是改善（演培法師 1 棵 695 問題 → 17 棵共 8 問題）。
+- **搜尋框旁的按鈕**（#384）：科判分頁搜尋框右邊「心智圖」「?」兩顆鈕，桌機 40×40、觸控 44×44、間距 8px；輸入框與 ✕ 清除鈕包在 `.kepan-search-field` 裡（✕ 不再壓到心智圖鈕）。搜尋提示是「搜尋科名、科判字」，完整例子（如 丙一）在 title 與說明卡。測試 `tests/test-kepan-sidebar-buttons.test.js`。
+- **整頁心智圖**：見 §20.1。
 - **測試**：`tests/test-kepan.test.js`（抽取規則、資料夾快取、`/api/kepan` 端對端、側欄純函式、接線靜態檢查）、`tests/test-kepan-rounds.test.js`（講輪分組、kepan 開關、另講對照、章節式標題、前端講輪函式）。
+
+### 20.1 整頁心智圖（科判與大綱，v5.3.x，#378、#381、#383）
+
+`kepan-mindmap.js`（`window.MdwMindmap`）。上半部是純函式（`node --test` 直接 require），下半部是瀏覽器接線。科判、大綱兩種來源共用同一套（`M.src = 'kepan' | 'outline'`）。
+
+- **入口**：科判分頁搜尋框旁的心智圖鈕、閱讀框地標列的「心智圖」、大綱分頁標頭的「心智圖」鈕（`#tocMindmapBtn`，至少兩個標題才出現），都用 `data-mm-open`（可帶 `data-mm-src`）；鍵盤 <kbd>M</kbd>（有科判優先開科判，沒有就開大綱）。全螢幕對話框。
+- **資料**：科判＝側欄已載入的樹（`MdwKepan._state`）；大綱＝大綱分頁的 h1–h6（一般檔取 DOM 標題行號，大檔取段落索引；app.js `window.mdwOutline`、事件 `mdw:outline-ready`、`mdw:outline-here`）。開頭唯一的 `# 篇名` 當根。都不另外存檔。
+- **範圍**：預設 3 層（手機 2 層）＋目前閱讀路徑；一次最多畫 `MAX_VISIBLE` 800 科；超過 `BIG_TREE` 3,000 科的樹從目前所在那一段開始；麵包屑「聚焦此科」。節點是 HTML、連線是 SVG，`layout()` 非遞迴（5,000 層鏈不爆堆疊）。
+- **末端經文**：`/api/kepan/sutra`（`lib/kepan.js sutraAt()`：`>` 引言 → 連續粗體行 → 標題下第一段，遇標題停），畫到才抓，每批 `SUTRA_BATCH` 120 科。科判預設全文、大綱預設收成前三行，框內鈕切換。
+- **操作**：單擊選取，動作列「閱讀此科／聚焦此科／朗讀此科／分享」（大綱用「節」）；雙擊有子科者展開收起、末端科直接閱讀；展開收起後「這一科＋子科」整塊置中。滑過或鍵盤移動時突顯根到該科的路徑（不放大）。導覽「上一科／下一科」（<kbd>[</kbd> <kbd>]</kbd>）依閱讀順序走、每步置中。圖大於畫面時有縮圖（可點可拖）。另有「文字大綱」巢狀清單給螢幕閱讀器。
+- **朗讀**（#381，取代原本的讀過標記）：「朗讀此科」從這一科讀到閱讀順序上下一科之前（app.js `window.mdwTts` 的 `speakRange`，沿用 `stopLine`；下一科在別檔就讀到本篇結尾，別檔的科會先開檔）。正在讀的科有 🔊 與外框並自動置中，讀者拖動、縮放後 `FOLLOW_IDLE_MS` 8 秒內不搶畫面；工具列「朗讀中：科名／暫停／停止」（手機是圖上方浮條），狀態由 `mdw:tts-state` 事件推送。朗讀統計的啟動方式多一個 `mindmap`。舊的讀過紀錄 `mdw-kepan-read-v1`、`mdw-outline-read-v1` 啟動時清掉。
+- **縮放**（#383）：圖右側直立一組 ＋／比例／−（`#mmZoom`，貼右緣垂直置中），以畫面中心縮放，每次 ×`ZOOM_STEP` 1.25，跨過 100% 先停在 100%，範圍 `ZOOM_MIN` 0.2–`ZOOM_MAX` 2.5（與 Ctrl＋滾輪、雙指相同）；比例鈕回 100%；鍵盤 + ／ = ／ - ／ 0（搜尋框內不作用）。純函式 `zoomStep()`。
+- **直排與偏好**：直排（`.mm-vert`，由上往下長、同層由右往左、`writing-mode: vertical-rl`）是預設；偏好 `localStorage mdw-mindmap-v1` 只在讀者按成橫排時記 `hz`（舊版的 `vert` 鍵不再看）。科判與大綱的經文開關分開（大綱用 `otext`）。
+- **與正文同步**：科判側欄 `setHere()` 發 `mdw:kepan-here`、大綱發 `mdw:outline-here`，圖上標出目前位置。
+- **分享**：短連結結尾 `M`（科判，`&mm=1`）或 `O`（大綱，`&mm=2`）（`lib/share-link.js parsePath()`），開頁後在 `mdw:kepan-ready`／`mdw:outline-ready` 時自動打開並選取那一科。
+- **UI**：觸控 44px（展開、折疊鈕以 `::after` 擴大）、字級 12／14／16／18、減少動態、深淺主題配色；列印時隱藏縮放鈕。
+- **測試**：`tests/test-kepan-mindmap.test.js`（經文抽取、API 端對端、短連結 M、展開規則、橫排／直排版面、深鏈、大樹範圍、`speakRange`、`zoomStep`、直排預設、接線與 CSS）、`tests/test-outline-mindmap.test.js`。
 
 ---
 
@@ -1989,6 +2059,7 @@ node --test tests/test-admin-shell.test.js   # 只跑一個檔案
 
 - 測試多半是純函式測試與對 `app.js`／`index.html`／`style.css` 的靜態檢查（例如函式名不得重複、後台導覽對得到卡片），另有起子行程或載入 `server.js` 的端對端測試（如 `test-port-selection`、`test-single-user-mode`、`test-search-deeplink`）。
 - 部分前端測試用 `tests/fixtures/make-test-corpus.js` 產生暫存語料，不依賴本機 `md/`。
+- 需要真實經文檔的測試用 `tests/helpers/corpus.js` 的 `skipUnlessCorpus(...)`（路徑解析與伺服器相同：`MD_ROOT` > `config.json` 的 `mdRoot` > `md/`；`dict:` 走辭典目錄）：檔案存在照常跑，不存在記為 skipped 並寫明缺哪個檔（#355）。所以雲端沒有經文庫時整套應是 0 失敗；有失敗就是真的問題。
 - 版本號唯一來源是 `package.json`：`lib/constants.js` 讀它，`index.html`／`sw.js` 只放 `__APP_VERSION__` 佔位符由伺服器代換。`tests/test-version-consistency.test.js` 檢查 `package.json` 與 `package-lock.json` 一致、且現行版本號沒有被寫死回原始檔；升版只改這兩個檔（例如 `npm version minor --no-git-tag-version`）。
 
 ### 23.3 Docker 部署
@@ -2077,6 +2148,7 @@ flowchart TD
 4. **散文切點（強 → 弱）**：5＝成對括號外的 。！？；（結尾引號黏在前句）；4＝問答引導冒號之後；3＝引號內的句讀、發端詞（爾時、是時、復次、佛告）之前；2＝，、與空白；1＝句尾助詞（也者矣焉哉）之後。先在強度 ≥ 4 處切開；超過 `maxSentenceChars` 的片段取「最高強度中最靠近中點」的切點對分；完全沒有切點時每 36 字硬切。硬切超過單位數 1% 的文件標 `guessed`（後台顯示「斷句為自動推測」）。
 5. **不切開**：讀音字典的詞（最長匹配）、連續英數字、短夾注內部、UTF-16 代理對。引號配對只算同一行內真正成對的——段首未收的「視為不存在（CBETA 跨段引文慣例）。
 6. **合併**：不足 8 字的片段併入同一行的下一句（行尾的併入前一句），不超過上限、不跨行。
+   - **疊用的呼語不切開**（`RULES_VERSION` 4，#353）：同一段 1–6 字（不含句讀、引號、括號）緊接重複、中間只隔一個**全形「！」**（「世尊！世尊！」「如是！如是！」「善哉！善哉！」，三聲也算），`REPEAT_CALL` 把兩聲之間列為不可切處（併入 `protectedMask`，正式切點、超長再切、硬切都不會切在這裡）；偈頌四小句分組也不在兩聲之間斷。不同詞（止！住！）、問號（何以故？何以故？）、半形 `!` 照舊。全庫 13,390 處疊用呼語中原本 2,446 處被拆開，改後剩 30 處（都在預設不朗讀的夾注裡）。改斷句規則會換掉受影響句子的快取鍵，部署後要重跑預先生成補齊（這次約 4,833 句、588 檔）。
 7. **口語化**（斷句之後、雜湊之前）：套讀音字典；`readNotes` 關閉時去掉夾注；咒語一律去掉「（引）（二合）」等注音括號、「(一)(二)」句號與引號；偈頌中的空白換成「，」。**會改變口語化文字的選項都是全站設定**，個人設定（音色、語速、停頓）不改變文字。
 
 章節四層後備（`detectChapters`）：① `#` 標題 ≥ 4 個；② 有 `strict` 的卷品文字行（卷尾重複的標題或以「終」結尾的不開新章）；③ 段首發端詞且前一章已累積 ≥ 1500 字；④ 每 ≥ 2500 字的下一個段落邊界（單一段落超過 4000 字退到句子邊界）。任一章超過 5000 字就用下一層再細切。章節只用於惰性載入、「朗讀本節」的範圍與進度顯示。
@@ -2095,7 +2167,7 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 ```
 
 - **快取鍵** `sha256("v1\n" + 口語化文字 + "\n" + 模型 + "\n" + audio.cpp voice（`rev` > 1 時加 `#rev`）+ "\n" + seed + "\n" + 後製版本)`。後製版本是 `aac64-ln18-1`（有 ffmpeg）或 `wav-1`。**讀音字典版本、斷句規則版本、語速都不進鍵**。
-- **不寫文件清單到磁碟**（與第一階段設計不同）：斷句每 MB 約 100 ms，結果以 `path＋mtime＋size＋全站設定` 為鍵放在記憶體 LRU（最多 12 篇、80 萬個單位）；「這一句是否已快取」直接用 sha 查 `tts.db`。因此文件改版、搬移、改名都不需要任何對帳。
+- **不寫文件清單到磁碟**（與第一階段設計不同）：斷句每 MB 約 100 ms（v5.2.9 讀音表依首字建索引後，N0001 由約 850 ms 降到 230 ms，輸出逐字相同），結果以 `path＋mtime＋size＋全站設定` 為鍵放在記憶體 LRU（`DOC_CACHE_MAX` 預設 32 篇，且至少「聽經目錄部數＋12」〔`ensureDocCacheCapacity()`，#343〕；總共最多 80 萬個單位）；「這一句是否已快取」直接用 sha 查 `tts.db`。因此文件改版、搬移、改名都不需要任何對帳。
 - `blobs` 表：`sha`、`ext`、`bytes`、`duration_ms`、`chars`、`voice`、`flags`（1＝試聽檔，GC 不刪；2＝臨時檔，GC 優先刪、24 小時後清）、`created_at`、`last_played_at`（每小時最多更新一次）、`plays`。`stats` 表：每日 `hits`、`misses`、`generated`、`failed`、`gen_ms`。
 - **GC**：每次寫入後，用量超過 `cacheMb` 就刪到 95%：先刪臨時檔，再刪最久沒播的。
 - 快取在第一次需要時才開啟；沒啟用朗讀的站不會多出資料夾。
@@ -2121,6 +2193,7 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 | `warmup` | `true` | 即時請求之後，以較低優先序先生成後面 5 句 |
 | `maxSelectionChars` | `3000` | 一次選取朗讀回傳的上限，其餘由前端沿句子序號續取 |
 | `busyTimeoutMs` | `120000` | 傳給 audio.cpp 的 `busy_timeout_ms`。要比冷啟動（35–45 秒）長：推論時間超過這個值時，audio.cpp 會把排在後面的請求以「前一個請求疑似卡住」立刻回 503 |
+| `pregenExclude` | `[]` | 不預先生成的經論（經文庫相對路徑，單篇或資料夾，最多 500 筆；#352）。`POST /api/admin/tts/settings` 儲存時去頭尾斜線、去重、拒絕 `..`／`dict:`／控制字元，加入資料夾時收掉它底下的單篇。估算扣掉並回 `excludedFiles`；排入的工作不含它們，範圍全被排除時回 400 `ALL_EXCLUDED`；排隊或暫停後才加入的經，`runOneJob` 做到時跳過；工作總句數與讀音訂正後補生成也扣掉。讀者即時朗讀不受影響，已生成的音檔不刪 |
 | `keepWarm`、`keepWarmMinutes` | `true`、`30` | 保溫：最後一次朗讀活動後的 N 分鐘內，每次健康檢查（2 分鐘）若已閒置 100 秒且佇列是空的，就送一句「南無阿彌陀佛」給 audio.cpp（結果丟棄、不進快取）。讀者一開啟朗讀（`/api/tts/doc`）也會先暖機一次 |
 
 匿名的 `GET /api/admin/status` 會把 `settings.tts` 拿掉（不洩漏區網位址）。讀音字典在 `TTS_LEXICON_PATH`（預設 `config.json` 旁的 `tts-lexicon.txt`），一行一條「詞｜替換」，只寫詞＝只保護不切開；10 秒內熱重載。
@@ -2132,7 +2205,7 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 | 路由 | 說明 |
 | :--- | :--- |
 | `GET /api/tts/status` | `{ enabled, available, canGenerate, generateBlocked: ''\|'login'\|'quota', voices: [{ id, name, tags, rate, sample }], defaultVoice, limits, format, sampleText }`。`available:false`＝朗讀服務暫時無法使用（已快取的照常播） |
-| `GET /api/tts/doc?path=&voice=` | 章節表 `{ layer, guessed, total, chapters: [{ i, title, part, line, from, to, chars, layer }] }` |
+| `GET /api/tts/doc?path=&voice=` | 大檔斷句忙碌（Worker 排隊滿）時回 503 `TTS_BUSY`。章節表 `{ layer, guessed, total, chapters: [{ i, title, part, line, from, to, chars, layer }] }` |
 | `GET /api/tts/doc?path=&voice=&chapter=N`（或 `&line=N`，可加 `&offset=`） | 該章的句子 `[{ i, line, endLine, a, b, kind, text, g?, level?, sha?, cached?, ms? }]`，一次最多 600 句（`more:true` 時用 `offset` 續取）。`line` 找含該行的章（「從目前位置朗讀」） |
 | `POST /api/tts/resolve` `{ path, voice, start: {line, off}, end: {line, off}, exact? }` | 選取吸附：`{ from, to, selFrom, selTo, flags, truncatedAt, sentences }`。`exact:true`（只讀我選的）時頭尾殘句是臨時句子（`temp:true`、`id:"x…"`，10 分鐘內有效） |
 | `POST /api/tts/speak` `{ path, voice, ids: [句子序號或臨時 id…], priority: 'now'\|'prefetch', listener?, gen? }` | 一次最多 8 句，長輪詢最多 25 秒。每句 `state`：`ready`（附 `url`、`ms`）、`pending`（再問一次）、`cancelled`（被同一位讀者較新的 gen 撤掉；gen 沒變就再問一次）、`failed`、`skip`、`gone`、`login`、`quota`、`unavailable`。`listener` 是前端每個分頁的隨機 id、`gen` 是 `ttsRt.token`，見下方「換音色時撤銷排隊」 |
@@ -2152,7 +2225,7 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 ### 24.9 尚未實作（後續階段）
 
 - 最近朗讀與收藏（`users.db`，跨裝置同步朗讀進度；目前進度只存在各裝置的 localStorage）。
-- 大綱與科判樹節點的「朗讀本節」（目前只有內文標題旁的按鈕與朗讀選單的「朗讀本節」）。
+- 大綱與科判**側欄**節點的「朗讀本節」（整頁心智圖已有「朗讀此科／此節」，§20.1；側欄樹本身還沒有）。
 - 依科判的前後科跨篇接續（「讀完接下一篇」只接同資料夾的下一篇）。
 - VoiceOver 實機檢核（第六階段的檢核表在 PR #216，需要真機）。
 - 微軟 Edge 音色是非官方介面、沒有商用授權，微軟改介面就可能失效；正式長期使用的音色以 audio.cpp 的參考錄音為主。
@@ -2194,7 +2267,7 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 
 - **朗讀選取後繼續往下讀**（`prefs.selContinue`，預設開；偏好設定「朗讀」分頁可關）：選取的句子讀完時，`ttsContinueAfterSelection()` 用最後一句的行號向 `/api/tts/doc?line=` 要那一章，接上序號比它大的句子、清掉 `endIndex`／`stopAtUnit`／選取標記，之後照一般朗讀接下一批、下一章，以及「讀完接下一篇」。
 
-- **右上角朗讀選單**（`#ttsStartBtn` menu button＋`#ttsStartMenu` role=menu，`setupTtsStartMenu()`）：暫停／繼續（朗讀中才出現）、從這裡讀到結尾、朗讀本節（畫面上第一行所在的節，`ttsStartSectionHere()`）、朗讀本句（有選取＝只讀選取，`selOnly` 不往下接；沒選取＝畫面上第一句，`endIndex` 設成那一句）、從頭朗讀整篇、讀完接下一篇（menuitemcheckbox，選單不關）、睡眠計時（menuitemradio：關／15／30／60 分／本節）、誦經模式、播放面板與設定。開選單時先存下內文的選取（點選單時有些瀏覽器會清掉）。↑↓／Home／End 移動、Esc 關閉並把焦點還給按鈕、點外面關閉。標題旁的喇叭仍是一按就朗讀本節。
+- **右上角朗讀選單**（`#ttsStartBtn` menu button＋`#ttsStartMenu` role=menu，`setupTtsStartMenu()`）：v5.3.0（#366）起第一層只留「從這裡讀到結尾」「朗讀本節」「從頭朗讀整篇」與「更多…」（朗讀中的暫停／繼續、有紀錄時的從上次位置繼續照舊在第一層），其餘收進「更多…」就地展開，有選取文字時自動展開，方向鍵只在看得到的項目間移動（`tests/test-tts-menu-simplify.test.js`）。完整項目：暫停／繼續（朗讀中才出現）、從這裡讀到結尾、朗讀本節（畫面上第一行所在的節，`ttsStartSectionHere()`）、朗讀本句（有選取＝只讀選取，`selOnly` 不往下接；沒選取＝畫面上第一句，`endIndex` 設成那一句）、從頭朗讀整篇、讀完接下一篇（menuitemcheckbox，選單不關）、睡眠計時（menuitemradio：關／15／30／60 分／本節）、誦經模式、播放面板與設定。開選單時先存下內文的選取（點選單時有些瀏覽器會清掉）。↑↓／Home／End 移動、Esc 關閉並把焦點還給按鈕、點外面關閉。標題旁的喇叭仍是一按就朗讀本節。
 
 - **使用統計（數據分析）**：讀者端 `ttsTrack()` 以 `POST /api/tts/event`（同源、每 IP 每分鐘 120 筆）送匿名事件：`start`（啟動方式白名單＋音色代號＋文件路徑，路徑經 `resolveMdPath` 驗證）、`listen`（累積的收聽毫秒與句數，每分鐘或停止／切到背景時送）、`feature`（睡眠計時、讀完接下一篇、誦經、離線下載、固定音色、播放面板、換音色）、`end`（讀完／停止／睡眠計時）。伺服器只按日彙總進 `tts.db` 的 `usage(day, kind, key, n)`；當日收聽人數用「每日隨機鹽（只在記憶體）＋IP＋UA」的雜湊在 `listeners` 去重，雜湊兩天後刪除，彙總保留 400 天。後台 `GET /api/admin/tts/analytics?range=` 合併 `usage` 與既有的 `stats`（快取命中、生成數、生成時間、失敗），數據分析頁的「朗讀」區塊顯示指標卡、每日趨勢、啟動方式／音色／功能／結束方式分布與熱門文件。另有按小時明細 `usage_hourly`（UTC 整點，保留 60 天，與每日彙總同時寫入）：`range=1d` 回傳最近 24 小時、每小時一格（小時標籤用後台時區），升級前沒有按小時明細的期間改用每日彙總並標「概估」（#298）。趨勢圖用後台共用的互動圖表，hover 顯示播放句數、收聽時間、快取命中、新生成、失敗（#330）。每日／每週報表信也有「🔊 朗讀」段落（朗讀次數、收聽人數與時間、播放句數、快取命中率、生成與失敗、每小時或每日圖、音色、啟動方式、熱門文件、結束方式與功能、快取容量）。
 
@@ -2208,6 +2281,7 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 - **預先生成**（`lib/tts.js` `runJobs`）：工作存在 `tts.db` 的 `jobs` 表（`scope`、`voice`、`pin`、`state`：queued／running／paused／done／cancelled、檔案清單、進度）。同時只跑一個工作，逐句以最低的 `bulk` 優先序排入佇列，讀者的請求永遠排在前面；但並行數為 1 時，讀者最多要等正在生成的那一句（幾秒）。已快取的句子直接略過；服務中斷時每 30 秒重試、不把句子算失敗；暫停／取消每一句都檢查；重開機後從斷點接著做。資料夾最多 5000 篇。`pin` 的工作把生成與已存在的音檔都加上 `FLAG_PIN`（4），LRU 清理不刪。
 - **排隊、暫停與取代**（#281、#296）：暫停的工作存好進度就讓出執行，其他工作照常跑，繼續時排回佇列；`jobs.unit_index` 記到第幾句，暫停或重開機後從同一句接著做，已處理句數不重複計算；釘選隨進度補上。已暫停的同一個工作再按開始＝繼續。同一範圍、同一音色還沒做完的舊工作，在範圍內容變了（例如改過聽經目錄）或釘選設定不同時由新工作取代（取消後移除），後台不會同一個音色出現兩列。後台列表依 生成中 → 排隊中 → 已暫停 → 已結束 排序，進行中的工作顯示「原本已有」句數（看得出快取有被用上）。edge-tts 音色的工作不等 audio.cpp 恢復。
 - **進度用句數**（#334）：`GET /api/admin/tts/jobs` 每個工作附 `sentencesTotal`（範圍內要處理的句數，和「已處理」同一算法；背景計算、記 5 分鐘；完成的工作＝實際處理句數；還沒算好時為 `null`）。朗讀頁工作清單與總覽卡片都顯示「已處理 x／y 句（z%）」，不再用「第幾部經」。
+- **排除清單**（#352）：朗讀頁「🚫 不預先生成的經論」，用經名或路徑搜尋（和首頁找經同一套比對，資料夾名稱相符的排最前），點一下就加入並存檔，清單上 ✕ 移除；也可直接輸入完整路徑「加入排除」。存在 `settings.tts.pregenExclude`（§24.6）；聽經目錄估算表標示「已排除 N 部」。測試 `tests/test-tts-pregen-exclude-ui.test.js`。
 - **總覽卡片**（#330）：後台總覽在有生成中、排隊或暫停的工作時多一張「朗讀預先生成」卡片，可單筆或全部暫停／繼續，每 5 秒更新。
 - **讀音訂正後補生成**（#280）：儲存讀音字典或開關內建表後，`GET|POST /api/admin/tts/refresh`（`action: scan|apply`）比對曾預先生成過的範圍（依音色＋釘選分組），列出改了哪些詞、受影響與缺少的句數；「補生成」每組排一個工作（範圍名「讀音訂正補生成」），舊的釘選音檔改為不釘選（不刪，交給 LRU）。快取鍵含口語化後的文字，所以改過讀音的句子不會播到舊音檔；改詞清單只在記憶體，重開機後消失。
 - **讀者端音色卡片**：面板裡的音色是原生 radio 組成的卡片（`role="radiogroup"`），有管理員產生過的試聽檔就附試聽鈕（另一個 `Audio`，會先暫停朗讀）。「這部經固定用這個音色」存在 `TTS_PREFS.byPath`（最多 300 篇），開這部經時優先於一般偏好。

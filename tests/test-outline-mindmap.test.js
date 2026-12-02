@@ -157,7 +157,7 @@ describe('接線（靜態檢查）', () => {
     assert.match(src, /localStorage\.removeItem\('mdw-kepan-read-v1'\); localStorage\.removeItem\('mdw-outline-read-v1'\)/);
     assert.doesNotMatch(src, /mmMark|readKey|leafCounts|標為已讀/);
     assert.match(src, /mm=2\\b/);
-    assert.match(src, /addEventListener\('mdw:outline-ready', \(\) => openFromUrl\('outline'\)\)/);
+    assert.match(src, /addEventListener\('mdw:outline-ready', \(\) => \{ openFromUrl\('outline'\);/);
     assert.match(src, /if \(!pickSource\(''\)\) return;/);
     assert.match(src, /outline: \{ title: '大綱心智圖'/);
   });
