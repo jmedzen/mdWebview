@@ -108,6 +108,16 @@ describe('前端契約', () => {
     assert.match(APP, /class="tree-overview-btn"[^>]*>總覽 ›<\/button>/);
     assert.doesNotMatch(APP, /class="tree-file-count"/);
   });
+  test('「總覽 ›」平常跟側欄分頁同配色（淡字透明底），滑過／聚焦才是強調色底', () => {
+    const CSS = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+    const rest = CSS.match(/\n\.tree-overview-btn \{([^}]*)\}/);
+    assert.ok(rest, '找不到 .tree-overview-btn 規則');
+    assert.match(rest[1], /color:\s*var\(--text-muted\)/);
+    assert.match(rest[1], /background:\s*transparent/);
+    assert.doesNotMatch(rest[1], /var\(--accent\)/, '平常不可用強調色');
+    assert.match(CSS, /\.tree-overview-btn:hover,\s*\.tree-overview-btn:focus-visible \{ background: var\(--accent\); color: var\(--bg-primary\); \}/);
+    assert.match(CSS, /\[data-theme="zen"\] \.tree-overview-btn \{ color: var\(--text-secondary\); \}/, 'zen 的淡字不到 AA，要改次要字色');
+  });
   test('/?dir= 路由、清單是 listbox', () => {
     assert.match(APP, /searchParams\.has\('dir'\)/);
     assert.match(APP, /id="folderList"[^>]*role="listbox"|role="listbox"[^>]*id="folderList"/);

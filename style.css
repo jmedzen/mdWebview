@@ -15022,15 +15022,21 @@ html.kb-open .admin-palette-box {
 /* ═══════════════════════════════════════════════════════════
    資料夾總覽（/?dir=，app.js §17e，2026-12-02 版本 5：清單＋右側預覽）
    ═══════════════════════════════════════════════════════════ */
-/* 檔案樹：資料夾右邊的「總覽 ›」取代原本的檔案數膠囊（同大小、同底色）；看得到的小，點得到的範圍往外擴 */
+/* 檔案樹：資料夾右邊的「總覽 ›」取代原本的檔案數膠囊；看得到的小，點得到的範圍往外擴。
+   平常跟側欄分頁「檔案」「搜尋」同配色（淡字、透明底，不搶經名）；滑過／鍵盤聚焦才換成高反差的強調色底。 */
 .tree-overview-btn {
   position: relative; flex-shrink: 0; margin-left: auto; margin-top: 2px; padding: 1px 7px;
-  font: inherit; font-size: var(--sidebar-small-font-size); line-height: 1.5; white-space: nowrap;
-  color: var(--accent); background: var(--badge-bg); border: 0; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: var(--sidebar-small-font-size); font-weight: 500; line-height: 1.5; white-space: nowrap;
+  color: var(--text-muted); background: transparent; border: 0; border-radius: 10px; cursor: pointer;
+  transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std);
 }
+/* 禪意（zen）的 --text-muted 在側欄底上只有 3.2:1，小字不到 AA 4.5:1，改用次要字色 */
+[data-theme="zen"] .tree-overview-btn { color: var(--text-secondary); }
 .tree-overview-btn::after { content: ""; position: absolute; inset: -12px -6px; }
-.tree-overview-btn:hover { background: var(--accent); color: var(--bg-primary); }
+.tree-overview-btn:hover,
+.tree-overview-btn:focus-visible { background: var(--accent); color: var(--bg-primary); }
 .tree-overview-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .tree-overview-btn { transition: none; } }
 .file-path-folder:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 .folder-view { min-height: 100%; }
