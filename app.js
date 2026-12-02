@@ -5464,6 +5464,7 @@
     }
     win.appendChild(frag);
     v._tocSpacerBottom.style.height = (v._tocTotalHeight - offsets[end + 1]) + 'px';
+    decorateNoteToc();
 
     // Re-apply the active highlight if the active entry (or visible ancestor) is mounted.
     if (v._activeTocNode != null) {
@@ -7645,7 +7646,8 @@
     }
 
     if (data.results.length === 0) {
-      container.innerHTML = '<div class="panel-placeholder"><span class="placeholder-icon">🔍</span><span>沒有找到結果</span></div>';
+      container.innerHTML = myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : ''))
+        + '<div class="panel-placeholder"><span class="placeholder-icon">🔍</span><span>沒有找到結果</span></div>';
       a11yAnnounce('沒有找到結果');
       return;
     }
@@ -7659,6 +7661,7 @@
     // items above the viewport are identical, so restoring keeps the user in place).
     const prevScrollTop = container.scrollTop;
     const parts = [`<div class="search-status">找到 ${data.total} 個結果${data.capped ? '（已達上限）' : ''}</div>`];
+    parts.push(myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : '')));
     // 第一次畫出結果時念出筆數（「顯示更多」不重念）
     if (data !== state._a11yAnnouncedSearch) {
       state._a11yAnnouncedSearch = data;
@@ -10089,7 +10092,9 @@
     const it = (state.highlights || []).find(i => i.id === id);
     const tomb = m.tl[id] || 0;
     if (it && (it.ts || 0) >= tomb) {
-      return { id, path: it.filePath, updatedAt: it.ts, line: it.line, off: it.off, q: it.q, pre: it.pre || '', suf: it.suf || '', c: it.c };
+      const w = { id, path: it.filePath, updatedAt: it.ts, line: it.line, off: it.off, q: it.q, pre: it.pre || '', suf: it.suf || '', c: it.c };
+      if (typeof it.n === 'string' && it.nAt) { w.n = it.n; w.nAt = it.nAt; }
+      return w;
     }
     if (tomb) return { id, path: (it && it.filePath) || '-', updatedAt: tomb, deleted: true };
     return null;
@@ -10184,11 +10189,26 @@
     const keepWhere = (list, it) => { const old = (list || []).find(i => i.filePath === it.filePath); if (old && old.where && old.line === it.line) it.where = old.where; return it; };
     const mb = LibSync.mergeRemote(state.bookmarks, m.tb, res.bookmarks, { make: w => keepWhere(state.bookmarks, libraryItemFromWire('b', w)) });
     const mh = LibSync.mergeRemote(state.recentFiles, m.th, res.history, { make: w => keepWhere(state.recentFiles, libraryItemFromWire('h', w)), cap: 20 });
-    const ml = LibSync.mergeRemote(state.highlights, m.tl, res.highlights || [], { make: highlightFromWire, localKey: 'id', wireKey: 'id' });
+    // 劃線的筆記與劃線本身各自比新舊：遠端劃線勝出時，若本機筆記較新就帶上本機的筆記
+    const localL = new Map((state.highlights || []).map(h => [h.id, h]));
+    const remoteL = (res.highlights || []).map(w => {
+      const lh = !w.deleted && localL.get(w.id);
+      const nn = lh && HL && HL.mergeNote ? HL.mergeNote(lh, w) : null;
+      return nn ? Object.assign({}, w, nn) : w;
+    });
+    const ml = LibSync.mergeRemote(state.highlights, m.tl, remoteL, { make: highlightFromWire, localKey: 'id', wireKey: 'id' });
     if (mb.changed) { state.bookmarks = mb.list; m.tb = mb.tombs; }
     if (mh.changed) { state.recentFiles = mh.list; m.th = mh.tombs; }
     if (ml.changed) { state.highlights = ml.list; m.tl = ml.tombs; }
-    return mb.changed || mh.changed || ml.changed;
+    // 劃線本身沒被取代（本機較新或一樣），但遠端的筆記較新：只更新筆記
+    let notes = false;
+    const byId = new Map((state.highlights || []).map(h => [h.id, h]));
+    for (const w of remoteL) {
+      if (w.deleted || typeof w.n !== 'string') continue;
+      const h = byId.get(w.id);
+      if (h && (w.nAt || 0) > (h.nAt || 0)) { h.n = w.n; h.nAt = w.nAt; notes = true; }
+    }
+    return mb.changed || mh.changed || ml.changed || notes;
   }
 
   /** 跨裝置的「繼續閱讀」：其他裝置讀得比較新時，以歷程第一筆為準（沒有捲動位置，用行號）。 */
@@ -10768,7 +10788,9 @@
   }
 
   function highlightFromWire(w) {
-    return { id: w.id, filePath: w.path, line: w.line, off: w.off, q: w.q, pre: w.pre || '', suf: w.suf || '', c: w.c, ts: w.updatedAt };
+    const h = { id: w.id, filePath: w.path, line: w.line, off: w.off, q: w.q, pre: w.pre || '', suf: w.suf || '', c: w.c, ts: w.updatedAt };
+    if (typeof w.n === 'string') { h.n = w.n; h.nAt = w.nAt || w.updatedAt; }
+    return h;
   }
 
   function highlightsOf(filePath) {
@@ -10961,6 +10983,8 @@
 
   function clearHighlightPaint() {
     hlRt.painted = [];
+    renderNoteMarks();
+    decorateNoteToc();
     if (!hlSupported()) return;
     for (const c of HL.COLORS) setHighlightRanges(c, []);
     nudgeHighlightRepaint();
@@ -11062,6 +11086,8 @@
     if (changed) persistLibrary('l');
     if (lostChanged) { saveHighlightLost(); renderBookmarksList(); }
     updateHighlightLostBar();
+    renderNoteMarks();
+    decorateNoteToc();
     if (hlRt.flashId) flashHighlight(hlRt.flashId);
   }
 
@@ -11107,7 +11133,7 @@
 
   /**
    * 以選取的範圍新增一處劃線。與既有劃線重疊時合併成一處（顏色用這次選的）。
-   * @returns {boolean} 是否新增
+   * @returns {string|false} 新劃線的 id；沒有新增時回傳 false
    */
   function createHighlightFromRange(range, color) {
     const fp = state.currentFile;
@@ -11135,8 +11161,13 @@
     const a = HL.makeAnchor(idx.text, t.s, t.e, idx.lineStarts);
     if (!a) return false;
     const c = HL.COLORS.includes(color) ? color : HL.COLORS[0];
+    // 被併掉的劃線若有筆記，筆記接到新的這一處（依位置先後，空一行隔開）
+    const mergedNotes = (state.highlights || []).filter(h => merged.includes(h.id) && hasNote(h))
+      .sort((x, y) => (x.line - y.line) || ((x.off || 0) - (y.off || 0))).map(h => h.n.trim());
     state.highlights = (state.highlights || []).filter(h => !merged.includes(h.id));
-    state.highlights.push(Object.assign({ id: HL.newId(), filePath: fp }, a, { c, ts: Date.now() }));
+    const item = Object.assign({ id: HL.newId(), filePath: fp }, a, { c, ts: Date.now() });
+    if (mergedNotes.length) { item.n = HL.cleanNote(mergedNotes.join('\n\n')); item.nAt = item.ts; }
+    state.highlights.push(item);
     persistLibrary('l');
 
     let addedBookmark = false;
@@ -11152,7 +11183,7 @@
     paintHighlights();
     if (!hlSupported()) showToast('已劃線並存入書籤；這個瀏覽器版本無法顯示底線，請更新瀏覽器', 'warning', 4000);
     else if (addedBookmark) showToast('已劃線，並把這一篇加入書籤', 'success');
-    return true;
+    return item.id;
   }
 
   function recolorHighlight(id, color) {
@@ -11230,12 +11261,13 @@
   function libraryHighlightsHtml(filePath, q) {
     const list = highlightsOf(filePath);
     if (!list.length) return '';
-    const matchQ = !!q && list.some(h => h.q.toLowerCase().includes(q));
+    const matchQ = !!q && list.some(h => highlightMatches(h, q));
     const open = !!libraryUi.hlOpen[filePath] || matchQ;
     const lost = list.filter(h => hlRt.lost[h.id]).length;
+    const notes = list.filter(hasNote).length;
     let html = `<button type="button" class="library-hl-toggle" data-hl-toggle="${escHtml(filePath)}" aria-expanded="${open}">`
       + `<span class="library-chevron" aria-hidden="true">${open ? '▾' : '▸'}</span>`
-      + `<span>${list.length} 處劃線</span>`
+      + `<span>${list.length} 處劃線${notes ? `・${notes} 則筆記` : ''}</span>`
       + (lost ? `<span class="library-hl-lost">${lost} 處找不到原處</span>` : '')
       + `</button>`;
     if (!open) return html;
@@ -11251,6 +11283,10 @@
         + `</button>`
         + `<button type="button" class="library-hl-act" data-hl-copy="${escHtml(h.id)}" title="複製劃線文字" aria-label="複製劃線文字">⧉</button>`
         + `<button type="button" class="library-hl-act" data-del-hl="${escHtml(h.id)}" title="刪除這處劃線" aria-label="刪除這處劃線">✕</button>`
+        + (hasNote(h)
+          ? `<button type="button" class="library-hl-note" data-hl-open="${escHtml(h.id)}" data-no-t2s title="打開這處劃線">`
+            + `<span class="library-hl-note-ico" aria-hidden="true">✎</span><span class="library-hl-note-text">${escHtml(h.n.length > 160 ? `${h.n.slice(0, 160)}…` : h.n)}</span></button>`
+          : '')
         + `</li>`;
     }
     return html + '</ul>';
@@ -11288,10 +11324,466 @@
     return false;
   }
 
+  // ── 個人筆記（掛在劃線上，2026-12-03）──────────────────────────
+  // 一處劃線一則筆記：h.n（純文字）、h.nAt（筆記最後修改時間）。隨劃線存在 localStorage、
+  // 登入後隨劃線同步；筆記與劃線各自比新舊（HL.mergeNote）。訪客不能寫（有帳號系統的網站）。
+  // 畫面：點劃線的彈窗「筆記」→ 手機下方編輯框、桌機就地小卡；有筆記的劃線在頁邊（或劃線尾端）
+  // 有一個小圓點；書籤抽屜與大綱也標出筆記。
+  const NOTE_MAX = HL ? HL.LIMITS.maxNote : 1000;
+  const NOTE_TOTAL_MAX = HL ? HL.LIMITS.maxNotesTotal : 500000;
+  const NOTE_TIP_DELAY_MS = 250;
+  const noteUi = { el: null, id: null, mode: 'card', drafts: new Map(), tip: null, tipTimer: null, ro: null, layoutTimer: null, tocKey: '' };
+
+  function hasNote(h) {
+    return !!(h && typeof h.n === 'string' && h.n.trim());
+  }
+
+  /** 篩選比對：劃線原文或筆記（小寫比對）。 */
+  function highlightMatches(h, q) {
+    return h.q.toLowerCase().includes(q) || (hasNote(h) && h.n.toLowerCase().includes(q));
+  }
+
+  /** 有帳號系統的網站要登入才能寫；單機版（沒有帳號）一律可寫，只存在本機。 */
+  function canWriteNotes() {
+    return !!state.account.user || !accountsEnabled();
+  }
+
+  function askLoginForNotes() {
+    showToast('登入後可寫筆記，筆記會同步到你的每一台裝置', 'info', 3500);
+    openAccountAuth('login', {});
+  }
+
+  function findHighlight(id) {
+    return (state.highlights || []).find(x => x.id === id) || null;
+  }
+
+  /** 手機與直向平板用下方編輯框；桌機與橫向平板用貼在劃線旁的小卡。 */
+  function noteUseSheet() {
+    return window.matchMedia('(max-width: 768px), (pointer: coarse) and (orientation: portrait)').matches;
+  }
+
+  /**
+   * 存一則筆記（空字串＝刪除筆記）。回傳是否成功。
+   * 合計字數超過上限時不存（縮短或刪除一律可以）。
+   */
+  function saveHighlightNote(id, text) {
+    const h = findHighlight(id);
+    if (!h || !HL) return false;
+    const n = HL.cleanNote(text);
+    const old = typeof h.n === 'string' ? h.n : '';
+    if (n === old.trim()) return true;
+    if (!n && !hasNote(h)) return true;
+    const total = HL.notesTotal(state.highlights) - HL.noteLength(old) + HL.noteLength(n);
+    if (HL.noteLength(n) > HL.noteLength(old) && total > NOTE_TOTAL_MAX) {
+      showToast(`筆記合計已達上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字，請先整理舊的筆記`, 'warning', 5000);
+      return false;
+    }
+    const now = Date.now();
+    h.n = n;
+    h.nAt = Math.max(now, (h.nAt || 0) + 1);
+    h.ts = Math.max(now, (h.ts || 0) + 1);
+    persistLibrary('l');
+    renderBookmarksList();
+    renderNoteMarks();
+    decorateNoteToc();
+    if (n && total > NOTE_TOTAL_MAX * 0.8) {
+      showToast(`已儲存筆記。筆記合計已用 ${Math.round(total / NOTE_TOTAL_MAX * 100)}%（上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字）`, 'info', 4500);
+    } else {
+      showToast(n ? '已儲存筆記' : '已刪除筆記', 'success');
+    }
+    return true;
+  }
+
+  function ensureNoteEditor() {
+    if (noteUi.el) return noteUi.el;
+    const el = document.createElement('div');
+    el.id = 'hlNoteEditor';
+    el.className = 'hl-note-editor';
+    el.hidden = true;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-labelledby', 'hlNoteTitle');
+    const mod = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '') ? '⌘' : 'Ctrl';
+    el.innerHTML = `
+      <div class="hl-note-grab" aria-hidden="true"></div>
+      <div class="hl-note-head"><span class="hl-note-title" id="hlNoteTitle">筆記</span><span class="hl-note-where"></span></div>
+      <div class="hl-note-quote"></div>
+      <textarea class="hl-note-text" id="hlNoteText" rows="4" placeholder="寫下這段的心得…" aria-label="筆記內容" aria-describedby="hlNoteCount"></textarea>
+      <div class="hl-note-foot">
+        <span class="hl-note-count" id="hlNoteCount"></span>
+        <button type="button" class="hl-note-del">刪除筆記</button>
+        <span class="hl-note-keys" aria-hidden="true">${mod}＋Enter 儲存・Esc 取消</span>
+        <button type="button" class="hl-note-cancel">取消</button>
+        <button type="button" class="hl-note-save">儲存</button>
+      </div>`;
+    document.body.appendChild(el);
+    noteUi.el = el;
+    const ta = el.querySelector('.hl-note-text');
+    ta.addEventListener('input', () => {
+      // 以「字」計（罕見字的代理對算一個字），超過就截掉
+      const chars = Array.from(ta.value);
+      if (chars.length > NOTE_MAX) {
+        const pos = ta.selectionStart;
+        ta.value = chars.slice(0, NOTE_MAX).join('');
+        try { ta.setSelectionRange(Math.min(pos, ta.value.length), Math.min(pos, ta.value.length)); } catch (_) {}
+        showToast(`每則筆記最多 ${NOTE_MAX.toLocaleString()} 字`, 'warning');
+      }
+      updateNoteCount();
+      if (noteUi.id) noteUi.drafts.set(noteUi.id, ta.value);
+    });
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitNoteEditor(); }
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNoteEditor(false); }
+    });
+    el.querySelector('.hl-note-save').addEventListener('click', commitNoteEditor);
+    el.querySelector('.hl-note-cancel').addEventListener('click', () => closeNoteEditor(false));
+    el.querySelector('.hl-note-del').addEventListener('click', () => {
+      const id = noteUi.id;
+      if (!id) return;
+      const h = findHighlight(id);
+      const before = h ? h.n : '';
+      if (saveHighlightNote(id, '')) {
+        closeNoteEditor(false);
+        if (before) {
+          showToast('已刪除筆記', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => saveHighlightNote(id, before) } });
+        }
+      }
+    });
+    // 點編輯框以外：收起，未存的字留著當草稿（下次打開同一處還在）
+    document.addEventListener('pointerdown', (e) => {
+      if (!noteUi.id || el.hidden || el.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.hl-note-mark, #selectionSharePopup')) return;
+      closeNoteEditor(true);
+    }, true);
+    const vv = window.visualViewport;
+    if (vv) {
+      const fit = () => { if (!el.hidden && noteUi.mode === 'sheet') placeNoteSheet(); };
+      vv.addEventListener('resize', fit);
+      vv.addEventListener('scroll', fit);
+    }
+    return el;
+  }
+
+  function updateNoteCount() {
+    const el = noteUi.el;
+    if (!el) return;
+    const n = Array.from(el.querySelector('.hl-note-text').value).length;
+    const c = el.querySelector('.hl-note-count');
+    c.textContent = `${n.toLocaleString()}／${NOTE_MAX.toLocaleString()}`;
+    c.classList.toggle('near', n >= NOTE_MAX * 0.9);
+  }
+
+  /** 下方編輯框：貼齊可見範圍的底部（iOS 鍵盤彈出時 visualViewport 會變矮）。 */
+  function placeNoteSheet() {
+    const el = noteUi.el;
+    const vv = window.visualViewport;
+    const bottom = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
+    el.style.left = '';
+    el.style.top = '';
+    el.style.bottom = `${bottom}px`;
+    el.style.maxHeight = `${Math.max(180, (vv ? vv.height : window.innerHeight) - 16)}px`;
+  }
+
+  /** 小卡：放在劃線最後一行下方，下方不夠就放第一行上方；位置以文件座標（跟著內文捲動）。 */
+  function placeNoteCard(range) {
+    const el = noteUi.el;
+    el.style.bottom = '';
+    el.style.maxHeight = '';
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = Math.min(460, vw - 20);
+    el.style.width = `${w}px`;
+    const rects = range ? range.getClientRects() : [];
+    const first = rects.length ? rects[0] : null;
+    const last = rects.length ? rects[rects.length - 1] : null;
+    const h = el.offsetHeight || 220;
+    let top, left;
+    if (last) {
+      top = last.bottom + 10;
+      if (top + h > vh - 8 && first && first.top - h - 10 > 8) top = first.top - h - 10;
+      left = Math.min(Math.max(10, last.left - 24), vw - w - 10);
+    } else {
+      top = Math.max(10, (vh - h) / 2);
+      left = (vw - w) / 2;
+    }
+    el.style.top = `${Math.max(4, top) + window.scrollY}px`;
+    el.style.left = `${left + window.scrollX}px`;
+  }
+
+  function paintedRangeOf(id) {
+    const p = hlRt.painted.find(x => x.id === id);
+    return p ? p.range : null;
+  }
+
+  /** 打開筆記編輯：訪客先請登入。range 是劃線在畫面上的位置（小卡用）。 */
+  function openNoteEditor(id, range) {
+    if (!canWriteNotes()) { askLoginForNotes(); return; }
+    const h = findHighlight(id);
+    if (!h) return;
+    const el = ensureNoteEditor();
+    noteUi.id = id;
+    noteUi.mode = noteUseSheet() ? 'sheet' : 'card';
+    el.className = `hl-note-editor ${noteUi.mode}`;
+    el.setAttribute('data-color', h.c);
+    el.setAttribute('aria-modal', noteUi.mode === 'sheet' ? 'true' : 'false');
+    el.querySelector('.hl-note-title').textContent = hasNote(h) ? '編輯筆記' : '寫筆記';
+    el.querySelector('.hl-note-where').textContent = `第 ${h.line} 行・${HL_COLOR_NAMES[h.c] || ''}色`;
+    const quote = h.q.length > 120 ? `${h.q.slice(0, 120)}…` : h.q;
+    el.querySelector('.hl-note-quote').textContent = quote;
+    const ta = el.querySelector('.hl-note-text');
+    ta.value = noteUi.drafts.has(id) ? noteUi.drafts.get(id) : (h.n || '');
+    el.querySelector('.hl-note-del').hidden = !hasNote(h);
+    updateNoteCount();
+    el.hidden = false;
+    if (noteUi.mode === 'sheet') placeNoteSheet();
+    else placeNoteCard(range || paintedRangeOf(id));
+    try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
+    try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
+    a11yAnnounce(hasNote(h) ? '編輯筆記' : '寫筆記');
+  }
+
+  function commitNoteEditor() {
+    const id = noteUi.id;
+    if (!id) return;
+    const ta = noteUi.el.querySelector('.hl-note-text');
+    if (saveHighlightNote(id, ta.value)) closeNoteEditor(false);
+  }
+
+  /** 收起編輯框。keepDraft：未存的字留著（點外面收起）；否則丟掉（取消、Esc、已儲存）。 */
+  function closeNoteEditor(keepDraft) {
+    const el = noteUi.el;
+    if (!el || el.hidden) return;
+    const id = noteUi.id;
+    if (id) {
+      const h = findHighlight(id);
+      const ta = el.querySelector('.hl-note-text');
+      const unchanged = !h || HL.cleanNote(ta.value) === (h.n || '').trim();
+      if (keepDraft && !unchanged) {
+        noteUi.drafts.set(id, ta.value);
+        showToast('筆記還沒儲存，下次打開會接著寫', 'info');
+      } else {
+        noteUi.drafts.delete(id);
+      }
+    }
+    el.hidden = true;
+    noteUi.id = null;
+  }
+
+  // ── 頁邊記號：有筆記的劃線旁一個小圓點（在內文之外的一層，不改動經文 DOM）──
+  function ensureNoteMarkLayer(body) {
+    let layer = $('hlNoteMarks');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'hlNoteMarks';
+      layer.className = 'hl-note-marks';
+      layer.setAttribute('data-no-t2s', '');
+      layer.addEventListener('click', (e) => {
+        const b = e.target.closest('.hl-note-mark');
+        if (!b) return;
+        e.preventDefault();
+        hideNoteTip();
+        const id = b.getAttribute('data-hl-note');
+        const h = findHighlight(id);
+        if (!h) return;
+        if (canWriteNotes()) openNoteEditor(id, paintedRangeOf(id));
+        else if (hlShowEditPopup) hlShowEditPopup(h, paintedRangeOf(id) || b);
+      });
+      layer.addEventListener('mouseover', (e) => {
+        const b = e.target.closest('.hl-note-mark');
+        if (b) scheduleNoteTip(b);
+      });
+      layer.addEventListener('mouseout', (e) => {
+        if (e.target.closest('.hl-note-mark')) hideNoteTip();
+      });
+      layer.addEventListener('focusin', (e) => {
+        const b = e.target.closest('.hl-note-mark');
+        if (b) scheduleNoteTip(b, 0);
+      });
+      layer.addEventListener('focusout', hideNoteTip);
+    }
+    if (layer.parentNode !== body.parentNode) body.parentNode.insertBefore(layer, body);
+    if (!noteUi.ro && window.ResizeObserver) {
+      noteUi.ro = new ResizeObserver(() => scheduleNoteMarks());
+      noteUi.ro.observe(body);
+      window.addEventListener('resize', () => scheduleNoteMarks());
+    }
+    return layer;
+  }
+
+  function scheduleNoteMarks() {
+    clearTimeout(noteUi.layoutTimer);
+    noteUi.layoutTimer = setTimeout(renderNoteMarks, 120);
+  }
+
+  function renderNoteMarks() {
+    const body = $('markdownBody');
+    if (!body || !body.parentNode) return;
+    const layer = $('hlNoteMarks');
+    const items = [];
+    for (const p of hlRt.painted) {
+      const h = findHighlight(p.id);
+      if (hasNote(h)) items.push({ p, h });
+    }
+    if (!items.length) { if (layer) layer.textContent = ''; return; }
+    const lay = ensureNoteMarkLayer(body);
+    const origin = lay.getBoundingClientRect();
+    const br = body.getBoundingClientRect();
+    const area = ($('content') || body.parentNode).getBoundingClientRect();
+    const gutter = area.right - br.right >= 34;
+    const used = [];
+    let html = '';
+    for (const { p, h } of items) {
+      const rects = p.range.getClientRects();
+      if (!rects.length) continue;
+      const first = rects[0];
+      const last = rects[rects.length - 1];
+      let x, y;
+      if (gutter) {
+        x = br.right - origin.left + 10;
+        y = first.top - origin.top + (first.height - 18) / 2;
+        // 同一行有兩則筆記：往右排開
+        while (used.some(u => Math.abs(u.y - y) < 14 && Math.abs(u.x - x) < 16)) x += 20;
+      } else {
+        x = last.right - origin.left - 2;
+        y = last.top - origin.top - 10;
+      }
+      used.push({ x, y });
+      const brief = h.n.replace(/\s+/g, ' ').slice(0, 40);
+      html += `<button type="button" class="hl-note-mark${gutter ? ' gutter' : ''}" data-hl-note="${escHtml(h.id)}" data-color="${escHtml(h.c)}"`
+        + ` style="left:${Math.round(x)}px;top:${Math.round(y)}px" aria-label="${escHtml(`筆記：${brief}`)}">✎</button>`;
+    }
+    lay.innerHTML = html;
+  }
+
+  function scheduleNoteTip(btn, delay = NOTE_TIP_DELAY_MS) {
+    clearTimeout(noteUi.tipTimer);
+    noteUi.tipTimer = setTimeout(() => showNoteTip(btn), delay);
+  }
+
+  function showNoteTip(btn) {
+    const h = findHighlight(btn.getAttribute('data-hl-note'));
+    if (!hasNote(h)) return;
+    let tip = noteUi.tip;
+    if (!tip) {
+      tip = noteUi.tip = document.createElement('div');
+      tip.className = 'hl-note-tip';
+      tip.setAttribute('role', 'tooltip');
+      tip.setAttribute('data-no-t2s', '');
+      document.body.appendChild(tip);
+    }
+    tip.textContent = h.n;
+    tip.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const w = Math.min(260, window.innerWidth - 20);
+    tip.style.width = `${w}px`;
+    let left = r.right + 8;
+    if (left + w > window.innerWidth - 10) left = Math.max(10, r.left - w - 8);
+    tip.style.left = `${left + window.scrollX}px`;
+    tip.style.top = `${Math.max(4, r.top - 4) + window.scrollY}px`;
+  }
+
+  function hideNoteTip() {
+    clearTimeout(noteUi.tipTimer);
+    if (noteUi.tip) noteUi.tip.hidden = true;
+  }
+
+  // ── 大綱：有筆記的段落在標題後面標數字（含子段落）──
+  /** heads：[{ line, level }]（依行號）；回傳每一段（到下一個同級或更高級標題之前）的筆記數。 */
+  function sectionNoteCounts(heads, noteLines) {
+    const out = new Array(heads.length).fill(0);
+    if (!noteLines.length) return out;
+    const end = new Array(heads.length).fill(Infinity);
+    const stack = [];
+    for (let i = heads.length - 1; i >= 0; i--) {
+      while (stack.length && heads[stack[stack.length - 1]].level > heads[i].level) stack.pop();
+      if (stack.length) end[i] = heads[stack[stack.length - 1]].line;
+      stack.push(i);
+    }
+    const lower = (v) => { let lo = 0, hi = noteLines.length; while (lo < hi) { const m = (lo + hi) >> 1; if (noteLines[m] < v) lo = m + 1; else hi = m; } return lo; };
+    for (let i = 0; i < heads.length; i++) {
+      if (!heads[i].line) continue;
+      out[i] = lower(end[i]) - lower(heads[i].line);
+    }
+    return out;
+  }
+
+  function setTocNoteCount(row, n) {
+    let b = row.querySelector('.toc-note-count');
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement('span');
+      b.className = 'toc-note-count';
+      b.setAttribute('data-no-t2s', '');
+      const label = row.querySelector('.toc-item-label');
+      if (label && label.nextSibling) row.insertBefore(b, label.nextSibling);
+      else row.appendChild(b);
+    }
+    b.textContent = String(n);
+    b.title = `這一段有 ${n} 則筆記`;
+    b.setAttribute('aria-label', `${n} 則筆記`);
+  }
+
+  function decorateNoteToc() {
+    const fp = state.currentFile;
+    const noteLines = fp ? highlightsOf(fp).filter(hasNote).map(h => h.line).sort((a, b) => a - b) : [];
+    const v = state.virtual;
+    if (v && v._tocNodes && v._tocRowEls) {
+      const key = `${fp}|${noteLines.join(',')}|${v._tocNodes.length}`;
+      if (noteUi.tocKey !== key || !v._tocNoteCounts) {
+        noteUi.tocKey = key;
+        v._tocNoteCounts = sectionNoteCounts(v._tocNodes.map(n => ({ line: n.ls || 0, level: n.level || 1 })), noteLines);
+      }
+      for (const [idx, row] of v._tocRowEls) setTocNoteCount(row, v._tocNoteCounts[idx] || 0);
+      return;
+    }
+    const rows = Array.from(document.querySelectorAll('#tocList .toc-item-row[data-target]'));
+    if (!rows.length) return;
+    const heads = rows.map(row => {
+      const hEl = document.getElementById(row.dataset.target);
+      const a = hEl && hEl.querySelector('.line-anchor');
+      return { line: a ? parseInt(a.dataset.line || '0', 10) || 0 : 0, level: parseInt(row.dataset.level || '1', 10) || 1 };
+    });
+    const counts = sectionNoteCounts(heads, noteLines);
+    rows.forEach((row, i) => setTocNoteCount(row, counts[i]));
+  }
+
+  // ── 全文搜尋：「我的筆記」──
+  function myNotesSearchHtml(query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return '';
+    const hits = (state.highlights || []).filter(h => hasNote(h) && highlightMatches(h, q));
+    if (!hits.length) return '';
+    hits.sort((a, b) => (b.nAt || 0) - (a.nAt || 0));
+    const shown = hits.slice(0, 5);
+    const titleOf = fp => fp.replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
+    let html = `<div class="search-notes" role="group" aria-label="我的筆記"><div class="search-notes-head">我的筆記 ${hits.length} 則</div>`;
+    for (const h of shown) {
+      html += `<button type="button" class="search-note-item" data-note-open="${escHtml(h.id)}">`
+        + `<span class="search-note-quote" data-color="${escHtml(h.c)}">${escHtml(h.q.length > 40 ? `${h.q.slice(0, 40)}…` : h.q)}</span>`
+        + `<span class="search-note-text" data-no-t2s>${escHtml(h.n.length > 90 ? `${h.n.slice(0, 90)}…` : h.n)}</span>`
+        + `<span class="search-note-file">${escHtml(titleOf(h.filePath))}・第 ${h.line} 行</span></button>`;
+    }
+    if (hits.length > shown.length) html += `<div class="search-notes-more">其餘 ${hits.length - shown.length} 則可在「書籤與歷程」用篩選框找</div>`;
+    return html + '</div>';
+  }
+
   function setupHighlights() {
     if (!HL) return;
     ensureBookmarksForHighlights();
     ensureHighlightObserver($('markdownBody'));
+    document.addEventListener('mdw:outline-ready', () => decorateNoteToc());
+    const sr = $('searchResults');
+    if (sr) {
+      sr.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-note-open]');
+        if (!b) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (isMobileBrowser() || window.innerWidth <= 768) closeMobileSidebars();
+        openHighlightInReader(b.getAttribute('data-note-open'));
+      }, true);
+    }
     const body = $('markdownBody');
     if (!body) return;
     // 點一下已劃線的地方：叫出改色／複製／取消的彈窗
@@ -14401,12 +14893,13 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = personalExportFileName('書籤與劃線', 'md');
+      const noteN = highlights.filter(hasNote).length;
+      a.download = personalExportFileName(noteN ? '書籤劃線與筆記' : '書籤與劃線', 'md');
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`📝 已下載書籤 ${bookmarks.length} 個、劃線 ${highlights.length} 處`, 'success');
+      showToast(`📝 已下載書籤 ${bookmarks.length} 個、劃線 ${highlights.length} 處${noteN ? `、筆記 ${noteN} 則` : ''}`, 'success');
     } catch (err) {
       console.error('[ExportLibraryMarkdown] 匯出失敗:', err);
       showToast('❌ 下載失敗：' + (err.message || '未知錯誤'), 'error');
@@ -14495,7 +14988,13 @@
 
         // 2. 還原書籤最愛（與其下的劃重點）
         if (Array.isArray(data.highlights)) {
-          state.highlights = data.highlights.filter(h => h && typeof h.id === 'string' && typeof h.filePath === 'string' && typeof h.q === 'string');
+          state.highlights = data.highlights.filter(h => h && typeof h.id === 'string' && typeof h.filePath === 'string' && typeof h.q === 'string')
+            .map(h => {
+              if (typeof h.n !== 'string') { delete h.n; delete h.nAt; return h; }
+              h.n = HL ? HL.cleanNote(h.n) : h.n;
+              h.nAt = Number(h.nAt) > 0 ? Number(h.nAt) : (h.ts || Date.now());
+              return h;
+            });
           persistLibrary('l');
         }
         if (Array.isArray(data.bookmarks)) {
@@ -22283,7 +22782,7 @@
     let html = '';
     if (isBm) {
       const items = bookmarks.map((b, i) => ({ b, i }))
-        .filter(x => libraryMatches(x.b, q) || (q && highlightsOf(x.b.filePath).some(h => h.q.toLowerCase().includes(q))));
+        .filter(x => libraryMatches(x.b, q) || (q && highlightsOf(x.b.filePath).some(h => highlightMatches(h, q))));
       if (libraryUi.sort === 'name') {
         items.sort((x, y) => libraryTitleOf(x.b).localeCompare(libraryTitleOf(y.b), 'zh-Hant'));
       }
@@ -24661,6 +25160,7 @@
     more: SEL_ICON('<circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>'),
     card: SEL_ICON('<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><circle cx="6" cy="6" r="1.2"/><path d="M13.5 10.5 10 7.5l-6 6"/>'),
     cite: SEL_ICON('<path d="M3 4h10M3 7h10M3 10h6"/><path d="M11 10.5c1 0 1.8.6 1.8 1.6S12 14 11 14"/>'),
+    note: SEL_ICON('<path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/>'),
     find: SEL_ICON('<path d="M3.5 2.5h6l3 3v8h-9z"/><circle cx="7.5" cy="9" r="2"/><path d="M9 10.5l1.5 1.5"/>'),
     speak: SEL_ICON('<path d="M2.5 6.2v3.6h2.4L8.2 12.6V3.4L4.9 6.2z"/><path d="M10.4 5.8a3.2 3.2 0 010 4.4M12.2 4a5.8 5.8 0 010 8"/>'),
   };
@@ -25045,6 +25545,7 @@
       popup.id = 'selectionSharePopup';
       popup.className = 'selection-share-popup';
       popup.innerHTML = `
+        <button type="button" class="sel-hl-note" id="selectionHlNotePreview" hidden data-no-t2s title="編輯筆記"><span class="sel-hl-note-ico" aria-hidden="true">✎</span><span class="sel-hl-note-text"></span></button>
         <div class="sel-hl">
           <div class="hl-swatches" role="group" aria-label="劃重點">
             <button type="button" class="hl-swatch" data-hl-color="r" title="朱色劃線" aria-label="朱色劃線"><i></i></button>
@@ -25056,6 +25557,9 @@
         </div>
         <div class="popup-divider hl-divider"></div>
         <div class="sel-actions">
+          <button type="button" id="selectionHlNoteBtn" class="hl-edit-only hl-note-btn" title="寫筆記">
+            ${SEL_ICONS.note}<span id="selectionHlNoteLabel">筆記</span>
+          </button>
           <button type="button" id="selectionHlCopyBtn" class="hl-edit-only" title="複製劃線文字">
             ${SEL_ICONS.copy}<span>複製</span>
           </button>
@@ -25083,6 +25587,8 @@
           </button>
         </div>
         <div class="sel-more-menu" id="selectionMoreMenu" role="menu" hidden>
+          <button type="button" role="menuitem" id="selectionHlNoteNewBtn">${SEL_ICONS.note}<span>劃線並寫筆記</span><small class="sel-more-hint" id="selectionHlNoteNewHint" hidden></small></button>
+          <div class="sel-more-sep"></div>
           <button type="button" role="menuitem" id="selectionCardBtn">${SEL_ICONS.card}<span>製作早安圖</span><small class="sel-more-hint" id="selectionCardHint" hidden></small></button>
           <div class="sel-more-sep" id="selectionCardSep"></div>
           <button type="button" role="menuitem" id="selectionCiteBtn">${SEL_ICONS.cite}<span>複製（附出處）</span></button>
@@ -25128,6 +25634,11 @@
       moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (!open) return;
       updateCardMenuItem();
+      {
+        const hint = $('selectionHlNoteNewHint');
+        hint.textContent = canWriteNotes() ? '' : '登入後可用';
+        hint.hidden = canWriteNotes();
+      }
       // 「更多」預設往上展開（桌機）／往下展開（觸控），空間不夠就換邊
       moreMenu.classList.remove('up', 'down');
       const pr = popup.getBoundingClientRect();
@@ -25196,6 +25707,15 @@
       editHighlightId = editId;
       setMoreOpen(false);
       popup.classList.toggle('hl-edit', !!editId);
+      // 筆記：已有筆記時在彈窗上方顯示前兩行，點一下就編輯
+      const h = editId ? findHighlight(editId) : null;
+      const pv = $('selectionHlNotePreview');
+      const withNote = hasNote(h);
+      popup.classList.toggle('has-note', withNote);
+      pv.hidden = !withNote;
+      pv.querySelector('.sel-hl-note-text').textContent = withNote ? h.n : '';
+      $('selectionHlNoteLabel').textContent = withNote ? '編輯筆記' : '筆記';
+      $('selectionHlNoteBtn').title = withNote ? '編輯筆記' : (canWriteNotes() ? '寫筆記' : '登入後可寫筆記');
       popup.querySelectorAll('.hl-swatch').forEach(b => {
         const on = !!editId && b.getAttribute('data-hl-color') === color;
         b.classList.toggle('current', on);
@@ -25343,6 +25863,24 @@
         }
         currentRange = null;
       });
+    });
+    const openNoteFromPopup = () => {
+      const id = editHighlightId;
+      hidePopup();
+      if (id) openNoteEditor(id, paintedRangeOf(id));
+    };
+    $('selectionHlNoteBtn').addEventListener('click', openNoteFromPopup);
+    $('selectionHlNotePreview').addEventListener('click', openNoteFromPopup);
+    $('selectionHlNoteNewBtn').addEventListener('click', () => {
+      if (!canWriteNotes()) { hidePopup(); askLoginForNotes(); return; }
+      const range = currentRange;
+      hidePopup();
+      if (!range) return;
+      const id = createHighlightFromRange(range, HL.COLORS[0]);
+      const sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+      currentRange = null;
+      if (id) openNoteEditor(id, paintedRangeOf(id));
     });
     $('selectionHlCopyBtn').addEventListener('click', () => {
       if (editHighlightId) copyHighlightText(editHighlightId);
