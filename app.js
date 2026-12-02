@@ -9993,6 +9993,8 @@
   // ═══════════════════════════════════════════════════════════
   const SYNC_URL = '/api/me/sync';
   const SYNC_PUSH_DELAY_MS = 4000;
+  // 分頁或分批同步時，下一次請求的間隔（伺服器每人每分鐘最多 60 次）
+  const SYNC_MORE_DELAY_MS = 1500;
   // 只是閱讀進度（捲動）造成的異動不急著送：捲動中每次 persist 都會觸發，4 秒一次太頻繁。
   // 頁面隱藏／關閉時 flushLibrarySyncOnHide 會立刻補送，所以拉長不會遺失進度。
   const SYNC_PROGRESS_DELAY_MS = 60000;
@@ -10100,7 +10102,26 @@
     for (const p of Object.keys(m.dl)) { const w = wireFromLocal('l', p, m); if (w) l.push(w); }
     const cap = LibSync.LIMITS.maxItemsPerRequest;
     const hlCap = window.MdwHighlights ? window.MdwHighlights.LIMITS.maxPerRequest : 200;
-    return { cursor: m.cursor, bookmarks: b.slice(0, cap), history: h.slice(0, cap), highlights: l.slice(0, hlCap) };
+    // 依大小分批：三種輪流放，總長超過 maxPushBytes 就停，其餘留待下一批（仍是待送出）
+    const budget = LibSync.LIMITS.maxPushBytes || 600 * 1024;
+    const out = { cursor: m.cursor, bookmarks: [], history: [], highlights: [] };
+    const queues = [[b, out.bookmarks, cap], [h, out.history, cap], [l, out.highlights, hlCap]];
+    let bytes = 64;
+    let full = false;
+    for (let i = 0; !full; i++) {
+      let any = false;
+      for (const [src, dst, max] of queues) {
+        if (i >= src.length || dst.length >= max) continue;
+        any = true;
+        const size = JSON.stringify(src[i]).length * 3 + 1; // 中文在 UTF-8 最多 3 bytes
+        if (bytes + size > budget && (out.bookmarks.length + out.history.length + out.highlights.length) > 0) { full = true; break; }
+        bytes += size;
+        dst.push(src[i]);
+      }
+      if (!any) break;
+    }
+    if (out.bookmarks.length < b.length || out.history.length < h.length || out.highlights.length < l.length) out.partial = true;
+    return out;
   }
 
   function hasPendingSync() {
@@ -10196,6 +10217,8 @@
       try {
         const m0 = syncMeta();
         const body = buildSyncBody(m0);
+        const partial = !!body.partial;
+        delete body.partial;
         const sent = {
           b: Object.fromEntries(body.bookmarks.map(w => [w.path, w.updatedAt])),
           h: Object.fromEntries(body.history.map(w => [w.path, w.updatedAt])),
@@ -10240,7 +10263,9 @@
         if (changed) refreshLibraryUi();
         syncRt.lastPullAt = Date.now();
         setSyncStatus('ok');
-        if (hasPendingSync()) scheduleLibrarySync(SYNC_PROGRESS_DELAY_MS);
+        // 伺服器還有下一頁、或這次只送了一部分：稍後接著同步；否則照常（進度類異動等久一點再送）
+        if (r.data.more || partial) scheduleLibrarySync(SYNC_MORE_DELAY_MS);
+        else if (hasPendingSync()) scheduleLibrarySync(SYNC_PROGRESS_DELAY_MS);
         return true;
       } catch (err) {
         log.warn('library sync failed', err);
@@ -10256,7 +10281,9 @@
   /** 頁面要被隱藏或關閉：用 sendBeacon（不行就 keepalive fetch）把待送出的異動送出去。 */
   function flushLibrarySyncOnHide() {
     if (!syncRt.user || !hasPendingSync()) return;
-    const payload = JSON.stringify(buildSyncBody(syncMeta()));
+    const pb = buildSyncBody(syncMeta());
+    delete pb.partial;
+    const payload = JSON.stringify(pb);
     try {
       if (navigator.sendBeacon && payload.length < SYNC_BEACON_MAX_BYTES) {
         if (navigator.sendBeacon(SYNC_URL, new Blob([payload], { type: 'application/json' }))) return;

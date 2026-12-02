@@ -318,6 +318,67 @@ describe('library sync over HTTP', () => {
     assert.ok(d.prepare('SELECT 1 FROM read_progress WHERE user_id = ? AND path = ?').get(uid, 'h-new-live.md'));
   });
 
+  test('highlight tombstones cannot grow the table without limit either', async () => {
+    const hl = require('../highlights.js');
+    const c = await signup('sync-hl-tomb@example.org');
+    const d = db.getDb();
+    const uid = db.getUserByEmail('sync-hl-tomb@example.org').id;
+    const t = Date.now();
+    const ins = d.prepare('INSERT OR IGNORE INTO highlights (user_id, id, path, data, updated_at, deleted_at, seq) VALUES (?, ?, ?, NULL, ?, ?, 0)');
+    d.exec('BEGIN');
+    for (let i = 0; i < hl.LIMITS.maxHighlightRows; i++) ins.run(uid, `t${i}`, 'a.md', t - 1000, t - 500);
+    d.exec('COMMIT');
+    const r = await push(c, { cursor: 1e9, highlights: [
+      { id: 'newtomb', path: 'a.md', updatedAt: t, deleted: true },
+      { id: 'newlive', path: 'a.md', updatedAt: t, line: 1, off: 0, q: '如是我聞', c: 'r' }
+    ] });
+    assert.equal(r.json.rejected, 2, 'new ids beyond the row cap are refused, deleted or not');
+    const again = await push(c, { cursor: 1e9, highlights: [{ id: 't0', path: 'a.md', updatedAt: t + 5, line: 1, off: 0, q: '如是我聞', c: 'y' }] });
+    assert.equal(again.json.rejected, 0, 'existing rows can still be revived');
+  });
+
+  test('pull is paged: at most maxPullRows changes per response, more:true until done', async () => {
+    const c = await signup('sync-page@example.org');
+    const t = Date.now();
+    // 120 bookmarks + 150 highlights + 30 history = 300 changes; page size 100 for the test
+    const bookmarks = Array.from({ length: 120 }, (_, i) => ({ path: `p/b${i}.md`, title: `b${i}`, updatedAt: t + i }));
+    const history = Array.from({ length: 30 }, (_, i) => ({ path: `p/h${i}.md`, title: `h${i}`, pct: 1, updatedAt: t + i }));
+    const highlights = Array.from({ length: 150 }, (_, i) => ({ id: `pg${i}`, path: 'p/b0.md', updatedAt: t + i, line: 1, off: i, q: '如是我聞', c: 'g' }));
+    const w = await push(c, { cursor: 1e9, bookmarks, history, highlights: highlights.slice(0, 100) });
+    assert.equal(w.json.rejected, 0);
+    await push(c, { cursor: 1e9, highlights: highlights.slice(100) });
+
+    let cursor = 0, pages = 0;
+    const seen = { b: new Set(), h: new Set(), l: new Set() };
+    for (;;) {
+      const r = await push(c, { cursor, pageSize: 100 });
+      assert.equal(r.status, 200, r.body);
+      const n = r.json.bookmarks.length + r.json.history.length + r.json.highlights.length;
+      assert.ok(n <= 100, `page ${pages} has ${n} rows`);
+      r.json.bookmarks.forEach(x => seen.b.add(x.path));
+      r.json.history.forEach(x => seen.h.add(x.path));
+      r.json.highlights.forEach(x => seen.l.add(x.id));
+      assert.ok(r.json.cursor > cursor || !r.json.more, 'cursor advances');
+      cursor = r.json.cursor;
+      pages++;
+      if (!r.json.more) break;
+      assert.ok(pages < 10, 'terminates');
+    }
+    assert.equal(pages, 3);
+    assert.equal(seen.b.size, 120);
+    assert.equal(seen.h.size, 30);
+    assert.equal(seen.l.size, 150);
+    // 已拉完：再要一次是空的，沒有 more
+    const done = await push(c, { cursor });
+    assert.equal(done.json.more, undefined);
+    assert.equal(done.json.bookmarks.length + done.json.history.length + done.json.highlights.length, 0);
+    // 沒指定 pageSize：預設 maxPullRows，一頁就拿完
+    const all = await push(c, { cursor: 0 });
+    assert.equal(all.json.more, undefined);
+    assert.equal(all.json.bookmarks.length, 120);
+    assert.equal(all.json.highlights.length, 150);
+  });
+
   test('oversized body is rejected with 413, bad JSON with 400', async () => {
     const c = await signup('sync-big@example.org');
     const big = JSON.stringify({ bookmarks: [{ path: 'a.md', title: 'x'.repeat(1100 * 1024), updatedAt: 1 }] });
@@ -410,6 +471,14 @@ describe('client wiring (static checks)', () => {
     const fn = app.slice(app.indexOf('function onLibraryAccountChange'), app.indexOf('function clearLocalLibrary'));
     assert.match(fn, /m\.uid && m\.uid !== syncRt\.user\.id/);
     assert.match(fn, /clearLocalLibrary\(\)/);
+  });
+
+  test('push is split by size and paging/partial pushes continue quickly', () => {
+    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    assert.match(app, /const budget = LibSync\.LIMITS\.maxPushBytes/);
+    assert.match(app, /if \(r\.data\.more \|\| partial\) scheduleLibrarySync\(SYNC_MORE_DELAY_MS\);/);
+    assert.match(app, /const SYNC_MORE_DELAY_MS = 1500;/);
+    assert.ok(sync.LIMITS.maxPushBytes < 1024 * 1024, 'push budget stays under the server body limit');
   });
 
   test('storage access is guarded (Safari private mode / blocked storage)', () => {

@@ -23,6 +23,7 @@
     maxQuote: 500,          // 一次最多劃幾個字
     context: 24,            // 前後文各記幾個字
     maxHighlights: 5000,    // 每個帳號
+    maxHighlightRows: 10000, // 每個帳號劃線總列數（有效＋墓碑），防止用大量「刪除」灌爆資料庫
     maxPerRequest: 200,     // 每次同步請求最多幾筆
     maxIdLength: 40,
     maxPathLength: 500,
