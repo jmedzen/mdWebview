@@ -15437,3 +15437,4 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-tts { position: fixed; top: 66px; left: 8px; right: 8px; z-index: 6; justify-content: space-between; box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
   .mm-tts-lbl { flex: 1; max-width: none; }
 }
+.mm-intro-zoom { margin: 0 0 8px; color: var(--text-secondary); }

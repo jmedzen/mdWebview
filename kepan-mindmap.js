@@ -12,6 +12,7 @@
  *     正在讀的那一科標出來並跟著置中（讀者自己拖動後 8 秒內不搶畫面），工具列有暫停／停止。
  *   - 導覽：「上一科／下一科」（或 [ ]）依閱讀順序一科一科走，每一步自動置中。
  *   - 縮放：右側 ＋／− 鈕（中間的比例按一下回到 100%）、鍵盤 + − 0，以畫面中心縮放；也可 Ctrl＋滾輪、雙指。
+ *     空白處雙擊（手機雙點）以點的位置為中心放大兩格（約 ×1.56），Shift＋雙擊縮小；拖曳後放開、捏合不算。
  *   - 預設直排（2026-12-02 起）；讀者按成橫排才記住。
  *   - 縮圖：圖比畫面大時，右下角有小地圖，可點、可拖。
  *   - 分享某一科：短連結結尾加 M（/F…L行M），打開後直接顯示心智圖並選取那一科。
@@ -235,8 +236,24 @@
     return Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next)) * 1000) / 1000;
   }
 
+  const TAP2_MS = 350, TAP2_PX = 24;
+  /**
+   * 空白處的第二下是不是「雙擊／雙點」：和上一下相隔 350ms 內、位置差 24px 內，而且兩下都不是拖曳後放開。
+   * @param {{t:number,x:number,y:number}|null} prev - 上一下空白處的點擊
+   * @param {{t:number,x:number,y:number}} cur - 這一下
+   */
+  function isEmptyDoubleTap(prev, cur) {
+    if (!prev || !cur) return false;
+    const dt = cur.t - prev.t;
+    return dt >= 0 && dt < TAP2_MS && Math.hypot(cur.x - prev.x, cur.y - prev.y) <= TAP2_PX;
+  }
+  /** 空白處雙擊的下一個比例：一次走兩格 ＋／−（約 ×1.56），一樣經過 100% 停一下、不超出上下限 */
+  function tapZoom(s, dir) {
+    return zoomStep(zoomStep(s, dir), dir);
+  }
+
   const api = {
-    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep,
+    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep, TAP2_MS, TAP2_PX, isEmptyDoubleTap, tapZoom,
     isUnder, isOpen, visibleIds, layout, speakRange, speakNodeAt, descCount, initialRoot, mindmapShareUrl,
     outlineNodes, hereFromLine,
   };
@@ -364,7 +381,7 @@
     $('mmWorld').setAttribute('aria-label', w.title);
     $('mmRead').textContent = `閱讀此${u}`;
     $('mmFocus').textContent = `聚焦此${u}`;
-    M.el.querySelector('.mm-hint').textContent = `拖曳移動 · ＋／−、Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一${u}／下一${u}`;
+    M.el.querySelector('.mm-hint').textContent = `拖曳移動 · 雙擊空白處放大（Shift 縮小）· 雙擊${u}展開／收起 · [ ] 上一${u}／下一${u}`;
     M.el.classList.toggle('mm-src-outline', M.src === 'outline');
   }
 
@@ -402,7 +419,7 @@
         <button type="button" class="mm-btn mm-close" id="mmClose" aria-label="關閉心智圖" title="關閉（Esc）">✕</button>
       </div>
       <nav class="mm-crumb" id="mmCrumb" aria-label="聚焦路徑" hidden></nav>
-      <div class="mm-stage" id="mmStage" aria-label="心智圖：拖曳移動，Ctrl＋滾輪或雙指縮放">
+      <div class="mm-stage" id="mmStage" aria-label="心智圖：拖曳移動；雙擊空白處放大、Shift＋雙擊縮小；Ctrl＋滾輪或雙指縮放">
         <div class="mm-world" id="mmWorld" role="tree" aria-label="科判心智圖"><svg class="mm-edges" id="mmEdges" width="1" height="1" aria-hidden="true"></svg></div>
         <div class="mm-grp mm-zoom" id="mmZoom" role="group" aria-label="縮放">
           <button type="button" class="mm-btn" id="mmZoomIn" aria-label="放大" title="放大（＋）">＋</button><button type="button" class="mm-btn mm-zpct" id="mmZoomPct" aria-label="縮放比例，按一下回到 100%" title="回到 100%">100%</button><button type="button" class="mm-btn" id="mmZoomOut" aria-label="縮小" title="縮小（−）">−</button>
@@ -415,7 +432,7 @@
           <button type="button" class="mm-btn" id="mmSpeak">朗讀此科</button>
           <button type="button" class="mm-btn" id="mmShare">分享</button>
         </div>
-        <div class="mm-hint" aria-hidden="true">拖曳移動 · ＋／−、Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一科／下一科</div>
+        <div class="mm-hint" aria-hidden="true">拖曳移動 · 雙擊空白處放大（Shift 縮小）· 雙擊科展開／收起 · [ ] 上一科／下一科</div>
       </div>
       <div class="mm-outline" id="mmOutlineBox" hidden></div>
       <section class="mm-intro" id="mmIntro" role="region" aria-labelledby="mmIntroHead" hidden></section>
@@ -678,6 +695,15 @@
     const r = $('mmStage').getBoundingClientRect();
     glide();
     zoomAt(dir ? zoomStep(M.scale, dir) : 1, r.left + r.width / 2, r.top + r.height / 2);
+  }
+  /** 空白處雙擊（雙點）：以點的位置為中心放大，Shift＋雙擊縮小；已到上下限就提示 */
+  function tapZoomAt(dir, cx, cy) {
+    if (M.outline) return;
+    const s = tapZoom(M.scale, dir);
+    if (Math.abs(s - M.scale) < 0.001) { toast(dir > 0 ? '已放到最大' : '已縮到最小'); return; }
+    M.autoFit = false; M.userMoveAt = Date.now();
+    glide();
+    zoomAt(s, cx, cy);
   }
   function glide() {
     if (reduceMotion()) return;
@@ -1018,6 +1044,7 @@
       + `<li><b>點圓點或雙擊</b>：展開、收起下一層</li>`
       + `<li><b>閱讀此${u}</b>：回到正文的這一${u}</li>`
       + '</ol>'
+      + '<p class="mm-intro-zoom"><b>放大縮小</b>：在空白處雙擊（手機雙點）就以那裡為中心放大，Shift＋雙擊縮小；也可用右側 ＋／−、雙指或 Ctrl＋滾輪。</p>'
       + '<p class="mm-intro-rel"><b>三種看法，同一份大綱</b><br>'
       + `${side}：邊讀邊看自己在哪裡<br>心智圖：看整部的骨架<br>${list}：一行一行讀（螢幕閱讀器、列印）</p>`
       + '<p class="mm-intro-note">這部書的展開與縮放會記在這台裝置，按「重設」回到預設。</p>'
@@ -1138,14 +1165,17 @@
     world.addEventListener('focusout', () => trace(null));
 
     // 拖曳、縮放（滑鼠滾輪＝移動，Ctrl／觸控板捏合＝縮放，雙指＝縮放）
+    // 空白處雙擊（手機雙點）＝以那一點為中心放大，Shift＋雙擊縮小。拖曳後放開、雙指捏合都不算一下。
+    // 畫布 touch-action: none，瀏覽器不會自己把整頁放大。
     const pts = new Map();
-    let pinch = null, moved = false;
+    let pinch = null, moved = false, multi = false, lastEmpty = null;
     stage.addEventListener('pointerdown', e => {
       if (e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini, .mm-zoom')) return;
       M.autoFit = false; M.userMoveAt = Date.now();
       stage.setPointerCapture(e.pointerId);
+      if (!pts.size) { moved = false; multi = false; }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      moved = false;
+      if (pts.size > 1) multi = true;
       stage.classList.add('is-drag');
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: M.scale }; }
     });
@@ -1161,9 +1191,15 @@
     stage.addEventListener('pointerup', up);
     stage.addEventListener('pointercancel', up);
     stage.addEventListener('click', e => {
-      if (moved || e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini, .mm-zoom')) return;
+      if (e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini, .mm-zoom')) return;
+      if (moved || multi) { lastEmpty = null; return; }
+      const cur = { t: Date.now(), x: e.clientX, y: e.clientY };
+      if (isEmptyDoubleTap(lastEmpty, cur)) { lastEmpty = null; tapZoomAt(e.shiftKey ? -1 : 1, cur.x, cur.y); return; }
+      lastEmpty = cur;
       M.sel = 0; $('mmAct').hidden = true; render(true);
     });
+    // 空白處雙擊不要選到字（反白）
+    stage.addEventListener('mousedown', e => { if (e.detail > 1 && !e.target.closest('.mm-node, .mm-act, .mm-zoom, input')) e.preventDefault(); });
     stage.addEventListener('wheel', e => {
       e.preventDefault();
       M.autoFit = false; M.userMoveAt = Date.now();
