@@ -349,7 +349,7 @@
     payload: null, N: null, dir: '', file: '', fileIndex: -1,
     rootId: 0, scopeAll: true, scopePick: '', hereId: 0,
     userOpen: new Set(), userClosed: new Set(), expanded: new Set(),
-    rows: [], rowIndex: new Map(),
+    rows: [], rowIndex: new Map(), focusId: null,
     anchors: [], anchorsDirty: true, barMax: 0,
     loadToken: 0, busyInTree: false, busyTimer: null,
     hay: [], found: [], active: -1, composing: false,
@@ -525,23 +525,72 @@
     const onPath = new Set(S.hereId ? ancestors(N, S.hereId) : []);
     const base = S.rootId ? N[S.rootId].d : 0;
     const alt = S.payload && S.payload.rounds ? S.payload.alt : null;
+    // 鍵盤（2026-12-02）：整棵樹只有一個 Tab 停點（roving tabindex）。焦點列不在畫出來的範圍時，
+    // 停點給目前所在的科，再不然給畫面上第一列，Tab 一定進得來
+    const shown = S.rows.slice(from, to);
+    const tabId = shown.includes(S.focusId) ? S.focusId : shown.includes(S.hereId) ? S.hereId : shown[0];
+    const active = document.activeElement;
+    const hadFocus = !!(active && active.classList && active.classList.contains('kepan-row') && tree.contains(active));
     let html = '';
     for (let i = from; i < to; i++) {
       const id = S.rows[i], n = N[id], kids = n.k.length, open = S.expanded.has(id);
+      const sib = n.p >= 0 && N[n.p] ? N[n.p].k : [id];
       const lv = n.d - base;
       let guides = '';
       // 深層只畫最近的一條線，避免一整排細線
       for (let a = 0; a < lv; a++) if (a < FULL_LEVELS || a === lv - 1) guides += `<i class="kepan-guide" style="left:${indentFor(a) + 15}px"></i>`;
       const cls = (kids ? 'is-branch' : 'is-leaf') + (id === S.hereId ? ' is-here' : onPath.has(id) ? ' is-onpath' : '');
       const toggle = kids
-        ? `<button type="button" class="kepan-toggle" data-toggle title="${open ? '收合' : '展開'}（分${kids}科）" aria-label="${open ? '收合' : '展開'} ${esc(n.m + ' ' + shortTitle(n.t, (n.k || []).length))}（分${kids}科）" aria-expanded="${open}">${open ? '−' : '+'}</button>`
+        ? `<button type="button" class="kepan-toggle" data-toggle tabindex="-1" title="${open ? '收合' : '展開'}（分${kids}科）" aria-label="${open ? '收合' : '展開'} ${esc(n.m + ' ' + shortTitle(n.t, (n.k || []).length))}（分${kids}科）" aria-expanded="${open}">${open ? '−' : '+'}</button>`
         : `<span class="kepan-leaf" title="末端科，點選閱讀">${LEAF_ICON}</span>`;
-      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" aria-level="${n.d + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${i * ROW_HEIGHT}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層${kids ? `；雙擊${open ? '收合' : '展開'}` : ''}）">`
+      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" tabindex="${id === tabId ? 0 : -1}" aria-level="${n.d + 1}" aria-setsize="${sib.length}" aria-posinset="${sib.indexOf(id) + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${i * ROW_HEIGHT}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層${kids ? `；雙擊${open ? '收合' : '展開'}` : ''}）">`
         + guides + toggle + `<span class="kepan-mark">${esc(n.m)}</span><span class="kepan-title">${esc(shortTitle(n.t, (n.k || []).length))}</span>`
         + (alt && alt[id] && alt[id].length ? `<span class="kepan-alt-dot" title="其他講次也講到這一科：${esc(alt[id].map(h => (S.payload.rounds[h[0]] || {}).label).join('、'))}"></span>` : '')
         + (kids && !open ? `<span class="kepan-count">分${kids}</span>` : '') + '</div>';
     }
     $('kepanSpacer').innerHTML = html;
+    // 重畫會換掉列元素：原本焦點在樹裡，就還給同一科
+    if (hadFocus && S.focusId != null) {
+      const el = $('kepanSpacer').querySelector(`.kepan-row[data-id="${S.focusId}"]`);
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+
+  /** 鍵盤移到某一列：捲到看得見、重畫、給焦點 */
+  function focusRow(id) {
+    const tree = $('kepanTree'), i = S.rowIndex.get(id);
+    if (i === undefined) return;
+    S.focusId = id;
+    const y = i * ROW_HEIGHT;
+    if (y < tree.scrollTop) tree.scrollTop = y;
+    else if (y + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) tree.scrollTop = y + ROW_HEIGHT - tree.clientHeight;
+    renderRows();
+    const el = $('kepanSpacer').querySelector(`.kepan-row[data-id="${id}"]`);
+    if (el) el.focus({ preventScroll: true });
+  }
+
+  /** 樹狀鍵盤：↑↓ 移動、→ 展開／進子科、← 收起／回上層、Home／End、Enter 或空白鍵前往（與檔案樹、大綱相同） */
+  function treeKey(e) {
+    const row = e.target.closest && e.target.closest('.kepan-row');
+    if (!row || e.target !== row || e.altKey || e.ctrlKey || e.metaKey || !S.N) return;
+    const id = +row.dataset.id, i = S.rowIndex.get(id), n = S.N[id];
+    if (i === undefined) return;
+    const open = S.expanded.has(id);
+    switch (e.key) {
+      case 'ArrowDown': focusRow(S.rows[Math.min(S.rows.length - 1, i + 1)]); break;
+      case 'ArrowUp': focusRow(S.rows[Math.max(0, i - 1)]); break;
+      case 'Home': focusRow(S.rows[0]); break;
+      case 'End': focusRow(S.rows[S.rows.length - 1]); break;
+      case 'ArrowRight':
+        if (n.k.length && !open) { toggle(id); focusRow(id); } else if (n.k.length) focusRow(n.k[0]);
+        break;
+      case 'ArrowLeft':
+        if (n.k.length && open) { toggle(id); focusRow(id); } else if (S.rowIndex.has(n.p)) focusRow(n.p);
+        break;
+      case 'Enter': case ' ': activate(id); break;
+      default: return;
+    }
+    e.preventDefault();
   }
 
   // 講次選單（v4.27.0；v4.27.1 改稱講次、拿掉自動摘要）：以「講的內容」為主分組，同一內容才列出年份地點來選；只有一輪時不顯示
@@ -1066,8 +1115,18 @@
     setTabMode(false);
   }
 
+  /** 點選或 Enter 一科：前往閱讀 */
+  function activate(id) {
+    goTo(id);
+  }
+
   function init() {
     if (!$('kepanTree')) return;
+    $('kepanTree').addEventListener('keydown', treeKey);
+    $('kepanSpacer').addEventListener('focusin', e => {
+      const row = e.target.closest('.kepan-row');
+      if (row) S.focusId = +row.dataset.id;
+    });
     // 有子科的列：單擊跳轉（稍等一下）、雙擊展開／收合；末端科與 +/− 鈕立即反應。
     // 鍵盤（Enter／空白鍵觸發的 click，detail 為 0）不等。
     const gate = makeTapGate(DOUBLE_TAP_MS);
