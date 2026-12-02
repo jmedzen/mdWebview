@@ -11,7 +11,9 @@
  * 文字 text 是內文所有文字節點依序接起來的字串（不含換行）；lineStarts 是
  * [{ line, pos }]（pos 遞增），表示第 line 行從 text 的第 pos 個字開始。
  *
- * 線上格式（同步用）：{ id, path, updatedAt, deleted?, line, off, q, pre, suf, c }
+ * 線上格式（同步用）：{ id, path, updatedAt, deleted?, line, off, q, pre, suf, c, n?, nAt? }
+ *   n：個人筆記（純文字，最多 LIMITS.maxNote 字；'' 表示刪除筆記），nAt：筆記最後修改時間。
+ *   沒帶 n＝不動筆記（舊版前端送來的改色不會清掉筆記）。筆記與劃線各自比新舊（見 mergeNote）。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -24,6 +26,8 @@
     context: 24,            // 前後文各記幾個字
     maxHighlights: 5000,    // 每個帳號
     maxHighlightRows: 10000, // 每個帳號劃線總列數（有效＋墓碑），防止用大量「刪除」灌爆資料庫
+    maxNote: 1000,          // 每則筆記最多幾個字（2026-12-03 使用者指定）
+    maxNotesTotal: 500000,  // 每個帳號筆記合計最多幾個字（2026-12-03 使用者指定）
     maxPerRequest: 200,     // 每次同步請求最多幾筆
     maxIdLength: 40,
     maxPathLength: 500,
@@ -64,7 +68,7 @@
     if (raw.deleted === true) return { id, path: p, updatedAt, deleted: true };
     const q = cleanStr(raw.q, LIMITS.maxQuote);
     if (!q.trim()) return null;
-    return {
+    const out = {
       id, path: p, updatedAt, deleted: false,
       line: cleanInt(raw.line, 1) || 1,
       off: cleanInt(raw.off, 0) || 0,
@@ -73,6 +77,45 @@
       suf: cleanStr(raw.suf, LIMITS.context * 2),
       c: COLORS.includes(raw.c) ? raw.c : COLORS[0]
     };
+    if (typeof raw.n === 'string') {
+      out.n = cleanNote(raw.n);
+      const nt = Number(raw.nAt);
+      out.nAt = Number.isFinite(nt) && nt > 0 ? Math.min(Math.floor(nt), now + LIMITS.maxClockSkewMs) : updatedAt;
+    }
+    return out;
+  }
+
+  /** 筆記文字：統一換行、去掉控制字元與頭尾空白，最多 maxNote 字（以字元計，不切斷罕見字）。 */
+  function cleanNote(v) {
+    if (typeof v !== 'string') return '';
+    const s = v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+    const chars = Array.from(s);
+    return chars.length > LIMITS.maxNote ? chars.slice(0, LIMITS.maxNote).join('').trimEnd() : s;
+  }
+
+  /** 字數（以字元計，罕見字的代理對算一個字）。 */
+  function noteLength(n) {
+    return n ? Array.from(n).length : 0;
+  }
+
+  /** 一串劃線的筆記合計字數。 */
+  function notesTotal(list) {
+    let t = 0;
+    for (const h of list || []) if (h && h.n) t += noteLength(h.n);
+    return t;
+  }
+
+  /**
+   * 一處劃線的筆記：兩邊各自帶 { n, nAt }，nAt 較新者勝；沒有 n 的一方不算。
+   * 回傳勝出的 { n, nAt }，兩邊都沒有時回傳 null。
+   */
+  function mergeNote(a, b) {
+    const ha = a && typeof a.n === 'string';
+    const hb = b && typeof b.n === 'string';
+    if (!ha && !hb) return null;
+    if (!hb) return { n: a.n, nAt: a.nAt || 0 };
+    if (!ha) return { n: b.n, nAt: b.nAt || 0 };
+    return (b.nAt || 0) > (a.nAt || 0) ? { n: b.n, nAt: b.nAt || 0 } : { n: a.n, nAt: a.nAt || 0 };
   }
 
   /** text 中第 pos 個字屬於哪一行、在行內第幾個字。 */
@@ -487,7 +530,7 @@
    * 把同一份文件的劃線依位置排好，鄰近的合成一段上下文。
    * @param {{text,lineStarts,blocks,headings}|null} doc  plainTextOfMarkdown 的結果；拿不到原文時給 null
    * @param {Array<{line,off,q,pre,suf,c}>} items
-   * @returns {{ excerpts: Array<{line, heading, text, marks:Array<[s,e]>, colors:string[], cut:[boolean,boolean]}>, lost: Array }}
+   * @returns {{ excerpts: Array<{line, heading, text, marks:Array<[s,e]>, colors:string[], notes:string[], cut:[boolean,boolean]}>, lost: Array }}
    *   excerpts[].text 是那段上下文，marks 是劃線在其中的位置；lost 是在原文裡找不到的劃線。
    */
   function buildExcerpts(doc, items, opts) {
@@ -538,11 +581,18 @@
         text: text.slice(ws, we),
         marks: marks.map(([s, e]) => [s - ws, e - ws]),
         colors,
+        notes: g.items.map(f => f.h.n).filter(n => typeof n === 'string' && n.trim()),
         count: g.items.length,
         cut: [ws > blk.s, we < blkEnd]
       };
     });
     return { excerpts, lost };
+  }
+
+  /** 一則筆記 → Markdown：「**筆記**：」開頭，保留換行（行尾兩個空白＝換行）。 */
+  function noteMarkdown(n) {
+    const lines = String(n || '').split('\n').map(l => l.replace(/([\\`*_[\]<>|=~])/g, '\\$1').replace(/^(\s*)([#>+-]|\d+[.)])/, '$1\\$2'));
+    return `**筆記**：${lines.join('  \n')}`;
   }
 
   /** Markdown 內文跳脫：只處理會改變排版的字元。 */
@@ -597,10 +647,11 @@
     const withHl = bookmarks.filter(b => byFile.has(b.filePath));
     const without = bookmarks.filter(b => !byFile.has(b.filePath));
     const total = (p.highlights || []).length;
+    const noteCount = (p.highlights || []).filter(h => typeof h.n === 'string' && h.n.trim()).length;
 
     const out = [];
-    out.push(`# ${p.title || '我的書籤與劃線'}`, '');
-    out.push(`${p.dateText ? `匯出時間：${p.dateText}　` : ''}書籤 ${bookmarks.length} 個・劃線 ${total} 處`, '');
+    out.push(`# ${p.title || (noteCount ? '我的書籤、劃線與筆記' : '我的書籤與劃線')}`, '');
+    out.push(`${p.dateText ? `匯出時間：${p.dateText}　` : ''}書籤 ${bookmarks.length} 個・劃線 ${total} 處${noteCount ? `・筆記 ${noteCount} 則` : ''}`, '');
     out.push('> 劃到的字以 ==螢光== 標出；相鄰的劃線共用一段上下文。', '');
 
     for (const b of withHl) {
@@ -626,12 +677,14 @@
         const where = lineLink ? `[第 ${x.line} 行](<${lineLink}>)` : `第 ${x.line} 行`;
         const cols = x.colors.map(c => names[c] || c).filter(Boolean).join('、');
         out.push(`<sub>${where}${cols ? `・${cols}` : ''}</sub>`, '');
+        for (const n of x.notes || []) out.push(noteMarkdown(n), '');
       }
       if (lost.length) {
         out.push(doc ? '**原文已更動、找不到原處的劃線**（以下是劃線當時記下的前後文）：' : '_無法取得原文，以下是劃線當時記下的前後文。_', '');
         for (const h of lost) {
           const body = (h.pre ? '……' + mdEscape(h.pre) : '') + '==' + mdEscape(h.q).trim() + '==' + (h.suf ? mdEscape(h.suf) + '……' : '');
           out.push(quoteBlock(body), '', `<sub>第 ${h.line} 行${names[h.c] ? `・${names[h.c]}` : ''}</sub>`, '');
+          if (typeof h.n === 'string' && h.n.trim()) out.push(noteMarkdown(h.n), '');
         }
       }
     }
@@ -677,7 +730,7 @@
   }
 
   return {
-    LIMITS, COLORS, newId, normalizeWire, lineAt, lineStart, trimRange, makeAnchor,
+    LIMITS, COLORS, newId, normalizeWire, cleanNote, noteLength, notesTotal, mergeNote, lineAt, lineStart, trimRange, makeAnchor,
     contextScore, approxSearch, locate, makeReadingAnchor, resolveReadingLine, cleanReadingAnchor, sutraNumber, findMovedFile,
     EXPORT, plainLine, plainTextOfMarkdown, buildExcerpts, buildLibraryMarkdown,
     safeFileNamePart, exportFileName
