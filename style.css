@@ -15264,7 +15264,13 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-node.on-path:not(.mm-d0) { font-weight: 600; }
 .mm-node.is-sel { box-shadow: 0 0 0 2px var(--accent), 0 4px 14px var(--mm-shadow); }
 .mm-node.is-hit { background: var(--mm-here); }
-@media (hover: hover) { .mm-node:hover { box-shadow: 0 3px 12px var(--mm-shadow); } }
+/* 滑過：細框＋陰影。選取、目前位置、朗讀中的框在滑過時也要留著（原本被滑過的陰影蓋掉，滑鼠移開才看得到，2026-12-02 回報） */
+@media (hover: hover) {
+  .mm-node:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent), 0 3px 12px var(--mm-shadow); }
+  .mm-node.is-here:hover { box-shadow: 0 0 0 3px var(--mm-here), 0 3px 12px var(--mm-shadow); }
+  .mm-node.is-sel:hover { box-shadow: 0 0 0 2px var(--accent), 0 4px 14px var(--mm-shadow); }
+  .mm-node.is-speak:hover { box-shadow: 0 0 0 3px var(--accent), 0 3px 12px var(--mm-shadow); }
+}
 /* 滑過或鍵盤焦點：突顯從根到這一科的路徑（與子科），其餘淡化 */
 .mm-stage.is-tracing .mm-node:not(.is-trace) { opacity: .38; }
 .mm-stage.is-tracing .mm-edges path:not(.is-trace) { opacity: .15; }
@@ -15278,11 +15284,11 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   user-select: text; -webkit-user-select: text; white-space: pre-line;
 }
 .mm-leaf.no-sut .mm-sut, .mm-notext .mm-sut { display: none; }
-.mm-leaf.no-sut .mm-fold, .mm-notext .mm-fold { display: none; }
+.mm-leaf.no-sut .mm-fold, .mm-notext .mm-fold, .mm-leaf.is-short .mm-fold { display: none; }
 .mm-notext .mm-leaf { max-width: 15em; }
-/* 經文（.mm-s）與解釋（.mm-x）同一個文字區，一起折成三行；解釋另起、虛線隔開，字小一號 */
+/* 經文（.mm-s）與解釋（.mm-x）同一個文字區，一起折成三行；解釋另起、虛線隔開 */
 .mm-s:empty, .mm-nosut .mm-s { display: none; }
-.mm-x { display: none; font-size: 13px; color: var(--text-secondary); }
+.mm-x { display: none; color: var(--text-secondary); }
 .mm-explain .mm-x:not(:empty) { display: block; }
 .mm-explain:not(.mm-nosut) .mm-s:not(:empty) + .mm-x { margin-block-start: 6px; padding-block-start: 6px; border-block-start: 1px dashed color-mix(in srgb, var(--c) 45%, transparent); }
 .mm-explain .mm-leaf { max-width: 24em; }

@@ -79,7 +79,8 @@ describe('前端接線', () => {
   test('打開才抓、帶下一科行號；換資料清掉；抓到後重新置中', () => {
     assert.match(SRC, /if \(M\.explain && !M\.xtexts\.has\(key\)\) needX\.push\(id\);/);
     assert.match(SRC, /&explain=1&ends=\$\{part\.map\(l => M\.nextLine\.get/);
-    assert.match(SRC, /M\.xtexts\.clear\(\); M\.xpending\.clear\(\);\n    M\.nextLine = nextLines\(M\.N\);/);
+    assert.match(SRC, /M\.xtexts\.clear\(\); M\.xpending\.clear\(\);/);
+    assert.match(SRC, /    M\.nextLine = nextLines\(M\.N\);/);
     assert.match(SRC, /else if \(!M\.pending\.size && !M\.xpending\.size\) reaim\(\);/);
   });
   test('樣式：同一個文字區、折疊時只留經文、都關時收窄', () => {

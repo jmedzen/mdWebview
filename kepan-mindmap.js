@@ -14,6 +14,8 @@
  *   - 解釋（2026-12-02）：工具列「解釋」開關（大綱心智圖叫「整節」），預設關、科判與大綱各記各的（exp／oexp）。
  *     打開後末端科在經文下面接著顯示該科的講解：/api/kepan/sutra?explain=1&ends=…（ends＝同篇下一科的行號），
  *     lib/kepan.js explainAt() 跳過經文、略過「第 N 講」等非科判標題，最多 600 字。和經文在同一個文字區，折疊時只留經文。
+ *   - 顏色：每一層都分色（colorIndex：父色＋兄弟序號，第一個子科沿用父色）；文字不超過三行就不顯示折疊鈕。
+ *   - Esc：先收說明卡／⋯ 選單／搜尋字，否則離開心智圖（焦點不在圖裡也可以）。
  *   - 縮放：右側 ＋／− 鈕（中間的比例按一下回到 100%）、鍵盤 + − 0，以畫面中心縮放；也可 Ctrl＋滾輪、雙指。
  *     空白處雙擊（手機雙點）以點的位置為中心放大兩格（約 ×1.56），Shift＋雙擊縮小；拖曳後放開、捏合不算。
  *   - 預設直排（2026-12-02 起）；讀者按成橫排才記住。
@@ -255,8 +257,29 @@
     return zoomStep(zoomStep(s, dir), dir);
   }
 
+  /**
+   * 節點的顏色（--mm-c0…5 其中之一）：每一層都分色（2026-12-02 使用者要求；原本只有根下第一層分色，
+   * 一整支往下全同色，像法華經只有一支就整張一個顏色）。
+   * 規則：根的子科依序 0、1、2…；更深的科＝父科的顏色＋自己在兄弟中的序號（第一個子科沿用父色，看得出一路下來，
+   * 兄弟之間各不同色），六色循環。配色本身已過 AA（淺色深字、深色淺字兩組）。
+   * @param {{p:number,k:number[]}[]} N
+   * @param {number} rootId - 目前聚焦的根
+   * @param {number} id
+   * @returns {number} 0–5
+   */
+  function colorIndex(N, rootId, id) {
+    const chain = [];
+    for (let x = id; x !== rootId && x >= 0 && N[x]; x = N[x].p) chain.push(x);
+    let c = 0;
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const x = chain[i], par = N[x].p, k = par >= 0 && N[par] ? N[par].k.indexOf(x) : 0;
+      c = (c + Math.max(0, k)) % 6;
+    }
+    return c;
+  }
+
   const api = {
-    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep, TAP2_MS, TAP2_PX, isEmptyDoubleTap, tapZoom,
+    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep, colorIndex, TAP2_MS, TAP2_PX, isEmptyDoubleTap, tapZoom,
     isUnder, isOpen, visibleIds, layout, speakRange, speakNodeAt, descCount, initialRoot, mindmapShareUrl,
     outlineNodes, hereFromLine,
   };
@@ -369,6 +392,14 @@
     M.desc = descCount(M.N);
     M.texts.clear(); M.pending.clear(); M.folded.clear();
     M.xtexts.clear(); M.xpending.clear();
+    // 畫好的節點是依 id 快取的（M.els）：換資料後同一個 id 是另一科／另一節，舊的框（科判的經文框、展開圓點）
+    // 不能沿用，否則從科判講記換到只有大綱的文章會留著上一部的圖，甚至 render 中途出錯（2026-12-02 回報 v5.4.1 仍重現）
+    for (const e of M.els.values()) { e.d.remove(); if (e.tg) e.tg.remove(); }
+    M.els.clear(); M.pos = new Map(); M.size = null;
+    M.sel = 0; M.trace = null; M.aim = null; M.hits = []; M.hitIdx = -1; M.speak = 0;
+    clearTimeout(M.aimTimer);
+    const edges = $('mmEdges'); if (edges) edges.innerHTML = '';
+    const act = $('mmAct'); if (act) act.hidden = true;
     M.nextLine = nextLines(M.N);
   }
   /** 每一科在同一篇裡的下一科行號（解釋讀到那一行之前）；最後一科是 0（到檔尾） */
@@ -533,10 +564,7 @@
   const openFn = id => isOpen(M.N, id, st());
   function colorOf(id) {
     if (id === M.rootId) return 'var(--accent)';
-    let b = id;
-    while (M.N[b].p !== M.rootId && M.N[b].p >= 0) b = M.N[b].p;
-    const i = M.N[M.rootId].k.indexOf(b);
-    return `var(--mm-c${(i < 0 ? 0 : i) % 6})`;
+    return `var(--mm-c${colorIndex(M.N, M.rootId, id)})`;
   }
   function label(n) { return M.src === 'outline' ? n.t : K().shortTitle(n.t, n.k.length); }
 
@@ -624,6 +652,21 @@
         fb.title = f ? `展開全部${tx}` : `折疊${tx}`;
       }
     }
+    // 文字不超過三行就不需要折疊鈕（2026-12-02 使用者要求）：先一起量、再一起改 class，避免反覆排版。
+    // 經文與解釋都看得到時，折疊會藏起解釋，所以一定留著鈕。
+    const shortOf = [];
+    for (const id of ids) {
+      const n = N[id];
+      if (n.k.length || id === 0) continue;
+      const { d } = M.els.get(id);
+      if (d.classList.contains('no-sut')) continue;
+      const key = textKey(n), both = M.sutra && M.explain && M.texts.get(key) && M.xtexts.get(key);
+      const box = d.querySelector('.mm-sut');
+      const lh = parseFloat(getComputedStyle(box).lineHeight) || 22;
+      const full = M.vert ? box.scrollWidth : box.scrollHeight;
+      shortOf.push([d, !both && full <= lh * 3 + 12]);
+    }
+    for (const [d, short] of shortOf) d.classList.toggle('is-short', short);
     // 量尺寸、排版
     const size = new Map();
     for (const id of ids) { const { d } = M.els.get(id); size.set(id, { w: d.offsetWidth, h: d.offsetHeight }); }
@@ -892,7 +935,7 @@
     const box = $('mmAct');
     if (!id || !n) { box.hidden = true; return; }
     box.hidden = false;
-    $('mmActLbl').textContent = `${n.m} ${label(n)}`;
+    $('mmActLbl').textContent = n.m ? `${n.m} ${label(n)}` : label(n);
     $('mmFocus').hidden = !n.k.length || id === M.rootId;
     const tts = window.mdwTts, r = speakRange(M.N, id);
     $('mmSpeak').hidden = !(tts && tts.enabled() && r);
@@ -1262,8 +1305,7 @@
 
     // 鍵盤：↑↓ 同層、← 收起或回上層、→ 展開或進下層、Enter 閱讀、空白鍵 展開收起、[ ] 上一科／下一科、Esc 關閉
     M.el.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !$('mmIntro').hidden) { e.preventDefault(); showIntro(false); $('mmHelpBtn').focus(); return; }
-      if (e.key === 'Escape') { e.preventDefault(); if (!$('mmAct').hidden && document.activeElement !== $('mmSearch')) { M.sel = 0; $('mmAct').hidden = true; render(true); } else close(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); escape(); return; }
       const t = e.target;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.key === '[' || e.key === ']') { e.preventDefault(); step(e.key === '[' ? -1 : 1); return; }
@@ -1295,6 +1337,25 @@
     });
     window.addEventListener('resize', () => { if (M.on && !M.outline) render(true); });
   }
+
+  /**
+   * Esc：先收說明卡（焦點回「?」）；手機的「⋯」選單開著先收選單；搜尋框有字先清掉；否則離開心智圖，焦點回到打開前的位置。
+   * 焦點不在心智圖裡（例如點過空白畫布，焦點落在 body）也一樣，由 document 的 keydown 接住（2026-12-02 使用者要求）。
+   */
+  function escape() {
+    if (!$('mmIntro').hidden) { showIntro(false); $('mmHelpBtn').focus(); return; }
+    const more = $('mmMoreBtn'), bar = M.el.querySelector('.mm-bar');
+    if (more && bar && bar.classList.contains('is-more')) { more.click(); more.focus(); return; }
+    const q = $('mmSearch');
+    if (document.activeElement === q && q.value) { q.value = ''; search(''); return; }
+    close();
+  }
+  document.addEventListener('keydown', e => {
+    if (!M.on || e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+    if (M.el && M.el.contains(e.target)) return;   // 心智圖裡的由上面那一個處理
+    e.preventDefault();
+    escape();
+  });
 
   // ── 與朗讀同步 ──
   document.addEventListener('mdw:tts-state', e => {
