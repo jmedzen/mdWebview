@@ -69,6 +69,7 @@
     THEME: 'mdWebview-user-theme',
     FONT_SIZE: 'mdWebview-user-fontsize',
     TEXT_ALIGN: 'mdWebview-user-textalign',
+    HL_STYLE: 'mdWebview-user-hlstyle',
     LINE_HEIGHT: 'mdWebview-user-lineheight',
     MAX_WIDTH: 'mdWebview-user-maxwidth',
     // 桌面版閱讀寬度（每行字數段位 id，見 DESKTOP_WIDTH_PRESETS）。與手機分開存，
@@ -158,6 +159,7 @@
   const userFont = storage.get(STORAGE_KEYS.FONT_SIZE);
   const userTheme = storage.get(STORAGE_KEYS.THEME);
   const userAlign = storage.get(STORAGE_KEYS.TEXT_ALIGN);
+  const userHlStyle = storage.get(STORAGE_KEYS.HL_STYLE);
   const userLineHeight = storage.get(STORAGE_KEYS.LINE_HEIGHT);
   const userMaxWidth = storage.get(STORAGE_KEYS.MAX_WIDTH);
   const userMaxWidthDesktop = storage.get(STORAGE_KEYS.MAX_WIDTH_DESKTOP);
@@ -363,6 +365,7 @@
    * @property {number}       defaultFontSize   - 伺服器設定的預設字體大小（px），作為重置基準
    * @property {number}       fontSize          - 目前閱讀字體大小（px），使用者可調整
    * @property {string}       textAlign         - 文字對齊 ('justify'|'left')
+   * @property {string}       hlStyle           - 劃線樣式 ('line' 底線｜'fill' 整字高亮)
    * @property {string}       lineHeight        - 行高倍數字串 ('1.6'|'1.8'|'2.0')
    * @property {string}       maxWidth          - 閱讀區最大寬度：手機為 CSS 百分比 ('85%'…'100%')；
    *                                               桌面為每行字數段位 id ('cpl32'|'cpl40'|'cpl50'|'cpl64'|'full')
@@ -449,6 +452,7 @@
     defaultFontSize: appConfig.defaultFontSize ? parseInt(appConfig.defaultFontSize) : 16,
     fontSize: userFont ? parseInt(userFont) : (appConfig.defaultFontSize ? parseInt(appConfig.defaultFontSize) : 16),
     textAlign: userAlign || 'justify',
+    hlStyle: userHlStyle === 'fill' ? 'fill' : 'line',
     lineHeight: userLineHeight || '1.8',
     maxWidth: isMobile
       ? ((!userMaxWidth || userMaxWidth === '100%') ? '95%' : userMaxWidth)
@@ -831,6 +835,7 @@
     applyTheme(state.currentTheme, false);
     applyFontSize(state.fontSize, false);
     applyTextAlign(state.textAlign, false);
+    applyHighlightStyle(state.hlStyle, false);
     applyLineHeight(state.lineHeight, false);
     applyMaxWidth(state.maxWidth, false);
     applyAutoReadProgress(state.autoReadProgress, false);
@@ -9592,6 +9597,29 @@
     }
   }
 
+  /**
+   * 劃線樣式：'line' 在字下畫細線（預設）；'fill' 整個字塗淡色。只換 CSS（:root[data-hl-style]），
+   * 劃線資料與位置不變。
+   */
+  function applyHighlightStyle(style, saveToLocalStorage = true) {
+    style = style === 'fill' ? 'fill' : 'line';
+    state.hlStyle = style;
+    document.documentElement.setAttribute('data-hl-style', style);
+    const group = $('settingHlStyleGroup');
+    if (group) {
+      $$('.segment-btn', group).forEach(btn => {
+        const on = btn.getAttribute('data-value') === style;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    if (saveToLocalStorage) {
+      storage.set(STORAGE_KEYS.HL_STYLE, style);
+      // 使用者切換時：Safari／Firefox 換了 ::highlight 樣式後不一定重畫（啟動時不呼叫，§17b 還沒初始化）
+      nudgeHighlightRepaint();
+    }
+  }
+
   function applyLineHeight(lh, saveToLocalStorage = true) {
     if (!lh) lh = '1.8';
     state.lineHeight = lh;
@@ -14251,6 +14279,7 @@
           fontSize: state.fontSize || parseInt(storage.get(STORAGE_KEYS.FONT_SIZE), 10) || 16,
           textAlign: state.textAlign || storage.get(STORAGE_KEYS.TEXT_ALIGN) || 'justify',
           lineHeight: state.lineHeight || storage.get(STORAGE_KEYS.LINE_HEIGHT) || '1.8',
+          hlStyle: state.hlStyle === 'fill' ? 'fill' : 'line',
           // maxWidth：手機的百分比（或舊版 px 值），維持舊格式相容；maxWidthDesktop：桌面每行字數段位
           maxWidth: isMobileBrowser()
             ? (state.maxWidth || storage.get(STORAGE_KEYS.MAX_WIDTH) || '95%')
@@ -14396,6 +14425,9 @@
         }
         if (pref.textAlign && typeof pref.textAlign === 'string') {
           applyTextAlign(pref.textAlign, true);
+        }
+        if (pref.hlStyle === 'line' || pref.hlStyle === 'fill') {
+          applyHighlightStyle(pref.hlStyle, true);
         }
         if (pref.lineHeight && (typeof pref.lineHeight === 'string' || typeof pref.lineHeight === 'number')) {
           applyLineHeight(String(pref.lineHeight), true);
@@ -16168,6 +16200,13 @@
     if (textAlignGroup) {
       $$('.segment-btn', textAlignGroup).forEach(btn => {
         btn.addEventListener('click', () => applyTextAlign(btn.getAttribute('data-value')));
+      });
+    }
+
+    const hlStyleGroup = $('settingHlStyleGroup');
+    if (hlStyleGroup) {
+      $$('.segment-btn', hlStyleGroup).forEach(btn => {
+        btn.addEventListener('click', () => applyHighlightStyle(btn.getAttribute('data-value')));
       });
     }
 

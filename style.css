@@ -13174,6 +13174,35 @@ a.small-btn {
 ::highlight(mdw-hl-y) { text-decoration: underline 2px var(--hl-y); }
 ::highlight(mdw-hl-g) { text-decoration: underline 2px var(--hl-g); }
 ::highlight(mdw-hl-b) { text-decoration: underline 2px var(--hl-b); }
+/* 劃線樣式「整字高亮」（偏好設定 → 視覺排版 → 劃線樣式）：整個字塗淡色，像螢光筆；文字顏色不變。
+   底色用半透明，疊在引言區塊、朗讀跟讀底色上都看得到字。 */
+:root {
+  --hl-r-fill: rgba(214, 72, 52, 0.20);
+  --hl-y-fill: rgba(240, 196, 40, 0.38);
+  --hl-g-fill: rgba(72, 168, 64, 0.24);
+  --hl-b-fill: rgba(56, 128, 222, 0.22);
+}
+[data-theme="obsidian-dark"],
+[data-theme="solarized"],
+[data-theme="gruvbox"] {
+  --hl-r-fill: rgba(240, 138, 120, 0.30);
+  --hl-y-fill: rgba(233, 196, 106, 0.30);
+  --hl-g-fill: rgba(143, 207, 122, 0.26);
+  --hl-b-fill: rgba(134, 176, 240, 0.30);
+}
+:root[data-hl-style="fill"] ::highlight(mdw-hl-r) { text-decoration: none; background-color: var(--hl-r-fill); }
+:root[data-hl-style="fill"] ::highlight(mdw-hl-y) { text-decoration: none; background-color: var(--hl-y-fill); }
+:root[data-hl-style="fill"] ::highlight(mdw-hl-g) { text-decoration: none; background-color: var(--hl-g-fill); }
+:root[data-hl-style="fill"] ::highlight(mdw-hl-b) { text-decoration: none; background-color: var(--hl-b-fill); }
+/* 強制色彩（Windows 高對比）會吃掉底色：一律退回底線 */
+@media (forced-colors: active) {
+  :root[data-hl-style="fill"] ::highlight(mdw-hl-r),
+  :root[data-hl-style="fill"] ::highlight(mdw-hl-y),
+  :root[data-hl-style="fill"] ::highlight(mdw-hl-g),
+  :root[data-hl-style="fill"] ::highlight(mdw-hl-b) { text-decoration: underline 2px CanvasText; }
+}
+/* 書籤抽屜的劃線清單：色條跟著樣式變粗 */
+:root[data-hl-style="fill"] .library-hl-mark { border-bottom-width: 9px; border-radius: 2px; opacity: 0.6; transform: none; }
 /* 從書籤點開某處劃線時短暫標出位置 */
 ::highlight(mdw-hl-flash) { background-color: var(--search-active); }
 
