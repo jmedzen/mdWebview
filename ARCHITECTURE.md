@@ -78,6 +78,7 @@
 | `style.css` | 瀏覽器 | 全站樣式、八種配色、後台外觀（§31a–§31b 外框與總覽，§31e–§31f 為 v4.31.0 改版） |
 | `md-worker.js` | 瀏覽器 Web Worker | 前端備援的 Markdown 解析 |
 | `kepan-sidebar.js` | 瀏覽器 | 科判側欄（`window.MdwKepan`，見 §20） |
+| `kepan-mindmap.js` | 瀏覽器 | 科判整頁心智圖（`window.MdwMindmap`，見 §20） |
 | `tts-segment.js` | 瀏覽器＋Node 共用 | 朗讀的標準斷句、章節後備、選取吸附（純函式，`MdwTtsSegment`；見 §24） |
 | `highlights.js` | 瀏覽器＋Node 共用 | 劃重點的定位與合併規則（純函式，`MdwHighlights`；伺服器由 `lib/library-store.js` 引用） |
 | `library-sync.js` | 瀏覽器＋Node 共用 | 書籤與歷程的同步規則（last-write-wins＋墓碑，`MdwLibrarySync`） |
@@ -563,7 +564,7 @@ v4.5.0 起首頁不再有「每日訊息」彈窗，公告與推薦都直接放�
 
 1. **問候與日期**：依當地時間「早安／午安／晚安」，日期用中文數字，後面接目前節氣（`currentSolarTerm()`，21 世紀通式，可能差一天）。
 2. **蓮花、站名與每日經文**：經句有兩個來源，`collectDailyVerses()`（server.js）依序合併並以 `home.verseKey()`（去標點空白）去重：① 後台「推薦清單 → 每日經文」文字框（`settings.suggestList.dailyVerses`，一行一句：`經句｜出處｜路徑`；從未設定時用 `lib/home.js` 的 `DEFAULT_DAILY_VERSES`，清空就是沒有）；② 經句資料夾（`lib/sutra-quotes.js`，預設 `config.json` 旁的 `sutra-quote/`，可用環境變數 `SUTRA_QUOTE_DIR` 改），遞迴讀所有 `.md`，含全形「｜」的行才算（`home.parseQuoteMarkdown()`，半形 `|` 是表格不算），每 10 秒最多重掃一次、只重新解析 mtime/大小變了的檔。v4.11.0 起改由伺服器挑句：每 `settings.suggestList.dailyVerseRotateHours`（預設 6，1–168）小時換一句，時段從網站時區（後台時區；「自動」時用報表信時區，預設 Asia/Taipei）午夜起算（`home.verseSlot()`），用與清單長度互質的步長跳著走（`verseIndexForSlot()`），同一時段所有讀者同一句。`/api/suggest-list` 回 `verse`、`verseNextAt`，前端到時重抓（`scheduleHomeVerseRefresh()`）。經句有路徑就開該經，沒有就用經句在全文搜尋。兩個來源都沒有經句就不顯示。後台「每日經文」區塊用 `GET /api/admin/daily-verses` 顯示各來源筆數與狀態燈。
-3. **首頁搜尋（v4.7.0）**：經句下方一個大搜尋框。打字即時比對經名（`homeTitleMatches()`，從 `/api/tree` 攤平，去掉書名號與空白，多詞都要出現，經名開頭相符的排前面），最多六筆；最後一列與 Enter 是全文搜尋（`activateSearchPanel()`）。首頁按「/」直接聚焦。下面兩顆按鈕：「隨手翻一卷」（隨機開一部）、「瀏覽全部經目」（打開左側檔案瀏覽器）。
+3. **首頁搜尋（v4.7.0）**：經句下方一個大搜尋框。打字即時比對經名（`homeTitleMatches()`，從 `/api/tree` 攤平，去掉書名號與空白，多詞都要出現，經名開頭相符的排前面），最多六筆；最後一列與 Enter 是全文搜尋（`activateSearchPanel()`）。首頁按「/」直接聚焦。下面一排按鈕依序為：「聽經」（開聽經目錄）、「繼續聽」（接著上次聽到的地方）、「隨手翻一卷」（隨機開一部）、「瀏覽全部經目」（打開左側檔案瀏覽器）；前兩顆只在有朗讀時才顯示。
 4. **我的書架（v4.7.0）**：`recentFiles` 前八篇（略過辭典條目）立在一塊木板上：書脊直書經名（`bookSlipTitle()` 取書名號內經名），書衣是傳統顏色（磁青、栗殼、黛綠、赭石、墨灰，各混兩成主題色），高矮厚薄依路徑固定（`bookTone()`／`bookSize()`），最後一本斜靠；已讀比例從下往上加深，最近讀的那本插著絲帶。指到（或 Tab 到）哪本就抽出來，右側說明（`renderHomeShelfInfo()`）跟著換；點書脊直接打開。手機上說明在上、書架在下。沒有紀錄時整塊隱藏。
 5. **公告**（v4.8.2 改版）：圓角卡片、左側主題色細邊；標題列「公告」＋更新日期＋✕。公告文字一行一則，行首手打的「* 」「- 」「• 」會去掉，改由樣式畫小圓點；只有一則時當一般段落。預設先列幾則由後台「首頁公告 → 預設顯示則數」決定（`settings.announcementCollapsedCount`，預設 3，0 = 全部顯示；改這個不會更新 `announcementUpdatedAt`，已收起的讀者不會被重新打擾）；超過的項目被標上 `is-extra`，收合時由 CSS 隱藏，並出現「展開全部 N 則」。按 ✕ 收起後，同一則公告不再出現，直到公告文字或更新時間改變。
 6. **每日一詞**（附釋義摘要，`lib/home.js` `readDictExcerpt()` 依 section index 位元組位置讀前 4KB）與**今日推薦**（站長推薦／本週熱門，附人次）左右兩欄；手機上下排。
@@ -820,6 +821,8 @@ flowchart TD
 | `lib/share-quotes.js` | 選字製作的早安圖（選句）純函式：到原檔核對選取的字（只比 `\p{L}\p{N}`、簡繁 fold）、卡片文字一律取自原檔、代號產生 | `MAX_CHARS`, `MIN_CHARS`, `MAX_INPUT_CHARS`, `QUOTA_PER_HOUR`, `QUOTA_PER_DAY`, `ID_RE`, `cleanMarkdownLine`, `buildKey`, `cardLength`, `tidyCardText`, `locate`, `extractQuote`, `textKey` |
 | `lib/share-qr.js` | 早安圖 QR 碼的短網址：`/V<7碼><版型>`（每日經句）、`/Q<7碼><版型>`（經文選句），全大寫英數以縮小 QR 密度；掃描後 302 轉到原文那一行並記 `qrScan` | `CODE_LEN`, `shortCode`, `qrUrl`, `parseQrPath`, `findLine`, `candidateFiles`, `locateVerse`, `fileUrl` |
 | `lib/share-link.js` | 經文某一行的短分享連結：`/F<14碼>[L<行>]`，14 碼 = 經文路徑（NFC）的 53 位元 cyrb53 雜湊（小寫十六進位），整條只有英數字，貼進 LINE、Google Chat 都不會斷；伺服器用經文清單反查，無需資料庫。雜湊必須與 `app.js` 的 `shareHash53()` 逐字相同 | `hash53`, `pathCode`, `parsePath`, `indexFor`, `resolve` |
+| `lib/folder-overview.js` | 資料夾總覽（沒有手作總目錄的資料夾自動列出經目，`/?dir=`，app.js §17e）：資料夾短連結 `/D<14碼>`（與 `/F` 同一套雜湊，用經文清單推出所有資料夾反查）、手作總目錄檔名判斷、檔名拆編號、右側預覽摘要。`isIndexName`／`parseName` 必須與 app.js `folderIndexName()`／`folderParseName()` 逐字相同（測試對照） | `parseDirPath`, `dirCode`, `resolveDir`, `isIndexName`, `parseName`, `parseBrief` |
+| `lib/folder-card.js` | 分享資料夾的圖：`/api/folder-card.jpg?dir=&size=og\|portrait`（1200×630 連結預覽、1080×1350 目錄卡片含 QR），用早安圖同一套 @napi-rs/canvas 與字型 | `render`, `draw`, `available` |
 | `lib/share-card-draw.js` | 早安圖真正畫圖的那一段（v4.24.0）：背景圖解碼快取、`bg` 變體縮圖（第一次用到就縮成剛好蓋滿 1620×2025 存到 `bgDir`，重開機後沿用）、畫圖＋JPEG 編碼。給 Worker 與主執行緒備援共用 | `createDrawer`, `bgVariantSize`, `bgVariantName`, `writeAtomic`, `lruGet`, `lruSet` |
 | `lib/share-card-render-worker.js` | 早安圖的畫圖工作執行緒（v4.24.0）：`ShareCard.draw` 是同步的，8 張壓在主執行緒會讓全站卡 0.4–1.6 秒，搬到這裡後主執行緒只收發訊息；v4.30.0 起 Worker 是按需開的執行緒池（`SHARE_CARD_WORKERS`，預設可用核心數 − 1、上限 4，Docker 有 CPU 限制時跟著縮），8 張預覽可多條並行；每條各留一份背景圖解碼快取（約 100MB） | （Worker 入口，無具名導出） |
 | `lib/share-card-server.js` | 早安圖伺服器端：`pic-card/` 背景圖庫遞迴掃描（每分鐘最多重掃一次）、依「經句＋日期」雜湊挑圖、`@napi-rs/canvas` 延遲載入（失敗＝不能畫，回 503）、字型註冊、成品磁碟快取與 Worker 管理 | `picDir`, `fontDirs`, `listPics`, `describePics`, `readImageSize`, `pickPic`, `resolvePic`, `isRealPicPath`, `available`, `status`, `render`, `cacheDir`, `cacheStatus`, `shutdown`, `decodeCount` |
@@ -829,7 +832,7 @@ flowchart TD
 | `lib/listen-catalog.js` | 聽經目錄（§25）：經目的驗證與存檔（`config.settings.listenCatalog`）、品卷偵測、錨點對位、`/api/listen/catalog` 與 `/api/admin/listen/*` | `init`, `isListenRoute`, `handle`, `publicCatalog`, `adminCatalog`, `detect`, `catalogFiles` |
 | `lib/tts-lexicon.js` | 朗讀讀音字典：自訂字典 `tts-lexicon.txt` 的讀取、熱重載與儲存；疊上內建佛經讀音表 `tts-lexicon-buddhist.txt`（詞）與罕見字讀音表 `tts-lexicon-rare.txt`（逐字 `charMap`，§26），兩表同一個開關 `settings.tts.builtinLexicon` | `entries`, `charMap`, `version`, `describe`, `save` |
 | `lib/tts-segment-worker.js` | ≥ 1 MB 的檔案在 Worker 裡斷句（一次一個、做完即結束） | （Worker 進入點） |
-| `lib/kepan.js` | 從講記標題抽取科判樹（v4.20.0）：依「甲乙…→子丑…→天地玄黃…」字序判層級（**不看 `#` 數**）、一行多層拆段、跨卷重述同一科不重建、字序重複用字與「巳／己」誤植以「編號能否接續」判定；frontmatter `round`／`kepan` 分講輪與合輯、各輪另講對照、章節式標題（v4.25.0）；v4.30.0 起動態科判也掃不帶 `#` 的純文字干支行（`parseHeadingSegments(line, { plain: true })`）；依資料夾（檔案數＋最新 mtime）快取 | `LEVELS`, `MIN_NODES`, `MIN_NODES_FORCED`, `MIN_NODES_SINGLE`, `parseChapterHeading`, `usesChapters`, `buildChapterTree`, `pickScopeDepth`, `kepanFlag`, `groupFiles`, `linkRounds`, `topicOfTitle`, `bookOfTitle`, `roundTopic`, `describeRounds`, `buildFolder`, `cnNum`, `parseHeadingSegments`, `orderFiles`, `buildKepanTree`, `toClientPayload`, `getKepanForFile`, `clearKepanCache` |
+| `lib/kepan.js` | 從講記標題抽取科判樹（v4.20.0）：依「甲乙…→子丑…→天地玄黃…」字序判層級（**不看 `#` 數**）、一行多層拆段、跨卷重述同一科不重建、字序重複用字與「巳／己」誤植以「編號能否接續」判定；frontmatter `round`／`kepan` 分講輪與合輯、各輪另講對照、章節式標題（v4.25.0）；v4.30.0 起動態科判也掃不帶 `#` 的純文字干支行（`parseHeadingSegments(line, { plain: true })`）；沒有總目錄與 round 的全集資料夾（演培法師、印順法師、太虛大師全書…）依 CBETA 檔頭 No. 或「甲一重新開始」切成各部作品、各自成樹（`splitWorks`），黏在同一行沒空白的多層科判（「甲一　序分乙一　通序」）也拆開（`splitGlued`）；依資料夾（檔案數＋最新 mtime）快取 | `LEVELS`, `MIN_NODES`, `MIN_NODES_FORCED`, `MIN_NODES_SINGLE`, `parseChapterHeading`, `usesChapters`, `buildChapterTree`, `pickScopeDepth`, `kepanFlag`, `groupFiles`, `splitWorks`, `cbetaWorkId`, `linkRounds`, `topicOfTitle`, `bookOfTitle`, `roundTopic`, `describeRounds`, `buildFolder`, `cnNum`, `parseHeadingSegments`, `orderFiles`, `buildKepanTree`, `toClientPayload`, `getKepanForFile`, `clearKepanCache` |
 
 
 ### 8.2 server.js 段落分區表（Section Map）
@@ -876,6 +879,7 @@ flowchart TD
 | `/api/render` | GET | `handleRender()` | ❌ | 經文渲染 API（小型檔案完整渲染並提取 Meta） |
 | `/api/section-index` | GET | `handleSectionIndex()` | ❌ | 大型經論與辭典章節分塊 Metadata (.bin 磁碟快取) |
 | `/api/kepan` | GET | `handleKepan()` | ❌ | 講記所在資料夾的科判樹（精簡格式、gzip、ETag）；非科判資料夾回 `{ kepan: null }` |
+| `/api/kepan/sutra` | GET | `handleKepanSutra()` | ❌ | 心智圖末端科的經文：`path`＋`lines`（科判標題行號，逗號分隔，最多 300），回 `{ texts: { 行號: 經文 } }`；抽取規則 `lib/kepan.js sutraAt()` |
 | `/api/render-chunk` | GET | `handleRenderChunk()` | ❌ | 大型經論特定分塊動態渲染（Worker 調度） |
 | `/api/search` | GET | `handleSearch()` | ❌ | Bigram 全文倒排檢索（支援 variants 字組比對、mode=strict\|loose 寬鬆模式與鄰近過濾） |
 | `/api/search-file` | GET | `handleSearchFile()` | ❌ | 單一經論檔案內文檢索（虛擬化模式的頁內搜尋） |
@@ -900,6 +904,8 @@ flowchart TD
 | `/api/admin/share-card` | GET | `handleAdminShareCard()` | ✅ | 圖庫張數與位置、畫圖套件與字型狀態；`?pics=1` 另附 `gallery`（每張圖的大小、寬高、修改時間、可用與否 `problem`，以及被略過的檔案 `skipped`），`&rescan=1` 先立刻重掃圖庫（平常最多每分鐘一次） |
 | `/V<7碼><版型>`、`/Q<7碼><版型>` | GET | `handleShareQrRedirect()` | ❌ | 早安圖 QR 碼的短網址（大小寫通用）：記 `qrScan`，302 轉到原文那一行；找不到回首頁（v4.18.0） |
 | `/F<14碼>[L<行>]` | GET／HEAD | `handleShortFileRedirect()` | ❌ | 經文某一行的短分享連結（選字分享、頁首「連結」鈕、點行號複製都用它）：反查路徑後 302 轉到 `/?file=…&line=…`；找不到（改名、刪除）回首頁。辭典與帶 `q` 參數的頁面仍用純 ASCII 的長連結 `?file=` |
+| `/D<14碼>` | GET／HEAD | `handleShortDirRedirect()` | ❌ | 資料夾短分享連結：反查資料夾後 302 轉到 `/?dir=…`（首頁 HTML，og 換成資料夾名、前幾部經名、`/api/folder-card.jpg`）；找不到回首頁 |
+| `/api/file-brief?path=` | GET | `handleFileBrief()` | ❌ | 資料夾總覽右側預覽：譯者、卷數、前 12 個標題（含行號）、開頭一段、字數；超過 8 MB 只讀前 2 MB |
 | `/api/share-card/quote` | POST | `handleCreateShareQuote()` | 登入 | 選字製作早安圖：`{path, line, text}` → 伺服器核對原文、建立選句 `{quote}`（v4.17.0） |
 | `/api/share-card/quote` | GET | `handleGetShareQuote()` | ❌ | `?id=` 選句內容（已隱藏回 404） |
 | `/api/admin/share-quotes` | GET | `handleAdminShareQuotes()` | ✅ | 選句清單（最新 50 筆，`q`、`offset`） |
@@ -1853,6 +1859,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **審計第一批**（v4.27.7）：≥1 MB 講記走虛擬捲動時也接上科判（`tryOpenVirtualFile()` 呼叫 `onDocumentRendered`，新掛片段經 `onChunkMounted` 改繪標題；定位用 `window.mdwVirtualTopLine`／`mdwScrollToLine`）。地標列路徑預設只留最後幾層（`pathKeep()`：手機 2、桌機 3），前面收成「⋯ 上 N 層」可展開，偏好存 `mdw-kepan-path-open`。範圍選單依上層分組（`scopeOptions()`，`<optgroup>`）。測試 `tests/test-kepan-ux-batch1.test.js`。
 - **審計第二批**（v4.27.8）：同一部經裡沒有科判標題的篇，`buildFolder()` 給 `{ none, dir, title, others }`，`/api/kepan` 以 `{ kepan: null, nearby }` 回傳；側欄 `setTabMode('none')` 同時留「大綱」「科判」分頁，科判分頁列出本經有科判的講次（`#kepanNone`）。範圍不再叫「地」（搜尋「目前範圍內 N」、選單提示「切換科判範圍」）。講次按鈕 `roundPickerLabel()`：一段內容一行「講次 … 共 N 講」，多段內容分「內容」「講次」兩行。測試 `tests/test-kepan-ux-batch2.test.js`。
 - **審計第三批**（v4.27.9）：第一次讀到某部科判系列時從「檔案」分頁自動換到「科判」（`mdw-kepan-seen`，搜尋分頁不搶）；觸控時＋／−可按範圍放大；樹頂一次性操作提示（`#kepanHint`，`mdw-kepan-hint-done`）；「另講」改「其他講次：」，樹上有對照的科加小點；顯示時以 `shortTitle()` 拿掉「(分N科)」；拿掉側欄重複的「科判」標題；開檔後第一次定位不提示「已進入」；鍵盤 `[` `]` 前一科／後一科；搜尋結果層數改小字。進度仍只寫百分比（師父先前決定），滑過說明是全部幾科中的位置。測試 `tests/test-kepan-ux-batch3.test.js`。
+- **整頁心智圖**（`kepan-mindmap.js`）：側欄搜尋框旁、地標列的「心智圖」鈕或鍵盤 M 打開全螢幕對話框。資料就是側欄已載入的樹（`MdwKepan._state`），不存檔。預設 3 層（手機 2 層）＋目前閱讀路徑；一次最多畫 `MAX_VISIBLE` 800 科，超過 `BIG_TREE` 3,000 科的樹從目前所在那一段（`scopeDepth`）開始。節點是 HTML、連線是 SVG，`layout()` 非遞迴（四十層不爆堆疊）。末端科附經文（`/api/kepan/sutra`，畫到才抓，每批 120 科；規則：`>` 引言 → 連續粗體行 → 標題下第一段，遇標題停），預設全文、框內鈕折成三行。單擊選取（動作列：閱讀此科／聚焦此科／標為已讀／分享），雙擊有子科者展開收起、末端科直接閱讀；展開收起後「這一科＋子科」整塊置中。滑鼠滑過或鍵盤移動時突顯根到該科的路徑。橫排／直排（`.mm-vert`，由上往下、同層由右往左，`writing-mode: vertical-rl`）、經文開關存 `localStorage mdw-mindmap-v1`。與正文同步：側欄 `setHere()` 發 `mdw:kepan-here`，末端科停留 `READ_DWELL_MS` 4 秒記為讀過（只存本機 `mdw-kepan-read-v1`，鍵＝檔名｜科判字｜科名），上層顯示「讀過／共幾科」。導覽「上一科／下一科」（`[` `]`）依閱讀順序走。圖大於畫面時右下（手機右上）有縮圖。分享某科：短連結結尾加 `M`（`/F碼L行M` → `&mm=1`，`lib/share-link.js parsePath()` 的 `mindmap`），開頁後 `mdw:kepan-ready` 時自動打開。另有「文字大綱」巢狀清單給螢幕閱讀器。測試 `tests/test-kepan-mindmap.test.js`。
 - **測試**：`tests/test-kepan.test.js`（抽取規則、資料夾快取、`/api/kepan` 端對端、側欄純函式、接線靜態檢查）、`tests/test-kepan-rounds.test.js`（講輪分組、kepan 開關、另講對照、章節式標題、前端講輪函式）。
 
 ---

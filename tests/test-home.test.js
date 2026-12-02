@@ -248,6 +248,13 @@ describe('首頁：搜尋與書架', () => {
     assert.equal(h.homeSearchKey('ＲＵ'), 'ru');
   });
 
+  test('首頁四顆按鈕順序：聽經、繼續聽、隨手翻一卷、全部經目', () => {
+    const quick = indexHtml.match(/<div class="home-quick">([\s\S]*?)<\/div>/);
+    assert.ok(quick, '缺少 .home-quick');
+    const ids = [...quick[1].matchAll(/<button[^>]*\sid="(\w+)"/g)].map(m => m[1]);
+    assert.deepEqual(ids, ['homeListen', 'homeResume', 'homeRandom', 'homeBrowse']);
+  });
+
   test('首頁有搜尋框、隨手翻一卷、我的書架', () => {
     for (const id of ['homeSearch', 'homeSearchInput', 'homeSearchResults', 'homeRandom', 'homeBrowse', 'homeShelf']) {
       assert.ok(indexHtml.includes(`id="${id}"`), `缺少 #${id}`);

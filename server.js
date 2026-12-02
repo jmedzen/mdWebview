@@ -102,6 +102,8 @@ const ShareCard = require('./share-card.js');
 const shareQuotes = require('./lib/share-quotes');
 const shareQr = require('./lib/share-qr');
 const shareLink = require('./lib/share-link');
+const folderOverview = require('./lib/folder-overview');
+const folderCard = require('./lib/folder-card');
 const ssrGuard = require('./lib/ssr-guard');
 const shareStats = require('./lib/share-stats');
 const tts = require('./lib/tts');
@@ -1388,6 +1390,37 @@ async function handleKepan(req, res, query) {
   } catch (err) {
     Logger.warn('Kepan', `科判樹建立失敗：${r.relPath}：${err.message}`, req);
     return sendJSON(res, 500, { error: 'Failed to build kepan tree' });
+  }
+}
+
+/**
+ * 科判心智圖末端科的經文（GET /api/kepan/sutra?path=...&lines=12,40,...）。
+ * lines 是該篇科判標題的行號（與 /api/kepan 的行號相同，含 frontmatter），一次最多 KEPAN_SUTRA_MAX_LINES 個。
+ * 回傳 `{ texts: { 行號: 經文 } }`，抽取規則見 lib/kepan.js sutraAt()。
+ * 檔案權限與 /api/kepan 相同：只限主經庫、不可經符號連結逃出根目錄。
+ */
+const KEPAN_SUTRA_MAX_LINES = 300;
+async function handleKepanSutra(req, res, query) {
+  const r = resolveMdPath(query.path);
+  if (!r) return sendJSON(res, 404, { error: 'File not found' });
+  if (path.resolve(r.root) !== path.resolve(getMdRoot())) return sendJSON(res, 200, { texts: {} });
+  const nums = String(query.lines || '').split(',').map(x => Number(x)).filter(n => Number.isInteger(n) && n > 0);
+  if (!nums.length || nums.length > KEPAN_SUTRA_MAX_LINES) return sendJSON(res, 400, { error: 'Bad lines' });
+  try {
+    if (!(await isRealPathWithinRoot(r.root, r.resolved))) return sendJSON(res, 403, { error: 'Access denied' });
+    const text = await fs.promises.readFile(r.resolved, 'utf8');
+    const lines = text.split(/\r?\n/);
+    const texts = {};
+    for (const n of nums) if (n <= lines.length) texts[n] = kepan.sutraAt(lines, n);
+    const body = JSON.stringify({ texts });
+    return sendCompressed(req, res, 200, Object.assign({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    }, SECURITY_HEADERS), Buffer.from(body, 'utf-8'));
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return sendJSON(res, 404, { error: 'File not found' });
+    Logger.warn('Kepan', `經文擷取失敗：${r.relPath}：${err.message}`, req);
+    return sendJSON(res, 500, { error: 'Failed to read sutra text' });
   }
 }
 
@@ -4755,7 +4788,7 @@ async function handleShortFileRedirect(req, res, parsed) {
     const files = await listMdFilesForQr();
     found = shareLink.resolve(files, parsed.code);
     if (found) {
-      location = shareQr.fileUrl(found.path, parsed.line);
+      location = shareQr.fileUrl(found.path, parsed.line) + (parsed.mindmap ? '&mm=1' : parsed.outlineMap ? '&mm=2' : '');
       if (found.ambiguous) Logger.warn('ShareLink', `Short link code ${parsed.code} matches several files; using ${found.path}`, req);
     }
   } catch (err) {
@@ -4766,6 +4799,144 @@ async function handleShortFileRedirect(req, res, parsed) {
   }
   res.writeHead(302, Object.assign({ Location: location, 'Cache-Control': 'no-store' }, SECURITY_HEADERS));
   res.end();
+}
+
+// ── 資料夾總覽與分享整個資料夾（lib/folder-overview.js、lib/folder-card.js） ──────────
+/** 資料夾路徑正規化（去頭尾斜線、空段、NFC）；有 ..、隱藏段或 \0 回 null。 */
+function normalizeDirParam(dir) {
+  const d = String(dir || '').replace(/\\/g, '/').split('/').map(s => s.trim()).filter(Boolean).join('/').normalize('NFC');
+  if (!d || d.includes('\0') || d.split('/').some(s => s === '..' || s.startsWith('.'))) return null;
+  return d;
+}
+
+/** 資料夾裡（含子資料夾）的經文，依路徑排序；資料夾不存在回空陣列。 */
+async function listDirFiles(dir) {
+  const files = await listMdFilesForQr();
+  const prefix = dir + '/';
+  return files.filter(f => f && f.relPath && String(f.relPath).normalize('NFC').startsWith(prefix))
+    .map(f => String(f.relPath).normalize('NFC')).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+}
+
+/** 卡片與預覽用的資料夾摘要。 */
+async function folderSummary(dir) {
+  const paths = await listDirFiles(dir);
+  if (!paths.length) return null;
+  const segs = dir.split('/');
+  const strip = s => s.replace(/^[0-9A-Z]+-?(?=\S)/, '') || s;
+  const items = paths.slice(0, 16).map(p => folderOverview.parseName(p.split('/').pop()));
+  return { name: strip(segs[segs.length - 1]), parent: segs.length > 1 ? strip(segs[segs.length - 2]) : '', count: paths.length, items };
+}
+
+/**
+ * GET /D<14 碼>：分享整個資料夾的短連結。用經文清單推出所有資料夾反查，302 到 /?dir=…；
+ * 找不到（改名、刪除）回首頁。和 /F 一樣用 302。
+ */
+async function handleShortDirRedirect(req, res, parsed) {
+  let location = '/';
+  let dir = null;
+  try {
+    dir = folderOverview.resolveDir(await listMdFilesForQr(), parsed.code);
+    if (dir) location = `/?dir=${encodeURIComponent(dir)}`;
+  } catch (err) {
+    Logger.warn('ShareLink', `Folder short link lookup failed: ${err && err.message ? err.message : err}`, req);
+  }
+  if (req.method === 'GET') Logger.info('ShareLink', `Folder short link ${parsed.code} -> ${dir || 'home (not found)'}`, req, { dir, code: parsed.code });
+  res.writeHead(302, Object.assign({ Location: location, 'Cache-Control': 'no-store' }, SECURITY_HEADERS));
+  res.end();
+}
+
+/** /?dir=…：首頁 HTML，og 換成這個資料夾（標題、前幾部經名、資料夾預覽圖）。讀者與爬蟲同一份。 */
+async function handleDirShareLink(req, res, query) {
+  const dir = normalizeDirParam(query.dir);
+  let og = null;
+  try {
+    const sum = dir && await folderSummary(dir);
+    if (sum) {
+      const baseUrl = getBaseUrl(req, config.settings.siteUrl);
+      const site = config.settings.siteName || 'mdWebview';
+      const titles = sum.items.slice(0, 6).map(i => i.title).join('、');
+      og = {
+        title: `${sum.name}（共 ${sum.count} 部）— ${site}`,
+        desc: `${titles}${sum.count > 6 ? '……' : ''}`,
+        img: folderCard.available() ? `${baseUrl}/api/folder-card.jpg?dir=${encodeURIComponent(dir)}` : `${baseUrl}/og-preview.png`,
+        url: `${baseUrl}/?dir=${encodeURIComponent(dir)}`
+      };
+      if (req.method === 'GET') Logger.info('ShareLink', `Access folder: "${dir}"`, req, { dir, isBot: isCrawlerRequest(req, query) });
+    }
+  } catch (err) {
+    Logger.warn('ShareLink', `Folder share page failed: ${err && err.message ? err.message : err}`, req);
+  }
+  return sendIndexWithShareOg(req, res, og);
+}
+
+/** GET /api/folder-card.jpg?dir=…&size=og|portrait：資料夾預覽圖／目錄卡片。 */
+async function handleFolderCard(req, res, query) {
+  const dir = normalizeDirParam(query.dir);
+  if (!dir) return sendJSON(res, 400, { error: 'Missing dir' });
+  if (!folderCard.available()) return sendJSON(res, 503, { error: '伺服器不能畫圖' });
+  try {
+    const sum = await folderSummary(dir);
+    if (!sum) return sendJSON(res, 404, { error: 'Folder not found' });
+    const baseUrl = getBaseUrl(req, config.settings.siteUrl);
+    const buf = await folderCard.render({
+      size: query.size, ...sum,
+      url: `${baseUrl}/D${folderOverview.dirCode(dir)}`,
+      siteName: config.settings.siteName || 'mdWebview'
+    });
+    res.writeHead(200, Object.assign({
+      'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=600'
+    }, SECURITY_HEADERS));
+    return res.end(req.method === 'HEAD' ? undefined : buf);
+  } catch (err) {
+    Logger.error('FolderCard', `Folder card failed for "${dir}": ${err && err.message ? err.message : err}`, req);
+    return sendJSON(res, 500, { error: 'Render failed' });
+  }
+}
+
+const briefCache = new Map();
+const BRIEF_CACHE_MAX = 300;
+const BRIEF_FULL_SCAN_BYTES = 8 * 1024 * 1024; // 更大的檔只讀前 2 MB（卷數改成「至少」）
+
+/** GET /api/file-brief?path=…：資料夾總覽右側預覽（譯者、卷數、前幾個標題、開頭一段）。 */
+async function handleFileBrief(req, res, query) {
+  const r = resolveMdPath(query.path);
+  if (!r || String(query.path || '').startsWith('dict:')) return sendJSON(res, 404, { error: 'File not found' });
+  try {
+    if (!(await isRealPathWithinRoot(r.root, r.resolved))) return sendJSON(res, 403, { error: 'Access denied' });
+    const st = await fs.promises.stat(r.resolved);
+    const key = `${r.resolved}|${st.size}|${st.mtimeMs}`;
+    let brief = briefCache.get(key);
+    if (!brief) {
+      let text;
+      let partial = false;
+      if (st.size > BRIEF_FULL_SCAN_BYTES) {
+        const fh = await fs.promises.open(r.resolved, 'r');
+        try {
+          const buf = Buffer.alloc(2 * 1024 * 1024);
+          const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+          text = buf.slice(0, bytesRead).toString('utf-8');
+        } finally { await fh.close(); }
+        partial = true;
+      } else {
+        text = await fs.promises.readFile(r.resolved, 'utf-8');
+      }
+      brief = folderOverview.parseBrief(text);
+      if (partial) { brief.partial = true; delete brief.chars; }
+      briefCache.set(key, brief);
+      while (briefCache.size > BRIEF_CACHE_MAX) briefCache.delete(briefCache.keys().next().value);
+    }
+    const etag = `W/"${st.size}-${st.mtimeMs}-brief"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, Object.assign({ ETag: etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
+      return res.end();
+    }
+    res.writeHead(200, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', ETag: etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
+    return res.end(JSON.stringify({ path: r.relPath, size: st.size, ...brief }));
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return sendJSON(res, 404, { error: 'File not found' });
+    Logger.error('FileBrief', `Brief failed for "${query.path}": ${err && err.message ? err.message : err}`, req);
+    return sendJSON(res, 500, { error: 'Failed' });
+  }
 }
 
 /** 首頁 HTML，og／twitter 標籤換成早安圖（og 為 null 時原樣送出）。 */
@@ -5805,6 +5976,8 @@ const server = http.createServer((req, res) => {
     if (qrPath) return handleShareQrRedirect(req, res, qrPath);
     const shortFile = shareLink.parsePath(pathname);
     if (shortFile) return handleShortFileRedirect(req, res, shortFile);
+    const shortDir = folderOverview.parseDirPath(pathname);
+    if (shortDir) return handleShortDirRedirect(req, res, shortDir);
   }
 
   // Log share link access if present, and handle Crawler Dynamic SSR for Homepage or Specific Markdown File
@@ -5812,6 +5985,10 @@ const server = http.createServer((req, res) => {
     // 每日經句分享連結：換成這一句的 og:image（早安圖），一般讀者與爬蟲都一樣
     if (query.verse && !query.file && (req.method === 'GET' || req.method === 'HEAD')) {
       return handleVerseShareLink(req, res, query);
+    }
+    // 分享整個資料夾 /?dir=…：預覽圖換成資料夾卡（讀者與爬蟲同一份）
+    if (query.dir && !query.file && (req.method === 'GET' || req.method === 'HEAD')) {
+      return handleDirShareLink(req, res, query);
     }
     // 選句分享連結（?file=&line=&quote=）：預覽圖換成那張早安圖，爬蟲也拿這一份
     if (query.quote && query.file && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -5894,11 +6071,20 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/render' && req.method === 'GET') {
     return handleRender(req, res, query);
   }
+  if (pathname === '/api/file-brief' && req.method === 'GET') {
+    return handleFileBrief(req, res, query);
+  }
+  if (pathname === '/api/folder-card.jpg' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return handleFolderCard(req, res, query);
+  }
   if (pathname === '/api/section-index' && req.method === 'GET') {
     return handleSectionIndex(req, res, query);
   }
   if (pathname === '/api/kepan' && req.method === 'GET') {
     return handleKepan(req, res, query);
+  }
+  if (pathname === '/api/kepan/sutra' && req.method === 'GET') {
+    return handleKepanSutra(req, res, query);
   }
   if (pathname === '/api/render-chunk' && req.method === 'GET') {
     return handleRenderChunk(req, res, query);
