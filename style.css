@@ -15276,6 +15276,15 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   background: color-mix(in srgb, var(--bg-secondary) 92%, transparent); box-shadow: 0 4px 14px var(--mm-shadow); cursor: crosshair; touch-action: none;
 }
 .mm-mini[hidden] { display: none; }
+/* 縮放：右側直立的 ＋／比例／−，貼畫面右緣、垂直置中（不擋縮圖、動作列、手機的朗讀浮條） */
+.mm-zoom {
+  position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); z-index: 1;
+  flex-direction: column; background: var(--bg-secondary); box-shadow: 0 4px 14px var(--mm-shadow); font-family: var(--mm-ui);
+}
+.mm-zoom .mm-btn { width: 40px; min-width: 40px; padding: 0; font-size: 20px; line-height: 1; }
+.mm-zoom .mm-zpct { font-size: 12px; min-height: 28px; color: var(--text-secondary); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: 0; }
+.mm-zoom .mm-btn:first-child { border-radius: 8px 8px 0 0; }
+.mm-zoom .mm-btn:last-child { border-radius: 0 0 8px 8px; }
 /* 點一科後出現的動作列 */
 .mm-act {
   position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
@@ -15333,11 +15342,13 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-leaf { max-width: 13em; }
   .mm-hint { display: none; }
   .mm-mini { width: 120px; height: 80px; }
+  .mm-zoom { right: calc(8px + env(safe-area-inset-right, 0px)); }
   .kepan-mm-btn span { display: none; }
 }
 /* 手指操作：工具列、動作列每顆至少 44×44 */
 @media (pointer: coarse) {
   .mm-btn, .mm-search, .mm-crumb button { min-height: 44px; min-width: 44px; }
+  .mm-zoom .mm-btn { width: 44px; min-width: 44px; }
   .mm-ol-x { min-width: 44px; min-height: 44px; }
   .mm-ol-row { min-height: 44px; }
   .mm-ol-pad { width: 44px; }
@@ -15348,7 +15359,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-node, .mm-btn, .mm-toast, .mm-edges path, .mm-world.is-glide { transition: none; }
 }
 @media print {
-  .mm-bar, .mm-crumb, .mm-act, .mm-mini, .mm-hint, .mm-toast { display: none !important; }
+  .mm-bar, .mm-crumb, .mm-act, .mm-mini, .mm-zoom, .mm-hint, .mm-toast { display: none !important; }
   .mm { position: static; }
 }
 
