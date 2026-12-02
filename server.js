@@ -1397,6 +1397,7 @@ async function handleKepan(req, res, query) {
  * 科判心智圖末端科的經文（GET /api/kepan/sutra?path=...&lines=12,40,...）。
  * lines 是該篇科判標題的行號（與 /api/kepan 的行號相同，含 frontmatter），一次最多 KEPAN_SUTRA_MAX_LINES 個。
  * 回傳 `{ texts: { 行號: 經文 } }`，抽取規則見 lib/kepan.js sutraAt()。
+ * 加 `explain=1&ends=…`（與 lines 一一對應的下一科行號，0＝檔尾）改回該科的解釋（explainAt()，心智圖「解釋」開關）。
  * 檔案權限與 /api/kepan 相同：只限主經庫、不可經符號連結逃出根目錄。
  */
 const KEPAN_SUTRA_MAX_LINES = 300;
@@ -1410,8 +1411,19 @@ async function handleKepanSutra(req, res, query) {
     if (!(await isRealPathWithinRoot(r.root, r.resolved))) return sendJSON(res, 403, { error: 'Access denied' });
     const text = await fs.promises.readFile(r.resolved, 'utf8');
     const lines = text.split(/\r?\n/);
+    // 心智圖選字「複製（附出處）」：選的字從第幾行開始（find＝選取的字，lines 只給該科的行號）
+    if (typeof query.find === 'string' && query.find) {
+      return sendJSON(res, 200, { line: kepan.locateText(lines, nums[0], query.find.slice(0, 200)) });
+    }
     const texts = {};
-    for (const n of nums) if (n <= lines.length) texts[n] = kepan.sutraAt(lines, n);
+    if (query.explain === '1') {
+      // 解釋：ends 與 lines 一一對應，是閱讀順序下一科的行號（0＝到檔尾）
+      const ends = String(query.ends || '').split(',').map(x => Number(x));
+      const raw = String(query.lines || '').split(',');
+      raw.forEach((x, i) => { const n = Number(x); if (Number.isInteger(n) && n > 0 && n <= lines.length) texts[n] = kepan.explainAt(lines, n, Number.isInteger(ends[i]) && ends[i] > 0 ? ends[i] : 0); });
+    } else {
+      for (const n of nums) if (n <= lines.length) texts[n] = kepan.sutraAt(lines, n);
+    }
     const body = JSON.stringify({ texts });
     return sendCompressed(req, res, 200, Object.assign({
       'Content-Type': 'application/json; charset=utf-8',

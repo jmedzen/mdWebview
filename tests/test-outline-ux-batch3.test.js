@@ -33,7 +33,7 @@ describe('大綱閱讀審計第三批', () => {
     assert.match(MM, /const INTRO = 'mdw-mindmap-intro-v1'/);
     assert.match(MM, /maybeIntro\(\);\n  \}/);
     assert.match(MM, /class="mm-btn mm-help-btn mm-fold-phone" id="mmHelpBtn"/);
-    assert.match(MM, /e\.key === 'Escape' && !\$\('mmIntro'\)\.hidden/);
+    assert.match(MM, /function escape\(\) \{\n    if \(!\$\('mmIntro'\)\.hidden\) \{ showIntro\(false\); \$\('mmHelpBtn'\)\.focus\(\); return; \}/);
     assert.match(MM, /三種看法，同一份大綱/);
     assert.match(SIDE, /三種看法，同一份科判/);
     assert.match(CSS, /\.mm-intro \{/);
@@ -61,7 +61,7 @@ describe('大綱閱讀審計第三批', () => {
 
   test('回報修正：沒有選取也收起動作列；showAct 遇到不在這份資料的 id 不出錯', () => {
     assert.match(MM, /showAct\(M\.sel\);\n    if \(M\.sel\) center\(M\.sel, mem \? mem\.z : 1\); else fit\(\);/);
-    assert.match(MM, /if \(!id \|\| !n\) \{ box\.hidden = true; return; \}/);
+    assert.match(MM, /if \(!id \|\| !n\) \{ box\.hidden = !M\.selMode; return; \}/);   // 選字模式（2026-12-02）時動作列留著
   });
 
   test('回報修正：心智圖開著時換篇，資料不同就關掉', () => {
