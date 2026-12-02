@@ -15276,6 +15276,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 /* 直排 */
 .mm-vert .mm-node { writing-mode: vertical-rl; width: auto; height: max-content; max-width: none; max-height: 15em; }
 .mm-vert .mm-node > *, .mm-vert .mm-hd > * { flex-shrink: 0; }
+/* 超長科名：科名可以縮，直排折成好幾行（往左長），框跟著變寬，不會溢出壓到展開圓點 */
+.mm-vert .mm-t { flex-shrink: 1; min-height: 0; min-width: 0; }
 .mm-vert .mm-d0 { max-height: 12em; }
 .mm-vert .mm-leaf { max-width: none; max-height: 21em; }
 .mm-vert .mm-nosut .mm-leaf, .mm-nosut.mm-vert .mm-leaf { max-height: 15em; }
