@@ -1411,6 +1411,10 @@ async function handleKepanSutra(req, res, query) {
     if (!(await isRealPathWithinRoot(r.root, r.resolved))) return sendJSON(res, 403, { error: 'Access denied' });
     const text = await fs.promises.readFile(r.resolved, 'utf8');
     const lines = text.split(/\r?\n/);
+    // 心智圖選字「複製（附出處）」：選的字從第幾行開始（find＝選取的字，lines 只給該科的行號）
+    if (typeof query.find === 'string' && query.find) {
+      return sendJSON(res, 200, { line: kepan.locateText(lines, nums[0], query.find.slice(0, 200)) });
+    }
     const texts = {};
     if (query.explain === '1') {
       // 解釋：ends 與 lines 一一對應，是閱讀順序下一科的行號（0＝到檔尾）

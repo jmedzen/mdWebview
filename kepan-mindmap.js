@@ -15,7 +15,9 @@
  *     打開後末端科在經文下面接著顯示該科的講解：/api/kepan/sutra?explain=1&ends=…（ends＝同篇下一科的行號），
  *     lib/kepan.js explainAt() 跳過經文、略過「第 N 講」等非科判標題，最多 600 字。和經文在同一個文字區，折疊時只留經文。
  *   - 顏色：每一層都分色（colorIndex：父色＋兄弟序號，第一個子科沿用父色）；文字不超過三行就不顯示折疊鈕。
- *   - Esc：先收說明卡／⋯ 選單／搜尋字，否則離開心智圖（焦點不在圖裡也可以）。
+ *   - 框內選字（2026-12-02）：在末端科的經文／解釋裡選到字，底部動作列換成「辭典、複製（附出處）、到原文」。
+ *     辭典面板疊在心智圖上（body.mm-dict）；附出處的行號由 /api/kepan/sutra?find= 比對原檔；到原文交給 app.js mdwRevealText。
+ *   - Esc：先收說明卡／從圖上開的辭典／選取的字／⋯ 選單／搜尋字，否則離開心智圖（焦點不在圖裡也可以）。
  *   - 縮放：右側 ＋／− 鈕（中間的比例按一下回到 100%）、鍵盤 + − 0，以畫面中心縮放；也可 Ctrl＋滾輪、雙指。
  *     空白處雙擊（手機雙點）以點的位置為中心放大兩格（約 ×1.56），Shift＋雙擊縮小；拖曳後放開、捏合不算。
  *   - 預設直排（2026-12-02 起）；讀者按成橫排才記住。
@@ -330,7 +332,7 @@
     el: null, opener: null, on: false,
     src: 'kepan', N: null, payload: null, dir: '',
     rootId: 0, levels: 3, open: new Set(), closed: new Set(), path: new Set(), hitPath: new Set(),
-    sel: 0, autoFit: false, hits: [], hitIdx: -1, trace: null, folded: new Set(),
+    sel: 0, selText: '', selId: 0, selMode: false, selPinUntil: 0, autoFit: false, hits: [], hitIdx: -1, trace: null, folded: new Set(),
     vert: true, sutra: true, explain: false, outline: false, kbd: false,
     scale: 1, tx: 0, ty: 0, w: 0, h: 0,
     els: new Map(), pos: new Map(), desc: null,
@@ -481,6 +483,10 @@
           <button type="button" class="mm-btn" id="mmFocus">聚焦此科</button>
           <button type="button" class="mm-btn" id="mmSpeak">朗讀此科</button>
           <button type="button" class="mm-btn" id="mmShare">分享</button>
+          <span class="mm-act-lbl mm-sel-only" id="mmSelLbl" aria-live="polite"></span>
+          <button type="button" class="mm-btn mm-sel-only" id="mmSelDict" title="在辭典中查詢選取的字">辭典</button>
+          <button type="button" class="mm-btn mm-pri mm-sel-only" id="mmSelCite" title="複製選取的字，附上篇名、行號與連結">複製（附出處）</button>
+          <button type="button" class="mm-btn mm-sel-only" id="mmSelOrig" title="離開心智圖，到原文這段字，並把它選起來">到原文</button>
         </div>
         <div class="mm-hint" aria-hidden="true">拖曳移動 · 雙擊空白處放大（Shift 縮小）· 雙擊科展開／收起 · [ ] 上一科／下一科</div>
       </div>
@@ -556,6 +562,9 @@
     showIntro(false);
     M.el.hidden = true;
     document.documentElement.classList.remove('mm-open');
+    document.body.classList.remove('mm-dict');
+    M.selMode = false;
+    if (M.el) $('mmAct').classList.remove('is-selmode');
     if (M.opener && M.opener.focus && document.contains(M.opener)) M.opener.focus();
   }
 
@@ -933,7 +942,7 @@
   function showAct(id) {
     const n = M.N && M.N[id];
     const box = $('mmAct');
-    if (!id || !n) { box.hidden = true; return; }
+    if (!id || !n) { box.hidden = !M.selMode; return; }
     box.hidden = false;
     $('mmActLbl').textContent = n.m ? `${n.m} ${label(n)}` : label(n);
     $('mmFocus').hidden = !n.k.length || id === M.rootId;
@@ -942,6 +951,101 @@
     $('mmSpeak').textContent = `朗讀此${W().u}`;
     $('mmShare').hidden = typeof window.mdwShareFileUrl !== 'function' || n.f < 0;
   }
+  // ── 框內選字（2026-12-02）：底部動作列換成「辭典、複製（附出處）、到原文」 ──
+  /** 目前選取若在某個框的經文／解釋裡，傳回 { id, text }（跨到別的框只取第一個框裡的部分） */
+  function selInNode() {
+    const s = window.getSelection();
+    if (!s || !s.rangeCount || s.isCollapsed || !M.el) return null;
+    const r = s.getRangeAt(0);
+    const startEl = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const sut = startEl && startEl.closest && startEl.closest('.mm-sut');
+    const nd = sut && sut.closest('.mm-node');
+    if (!nd || !M.el.contains(nd)) return null;
+    let rr = r;
+    if (!sut.contains(r.endContainer)) { rr = r.cloneRange(); rr.setEnd(sut, sut.childNodes.length); }
+    const text = rr.toString().trim();
+    return text ? { id: +nd.dataset.id, text } : null;
+  }
+  const charCount = t => (t.match(/[^\s　]/g) || []).length;
+  function syncSel() {
+    if (!M.on) return;
+    const x = selInNode();
+    if (x && M.N && M.N[x.id]) {
+      M.selText = x.text; M.selId = x.id;
+      const brief = x.text.replace(/\s+/g, '');
+      $('mmSelLbl').textContent = `已選 ${charCount(x.text)} 字「${brief.length > 10 ? brief.slice(0, 10) + '…' : brief}」`;
+      if (!M.selMode) { M.selMode = true; $('mmAct').classList.add('is-selmode'); }
+      $('mmSelDict').hidden = !(window.mdwDict && window.mdwDict.available());
+      $('mmSelOrig').hidden = M.N[x.id].f < 0;
+      $('mmAct').hidden = false;
+      return;
+    }
+    if (Date.now() < M.selPinUntil) return;   // 剛按了動作列（觸控時系統可能先收掉選取）
+    exitSel();
+  }
+  function exitSel() {
+    if (!M.selMode) return;
+    M.selMode = false;
+    $('mmAct').classList.remove('is-selmode');
+    showAct(M.sel);
+  }
+  function clearSel() {
+    const s = window.getSelection();
+    if (s) s.removeAllRanges();
+    M.selPinUntil = 0;
+    exitSel();
+  }
+  function selSource() {
+    const n = M.N && M.N[M.selId];
+    if (!n || !M.selText || n.f < 0) return null;
+    return { n, file: fileOf(M.payload, n.f), text: M.selText };
+  }
+  /** 選的字從原檔第幾行開始（伺服器比對）；找不到就用該科的行號 */
+  function locateSel(src) {
+    return fetch(`/api/kepan/sutra?path=${encodeURIComponent(src.file)}&lines=${src.n.l}&find=${encodeURIComponent(src.text.slice(0, 200))}`)
+      .then(r => (r.ok ? r.json() : {})).then(d => (d && d.line > 0 ? d.line : src.n.l), () => src.n.l);
+  }
+  /** 「世尊食時」——《金剛經講記》第 12 行（丙二 別序）＋連結；格式同正文的「複製（附出處）」 */
+  function citeText(src, line) {
+    const name = src.file.split('/').pop().replace(/\.md$/i, '');
+    const n = src.n, head = (n.m ? n.m + ' ' : '') + label(n);
+    const url = typeof window.mdwShareFileUrl === 'function' ? window.mdwShareFileUrl(src.file, line) : '';
+    return [`「${src.text}」`, `——《${name}》第 ${line} 行（${head}）`, url].filter(Boolean).join('\n');
+  }
+  function copyCite() {
+    const src = selSource();
+    if (!src) return;
+    const p = locateSel(src).then(line => citeText(src, line));
+    const ok = () => toast('已複製選取的字與出處');
+    const fallback = t => {
+      const ta = document.createElement('textarea');
+      ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      M.el.appendChild(ta); ta.select();
+      let done = false;
+      try { done = document.execCommand('copy'); } catch (_) { /* ignore */ }
+      ta.remove();
+      if (done) ok(); else prompt('複製這段文字', t);
+    };
+    const plain = () => p.then(t => (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t).then(ok, () => fallback(t)) : fallback(t)));
+    // 先要行號再寫剪貼簿：Safari 要在點擊當下開始寫，所以把等待交給 ClipboardItem
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      let item;
+      try { item = new ClipboardItem({ 'text/plain': p.then(t => new Blob([t], { type: 'text/plain' })) }); } catch (_) { item = null; }
+      if (item) { navigator.clipboard.write([item]).then(ok, plain); return; }
+    }
+    plain();
+  }
+  function selDict() {
+    if (!M.selText || !window.mdwDict) return;
+    window.mdwDict.lookup(M.selText, { overMindmap: true });
+  }
+  function selOrig() {
+    const src = selSource();
+    if (!src || typeof window.mdwRevealText !== 'function') return;
+    close();
+    window.mdwRevealText(src.file, src.n.l, src.text);
+  }
+
   function read(id) {
     if (!id) return;
     close();
@@ -1205,6 +1309,15 @@
     $('mmTtsPlay').addEventListener('click', () => { if (window.mdwTts) window.mdwTts.toggle(); });
     $('mmTtsStop').addEventListener('click', () => { if (window.mdwTts) window.mdwTts.stop(); });
     $('mmShare').addEventListener('click', () => share(M.sel));
+    $('mmSelDict').addEventListener('click', selDict);
+    $('mmSelCite').addEventListener('click', copyCite);
+    $('mmSelOrig').addEventListener('click', selOrig);
+    // 按動作列不要把選取清掉：滑鼠擋掉 mousedown 的預設；觸控時系統可能先收選取，暫留選字模式
+    const act = $('mmAct');
+    act.addEventListener('mousedown', e => { if (M.selMode) e.preventDefault(); });
+    act.addEventListener('pointerdown', () => { if (M.selMode) M.selPinUntil = Date.now() + 900; });
+    let selT = 0;
+    document.addEventListener('selectionchange', () => { if (!M.on) return; clearTimeout(selT); selT = setTimeout(syncSel, 180); });
     $('mmCrumb').addEventListener('click', e => { const b = e.target.closest('[data-root]'); if (b) focusOn(+b.dataset.root); });
     const sIn = $('mmSearch');
     let sT = 0;
@@ -1333,7 +1446,7 @@
     });
     // 焦點留在對話框裡
     M.el.addEventListener('focusout', e => {
-      if (M.on && e.relatedTarget && !M.el.contains(e.relatedTarget)) setTimeout(() => { if (M.on) $('mmClose').focus(); }, 0);
+      if (M.on && e.relatedTarget && !M.el.contains(e.relatedTarget) && !e.relatedTarget.closest('#dictSidebar')) setTimeout(() => { if (M.on) $('mmClose').focus(); }, 0);
     });
     window.addEventListener('resize', () => { if (M.on && !M.outline) render(true); });
   }
@@ -1344,14 +1457,25 @@
    */
   function escape() {
     if (!$('mmIntro').hidden) { showIntro(false); $('mmHelpBtn').focus(); return; }
+    if (dictOver()) { window.mdwDict.close(); focusSel(); return; }
+    if (M.selMode) { clearSel(); return; }
     const more = $('mmMoreBtn'), bar = M.el.querySelector('.mm-bar');
     if (more && bar && bar.classList.contains('is-more')) { more.click(); more.focus(); return; }
     const q = $('mmSearch');
     if (document.activeElement === q && q.value) { q.value = ''; search(''); return; }
     close();
   }
+  const dictOver = () => document.body.classList.contains('mm-dict') && window.mdwDict && window.mdwDict.isOpen();
+  // 從心智圖開的辭典：焦點不在辭典裡時 Esc 先關辭典（比 app.js 的 Esc 早一步，免得一次關掉兩層）
+  window.addEventListener('keydown', e => {
+    if (!M.on || e.key !== 'Escape' || e.isComposing || !dictOver()) return;
+    if (e.target && e.target.closest && e.target.closest('#dictSidebar')) return;
+    e.preventDefault(); e.stopPropagation();
+    window.mdwDict.close(); focusSel();
+  }, true);
   document.addEventListener('keydown', e => {
     if (!M.on || e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+    if (e.target && e.target.closest && e.target.closest('#dictSidebar')) return;   // 辭典自己處理
     if (M.el && M.el.contains(e.target)) return;   // 心智圖裡的由上面那一個處理
     e.preventDefault();
     escape();

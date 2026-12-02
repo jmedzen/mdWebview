@@ -7959,6 +7959,7 @@
         }
       }
     } else {
+      document.body.classList.remove('mm-dict');
       sidebar.style.width = '';
       sidebar.classList.remove('sheet-expanded');
       stopDictPolling();
@@ -14938,6 +14939,86 @@
   window.mdwIsVirtual = () => isVirtualMode();
   window.mdwVirtualTopLine = () => (isVirtualMode() ? virtualTopLine() : -1);
   window.mdwScrollToLine = line => (isVirtualMode() ? scrollToLineVirtual(line) : scrollToLine(line));
+
+  // 心智圖選字（2026-12-02）：「辭典」在心智圖上面開辭典面板（body.mm-dict 把面板疊到心智圖之上），
+  // 關掉辭典就回到心智圖；「到原文」打開該篇、捲到那一科，把同樣的字反白成選取，正文的選字彈窗接手。
+  window.mdwDict = {
+    available: () => !!$('dictSidebar'),
+    isOpen: () => !!state.dictSidebarOpen,
+    async lookup(word, opts) {
+      const w = stripDictEdgePunct(word);
+      if (!w || !$('dictSidebar')) return false;
+      if (opts && opts.overMindmap) document.body.classList.add('mm-dict');
+      if (!state.dictionaryEnabled) { state.dictionaryEnabled = true; syncDictToggleVisibility(); }
+      toggleDictSidebar(true);
+      await ensureDictHeadwords();
+      await lookupDictWord(w);
+      return true;
+    },
+    close: () => toggleDictSidebar(false),
+  };
+  function stripDictEdgePunct(t) {
+    return String(t || '').trim()
+      .replace(/^[「『（("“'‘【《〈`*=_~#\s]+|[」』）)"”'’】》〉`*=_~#\s，、。；：！？!?.,;:]+$/g, '').trim();
+  }
+  /**
+   * 在正文第 line 行起找 text（忽略空白、註腳號），找到就設成選取並捲到畫面中間。
+   * 簡體顯示時也試轉成畫面上的字形。找不到傳 false（已捲到該行）。
+   */
+  function selectTextFrom(line, text) {
+    const body = $('markdownBody');
+    const want = String(text || '').replace(/[\s　]+/g, '');
+    if (!body || !want) return false;
+    const start = document.getElementById('L' + line) || anchorAtOrBefore(line);
+    if (!start || !body.contains(start)) return false;
+    const chars = [], nodes = [];
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => (n.parentElement && n.parentElement.closest('sup, .footnote-ref, script, style')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    walker.currentNode = start;
+    let joined = '', n;
+    while ((n = walker.nextNode()) && joined.length < 30000) {
+      if (!(start.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) && !start.contains(n)) continue;
+      const t = n.nodeValue;
+      for (let i = 0; i < t.length; i++) {
+        if (/[\s　]/.test(t[i])) continue;
+        joined += t[i]; chars.push(i); nodes.push(n);
+      }
+    }
+    const tries = [want];
+    const ds = window.mdDisplayScript;
+    if (isHansDisplay() && ds && ds.isLoaded && ds.isLoaded()) { try { const h = ds.toContent(want); if (h && h !== want) tries.push(h); } catch (_) { /* ignore */ } }
+    for (const q of tries) {
+      const k = joined.indexOf(q);
+      if (k < 0) continue;
+      const e = k + q.length - 1;
+      const r = document.createRange();
+      r.setStart(nodes[k], chars[k]);
+      r.setEnd(nodes[e], chars[e] + 1);
+      const el = nodes[k].parentElement;
+      if (el) el.scrollIntoView({ block: 'center' });
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return true;
+    }
+    return false;
+  }
+  window.mdwRevealText = async (file, line, text) => {
+    if (!file || !line) return false;
+    if (file !== state.currentFile) await openFile(file, line);
+    else if (isVirtualMode()) scrollToLineVirtual(line); else scrollToLine(line);
+    // 大檔虛擬捲動、剛開的檔：等該段掛上再找
+    for (let i = 0; i < 40; i++) {
+      if (document.getElementById('L' + line) || (cachedLineAnchors.length && anchorAtOrBefore(line))) break;
+      await new Promise(r => setTimeout(r, 50));
+    }
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (window.innerWidth <= 768) closeMobileSidebars();
+    const ok = selectTextFrom(line, text);
+    if (!ok) showToast('已到這一段，但找不到同樣的字句', 'info');
+    return ok;
+  };
 
   // ═══════════════════════════════════════════════════════════
   // §20a 螢幕鍵盤避讓（iPad／iPhone）
