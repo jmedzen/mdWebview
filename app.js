@@ -4118,17 +4118,25 @@
    * 側欄即時篩選（檔案瀏覽器與本頁大綱共用）的正規化工具：
    * 轉小寫，並在開啟簡繁字組比對或簡體顯示時將字元折疊為字組代表字。
    */
+  /**
+   * 側欄篩選（檔案瀏覽器、本頁大綱）比對用：全形英數轉半形（Ｔ０２３５ = T0235）、
+   * 英文轉小寫、去掉書名號與引號（《金剛經》 = 金剛經），開啟簡繁字組時再摺疊簡繁。
+   */
   function foldSidebarFilterText(str) {
     if (!str) return '';
-    const lower = String(str).toLowerCase();
+    const lower = halfwidthAlnum(str).toLowerCase().replace(/[《》〈〉「」『』]/g, '');
     const sv = s2tQueryEnabled() ? window.mdSearchVariants : null;
     return sv ? sv.fold(lower) : lower;
   }
 
+  /**
+   * 篩選字串拆成多個關鍵字：中間空一格（半形、全形空白、連續空白都算）就是「且」(AND)，
+   * 每個關鍵字都要出現才算命中。頭尾空白忽略；只剩書名號的詞略過。
+   */
   function parseSidebarFilterTerms(query) {
-    const q = (query || '').trim();
+    const q = halfwidthAlnum(query || '').trim();
     if (!q) return [];
-    return q.split(/\s+/).filter(Boolean).map(foldSidebarFilterText);
+    return q.split(/\s+/).map(foldSidebarFilterText).filter(Boolean);
   }
 
   function matchesSidebarFilter(text, foldedTerms) {
