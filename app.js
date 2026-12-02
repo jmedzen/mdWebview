@@ -4504,11 +4504,13 @@
    * 點的是資料夾時也一併展開它本身，讓使用者直接看到其中的經論。
    *
    * @param {string} treePath - 主樹相對路徑（不含 `dict:` 前綴）
+   * @param {{ openSidebar?: boolean }} [opts] - openSidebar=false：側欄收合時不打開（只展開、捲動、閃爍）
    */
-  function revealInFileTree(treePath) {
+  function revealInFileTree(treePath, opts) {
     if (!treePath) return;
+    const openSidebar = !opts || opts.openSidebar !== false;
     const sidebar = $('sidebar');
-    if (sidebar && sidebar.classList.contains('collapsed')) {
+    if (openSidebar && sidebar && sidebar.classList.contains('collapsed')) {
       sidebar.classList.remove('collapsed');
       state.sidebarCollapsed = false;
       if ((isMobileBrowser() || window.innerWidth <= 768) && state.dictSidebarOpen) {
@@ -6067,8 +6069,14 @@
 
     header.querySelectorAll('.file-path-link').forEach((seg) => {
       const folder = seg.getAttribute('data-folder-path');
+      // 資料夾段：打開資料夾總覽，同時在檔案樹中置中並閃爍（v5.3.0 前的行為）；
+      // 手機的側欄是蓋在內容上的抽屜，不主動打開，只先把樹捲好、打開時就看得到。
       const reveal = folder !== null
-        ? () => openFolderView(folder)
+        ? async () => {
+          await openFolderView(folder);
+          const narrow = isMobileBrowser() || window.innerWidth <= 768;
+          revealInFileTree(folder, { openSidebar: !narrow });
+        }
         : () => revealInFileTree(seg.getAttribute('data-reveal-path'));
       seg.addEventListener('click', reveal);
       seg.addEventListener('keydown', (e) => {
