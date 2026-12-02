@@ -11510,6 +11510,31 @@
   /** 下一次開始朗讀算哪一種啟動方式（呼叫各個 ttsStart… 之前設定）。 */
   function ttsSetStartMode(mode) { ttsRt.nextMode = mode; }
 
+  // ── 心智圖（kepan-mindmap.js）朗讀：從某一科／某一節讀到下一科（stopLine，不含） ──
+  // 心智圖蓋住播放列，所以朗讀狀態（正在讀哪一行、播放或暫停）以 mdw:tts-state 通知，心智圖自己畫控制鈕與「正在讀」的科
+  let lastTtsState = '';
+  function notifyTtsState() {
+    const it = ttsRt.active && ttsRt.pos >= 0 ? ttsRt.items[ttsRt.pos] : null;
+    const d = { active: !!ttsRt.active, playing: !!ttsRt.playing, ended: !!(ttsRt.active && ttsRt.ended), file: ttsRt.active ? ttsRt.path : '', line: it ? it.line : 0 };
+    const key = `${d.active}|${d.playing}|${d.ended}|${d.file}|${d.line}`;
+    if (key === lastTtsState) return;
+    lastTtsState = key;
+    document.dispatchEvent(new CustomEvent('mdw:tts-state', { detail: d }));
+  }
+  window.mdwTts = {
+    enabled: () => ttsEnabled(),
+    async read(file, line, stopLine) {
+      if (!ttsEnabled() || !line) return false;
+      ttsUnlock(); // 要在點擊當下解鎖音訊（iOS），換檔之前先做
+      if (file && file !== state.currentFile) await openFile(file, line);
+      ttsSetStartMode('mindmap');
+      ttsStartFromLine(line, false, stopLine > line ? { stopLine } : undefined);
+      return true;
+    },
+    toggle: () => ttsTogglePlay(),
+    stop: () => ttsStop(),
+  };
+
   async function ttsBegin(loader) {
     if (!state.currentFile) return;
     const mode = ttsRt.nextMode; ttsRt.nextMode = '';
@@ -11644,7 +11669,7 @@
     clearTimeout(ttsRt.gapTimer);
     if (k < 0 || k >= ttsRt.items.length) return ttsFinish();
     const it = ttsRt.items[k];
-    ttsRt.pos = k; ttsRt.error = null;
+    ttsRt.pos = k; ttsRt.error = null; ttsRt.ended = false;
     if (ttsRt.listen) listenOnPlay(it); else ttsSaveResume(it);
     ttsPaintCurrent(true);
     updateTtsMediaSession();
@@ -11902,7 +11927,7 @@
     if (ttsRt.listen && !why && !msg) { listenOnFinish(); msg = `${ttsRt.listen.name}${ttsRt.listen.only ? ` ${ttsRt.listen.partTitle || ''}` : ''}讀誦圓滿`; }
     // 整篇讀完（不是選取、本節、睡眠計時）才清掉「上次位置」
     if (!why && !msg && ttsRt.path && ttsRt.endIndex < 0 && ttsRt.stopLevel === null && !ttsRt.stopLine) ttsClearResume(ttsRt.path);
-    ttsRt.playing = false; ttsRt.waiting = false;
+    ttsRt.playing = false; ttsRt.waiting = false; ttsRt.ended = true;
     clearTimeout(ttsRt.sleepTimer);
     renderTtsBar();
     updateTtsMediaSession();
@@ -12525,6 +12550,7 @@
   }
 
   function renderTtsBar() {
+    notifyTtsState();
     const bar = $('ttsBar');
     if (!bar) return;
     const skip = $('ttsSkipLink');
@@ -18070,7 +18096,7 @@
   let stateAnalyticsRange = '1d';
 
   // ── 數據分析：朗讀（TTS）──
-  const TTS_MODE_LABELS = { here: '從這裡讀到結尾', section: '朗讀本節（選單）', heading: '標題旁的朗讀本節', toc: '大綱的朗讀本節', sentence: '朗讀本句', top: '從頭朗讀整篇', selection: '選字朗讀', chant: '誦經模式', 'next-doc': '讀完接下一篇（自動）', resume: '繼續上次', listen: '聽經目錄', tap: '點段落朗讀' };
+  const TTS_MODE_LABELS = { mindmap: '心智圖朗讀', here: '從這裡讀到結尾', section: '朗讀本節（選單）', heading: '標題旁的朗讀本節', toc: '大綱的朗讀本節', sentence: '朗讀本句', top: '從頭朗讀整篇', selection: '選字朗讀', chant: '誦經模式', 'next-doc': '讀完接下一篇（自動）', resume: '繼續上次', listen: '聽經目錄', tap: '點段落朗讀' };
   const TTS_FEATURE_LABELS = { sleep: '睡眠計時', 'continue-next': '開啟「讀完接下一篇」', chant: '誦經模式', offline: '離線下載整篇', 'pin-voice': '固定這部經的音色', panel: '打開播放面板', 'voice-switch': '朗讀中換音色', rate: '調整語速' };
   const TTS_END_LABELS = { finished: '讀完', stopped: '使用者停止', sleep: '睡眠計時停止' };
 

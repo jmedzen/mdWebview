@@ -114,11 +114,10 @@ describe('outlineNodes：大綱標題 → 樹', () => {
     const ids = MM.visibleIds(N, 0, all).ids;
     const L = MM.layout(N, 0, ids, () => ({ w: 50, h: 20 }), all, {});
     assert.equal(L.pos.size, 5);
-    const payload = { files: ['文章'] };
-    assert.equal(MM.readKey(payload, N[2]), '文章||A1');
-    const c = MM.leafCounts(N, id => id === 2);
-    assert.equal(c.total[1], 2);
-    assert.equal(c.read[1], 1);
+    assert.deepEqual(MM.speakRange(N, 1), { id: 1, f: 0, line: 1, stopLine: 4 }, '朗讀 A：讀到 B 之前');
+    assert.deepEqual(MM.speakRange(N, 3), { id: 3, f: 0, line: 3, stopLine: 4 });
+    assert.deepEqual(MM.speakRange(N, 4), { id: 4, f: 0, line: 4, stopLine: 0 });
+    assert.equal(MM.speakNodeAt(N, 0, 2), 2);
   });
 });
 
@@ -153,13 +152,25 @@ describe('接線（靜態檢查）', () => {
     assert.match(src, /v\._outlineItems = null;/, '段落索引更新時清掉大綱快取');
   });
 
-  test('kepan-mindmap.js：讀過標記分開存、mm=2 開大綱、M 鍵在沒有科判時開大綱', () => {
+  test('kepan-mindmap.js：讀過標記已移除並清掉舊資料、mm=2 開大綱、M 鍵在沒有科判時開大綱', () => {
     const src = read('kepan-mindmap.js');
-    assert.match(src, /READ_STORES = \{ kepan: 'mdw-kepan-read-v1', outline: 'mdw-outline-read-v1' \}/);
+    assert.match(src, /localStorage\.removeItem\('mdw-kepan-read-v1'\); localStorage\.removeItem\('mdw-outline-read-v1'\)/);
+    assert.doesNotMatch(src, /mmMark|readKey|leafCounts|標為已讀/);
     assert.match(src, /mm=2\\b/);
     assert.match(src, /addEventListener\('mdw:outline-ready', \(\) => openFromUrl\('outline'\)\)/);
     assert.match(src, /if \(!pickSource\(''\)\) return;/);
     assert.match(src, /outline: \{ title: '大綱心智圖'/);
+  });
+
+  test('朗讀接線：app.js 提供 mdwTts 與 mdw:tts-state，心智圖有朗讀此科與暫停／停止，統計認得 mindmap', () => {
+    const app = read('app.js'), mm = read('kepan-mindmap.js');
+    assert.match(app, /window\.mdwTts = \{/);
+    assert.match(app, /new CustomEvent\('mdw:tts-state', \{ detail: d \}\)/);
+    assert.match(app, /ttsUnlock\(\); \/\/ 要在點擊當下解鎖音訊/);
+    assert.match(mm, /id="mmSpeak"/);
+    assert.match(mm, /id="mmTtsPlay"/);
+    assert.match(mm, /addEventListener\('mdw:tts-state'/);
+    assert.match(read('lib/tts.js'), /'tap', 'mindmap'\]/);
   });
 });
 

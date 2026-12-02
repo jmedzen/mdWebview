@@ -15205,8 +15205,17 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-t { overflow-wrap: anywhere; }
 .mm-prog { flex: none; font: 12px var(--mm-ui); color: var(--text-muted); white-space: nowrap; }
 .mm-prog:empty { display: none; }
-.mm-node.is-read .mm-prog { color: var(--success, var(--accent)); font-weight: 700; }
-.mm-node.is-read:not(.is-sel) .mm-t { color: var(--text-secondary); }
+/* 朗讀中的科（取代讀過標記）：粗框＋淡底，上層科的框線加重 */
+.mm-node.is-speak { box-shadow: 0 0 0 3px var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-primary)); }
+.mm-node.is-speak .mm-prog { color: var(--accent); }
+.mm-node.speak-path { border-color: var(--accent); }
+.mm-tts { align-items: center; }
+.mm-tts[hidden] { display: none; }
+.mm-tts-lbl { font: 13px var(--mm-ui); color: var(--text-secondary); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mm-node.is-speak { animation: mm-speak 2.4s ease-in-out infinite; }
+  @keyframes mm-speak { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent); } }
+}
 .mm-d0 { font-size: 18px; font-weight: 700; padding: 10px 16px; background: var(--accent); color: var(--bg-primary); border-radius: 12px; max-width: 12em; }
 .mm-d0 .mm-m { background: var(--bg-primary); color: var(--accent); }
 .mm-d0 .mm-prog { color: inherit; opacity: .8; }
@@ -15294,7 +15303,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-ol-pad { display: inline-block; width: 32px; flex: none; }
 .mm-outline a { color: inherit; text-decoration: none; }
 .mm-outline a:hover { text-decoration: underline; }
-.mm-ol-read { font: 12px var(--mm-ui); color: var(--success, var(--accent)); }
+.mm-ol-read { font: 12px var(--mm-ui); color: var(--accent); }
 .mm-ol-sut { margin: 0 0 8px 38px; font-size: 14px; color: var(--text-secondary); white-space: pre-line; }
 /* 入口：側欄科判搜尋框旁、閱讀框地標列 */
 .kepan-mm-side svg { width: 16px; height: 16px; }
@@ -15347,3 +15356,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .toc-mm-btn[hidden] { display: none; }
 .toc-mm-btn { color: var(--text-normal); }
 .toc-mm-btn span { white-space: nowrap; }
+/* 手機：工具列放不下，朗讀的暫停／停止改成浮在圖上方的一條 */
+@media (max-width: 600px) {
+  .mm-tts { position: fixed; top: 66px; left: 8px; right: 8px; z-index: 6; justify-content: space-between; box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
+  .mm-tts-lbl { flex: 1; max-width: none; }
+}

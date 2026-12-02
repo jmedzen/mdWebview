@@ -172,16 +172,27 @@ describe('kepan-mindmap.js 純函式', () => {
     assert.equal(L.pos.size, 5001);
   });
 
-  test('leafCounts／descCount／readKey：讀過統計以檔名＋科判字＋科名為鍵', () => {
-    const { N, payload } = tree();
-    const read = new Set([MM.readKey(payload, N[3]), MM.readKey(payload, N[7])]);
-    const c = MM.leafCounts(N, id => read.has(MM.readKey(payload, N[id])));
-    assert.equal(c.total[1], 3);
-    assert.equal(c.read[1], 2);
-    assert.equal(c.total[2], 2);
-    assert.equal(c.read[2], 1);
-    assert.equal(MM.readKey(payload, N[7]), 'T2|丁一|丁');
+  test('descCount；speakRange：朗讀這一科到下一科之前（下一科在別檔就讀到本篇結尾）', () => {
+    const { N } = tree();
     assert.deepEqual([...MM.descCount(N)].slice(0, 3), [7, 6, 2]);
+    assert.deepEqual(MM.speakRange(N, 3), { id: 3, f: 0, line: 7, stopLine: 9 });
+    assert.deepEqual(MM.speakRange(N, 2), { id: 2, f: 0, line: 6, stopLine: 0 }, '乙一之後的乙二在 T2');
+    assert.deepEqual(MM.speakRange(N, 6), { id: 6, f: 1, line: 6, stopLine: 0 }, '最後一枝');
+    assert.equal(MM.speakRange(N, 0), null, '虛擬根不朗讀');
+    // 沒有行號的科：從第一個有行號的子科開始
+    const M2 = UI.expandNodes({ title: 't', files: ['a'], nodes: [[0, '甲一', 'x', 0, 0, 0], [1, '乙一', 'y', 0, 0, 3], [1, '乙二', 'z', 0, 0, 8], [0, '甲二', 'w', 0, 0, 12]] });
+    assert.deepEqual(MM.speakRange(M2, 1), { id: 2, f: 0, line: 3, stopLine: 12 });
+  });
+
+  test('speakNodeAt：朗讀到第幾行時所在的科（同一檔、行號不大於該行的最後一科）', () => {
+    const { N } = tree();
+    assert.equal(MM.speakNodeAt(N, 0, 8), 3);
+    assert.equal(MM.speakNodeAt(N, 0, 9), 4);
+    assert.equal(MM.speakNodeAt(N, 0, 400), 4);
+    assert.equal(MM.speakNodeAt(N, 1, 7), 6);
+    assert.equal(MM.speakNodeAt(N, 1, 5), 5);
+    assert.equal(MM.speakNodeAt(N, 0, 4), 0, '第一科之前');
+    assert.equal(MM.speakNodeAt(N, 3, 4), 0, '別的檔');
   });
 
   test('initialRoot：小樹看全部；大樹只看目前所在那一段', () => {
