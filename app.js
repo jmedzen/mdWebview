@@ -7954,6 +7954,7 @@
     const shouldOpen = typeof force === 'boolean' ? force : !state.dictSidebarOpen;
     state.dictSidebarOpen = shouldOpen;
     sidebar.classList.toggle('collapsed', !shouldOpen);
+    if (shouldOpen && notesPanel.open) toggleNotesPanel(false);
     if (shouldOpen) {
       // Mutual exclusion on mobile: collapse left sidebar
       if (isNarrow) {
@@ -10985,6 +10986,7 @@
     hlRt.painted = [];
     renderNoteMarks();
     decorateNoteToc();
+    notesChanged();
     if (!hlSupported()) return;
     for (const c of HL.COLORS) setHighlightRanges(c, []);
     nudgeHighlightRepaint();
@@ -11088,6 +11090,7 @@
     updateHighlightLostBar();
     renderNoteMarks();
     decorateNoteToc();
+    notesChanged();
     if (hlRt.flashId) flashHighlight(hlRt.flashId);
   }
 
@@ -11386,6 +11389,7 @@
     renderBookmarksList();
     renderNoteMarks();
     decorateNoteToc();
+    notesChanged();
     if (n && total > NOTE_TOTAL_MAX * 0.8) {
       showToast(`已儲存筆記。筆記合計已用 ${Math.round(total / NOTE_TOTAL_MAX * 100)}%（上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字）`, 'info', 4500);
     } else {
@@ -11768,11 +11772,226 @@
     return html + '</div>';
   }
 
+  // ── 本篇筆記側欄（第二期，方案 B）：寬螢幕（桌機、iPad 橫向）右側列出本篇所有劃線與筆記 ──
+  // 依經文順序；點卡片跳到那處劃線；捲動經文時目前讀到的那一張亮起。手機與直向平板不顯示（用書庫抽屜）。
+  const notesPanel = { open: false, wantOpen: false, q: '', onlyNotes: false, raf: 0, scrollRaf: 0, here: null, key: '' };
+
+  /** 夠寬才有側欄：和筆記小卡同一個判斷（手機、直向平板用下方編輯框）。 */
+  function notesPanelAllowed() {
+    return !noteUseSheet() && window.innerWidth > 768;
+  }
+
+  /** 筆記或劃線改了：記號、大綱、側欄、心智圖都更新（同一個畫面只做一次）。 */
+  function notesChanged() {
+    if (notesPanel.raf) return;
+    notesPanel.raf = requestAnimationFrame(() => {
+      notesPanel.raf = 0;
+      syncNotesPanelBtn();
+      if (notesPanel.open) renderNotesPanel();
+      document.dispatchEvent(new CustomEvent('mdw:notes-changed', { detail: { file: state.currentFile } }));
+    });
+  }
+
+  function syncNotesPanelBtn() {
+    const btn = $('notesPanelBtn');
+    const ok = !!(HL && state.currentFile && notesPanelAllowed());
+    if (btn) {
+      btn.hidden = !ok;
+      btn.classList.toggle('active', ok && notesPanel.open);
+      btn.setAttribute('aria-expanded', ok && notesPanel.open ? 'true' : 'false');
+      const n = ok ? highlightsOf(state.currentFile).filter(hasNote).length : 0;
+      const badge = btn.querySelector('.notes-btn-count');
+      if (badge) { badge.textContent = n ? String(n > 99 ? '99+' : n) : ''; badge.hidden = !n; }
+    }
+    if (!ok && notesPanel.open) toggleNotesPanel(false, true);
+    else if (ok && !notesPanel.open && notesPanel.wantOpen && !state.dictSidebarOpen) toggleNotesPanel(true, true);
+  }
+
+  /** auto：版面或換篇自動開關，不改讀者的偏好。 */
+  function toggleNotesPanel(force, auto) {
+    const panel = $('notesPanel');
+    if (!panel) return;
+    const want = typeof force === 'boolean' ? force : !notesPanel.open;
+    const open = want && !!state.currentFile && notesPanelAllowed();
+    notesPanel.open = open;
+    panel.classList.toggle('collapsed', !open);
+    panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) {
+      // 和辭典共用右側：一次只開一個
+      if (state.dictSidebarOpen) toggleDictSidebar(false);
+      const left = $('sidebar');
+      if (left && !left.classList.contains('collapsed') &&
+          window.innerWidth - left.getBoundingClientRect().width - 340 < 520) {
+        left.classList.add('collapsed');
+        state.sidebarCollapsed = true;
+      }
+      notesPanel.key = '';
+      renderNotesPanel();
+    }
+    if (!auto) {
+      notesPanel.wantOpen = open;
+      try { localStorage.setItem('mdw-notes-panel-v1', open ? '1' : '0'); } catch (_) { /* 私密模式 */ }
+    }
+    if (!auto) syncNotesPanelBtn();
+    else {
+      const btn = $('notesPanelBtn');
+      if (btn) { btn.classList.toggle('active', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    }
+  }
+
+  function notesPanelCardHtml(h, lost) {
+    const note = hasNote(h);
+    return `<li class="np-card${note ? ' has-note' : ''}${lost ? ' is-lost' : ''}" data-np-id="${escHtml(h.id)}" data-color="${escHtml(h.c)}">`
+      + `<button type="button" class="np-go" data-np-go="${escHtml(h.id)}" title="${lost ? '找不到原處' : '到這處劃線'}">`
+      + `<span class="np-line" data-no-t2s>第 ${h.line} 行${lost ? '・找不到原處' : ''}</span>`
+      + `<span class="np-quote">${escHtml(h.q)}</span></button>`
+      + (note ? `<div class="np-note" data-no-t2s>${escHtml(h.n)}</div>` : '')
+      + `<div class="np-acts"><button type="button" class="np-edit" data-np-edit="${escHtml(h.id)}">${note ? '編輯筆記' : '寫筆記'}</button></div>`
+      + '</li>';
+  }
+
+  function renderNotesPanel() {
+    const panel = $('notesPanel');
+    if (!panel || !notesPanel.open) return;
+    const fp = state.currentFile;
+    const all = fp ? highlightsOf(fp) : [];
+    const q = notesPanel.q.trim().toLowerCase();
+    const list = all.filter(h => (!notesPanel.onlyNotes || hasNote(h)) && (!q || highlightMatches(h, q)));
+    const key = `${fp}|${q}|${notesPanel.onlyNotes}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${hlRt.lost[h.id] ? 1 : 0}`).join(',')}`;
+    const noteN = all.filter(hasNote).length;
+    $('notesPanelCount').textContent = all.length ? `${all.length} 處劃線・${noteN} 則筆記` : '';
+    if (key === notesPanel.key) { syncNotesPanelHere(); return; }
+    notesPanel.key = key;
+    const box = $('notesPanelList');
+    if (!all.length) {
+      box.innerHTML = '<div class="np-empty">這一篇還沒有劃線。<br>選字後點色點即可劃線，點已劃線處可寫筆記。</div>';
+      return;
+    }
+    if (!list.length) {
+      box.innerHTML = `<div class="np-empty">${notesPanel.onlyNotes && !q ? '這一篇還沒有筆記。點已劃線處的「筆記」即可寫。' : '沒有符合的劃線或筆記。'}</div>`;
+      return;
+    }
+    const found = list.filter(h => !hlRt.lost[h.id]);
+    const lost = list.filter(h => hlRt.lost[h.id]);
+    let html = `<ol class="np-list">${found.map(h => notesPanelCardHtml(h, false)).join('')}</ol>`;
+    if (lost.length) html += `<div class="np-lost-head">找不到原處（${lost.length}）</div><ol class="np-list">${lost.map(h => notesPanelCardHtml(h, true)).join('')}</ol>`;
+    box.innerHTML = html;
+    notesPanel.here = null;
+    syncNotesPanelHere();
+  }
+
+  /** 捲動經文時：目前讀到的那一處（畫面上方三分之一處以上最後一處）亮起，必要時把卡片捲進側欄。 */
+  function syncNotesPanelHere() {
+    if (!notesPanel.open) return;
+    const box = $('notesPanelList');
+    if (!box) return;
+    const mark = window.innerHeight / 3;
+    let here = null, firstBelow = null;
+    for (const p of hlRt.painted) {
+      const r = p.range.getBoundingClientRect();
+      if (!r.height && !r.width) continue;
+      if (r.top <= mark) { if (!here || r.top >= here.top) here = { id: p.id, top: r.top }; }
+      else if (!firstBelow || r.top < firstBelow.top) firstBelow = { id: p.id, top: r.top };
+    }
+    if (Date.now() < (notesPanel.pinUntil || 0) && notesPanel.here) { markNotesPanelHere(notesPanel.here); return; }
+    markNotesPanelHere((here || firstBelow || {}).id || null);
+  }
+
+  function markNotesPanelHere(id) {
+    const box = $('notesPanelList');
+    if (!box) return;
+    if (id === notesPanel.here && box.querySelector('.np-card.is-here')) return;
+    notesPanel.here = id;
+    box.querySelectorAll('.np-card.is-here').forEach(el => el.classList.remove('is-here'));
+    if (!id) return;
+    const card = box.querySelector(`.np-card[data-np-id="${CSS.escape(id)}"]`);
+    if (!card) return;
+    card.classList.add('is-here');
+    const cr = card.getBoundingClientRect(), br = box.getBoundingClientRect();
+    if (cr.top < br.top || cr.bottom > br.bottom) box.scrollTop += cr.top - br.top - 12;
+  }
+
+  /** 側欄裡點卡片：跳到劃線並閃一下；edit=true 時接著打開筆記小卡。 */
+  function notesPanelGo(id, edit) {
+    const h = findHighlight(id);
+    if (!h) return;
+    if (hlRt.lost[id]) {
+      if (edit) openNoteEditor(id, null);
+      else showToast('這處劃線在目前的經文裡找不到原處', 'warning');
+      return;
+    }
+    // 點了哪一張就亮哪一張；捲動跟著亮的判斷暫停一下，免得短文章（捲不動）又跳回別張
+    notesPanel.pinUntil = Date.now() + 1200;
+    markNotesPanelHere(id);
+    const range = paintedRangeOf(id);
+    if (range) {
+      const r = range.getBoundingClientRect();
+      const scroller = $('content');
+      if (scroller && (r.top < 60 || r.bottom > window.innerHeight - 40)) scroller.scrollTop += r.top - window.innerHeight / 3;
+      flashHighlight(id);
+      if (edit) requestAnimationFrame(() => openNoteEditor(id, paintedRangeOf(id)));
+      return;
+    }
+    // 大檔還沒載入那一段：先捲過去，畫好劃線後再閃／開小卡
+    hlRt.flashId = id;
+    const go = window.mdwScrollToLine ? window.mdwScrollToLine(h.line) : scrollToLine(h.line);
+    scheduleHighlightPaint(60);
+    if (edit) Promise.resolve(go).then(() => setTimeout(() => openNoteEditor(id, paintedRangeOf(id)), 200));
+  }
+
+  function setupNotesPanel() {
+    const panel = $('notesPanel');
+    const btn = $('notesPanelBtn');
+    if (!panel || !btn || !HL) return;
+    btn.addEventListener('click', () => toggleNotesPanel());
+    $('notesPanelClose').addEventListener('click', () => toggleNotesPanel(false));
+    const input = $('notesPanelSearch');
+    input.addEventListener('input', () => { notesPanel.q = input.value; renderNotesPanel(); });
+    const only = $('notesPanelOnly');
+    only.addEventListener('click', () => {
+      notesPanel.onlyNotes = !notesPanel.onlyNotes;
+      only.setAttribute('aria-pressed', notesPanel.onlyNotes ? 'true' : 'false');
+      only.classList.toggle('active', notesPanel.onlyNotes);
+      renderNotesPanel();
+    });
+    $('notesPanelList').addEventListener('click', (e) => {
+      const ed = e.target.closest('[data-np-edit]');
+      if (ed) { notesPanelGo(ed.getAttribute('data-np-edit'), true); return; }
+      const go = e.target.closest('[data-np-go]');
+      if (go) notesPanelGo(go.getAttribute('data-np-go'), false);
+    });
+    panel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !(noteUi.el && !noteUi.el.hidden)) { e.preventDefault(); toggleNotesPanel(false); btn.focus(); }
+    });
+    const content = $('content');
+    if (content) {
+      content.addEventListener('scroll', () => {
+        if (!notesPanel.open || notesPanel.scrollRaf) return;
+        notesPanel.scrollRaf = requestAnimationFrame(() => { notesPanel.scrollRaf = 0; syncNotesPanelHere(); });
+      }, { passive: true });
+    }
+    let rt = 0;
+    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(syncNotesPanelBtn, 150); });
+    // 心智圖要本篇筆記：依行號給（第二期，心智圖節點記號）
+    window.mdwNotes = {
+      forFile(file) {
+        return highlightsOf(file).filter(hasNote).map(h => ({ id: h.id, line: h.line, n: h.n, q: h.q, c: h.c }));
+      },
+      all() {
+        return (state.highlights || []).filter(hasNote).map(h => ({ id: h.id, file: h.filePath, line: h.line, n: h.n, at: h.nAt || h.ts || 0 }));
+      },
+      open(file, id) { openHighlightInReader(id); }
+    };
+    try { notesPanel.wantOpen = localStorage.getItem('mdw-notes-panel-v1') === '1'; } catch (_) { /* 私密模式 */ }
+    syncNotesPanelBtn();
+  }
+
   function setupHighlights() {
     if (!HL) return;
     ensureBookmarksForHighlights();
     ensureHighlightObserver($('markdownBody'));
     document.addEventListener('mdw:outline-ready', () => decorateNoteToc());
+    setupNotesPanel();
     const sr = $('searchResults');
     if (sr) {
       sr.addEventListener('click', (e) => {
@@ -25857,11 +26076,16 @@
         const range = currentRange;
         hidePopup();
         if (!range) return;
-        if (createHighlightFromRange(range, color)) {
+        const id = createHighlightFromRange(range, color);
+        if (id) {
           const sel = window.getSelection();
           if (sel) sel.removeAllRanges();
         }
         currentRange = null;
+        // 劃完立刻換成這處劃線的彈窗（改色／筆記／複製／取消），一點「筆記」就能寫（2026-12-03 使用者要求）
+        const h = id ? findHighlight(id) : null;
+        const painted = id ? paintedRangeOf(id) : null;
+        if (h && painted && hlShowEditPopup) hlShowEditPopup(h, painted);
       });
     });
     const openNoteFromPopup = () => {

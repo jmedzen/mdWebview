@@ -56,6 +56,36 @@ describe('筆記：結構', () => {
   });
 });
 
+
+describe('第二期：心智圖筆記記號（純函式）', () => {
+  const MM = require('../kepan-mindmap.js');
+  test('noteNodes：筆記掛到行號不大於它的最後一科，往上加總', () => {
+    const N = [{ p: -1, k: [1, 2], l: 0, f: -1 }, { p: 0, k: [3], l: 5, f: 0 }, { p: 0, k: [], l: 20, f: 0 }, { p: 1, k: [], l: 8, f: 0 }];
+    const r = MM.noteNodes(N, [{ f: 0, line: 9 }, { f: 0, line: 6 }, { f: 0, line: 25 }, { f: 0, line: 2 }]);
+    assert.deepEqual(Array.from(r.count), [4, 2, 1, 1]);
+    assert.equal(r.own.get(3).length, 1);
+    assert.equal(r.own.get(0).length, 1, '第一科之前的筆記算在根');
+  });
+  test('別的檔的筆記不會算進來', () => {
+    const N = [{ p: -1, k: [1], l: 0, f: -1 }, { p: 0, k: [], l: 1, f: 0 }];
+    assert.deepEqual(Array.from(MM.noteNodes(N, [{ f: 1, line: 3 }]).count), [1, 0]);
+  });
+});
+
+describe('第二期：本篇筆記側欄（結構）', () => {
+  const HTML = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  test('側欄、按鈕、只看筆記、搜尋都在', () => {
+    for (const id of ['notesPanel', 'notesPanelBtn', 'notesPanelSearch', 'notesPanelOnly', 'notesPanelList', 'notesPanelClose']) assert.ok(HTML.includes(`id="${id}"`), id);
+  });
+  test('只在寬螢幕；和辭典一次只開一個；心智圖拿得到筆記', () => {
+    assert.match(APP, /return !noteUseSheet\(\) && window\.innerWidth > 768;/);
+    assert.match(APP, /if \(shouldOpen && notesPanel\.open\) toggleNotesPanel\(false\);/);
+    assert.match(APP, /if \(state\.dictSidebarOpen\) toggleDictSidebar\(false\);/);
+    assert.match(APP, /window\.mdwNotes = \{/);
+    assert.match(CSS, /@media \(max-width: 768px\) \{ \.notes-panel \{ display: none; \} \}/);
+  });
+});
+
 // ───────────── 真瀏覽器 ─────────────
 function loadPlaywright() { try { return require('playwright'); } catch (_) { return null; } }
 function startServer(env, { timeoutMs = 60000 } = {}) {
@@ -154,5 +184,70 @@ describe('筆記：瀏覽器實測（單機版）', () => {
     assert.equal(await page.locator('.hl-note-mark').count(), 0);
     assert.deepEqual(errs, []);
     await ctx.close();
+  });
+  test('選字點色點劃線後，彈窗立刻換成這處劃線的動作（可直接按「筆記」）', async (t) => {
+    if (!browser) { t.skip('無法啟動 Chromium'); return; }
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.querySelector('#markdownBody') && document.querySelector('#markdownBody').textContent.includes('凡所有相'));
+    const box = await page.evaluate(() => {
+      const w = document.createTreeWalker(document.getElementById('markdownBody'), NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = w.nextNode())) {
+        const k = n.textContent.indexOf('凡所有相');
+        if (k >= 0) { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 4); const a = r.getClientRects()[0]; return { x1: a.left + 1, x2: a.right - 1, y: a.top + a.height / 2 }; }
+      }
+      return null;
+    });
+    await page.mouse.move(box.x1, box.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x2, box.y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForFunction(() => { const b = document.querySelector('.hl-swatch[data-hl-color="y"]'); return b && b.offsetParent !== null; });
+    await page.click('.hl-swatch[data-hl-color="y"]');
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => ({
+      n: JSON.parse(localStorage.getItem('mdWebview-user-highlights') || '[]').length,
+      note: (() => { const b = document.getElementById('selectionHlNoteBtn'); return !!(b && b.offsetParent !== null); })()
+    }));
+    assert.equal(st.n, 1);
+    assert.equal(st.note, true, '劃完後彈窗留著、有「筆記」鈕');
+    await page.click('#selectionHlNoteBtn');
+    await page.waitForSelector('#hlNoteEditor textarea', { state: 'visible' });
+    await ctx.close();
+  });
+  test('本篇筆記側欄：寬螢幕可開、依經文順序列出、點卡片跳到劃線；手機沒有這顆鈕', async (t) => {
+    if (!browser) { t.skip('無法啟動 Chromium'); return; }
+    const now = Date.now();
+    const hl = [
+      { id: 'p2', filePath: FILE, line: 7, off: 0, q: '凡所有相', pre: '', suf: '，皆是', c: 'g', ts: now, n: '無相', nAt: now },
+      { id: 'p1', filePath: FILE, line: 5, off: 0, q: '爾時，世尊食時', pre: '', suf: '，著衣', c: 'r', ts: now }
+    ];
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await ctx.addInitScript((h) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('mdWebview-user-highlights', JSON.stringify(h)); } }, hl);
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => { if (!/sandboxed/.test(e.message)) errs.push(e.message); });
+    await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => { const b = document.getElementById('notesPanelBtn'); return b && !b.hidden; });
+    await page.click('#notesPanelBtn');
+    await page.waitForSelector('#notesPanel:not(.collapsed) .np-card');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.np-card')].map(c => c.dataset.npId)), ['p1', 'p2']);
+    assert.equal(await page.textContent('#notesPanelCount'), '2 處劃線・1 則筆記');
+    await page.click('#notesPanelOnly');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.np-card')].map(c => c.dataset.npId)), ['p2']);
+    await page.click('[data-np-go="p2"]');
+    assert.equal(await page.evaluate(() => document.querySelector('.np-card.is-here').dataset.npId), 'p2');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('#notesPanel:not(.collapsed)', { timeout: 5000 });
+    assert.deepEqual(errs, []);
+    await ctx.close();
+    const phone = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const pp = await phone.newPage();
+    await pp.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
+    await pp.waitForTimeout(500);
+    assert.equal(await pp.evaluate(() => document.getElementById('notesPanelBtn').hidden), true);
+    await phone.close();
   });
 });
