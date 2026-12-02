@@ -12,12 +12,14 @@
 
 **閱讀**
 
-- 📂 **左側目錄**：所有經論依資料夾排列，點一下就能打開。頂部有篩選框可即時依檔名或資料夾找經論，也可依檔名或修改時間排序、一次全部展開或收起。
+- 📂 **左側目錄**：所有經論依資料夾排列，點一下就能打開。頂部有篩選框可即時依檔名或資料夾找經論（空格分開幾個詞＝每個詞都要有，全形英數與書名號也照樣比對，例如 `Ｔ０２３５ 金剛`、`《金剛經》 註解`），也可依檔名或修改時間排序、一次全部展開或收起。
+- 🗂️ **資料夾總覽**：資料夾右邊的「總覽 ›」、經文上方路徑列的資料夾名、首頁「瀏覽全部經目」都會打開資料夾總覽：左邊是整個資料夾的經目（可篩選），右邊是預覽（譯者、卷數、字數、閱讀時間、讀到幾成、前幾個標題、開頭一段），可直接開始讀、繼續讀、朗讀。上層資料夾列出子資料夾卡片。有手作總目錄的資料夾直接開那份目錄。整個資料夾也能分享：短連結 `/D<14 碼>`、連結預覽圖、米色紙底＋QR 碼的目錄卡片，或純文字目錄。
 - 📑 **自動目錄**：文章裡的標題會自動整理成目錄，頂部有過濾框可即時篩選本篇標題；點標題就能跳到那一段，往下捲動時也會顯示目前讀到哪個標題。
-- 🌳 **科判側欄**：長老講記這類把科判寫在標題裡的系列（如《瑜伽師地論》本地分），左側「大綱」會換成「科判」，顯示整部論的科判樹，再深都放得下。閱讀時樹上自動標出目前所在的科，只展開這一條主幹；帶框的 ＋／− 可再展開，書頁圖示是可直接閱讀的末端科。閱讀框頂端有卷、地與完整科判路徑，底部「前一科／後一科」可跨卷連讀。
-- 🕮 **記得讀到哪裡**：下次打開同一篇，會自動回到上次閱讀的位置。
+- 🌳 **科判側欄**：長老講記這類把科判寫在標題裡的系列（如《瑜伽師地論》本地分），左側「大綱」會換成「科判」，顯示整部論的科判樹，再深都放得下。閱讀時樹上自動標出目前所在的科，只展開這一條主幹；帶框的 ＋／− 可再展開，書頁圖示是可直接閱讀的末端科。閱讀框頂端有卷、地與完整科判路徑，底部「前一科／後一科」可跨卷連讀。演培法師、印順法師這類全集資料夾，每部書各自是一棵科判樹。
+- 🧠 **整頁心智圖**：科判系列可以把整部科判打開成一張全螢幕心智圖（科判搜尋框旁的心智圖鈕、閱讀框地標列的「心智圖」，或鍵盤 <kbd>M</kbd>）；沒有科判的文章，大綱分頁標頭也有「心智圖」鈕，用標題畫同一種圖。預設直排（由上往下長、文字直書），可切成橫排並記住。預設 3 層（手機 2 層）加上目前讀到的那一路；末端科附經文、可折成三行。點一科可以閱讀、聚焦、朗讀此科（讀到下一科前停，圖上跟著標出正在讀的科）或分享到這一科；雙擊展開或收起。右側 ＋／− 縮放鈕（中間比例鈕回 100%，鍵盤 + − 0）、上一科／下一科（<kbd>[</kbd> <kbd>]</kbd>）、縮圖，以及給螢幕閱讀器的文字大綱。
+- 🕮 **記得讀到哪裡**：下次打開同一篇，會自動回到上次閱讀的位置。書籤除了行號，也記下那一行開頭的幾個字，經文日後增刪行、換新標點版，仍會找回原處。
 - ↔️ **左右欄寬度可調整**：把滑鼠移到左右兩側的邊緣，會出現一條亮色的把手，按住往左右拖曳就能調整寬度。手機上會自動隱藏，避免佔用空間。
-- 🎨 **八種閱讀配色**：夜藍、霧灰、素紙、月白、竹青、苔夜、禪風、Gruvbox，挑自己看得順眼的。
+- 🎨 **八種閱讀配色**：夜藍、霧灰、素紙、月白、竹青、苔夜、禪風、Gruvbox，挑自己看得順眼的；選單裡的色票下方寫著名稱。
 - 📱 **排版自己調**：字的大小、行距、文字靠左或靠中、每行多寬，都能自己設定。
 - 🔤 **簡繁字形一併比對**：開啟後，搜尋、辭典與本篇找字時簡體與繁體字形互相命中（如 后／後、发／發／髮、着／著），簡體來源的檔案也找得到。簡體顯示時一律開啟。
   - 系統預設關閉，但若你的瀏覽器語言是簡體中文（`zh-CN`／`zh-Hans`／`zh-SG`），
@@ -28,11 +30,11 @@
   - 經文原文仍是繁體，簡體是在你的瀏覽器裡即時轉換的；簡體顯示時搜尋會一併比對簡繁字形，輸入簡體或繁體都找得到。
 - 🔖 **書籤與歷程**：右上角選單的「書籤與歷程」會從右側滑出一個面板（手機上是全螢幕）。書籤依資料夾分組，可收合、排序、刪除；歷程依今天／昨天／更早分組。兩個分頁都會顯示每篇讀到幾成的進度條，按「繼續閱讀」回到上次的位置。同一個選單也能直接調整字級大小。
 - 🖍️ **劃重點**：選取經文後，選字小選單最前面有朱、黃、綠、藍四個色點，點一下就在字下畫線；點已劃線的地方可改色、複製或取消。劃線會掛在書籤下，在「書籤與歷程」裡逐條展開、跳回原處。經文日後小改時劃線會跟著新文字走，真的找不到時標成「找不到原處」，不會刪掉。
-- 🔊 **朗讀**（網站接上區域網路的 audio.cpp 才有）：右上角的喇叭一按就打開朗讀選單，第一項就是從畫面上這一段開始讀（朗讀中是暫停／繼續），其他還有從上次位置繼續、朗讀本節、朗讀本句、從頭朗讀、讀完接下一篇、睡眠計時、誦經模式。也可以從標題旁的「朗讀本節」或選取的文字開始，選到半句會自動延伸到完整的句子。畫面跟著朗讀的句子標示與捲動；播放中點一下別的段落，會出現「從這段讀」。
+- 🔊 **朗讀**（網站接上區域網路的 audio.cpp 才有）：右上角的喇叭一按就打開朗讀選單，第一層只有「從這裡讀到結尾」「朗讀本節」「從頭朗讀整篇」與「更多…」（朗讀中多一個暫停／繼續，有紀錄時多一個從上次位置繼續）；朗讀本句、聽經目錄、讀完接下一篇、睡眠計時、誦經模式收在「更多…」裡，有選取文字時自動展開。也可以從標題旁的「朗讀本節」或選取的文字開始，選到半句會自動延伸到完整的句子。畫面跟著朗讀的句子標示與捲動；播放中點一下別的段落，會出現「從這段讀」。
   - 底部播放列可換音色、調語速（常用鍵 0.85／1／1.1／1.25 倍），顯示「約剩 N 分鐘」；鎖定畫面與耳機也能控制。切到背景或鎖屏時會先備好約 2 分鐘的音檔，比較不會斷。
   - 下次打開同一篇，朗讀選單第一項與首頁的「繼續聽」會從上次聽到的地方接著讀。
   - 第一次生成要等幾秒，畫面會顯示「生成中…」；某一句失敗會自動重試，還是不行就略過繼續讀。訪客不能生成新音檔時會提示「登入後繼續」，登入後從那一句接著讀。
-  - 經文的讀音經過整理：佛門讀音（南無、般若、伽、乘…）、兩岸讀音不同時用臺灣（教育部）讀音、罕見字換成同音字念；畫面上的經文不會改。
+  - 經文的讀音經過整理：佛門讀音（南無、般若、伽、乘…）、兩岸讀音不同時用臺灣（教育部）讀音、罕見字換成同音字念；畫面上的經文不會改。「世尊！世尊！」「如是！如是！」這類疊用的呼語不會從中間斷句。
   - 聽到念錯的字，按面板裡的「這句念錯了」回報，管理員會在後台看到。
   - **誦經模式**是全螢幕大字跟讀；也能下載整篇離線收聽。
   - 快捷鍵 Alt+R 播放／暫停、Alt+←／→ 上下句、Alt+↑／↓ 語速。
@@ -47,13 +49,13 @@
   - 用空白分開幾個詞，會找出同時包含這些詞的段落（例如輸入「阿賴耶識 唯識」）。
   - 不怕標點、空白與換行：搜尋「佛法僧」也能找到「佛法，僧」、「佛、法、僧」、「佛法　僧」（寬鬆比對，預設開啟；搜尋面板的 ≈／= 按鈕或偏好設定可切換）。
   - 相隔太遠、明顯不相關的結果會自動省略。
-- 📖 **佛學辭典**：可依詞條開頭查、模糊查，或全文查。結果可以一直往下翻，直到把整部辭典查完，不會中途停住。點查詢結果，釋義就顯示在右側面板（手機是底部抽屜），經文留在原處、查的詞保持標示；面板上方有「最近查過」，想翻整部辭典再按「全文開啟」。
+- 📖 **佛學辭典**：可依詞條開頭查、模糊查，或全文查。結果可以一直往下翻，直到把整部辭典查完，不會中途停住。點查詢結果，釋義就顯示在右側面板（手機是底部抽屜），經文留在原處、查的詞保持標示；面板上方有「最近查過」，想翻整部辭典再按「全文開啟」。面板可全程用鍵盤操作（搜尋框按 ↓ 進入結果、Enter 開啟），「上一條／全文開啟／下一條」固定在面板底部，字放大時也不會被擠出去。
 - 🔗 **文章互相連結**：文章之間可以用 `[[檔名]]` 互相連結，點一下就能跳過去。
 - 🔗 **分享特定段落**：可以把某一句的網址複製給別人，對方一打開就直接跳到那一行。複製出來的是英數短連結（例如 `/F1a2b3c4d5e6f70L128`），貼到 LINE、Google Chat 也不會被截斷。
 
 **其它**
 
-- 🔔 **操作提示**：複製、加書籤、換配色等操作都會跳出小提示；如果操作失敗，提示會停留久一點，讓你看清楚發生什麼事。
+- 🔔 **操作提示**：複製、加書籤、換配色等操作都會跳出小提示；如果操作失敗，提示會停留久一點，讓你看清楚發生什麼事。刪除劃線或閱讀紀錄時，提示附「復原」鈕。手機上提示會避開底部的朗讀列與鍵盤。
 - 🌐 **分享到社群**：把網址貼到 Facebook、Line 等地方時，會自動顯示標題、簡介與預覽圖。
 - ☁️ **登入後跨裝置同步**：書籤、閱讀歷程與劃重點會同步到同一個帳號的其他裝置。
 - 🔒 **後台管理**：管理員可設定站名、公告與推薦清單，查看使用情況與系統狀態，並匯出報表。密碼以加密方式保存，有人反覆嘗試登入會被暫時擋下；登入與登出也都有記錄，方便日後追查。
@@ -64,6 +66,7 @@
   - 偏好設定裡永遠保留入口，改變主意時隨時找得到。
   - 已加到桌面的人不會再看到任何提示。
 - 🦯 **螢幕閱讀器（VoiceOver）**：檔案樹、大綱與搜尋結果可以用方向鍵操作；開經後焦點移到經名；對話框打開時焦點不會跑到背後；選字後按 Alt+M 打開選字選單。
+- 👆 **手機好點、動畫不暈**：手機與平板上每個按鈕至少 44×44；系統開了「減少動態」時，全站動畫直接跳到結果。
 - 🔁 **自動拿到新版**：網站更新後，瀏覽器會自動拿新程式；一直開著沒重新整理的分頁會出現「重新載入」提示。
 - 🐳 **可安裝在自己的電腦或伺服器**：支援 Docker，一個指令就能啟動。
 
@@ -75,7 +78,7 @@
 
 打開網站首頁就可以了，不需要安裝任何東西。
 
-1. 從左邊目錄選一篇經論。
+1. 從左邊目錄選一篇經論；或在首頁按「聽經」「繼續聽」「隨手翻一卷」「瀏覽全部經目」其中一顆。
 2. 開始閱讀。標題會自動變成目錄，方便跳段。
 3. 想在這一篇找字，按 <kbd>Ctrl</kbd> + <kbd>F</kbd>。
 4. 想找遍全部經論，用上方的搜尋框。
@@ -115,7 +118,7 @@ services:
       - ./data:/data
       - ./md:/data/md
       - ./dicts:/data/dicts
-      # 搜尋索引（約 650MB，可重建、不必備份）。保留下來，重開或更新容器時就不必重建索引。
+      # 搜尋索引（約 560MB，可重建、不必備份）。保留下來，重開或更新容器時就不必重建索引。
       - ./index:/data/index
     restart: unless-stopped
 ```
@@ -137,7 +140,7 @@ docker-compose up -d
 
 **關於記憶體**
 
-經論檔案很多時，搜尋索引會佔用約 650MB，首次建立索引時的尖峰用量約為兩倍。建議主機至少 **4GB**（**8GB** 更充裕）。若記憶體不足，可在啟動時調整：
+經論檔案很多時（約 7,000 篇），搜尋索引檔約 560MB，載入後網站約用 0.6GB 記憶體（v5.2.9 起的新索引格式；舊格式第一次啟動時會自動轉換，轉換當下的尖峰約 3GB）。第一次建立索引或重建時用量較高，重建期間舊索引仍留著供搜尋。建議主機至少 **4GB**（**8GB** 更充裕）。若記憶體不足，可在啟動時調整：
 
 ```bash
 NODE_MAX_OLD_SPACE_MB=8192 docker-compose up -d
@@ -167,14 +170,16 @@ NODE_MAX_OLD_SPACE_MB=8192 docker-compose up -d
   - 主機要裝 **ffmpeg**（把音檔轉成小的 m4a 並統一音量；Docker 映像已內建）。
   - 「開放朗讀」與每個音色的「開放」只管讀者看不看得到；後台照樣可以設定、試聽、預先生成。建議新音色先不開放，預先生成完再開放。
   - 預先生成可以先估算句數、時間與空間；進度以「已處理 x／y 句」顯示，可暫停、繼續，後台總覽也看得到。
+  - 「🚫 不預先生成的經論」清單可以排除單篇或整個資料夾（用經名或路徑搜尋後點一下加入）；估算、排入、續做與讀音訂正後補生成都會跳過它們，讀者即時朗讀不受影響。
   - 選用：裝了 Python 套件 `edge-tts`（Docker 映像已內建）就多 5 個微軟 Edge 線上音色。這是非官方介面、沒有商用授權，需要連外網，有些句子會拿不到音訊，適合當備用。
 - **讀音校正**：內建一份佛經讀音表（如「南無」「般若」「乘」），可在這一頁開關、逐條試聽「校正後／原讀法」、停用某一條。下面的自訂字典一行一條「詞｜改讀為」，例如 `般若｜波惹`；只寫詞（不寫改讀）表示這個詞不要被斷開。讀者按「這句念錯了」的回報也列在這一頁，可直接試聽、處理。改讀只影響念出來的聲音，畫面上的經文不變。存檔後會列出哪些已預先生成的句子受影響，按「補生成」只重做那些句子。內建讀音表的整理原則（預設臺灣讀音、替代字只選單一讀音的字、規則有先後順序）寫在 [`ARCHITECTURE.md`](./ARCHITECTURE.md) §24.15。
 - **聽經目錄**（「網站」群組）：預設收 15 部常誦經、6 個群組，可以增刪、排序、改群組；群組直接在清單上改名、排序、刪除，存檔前會先檢查。經前的序與經末附錄自動略過。品、卷會自動偵測，偵測不到的可以手動分段，也可以只收錄一部經的一段（如法華經的普門品）。檔案改版後若找不到原本的分段起點，會亮黃燈提醒。可以把整個目錄預先生成，讓訪客也能直接聽。
 
 **使用情況**
 
-- 「使用者」頁頂端有日活躍、週活躍、月活躍人數與最近 14 天的長條圖（只算登入的讀者）。
+- 「使用者」頁頂端有日活躍、週活躍、月活躍人數與最近 14 天的長條圖（只算登入的讀者），可展開分別列出日／週／月活躍的帳號名單。
 - 「數據分析」有朗讀的使用統計（收聽人數與時間、音色、熱門經文，「1 天」是 24 小時圖）；每日／每週報表信也附朗讀段落。
+- 期間一律依後台時區計算：「1 天」＝最近 24 個整點小時，「7 天／30 天」＝含今天的最近 7／30 個日曆日；摘要數字與趨勢圖是同一段期間。
 
 **每日經文（首頁正中間那一句）**
 
@@ -258,13 +263,14 @@ mdWebview/
 ├── logs/               # 存取日誌與流量統計（自動產生）
 ├── index/              # 搜尋索引快取 *.bin 與早安圖快取（自動產生，可刪除重建）
 ├── server.js           # 網站主程式
-├── lib/                # 主程式的模組（設定、帳號、寄信、報表、科判、早安圖、朗讀、聽經目錄、索引…共 39 個），以及內建的佛經讀音表與罕見字讀音表
+├── lib/                # 主程式的模組（設定、帳號、寄信、報表、科判、早安圖、朗讀、聽經目錄、資料夾總覽、索引、爬蟲限速…共 44 個），以及內建的佛經讀音表與罕見字讀音表
 ├── render-worker.js    # 伺服器端把 Markdown 變成網頁（背景執行緒）
 ├── index-worker.js     # 建立與查詢全文搜尋索引（背景執行緒）
 ├── index.html          # 網站主頁（也包含整個後台）
-├── app.js              # 網頁的互動邏輯（目錄、閱讀、搜尋、辭典、劃重點、朗讀、聽經目錄、後台）
+├── app.js              # 網頁的互動邏輯（目錄、閱讀、搜尋、辭典、劃重點、朗讀、聽經目錄、資料夾總覽、後台）
 ├── style.css           # 外觀與八種配色
 ├── kepan-sidebar.js    # 科判側欄
+├── kepan-mindmap.js    # 科判與大綱的整頁心智圖
 ├── highlights.js       # 劃重點的定位規則（瀏覽器與伺服器共用）
 ├── library-sync.js     # 書籤與歷程的同步規則（瀏覽器與伺服器共用）
 ├── share-card.js       # 早安圖的版型與畫法（瀏覽器與伺服器共用）
@@ -292,6 +298,7 @@ npm test       # 執行 tests/ 裡的所有測試
 ```
 
 - 本機已經有一個正式的網站在跑時，測試請換一個埠（例如 `PORT=8401`），並用另一份 `CONFIG_PATH`，以免動到正式的設定與帳號資料。
+- 需要真實經文檔的測試在找不到經文時會記為「略過」而不是失敗（`tests/helpers/corpus.js`），所以沒有經文庫的環境也能跑完整套。
 - 分支流程：從 `dev` 開功能分支 → PR 合回 `dev` → 驗證後由 `dev` 開 PR 到 `main` 發布。`dev` 與 `main` 推上 GitHub 後會自動建出 Docker 映像（`:dev`、`:latest`）。
 - 版本號只寫在 `package.json` 與 `package-lock.json`。
 - 環境變數總表、後台的程式結構與資料流請看 [`ARCHITECTURE.md`](./ARCHITECTURE.md)（§0、§10.1、§21–§23）；朗讀、聽經目錄、罕見字與無障礙在 §24–§27。
@@ -312,7 +319,12 @@ npm test       # 執行 tests/ 裡的所有測試
 | <kbd>Alt</kbd> + <kbd>←</kbd> / <kbd>→</kbd> | 朗讀：上一句／下一句 |
 | <kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | 朗讀：語速加快／放慢 |
 | <kbd>Alt</kbd> + <kbd>M</kbd> | 選取文字後，把焦點移進選字小選單（給鍵盤與螢幕閱讀器） |
-| `/F<14 碼>L<行號>` | 某篇經論某一行的短分享連結（由「分享」按鈕產生），打開後跳到那一行 |
+| <kbd>M</kbd> | 打開整頁心智圖（有科判開科判，沒有就用大綱） |
+| <kbd>[</kbd> / <kbd>]</kbd> | 科判：前一科／後一科（心智圖裡是上一科／下一科） |
+| <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | 心智圖：放大／縮小／回到 100% |
+| `/F<14 碼>L<行號>` | 某篇經論某一行的短分享連結（由「分享」按鈕產生），打開後跳到那一行；結尾多一個 `M`（科判）或 `O`（大綱）會直接打開心智圖 |
+| `/D<14 碼>` | 整個資料夾的短分享連結，打開資料夾總覽 |
+| `?dir=資料夾路徑` | 打開資料夾總覽（空白＝最上層） |
 | `?file=路徑&line=行號` | 同上的長網址寫法，對方打開就直接跳到那裡 |
 | `?file=路徑&q=關鍵字` | 開啟該篇並在文內標示該關鍵字 |
 | `?search=關鍵字` | 直接執行全庫搜尋，可分享、加書籤，或設為瀏覽器的自訂搜尋引擎 |
@@ -348,12 +360,14 @@ npm test       # 執行 tests/ 裡的所有測試
 
 **Reading**
 
-- 📂 **Directory on the left**: All texts are arranged by folder — click one to open it. Filter by file or folder name at the top, sort by name or by date modified, and expand or collapse everything at once.
+- 📂 **Directory on the left**: All texts are arranged by folder — click one to open it. Filter by file or folder name at the top (words separated by spaces must all match; full-width letters/digits and title brackets are matched too, e.g. `Ｔ０２３５ 金剛`, `《金剛經》 註解`), sort by name or by date modified, and expand or collapse everything at once.
+- 🗂️ **Folder overview**: "總覽 ›" beside a folder, the folder names in the path bar above a text, and "瀏覽全部經目" on the home page open a folder overview: the folder's texts on the left (with a filter) and a preview on the right (translator, fascicles, length, reading time, how far you read, the first headings, the opening passage) with start / continue / read aloud. Parent folders show cards for their subfolders. Folders with a hand-made table of contents open that file instead. A whole folder can be shared too: a short `/D<14 chars>` link, a link preview image, a cream-paper contents card with a QR code, or a plain-text list.
 - 📑 **Automatic contents**: Headings in an article automatically become a table of contents with a quick filter box at the top. Click a heading to jump to that section, and as you scroll it shows which section you are in.
-- 🌳 **Outline (科判) sidebar**: For lecture series whose headings carry a traditional outline (科判), such as the 《瑜伽師地論》本地分 lectures, the Contents tab becomes 科判: the whole treatise as one tree, however deep. The section you are reading is highlighted and only its branch is open; boxed ＋／− rows expand, page icons are sections you can read. The top of the reader shows the fascicle, the 地 and the full outline path, and 前一科／後一科 at the bottom read on across files.
-- 🕮 **Remembers where you stopped**: Reopen the same article and it takes you back to where you left off.
+- 🌳 **Outline (科判) sidebar**: For lecture series whose headings carry a traditional outline (科判), such as the 《瑜伽師地論》本地分 lectures, the Contents tab becomes 科判: the whole treatise as one tree, however deep. The section you are reading is highlighted and only its branch is open; boxed ＋／− rows expand, page icons are sections you can read. The top of the reader shows the fascicle, the 地 and the full outline path, and 前一科／後一科 at the bottom read on across files. Collected-works folders (演培法師, 印順法師…) get one tree per book.
+- 🧠 **Full-page mind map**: A 科判 series opens as a full-screen mind map (the mind-map button beside the 科判 search box, "心智圖" in the reader's landmark bar, or <kbd>M</kbd>); texts without a 科判 get the same map from their headings via the "心智圖" button on the Contents tab. It starts in vertical layout (growing downward, text set vertically) and remembers if you switch to horizontal. It shows 3 levels (2 on phones) plus the path you are reading; leaf sections carry their sutra text, foldable to three lines. Select a node to read it, focus on it, read it aloud (stops before the next section, with the current node followed on the map) or share a link to it; double-click expands or collapses. Zoom buttons ＋／− on the right (the percentage resets to 100%; keys + − 0), previous/next section (<kbd>[</kbd> <kbd>]</kbd>), a minimap, and a text outline for screen readers.
+- 🕮 **Remembers where you stopped**: Reopen the same article and it takes you back to where you left off. Bookmarks also remember the first few characters of the line, so they find their place again after lines are added or removed or a newly punctuated edition replaces the text.
 - ↔️ **Adjustable side columns**: Move your mouse to either edge of the page and a bright handle appears — drag it left or right to change the width. Hidden automatically on phones.
-- 🎨 **Eight reading color schemes**: Night, Mist, Paper, Moon, Bamboo, Moss, Zen, and Gruvbox. Pick whichever is easiest on your eyes.
+- 🎨 **Eight reading color schemes**: Night, Mist, Paper, Moon, Bamboo, Moss, Zen, and Gruvbox. Pick whichever is easiest on your eyes; each swatch in the menu is labelled with its name.
 - 📱 **Adjust the layout**: Set the text size, line spacing, whether text is left-aligned or centered, and how wide each line is.
 - 🔤 **Match Simplified and Traditional forms**: When on, searches, dictionary look-ups and find-in-article treat Simplified and Traditional forms as the same character (后／後, 发／發／髮, 着／著), so Simplified-source files are found too. Always on in Simplified display.
   - Off by default, but if your browser language is Simplified Chinese (`zh-CN`, `zh-Hans`, `zh-SG`) it turns on automatically on your first visit and is remembered. You can switch it off any time in the settings; once you have chosen, the system will not change it for you.
@@ -362,11 +376,11 @@ npm test       # 執行 tests/ 裡的所有測試
   - The texts themselves stay Traditional; Simplified is converted in your browser on the fly. In Simplified display, searches match Simplified and Traditional forms, so typing either finds the text.
 - 🔖 **Bookmarks & History**: 書籤與歷程 in the top-right menu slides out a panel from the right (full screen on phones). Bookmarks are grouped by folder and can be collapsed, sorted and deleted; recent reading is grouped into today / yesterday / earlier. Both tabs show a progress bar for how far you read each text, and 繼續閱讀 takes you back to where you stopped. The same menu also adjusts the text size.
 - 🖍️ **Highlights**: Select some text and the small selection menu starts with four color dots (vermilion, yellow, green, blue); tap one to underline the passage. Tap a highlight to recolor, copy or remove it. Highlights belong to bookmarks and are listed under each bookmark in Bookmarks & History, where you can jump back to them. When a text is lightly edited later, highlights follow the new wording; if one can no longer be found it is marked as such, never deleted.
-- 🔊 **Read aloud** (when the site is connected to an audio.cpp server on the local network): the speaker button at the top right opens the read-aloud menu, whose first item reads from the passage on screen (or pauses/resumes while playing); it also offers resume where you left off, read this section, read this sentence, read from the start, continue to the next text, sleep timer and chanting mode. You can also start from the "read this section" button beside a heading or from selected text; selecting part of a sentence reads the whole sentence. The current sentence is marked and followed on screen, and while playing you can tap another paragraph to get a "read from here" button.
+- 🔊 **Read aloud** (when the site is connected to an audio.cpp server on the local network): the speaker button at the top right opens the read-aloud menu. Its first level holds only read from here to the end, read this section, read from the start, and "More…" (plus pause/resume while playing and resume where you left off when there is a record); read this sentence, the listening catalog, continue to the next text, sleep timer and chanting mode live under "More…", which opens by itself when text is selected. You can also start from the "read this section" button beside a heading or from selected text; selecting part of a sentence reads the whole sentence. The current sentence is marked and followed on screen, and while playing you can tap another paragraph to get a "read from here" button.
   - The bottom player changes voice and speed (quick picks 0.85/1/1.1/1.25×) and shows the time left; the lock screen and headphones can control it. When the screen locks or the page goes to the background, about two minutes of audio is prepared ahead so playback does not stall.
   - Next time you open the same text, the first menu item and the home page's "continue listening" pick up where you stopped.
   - The first sentence takes a few seconds to generate and shows "generating…". A sentence that fails is retried automatically, then skipped. If guests may not generate new audio, the player says "sign in to continue" and resumes from that sentence after you sign in.
-  - Readings are curated: Buddhist liturgical readings (南無, 般若, 伽, 乘…), Taiwan (Ministry of Education) readings where Taiwan and mainland differ, and rare characters read through a same-sound character. The text on screen never changes.
+  - Readings are curated: Buddhist liturgical readings (南無, 般若, 伽, 乘…), Taiwan (Ministry of Education) readings where Taiwan and mainland differ, and rare characters read through a same-sound character. The text on screen never changes. Repeated calls such as 世尊！世尊！ or 如是！如是！ are never split into two sentences.
   - Hear a word misread? Press "this sentence was misread" in the panel and the administrator sees the report.
   - **Chanting mode** shows the text in large type, full screen; a whole text can also be downloaded for offline listening.
   - Shortcuts: Alt+R play/pause, Alt+←/→ previous/next sentence, Alt+↑/↓ speed.
@@ -381,17 +395,18 @@ npm test       # 執行 tests/ 裡的所有測試
   - Separate words with spaces to find passages containing all of them (for example, `阿賴耶識 唯識`).
   - Punctuation and line breaks do not get in the way: searching `佛法僧` also finds `佛法，僧` and `佛、法、僧` (loose matching, on by default; toggle it with the ≈／= button in the search panel or in the settings).
   - Results where the words are far apart and clearly unrelated are left out automatically.
-- 📖 **Buddhist dictionary**: Look up entries by their beginning, by approximate spelling, or by full text. You can keep paging through results all the way to the end of the dictionary instead of stopping partway.
+- 📖 **Buddhist dictionary**: Look up entries by their beginning, by approximate spelling, or by full text. You can keep paging through results all the way to the end of the dictionary instead of stopping partway. The definition opens in the dictionary panel (a bottom drawer on phones) while the text stays put; the panel works fully from the keyboard (↓ from the search box into the results, Enter to open), and previous / open in full / next stay pinned to the bottom of the panel even at large text sizes.
 - 🔗 **Link articles together**: Use `[[filename]]` to link between articles — click and it jumps straight there.
 - 🔗 **Share a specific passage**: Copy the link for a particular sentence and whoever opens it lands right on that line. The copied link is a short ASCII code (such as `/F1a2b3c4d5e6f70L128`), so LINE and Google Chat do not cut it off.
 
 **Other**
 
-- 🔔 **Helpful messages**: Copying, bookmarking, and switching color schemes each show a small message. If something fails, the message stays up longer so you can see what happened.
+- 🔔 **Helpful messages**: Copying, bookmarking, and switching color schemes each show a small message. If something fails, the message stays up longer so you can see what happened. Deleting a highlight or a history entry offers Undo. On phones, messages stay clear of the read-aloud bar and the keyboard.
 - 🌐 **Sharing on social media**: Paste a link into Facebook, Line, or similar and it shows a title, description, and preview image.
 - ☁️ **Sync across devices**: When signed in, bookmarks, reading history and highlights sync to your other devices.
 - 🔒 **Admin area**: Administrators can set the site name, announcements, and recommended reading, view usage and system status, and export reports. Passwords are stored encrypted, repeated failed sign-in attempts are temporarily blocked, and sign-ins and sign-outs are logged for later review.
 - 🦯 **Screen readers (VoiceOver)**: the file tree, outline and search results work with the arrow keys; opening a text moves focus to its title; dialogs keep focus inside while open; after selecting text, Alt+M moves into the selection menu.
+- 👆 **Easy to tap, calm motion**: every button on phones and tablets is at least 44×44; with the system's "reduce motion" setting on, animations jump straight to the end.
 - 🔁 **New versions arrive by themselves**: after the site is updated, browsers pick up the new code automatically, and a tab left open for a long time shows a "reload" banner.
 - 📦 **Works offline**: The core files are all hosted on your own site with no outside services. Anything you have already viewed stays readable without a network; if you open a text that was never downloaded, you get a clear "you are offline and this text is not cached yet" message rather than a blank page.
 - 📲 **Add to your home screen**: Install it like an app and open a text in one tap, without launching a browser.
@@ -409,7 +424,7 @@ npm test       # 執行 tests/ 裡的所有測試
 
 Open the site's home page. Nothing to install.
 
-1. Pick a text from the directory on the left.
+1. Pick a text from the directory on the left, or use one of the home-page buttons: 聽經 (listen), 繼續聽 (continue listening), 隨手翻一卷 (random text), 瀏覽全部經目 (browse everything).
 2. Start reading. Headings automatically become a table of contents for jumping between sections.
 3. To find text in the current article, press <kbd>Ctrl</kbd> + <kbd>F</kbd>.
 4. To search all texts, use the search box at the top.
@@ -449,7 +464,7 @@ services:
       - ./data:/data
       - ./md:/data/md
       - ./dicts:/data/dicts
-      # Search index (~650MB, rebuildable, no need to back up). Keeping it means restarts and updates skip the rebuild.
+      # Search index (~560MB, rebuildable, no need to back up). Keeping it means restarts and updates skip the rebuild.
       - ./index:/data/index
     restart: unless-stopped
 ```
@@ -471,7 +486,7 @@ docker-compose up -d
 
 **About memory**
 
-With a large collection of texts, the search index takes up roughly 650MB, and building it for the first time needs about twice that at its peak. At least **4GB** (**8GB** is more comfortable) is recommended. If memory is tight, adjust it at startup:
+With a large collection (about 7,000 texts), the search index file is about 560MB and the site uses about 0.6GB of memory once it is loaded (the compact index format since v5.2.9; an older index is converted automatically on first start, peaking around 3GB while it converts). Building or rebuilding the index needs more; the old index stays available for searching during a rebuild. At least **4GB** (**8GB** is more comfortable) is recommended. If memory is tight, adjust it at startup:
 
 ```bash
 NODE_MAX_OLD_SPACE_MB=8192 docker-compose up -d
@@ -501,14 +516,16 @@ On settings pages, a save bar appears at the bottom once you change a field; not
   - The host needs **ffmpeg** (to make small m4a files at an even loudness; the Docker image includes it).
   - "Enable read aloud" and each voice's "enabled" switch only control what readers see; the admin can still configure, preview and pre-generate. Keep a new voice disabled until its pre-generation is done.
   - Pre-generation can be estimated first (sentences, time and space); progress shows "x / y sentences processed", can be paused and resumed, and also appears on the admin overview.
+  - The "🚫 texts not to pre-generate" list excludes single texts or whole folders (search by title or path and click to add); estimates, queued jobs, resumed jobs and post-correction regeneration all skip them. Live reading for readers is unaffected.
   - Optional: with the Python package `edge-tts` installed (included in the Docker image) five Microsoft Edge online voices appear. It is an unofficial interface with no commercial licence, needs internet access and sometimes returns no audio, so treat it as a fallback.
 - **Pronunciation** (讀音校正): a built-in Buddhist reading list (南無, 般若, 乘…) can be switched on or off, each entry can be previewed corrected or uncorrected, and single entries can be disabled. The custom dictionary below takes one entry per line, `word｜read as`; a word on its own just keeps it from being split. Reader reports ("this sentence was misread") are listed here too, ready to preview and close. Corrections change only the audio, never the text on screen. After saving, the page lists which pre-generated sentences are affected and "regenerate" redoes only those. The rules for the built-in list (Taiwan readings by default, single-reading substitutes only, rule order matters) are in [`ARCHITECTURE.md`](./ARCHITECTURE.md) §24.15.
 - **Listening catalog** (Site group): ships with 15 commonly chanted sutras in 6 groups, which you can add to, reorder and regroup; groups are renamed, reordered and deleted right in the list, and the catalog is checked before saving. Prefaces and appendices are skipped automatically. Chapters and fascicles are detected automatically; where they are not, split by hand, or include only part of a sutra (such as the Universal Gate chapter of the Lotus Sutra). If a text changes and a chapter start can no longer be found, the page shows a yellow light. The whole catalog can be pre-generated so guests can listen right away.
 
 **Usage**
 
-- The Users page starts with daily, weekly and monthly active users and a 14-day bar chart (signed-in readers only).
+- The Users page starts with daily, weekly and monthly active users and a 14-day bar chart (signed-in readers only), and can list the daily, weekly and monthly active accounts.
 - Analytics includes read-aloud statistics (listeners and listening time, voices, top texts; "1 day" is a 24-hour chart), and the daily/weekly report emails include a read-aloud section.
+- All periods follow the admin time zone: "1 day" is the last 24 whole hours, "7 / 30 days" are the last 7 / 30 calendar days including today; summary numbers and trend charts cover the same period.
 
 **Reader accounts (online site)**
 
@@ -561,13 +578,14 @@ mdWebview/
 ├── logs/               # Access logs and traffic statistics (generated)
 ├── index/              # Search index caches *.bin and the greeting-card cache (generated; safe to delete)
 ├── server.js           # The main server program
-├── lib/                # Server modules (settings, accounts, mail, reports, outlines, greeting cards, read aloud, listening catalog, indexes… 39 in all), plus the built-in Buddhist and rare-character reading lists
+├── lib/                # Server modules (settings, accounts, mail, reports, outlines, greeting cards, read aloud, listening catalog, folder overview, indexes, crawler throttling… 44 in all), plus the built-in Buddhist and rare-character reading lists
 ├── render-worker.js    # Server-side Markdown rendering (background thread)
 ├── index-worker.js     # Builds and queries the full-text index (background thread)
 ├── index.html          # The main page (also contains the whole admin area)
-├── app.js              # Page behavior (contents, reading, search, dictionary, highlights, read aloud, listening catalog, admin)
+├── app.js              # Page behavior (contents, reading, search, dictionary, highlights, read aloud, listening catalog, folder overview, admin)
 ├── style.css           # Appearance and the eight color schemes
 ├── kepan-sidebar.js    # Outline (科判) sidebar
+├── kepan-mindmap.js    # Full-page mind map for 科判 and headings
 ├── highlights.js       # Highlight anchoring rules (shared by browser and server)
 ├── library-sync.js     # Bookmark and history sync rules (shared by browser and server)
 ├── share-card.js       # Greeting-card layouts and drawing (shared by browser and server)
@@ -595,6 +613,7 @@ npm test       # runs every test in tests/
 ```
 
 - If a production instance is already running on this machine, test on another port (for example `PORT=8401`) with a separate `CONFIG_PATH`, so you never touch the real settings and account database.
+- Tests that need real sutra files are reported as skipped, not failed, when the files are missing (`tests/helpers/corpus.js`), so the whole suite runs without the library.
 - Branch flow: branch off `dev` → PR back into `dev` → once verified, a `dev` → `main` PR releases it. Pushes to `dev` and `main` build Docker images automatically (`:dev`, `:latest`).
 - The version number lives only in `package.json` and `package-lock.json`.
 - For the full environment-variable list, the admin code structure and data flow, see [`ARCHITECTURE.md`](./ARCHITECTURE.md) (§0, §10.1, §21–§23); read aloud, the listening catalog, rare characters and accessibility are in §24–§27.
@@ -615,7 +634,12 @@ npm test       # runs every test in tests/
 | <kbd>Alt</kbd> + <kbd>←</kbd> / <kbd>→</kbd> | Read aloud: previous/next sentence |
 | <kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Read aloud: faster/slower |
 | <kbd>Alt</kbd> + <kbd>M</kbd> | After selecting text, move focus into the selection menu (for keyboard and screen-reader users) |
-| `/F<14 chars>L<NUM>` | Short share link for a line of a text (made by the Share buttons); opens right at that line |
+| <kbd>M</kbd> | Open the full-page mind map (科判 if the text has one, otherwise its headings) |
+| <kbd>[</kbd> / <kbd>]</kbd> | 科判: previous / next section (in the mind map: previous / next node) |
+| <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | Mind map: zoom in / out / back to 100% |
+| `/F<14 chars>L<NUM>` | Short share link for a line of a text (made by the Share buttons); opens right at that line. A trailing `M` (科判) or `O` (headings) opens the mind map |
+| `/D<14 chars>` | Short share link for a whole folder; opens its folder overview |
+| `?dir=FOLDER` | Open the folder overview (empty = top level) |
 | `?file=PATH&line=NUM` | The long form of the same link |
 | `?file=PATH&q=KEYWORD` | Open that text and mark the keyword inside it |
 | `?search=KEYWORD` | Run a whole-library search immediately — shareable, bookmarkable, and usable as a browser custom search engine |
