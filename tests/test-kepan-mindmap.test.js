@@ -209,6 +209,46 @@ describe('kepan-mindmap.js 純函式', () => {
   });
 });
 
+describe('縮放 ＋／−', () => {
+  test('zoomStep：每次 ×1.25／÷1.25，跨過 100% 停在 100%，不超出上下限', () => {
+    assert.equal(MM.zoomStep(1, 1), 1.25);
+    assert.equal(MM.zoomStep(1, -1), 0.8);
+    assert.equal(MM.zoomStep(0.9, 1), 1, '0.9 放大一次先停在 100%');
+    assert.equal(MM.zoomStep(1.1, -1), 1, '1.1 縮小一次先停在 100%');
+    assert.equal(MM.zoomStep(MM.ZOOM_MAX, 1), MM.ZOOM_MAX);
+    assert.equal(MM.zoomStep(MM.ZOOM_MIN, -1), MM.ZOOM_MIN);
+    assert.equal(MM.zoomStep(2.4, 1), MM.ZOOM_MAX);
+    assert.equal(MM.zoomStep(0.22, -1), MM.ZOOM_MIN);
+    assert.equal(MM.zoomStep(NaN, 1), 1.25, '壞值當 100%');
+    let z = 1;
+    for (let i = 0; i < 20; i++) z = MM.zoomStep(z, -1);
+    assert.equal(z, MM.ZOOM_MIN, '一直縮小停在下限');
+    for (let i = 0; i < 20; i++) z = MM.zoomStep(z, 1);
+    assert.equal(z, MM.ZOOM_MAX, '一直放大停在上限');
+  });
+
+  test('畫面上有 ＋／比例／− 鈕（無障礙名稱）、鍵盤 + − 0、按鈕不觸發拖曳；列印隱藏', () => {
+    const src = read('kepan-mindmap.js');
+    assert.match(src, /class="mm-grp mm-zoom" id="mmZoom" role="group" aria-label="縮放"/);
+    assert.match(src, /id="mmZoomIn" aria-label="放大"/);
+    assert.match(src, /id="mmZoomOut" aria-label="縮小"/);
+    assert.match(src, /id="mmZoomPct" aria-label="縮放比例，按一下回到 100%"/);
+    assert.match(src, /e\.key === '\+' \|\| e\.key === '='\) \{ e\.preventDefault\(\); zoomBy\(1\)/);
+    assert.match(src, /e\.key === '-' \|\| e\.key === '_'\) \{ e\.preventDefault\(\); zoomBy\(-1\)/);
+    assert.equal((src.match(/\.mm-node, \.mm-tog, \.mm-act, \.mm-mini, \.mm-zoom/g) || []).length, 2, '按 ＋／− 不算拖曳、不取消選取');
+    const css = read('style.css');
+    assert.match(css, /\.mm-bar, \.mm-crumb, \.mm-act, \.mm-mini, \.mm-zoom, \.mm-hint, \.mm-toast \{ display: none !important; \}/);
+    assert.match(css, /@media \(pointer: coarse\) \{[^}]*\}\s*\.mm-zoom \.mm-btn \{ width: 44px; min-width: 44px; \}/);
+  });
+
+  test('直排預設開啟：沒記過偏好就直排，只有按成橫排才記 hz', () => {
+    const src = read('kepan-mindmap.js');
+    assert.match(src, /vert: true, sutra: true/);
+    assert.match(src, /M\.vert = p\.hz !== true;/);
+    assert.match(src, /if \(M\.vert\) delete p\.hz; else p\.hz = true;/);
+  });
+});
+
 describe('接線（靜態檢查）', () => {
   test('index.html 載入 kepan-mindmap.js（帶版本指紋、在 app.js 之前），側欄有心智圖鈕', () => {
     const html = read('index.html');

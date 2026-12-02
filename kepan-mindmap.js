@@ -11,6 +11,8 @@
  *   - 朗讀（v5.3.x，取代原本的讀過標記）：選一科按「朗讀此科」，從這一科讀到下一科之前；
  *     正在讀的那一科標出來並跟著置中（讀者自己拖動後 8 秒內不搶畫面），工具列有暫停／停止。
  *   - 導覽：「上一科／下一科」（或 [ ]）依閱讀順序一科一科走，每一步自動置中。
+ *   - 縮放：右側 ＋／− 鈕（中間的比例按一下回到 100%）、鍵盤 + − 0，以畫面中心縮放；也可 Ctrl＋滾輪、雙指。
+ *   - 預設直排（2026-12-02 起）；讀者按成橫排才記住。
  *   - 縮圖：圖比畫面大時，右下角有小地圖，可點、可拖。
  *   - 分享某一科：短連結結尾加 M（/F…L行M），打開後直接顯示心智圖並選取那一科。
  *   - 文字大綱：同一份資料的巢狀清單，給螢幕閱讀器與想用清單看的人。
@@ -219,8 +221,21 @@
     return ans;
   }
 
+  const ZOOM_MIN = 0.2, ZOOM_MAX = 2.5, ZOOM_STEP = 1.25;
+  /**
+   * 工具列 ＋／− 的下一個縮放比例：每次 ×1.25 或 ÷1.25，經過 100% 時停在 100%，不超出上下限。
+   * @param {number} s - 目前比例
+   * @param {number} dir - 1 放大、-1 縮小
+   */
+  function zoomStep(s, dir) {
+    const cur = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number(s) || 1));
+    let next = dir > 0 ? cur * ZOOM_STEP : cur / ZOOM_STEP;
+    if ((cur < 0.99 && next > 1.01) || (cur > 1.01 && next < 0.99)) next = 1;   // 跨過 100% 就停在 100%
+    return Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next)) * 1000) / 1000;
+  }
+
   const api = {
-    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS,
+    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep,
     isUnder, isOpen, visibleIds, layout, speakRange, speakNodeAt, descCount, initialRoot, mindmapShareUrl,
     outlineNodes, hereFromLine,
   };
@@ -272,23 +287,25 @@
     src: 'kepan', N: null, payload: null, dir: '',
     rootId: 0, levels: 3, open: new Set(), closed: new Set(), path: new Set(), hitPath: new Set(),
     sel: 0, autoFit: false, hits: [], hitIdx: -1, trace: null, folded: new Set(),
-    vert: false, sutra: true, outline: false, kbd: false,
+    vert: true, sutra: true, outline: false, kbd: false,
     scale: 1, tx: 0, ty: 0, w: 0, h: 0,
     els: new Map(), pos: new Map(), desc: null,
     texts: new Map(), pending: new Set(),
     tts: { active: false, playing: false, ended: false, file: '', line: 0 }, speak: 0, userMoveAt: 0,
   };
 
-  // 直排兩邊共用；「經文／內文」開關各記各的（大綱的 otext）
+  // 直排兩邊共用，預設直排（2026-12-02 起）：只有讀者自己按成橫排才記 hz，舊版留下的 vert 不再看；
+  // 「經文／內文」開關各記各的（大綱的 otext）
   function readPrefs() { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch (_) { return {}; } }
   function loadPrefs() {
     const p = readPrefs();
-    M.vert = !!p.vert;
+    M.vert = p.hz !== true;
     M.sutra = M.src === 'outline' ? p.otext !== false : p.sutra !== false;
   }
   function savePrefs() {
     const p = readPrefs();
-    p.vert = M.vert;
+    delete p.vert;
+    if (M.vert) delete p.hz; else p.hz = true;
     if (M.src === 'outline') p.otext = M.sutra; else p.sutra = M.sutra;
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (_) { /* 不記也能用 */ }
   }
@@ -314,7 +331,7 @@
     $('mmWorld').setAttribute('aria-label', w.title);
     $('mmRead').textContent = `閱讀此${u}`;
     $('mmFocus').textContent = `聚焦此${u}`;
-    M.el.querySelector('.mm-hint').textContent = `拖曳移動 · Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一${u}／下一${u}`;
+    M.el.querySelector('.mm-hint').textContent = `拖曳移動 · ＋／−、Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一${u}／下一${u}`;
     M.el.classList.toggle('mm-src-outline', M.src === 'outline');
   }
 
@@ -351,6 +368,9 @@
       <nav class="mm-crumb" id="mmCrumb" aria-label="聚焦路徑" hidden></nav>
       <div class="mm-stage" id="mmStage" aria-label="心智圖：拖曳移動，Ctrl＋滾輪或雙指縮放">
         <div class="mm-world" id="mmWorld" role="tree" aria-label="科判心智圖"><svg class="mm-edges" id="mmEdges" width="1" height="1" aria-hidden="true"></svg></div>
+        <div class="mm-grp mm-zoom" id="mmZoom" role="group" aria-label="縮放">
+          <button type="button" class="mm-btn" id="mmZoomIn" aria-label="放大" title="放大（＋）">＋</button><button type="button" class="mm-btn mm-zpct" id="mmZoomPct" aria-label="縮放比例，按一下回到 100%" title="回到 100%">100%</button><button type="button" class="mm-btn" id="mmZoomOut" aria-label="縮小" title="縮小（−）">−</button>
+        </div>
         <canvas class="mm-mini" id="mmMini" width="168" height="112" aria-hidden="true" hidden></canvas>
         <div class="mm-act" id="mmAct" hidden>
           <span class="mm-act-lbl" id="mmActLbl"></span>
@@ -359,7 +379,7 @@
           <button type="button" class="mm-btn" id="mmSpeak">朗讀此科</button>
           <button type="button" class="mm-btn" id="mmShare">分享</button>
         </div>
-        <div class="mm-hint" aria-hidden="true">拖曳移動 · Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一科／下一科</div>
+        <div class="mm-hint" aria-hidden="true">拖曳移動 · ＋／−、Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一科／下一科</div>
       </div>
       <div class="mm-outline" id="mmOutlineBox" hidden></div>
       <div class="mm-toast" id="mmToast" role="status" aria-live="polite"></div>`;
@@ -588,7 +608,24 @@
 
   function apply() {
     $('mmWorld').style.transform = `translate(${M.tx}px,${M.ty}px) scale(${M.scale})`;
+    zoomUi();
     drawMini();
+  }
+  /** ＋／− 中間的比例；到上下限時那一顆停用 */
+  function zoomUi() {
+    const pct = $('mmZoomPct');
+    if (!pct) return;
+    pct.textContent = Math.round(M.scale * 100) + '%';
+    $('mmZoomIn').disabled = M.scale >= ZOOM_MAX - 0.001;
+    $('mmZoomOut').disabled = M.scale <= ZOOM_MIN + 0.001;
+  }
+  /** ＋／− 鈕、鍵盤 + - 0：以畫面中心縮放（dir 0＝回到 100%） */
+  function zoomBy(dir) {
+    if (M.outline) return;
+    M.autoFit = false; M.userMoveAt = Date.now();
+    const r = $('mmStage').getBoundingClientRect();
+    glide();
+    zoomAt(dir ? zoomStep(M.scale, dir) : 1, r.left + r.width / 2, r.top + r.height / 2);
   }
   function glide() {
     if (reduceMotion()) return;
@@ -636,7 +673,7 @@
   function zoomAt(s, cx, cy) {
     const r = $('mmStage').getBoundingClientRect();
     cx -= r.left; cy -= r.top;
-    s = Math.max(0.2, Math.min(2.5, s));
+    s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, s));
     M.tx = cx - (cx - M.tx) * s / M.scale;
     M.ty = cy - (cy - M.ty) * s / M.scale;
     M.scale = s;
@@ -880,6 +917,9 @@
     $('mmLess').addEventListener('click', () => { M.levels = Math.max(1, M.levels - 1); M.open.clear(); M.closed.clear(); render(); });
     $('mmMore').addEventListener('click', () => { M.levels = Math.min(12, M.levels + 1); M.open.clear(); M.closed.clear(); render(); });
     $('mmFit').addEventListener('click', () => { glide(); fit(); });
+    $('mmZoomIn').addEventListener('click', () => zoomBy(1));
+    $('mmZoomOut').addEventListener('click', () => zoomBy(-1));
+    $('mmZoomPct').addEventListener('click', () => zoomBy(0));
     $('mmHere').addEventListener('click', () => {
       const h = S().hereId;
       if (!h) { toast(`還沒進入任何一${W().u}`); return; }
@@ -954,7 +994,7 @@
     const pts = new Map();
     let pinch = null, moved = false;
     stage.addEventListener('pointerdown', e => {
-      if (e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini')) return;
+      if (e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini, .mm-zoom')) return;
       M.autoFit = false; M.userMoveAt = Date.now();
       stage.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -974,7 +1014,7 @@
     stage.addEventListener('pointerup', up);
     stage.addEventListener('pointercancel', up);
     stage.addEventListener('click', e => {
-      if (moved || e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini')) return;
+      if (moved || e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini, .mm-zoom')) return;
       M.sel = 0; $('mmAct').hidden = true; render(true);
     });
     stage.addEventListener('wheel', e => {
@@ -1002,6 +1042,11 @@
       const t = e.target;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.key === '[' || e.key === ']') { e.preventDefault(); step(e.key === '[' ? -1 : 1); return; }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !M.outline) {
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1); return; }
+        if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(-1); return; }
+        if (e.key === '0') { e.preventDefault(); zoomBy(0); return; }
+      }
       if (!t || !t.closest('.mm-node')) return;
       const id = M.sel, n = M.N[id];
       if (!n) return;
