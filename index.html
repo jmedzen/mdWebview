@@ -360,11 +360,13 @@
             <div class="kepan-rounds" id="kepanRounds" hidden></div>
             <select id="kepanScope" title="切換科判範圍：只看其中一段，或看全文" aria-label="科判範圍"></select>
             <div class="kepan-search">
-              <input type="search" id="kepanSearch" class="sidebar-filter-input" placeholder="搜尋科名或科判字（如 丙一）" aria-label="搜尋科判" role="combobox" aria-expanded="false" aria-controls="kepanResults" aria-autocomplete="list" enterkeyhint="go" autocomplete="off" spellcheck="false">
+              <div class="kepan-search-field">
+              <input type="search" id="kepanSearch" class="sidebar-filter-input" placeholder="搜尋科名、科判字" title="搜尋科名或科判字（如 丙一）" aria-label="搜尋科判" role="combobox" aria-expanded="false" aria-controls="kepanResults" aria-autocomplete="list" enterkeyhint="go" autocomplete="off" spellcheck="false">
               <button type="button" id="kepanSearchClear" class="sidebar-filter-clear" title="清除搜尋" aria-label="清除搜尋" hidden>✕</button>
+              </div>
               <!-- 操作說明（v4.27.15）：取代樹頂那條要按「知道了」的提示，改成按了才出現的小卡 -->
               <!-- 整頁心智圖（kepan-mindmap.js） -->
-              <button type="button" id="kepanMindmapBtn" class="kepan-help-btn kepan-mm-side" data-mm-open title="整頁心智圖（鍵盤 M）" aria-label="打開整頁心智圖" aria-haspopup="dialog"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="6" width="4" height="4" rx="1"/><rect x="10.5" y="1.5" width="4" height="3" rx="1"/><rect x="10.5" y="6.5" width="4" height="3" rx="1"/><rect x="10.5" y="11.5" width="4" height="3" rx="1"/><path d="M5.5 8h2.5M8 3v10M8 3h2.5M8 8h2.5M8 13h2.5"/></svg></button>
+              <button type="button" id="kepanMindmapBtn" class="kepan-help-btn kepan-mm-side" data-mm-open title="整頁心智圖（鍵盤 M）" aria-label="打開整頁心智圖" aria-haspopup="dialog"><svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="6" width="4" height="4" rx="1"/><rect x="10.5" y="1.5" width="4" height="3" rx="1"/><rect x="10.5" y="6.5" width="4" height="3" rx="1"/><rect x="10.5" y="11.5" width="4" height="3" rx="1"/><path d="M5.5 8h2.5M8 3v10M8 3h2.5M8 8h2.5M8 13h2.5"/></svg></button>
               <button type="button" id="kepanHelpBtn" class="kepan-help-btn" title="怎麼用科判樹" aria-label="科判操作說明" aria-haspopup="dialog" aria-expanded="false" aria-controls="kepanHelp">?</button>
             </div>
             <div class="kepan-help" id="kepanHelp" role="dialog" aria-label="科判操作說明" hidden></div>
