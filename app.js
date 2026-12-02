@@ -14241,6 +14241,8 @@
   window.mediaLightboxState = mediaLightboxState;
   // 科判側欄（kepan-sidebar.js）用：開檔並捲到某行、手機關閉側欄
   window.mdwOpenFile = (filePath, line) => openFile(filePath, line);
+  // 心智圖（kepan-mindmap.js）的「分享到這一科」：取某檔某行的短連結
+  window.mdwShareFileUrl = (filePath, line) => shareFileUrl(window.location.origin + window.location.pathname, filePath, line);
   window.mdwCloseMobileSidebars = () => closeMobileSidebars();
   // 大檔虛擬捲動時，科判側欄靠這些定位：是否虛擬、畫面頂端是第幾行、捲到某行（會先掛上該段）
   window.mdwIsVirtual = () => isVirtualMode();

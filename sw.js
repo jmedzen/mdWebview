@@ -23,6 +23,7 @@ const SHELL_ASSETS = [
   '/library-sync.js',
   '/highlights.js',
   '/kepan-sidebar.js',
+  '/kepan-mindmap.js',
   '/share-card.js',
   '/marked.min.js',
   '/i18n/boot.js',

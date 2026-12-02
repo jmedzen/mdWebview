@@ -78,6 +78,7 @@
 | `style.css` | 瀏覽器 | 全站樣式、八種配色、後台外觀（§31a–§31b 外框與總覽，§31e–§31f 為 v4.31.0 改版） |
 | `md-worker.js` | 瀏覽器 Web Worker | 前端備援的 Markdown 解析 |
 | `kepan-sidebar.js` | 瀏覽器 | 科判側欄（`window.MdwKepan`，見 §20） |
+| `kepan-mindmap.js` | 瀏覽器 | 科判整頁心智圖（`window.MdwMindmap`，見 §20） |
 | `tts-segment.js` | 瀏覽器＋Node 共用 | 朗讀的標準斷句、章節後備、選取吸附（純函式，`MdwTtsSegment`；見 §24） |
 | `highlights.js` | 瀏覽器＋Node 共用 | 劃重點的定位與合併規則（純函式，`MdwHighlights`；伺服器由 `lib/library-store.js` 引用） |
 | `library-sync.js` | 瀏覽器＋Node 共用 | 書籤與歷程的同步規則（last-write-wins＋墓碑，`MdwLibrarySync`） |
@@ -876,6 +877,7 @@ flowchart TD
 | `/api/render` | GET | `handleRender()` | ❌ | 經文渲染 API（小型檔案完整渲染並提取 Meta） |
 | `/api/section-index` | GET | `handleSectionIndex()` | ❌ | 大型經論與辭典章節分塊 Metadata (.bin 磁碟快取) |
 | `/api/kepan` | GET | `handleKepan()` | ❌ | 講記所在資料夾的科判樹（精簡格式、gzip、ETag）；非科判資料夾回 `{ kepan: null }` |
+| `/api/kepan/sutra` | GET | `handleKepanSutra()` | ❌ | 心智圖末端科的經文：`path`＋`lines`（科判標題行號，逗號分隔，最多 300），回 `{ texts: { 行號: 經文 } }`；抽取規則 `lib/kepan.js sutraAt()` |
 | `/api/render-chunk` | GET | `handleRenderChunk()` | ❌ | 大型經論特定分塊動態渲染（Worker 調度） |
 | `/api/search` | GET | `handleSearch()` | ❌ | Bigram 全文倒排檢索（支援 variants 字組比對、mode=strict\|loose 寬鬆模式與鄰近過濾） |
 | `/api/search-file` | GET | `handleSearchFile()` | ❌ | 單一經論檔案內文檢索（虛擬化模式的頁內搜尋） |
@@ -1853,6 +1855,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **審計第一批**（v4.27.7）：≥1 MB 講記走虛擬捲動時也接上科判（`tryOpenVirtualFile()` 呼叫 `onDocumentRendered`，新掛片段經 `onChunkMounted` 改繪標題；定位用 `window.mdwVirtualTopLine`／`mdwScrollToLine`）。地標列路徑預設只留最後幾層（`pathKeep()`：手機 2、桌機 3），前面收成「⋯ 上 N 層」可展開，偏好存 `mdw-kepan-path-open`。範圍選單依上層分組（`scopeOptions()`，`<optgroup>`）。測試 `tests/test-kepan-ux-batch1.test.js`。
 - **審計第二批**（v4.27.8）：同一部經裡沒有科判標題的篇，`buildFolder()` 給 `{ none, dir, title, others }`，`/api/kepan` 以 `{ kepan: null, nearby }` 回傳；側欄 `setTabMode('none')` 同時留「大綱」「科判」分頁，科判分頁列出本經有科判的講次（`#kepanNone`）。範圍不再叫「地」（搜尋「目前範圍內 N」、選單提示「切換科判範圍」）。講次按鈕 `roundPickerLabel()`：一段內容一行「講次 … 共 N 講」，多段內容分「內容」「講次」兩行。測試 `tests/test-kepan-ux-batch2.test.js`。
 - **審計第三批**（v4.27.9）：第一次讀到某部科判系列時從「檔案」分頁自動換到「科判」（`mdw-kepan-seen`，搜尋分頁不搶）；觸控時＋／−可按範圍放大；樹頂一次性操作提示（`#kepanHint`，`mdw-kepan-hint-done`）；「另講」改「其他講次：」，樹上有對照的科加小點；顯示時以 `shortTitle()` 拿掉「(分N科)」；拿掉側欄重複的「科判」標題；開檔後第一次定位不提示「已進入」；鍵盤 `[` `]` 前一科／後一科；搜尋結果層數改小字。進度仍只寫百分比（師父先前決定），滑過說明是全部幾科中的位置。測試 `tests/test-kepan-ux-batch3.test.js`。
+- **整頁心智圖**（`kepan-mindmap.js`）：側欄搜尋框旁、地標列的「心智圖」鈕或鍵盤 M 打開全螢幕對話框。資料就是側欄已載入的樹（`MdwKepan._state`），不存檔。預設 3 層（手機 2 層）＋目前閱讀路徑；一次最多畫 `MAX_VISIBLE` 800 科，超過 `BIG_TREE` 3,000 科的樹從目前所在那一段（`scopeDepth`）開始。節點是 HTML、連線是 SVG，`layout()` 非遞迴（四十層不爆堆疊）。末端科附經文（`/api/kepan/sutra`，畫到才抓，每批 120 科；規則：`>` 引言 → 連續粗體行 → 標題下第一段，遇標題停），預設全文、框內鈕折成三行。單擊選取（動作列：閱讀此科／聚焦此科／標為已讀／分享），雙擊有子科者展開收起、末端科直接閱讀；展開收起後「這一科＋子科」整塊置中。滑鼠滑過或鍵盤移動時突顯根到該科的路徑。橫排／直排（`.mm-vert`，由上往下、同層由右往左，`writing-mode: vertical-rl`）、經文開關存 `localStorage mdw-mindmap-v1`。與正文同步：側欄 `setHere()` 發 `mdw:kepan-here`，末端科停留 `READ_DWELL_MS` 4 秒記為讀過（只存本機 `mdw-kepan-read-v1`，鍵＝檔名｜科判字｜科名），上層顯示「讀過／共幾科」。導覽「上一科／下一科」（`[` `]`）依閱讀順序走。圖大於畫面時右下（手機右上）有縮圖。分享某科：短連結結尾加 `M`（`/F碼L行M` → `&mm=1`，`lib/share-link.js parsePath()` 的 `mindmap`），開頁後 `mdw:kepan-ready` 時自動打開。另有「文字大綱」巢狀清單給螢幕閱讀器。測試 `tests/test-kepan-mindmap.test.js`。
 - **測試**：`tests/test-kepan.test.js`（抽取規則、資料夾快取、`/api/kepan` 端對端、側欄純函式、接線靜態檢查）、`tests/test-kepan-rounds.test.js`（講輪分組、kepan 開關、另講對照、章節式標題、前端講輪函式）。
 
 ---

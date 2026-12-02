@@ -1,0 +1,907 @@
+/**
+ * 科判心智圖（v5.3.x）。科判系列的講記可以打開一張整頁的科判心智圖：
+ *
+ *   - 資料就是科判側欄那棵樹（kepan-sidebar.js 已載入的 /api/kepan），不另外存檔、不改講記。
+ *   - 預設顯示 3 層（手機 2 層）＋目前閱讀位置那一條路；沒展開的科旁邊寫底下還有幾科。
+ *   - 末端科（沒有子科）附上該科經文（/api/kepan/sutra 依需要才取），預設全文，框內折疊鈕可收成前三行。
+ *   - 點一下選取（下方出現「閱讀此科／聚焦此科／標為已讀／分享」）；有子科的雙擊（雙點）展開或收起，
+ *     末端科雙擊直接閱讀。展開或收起後，這一科連同剛展開的子科整塊置中。
+ *   - 橫排（由左往右長）或直排（由上往下長、同層第一科在最右、文字直書，像直排書）。
+ *   - 滑過或鍵盤移到某科：突顯從根到這一科的路徑，其他科淡化（不放大，避免蓋住鄰科）。
+ *   - 讀過標記只存在這台裝置（localStorage）：末端科在正文停留數秒算讀過，也可手動標記；
+ *     有子科的科顯示「讀過幾科／共幾科」。
+ *   - 導覽：「上一科／下一科」（或 [ ]）依閱讀順序一科一科走，每一步自動置中。
+ *   - 縮圖：圖比畫面大時，右下角有小地圖，可點、可拖。
+ *   - 分享某一科：短連結結尾加 M（/F…L行M），打開後直接顯示心智圖並選取那一科。
+ *   - 文字大綱：同一份資料的巢狀清單，給螢幕閱讀器與想用清單看的人。
+ *
+ * 上半部是純函式（Node 測試直接 require），下半部是瀏覽器接線。
+ */
+(function (root, factory) {
+  const model = factory();
+  if (typeof module === 'object' && module.exports) module.exports = model;
+  else root.MdwMindmap = model;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const MAX_VISIBLE = 800;        // 一次最多畫幾科；超過請讀者少開幾層或「聚焦此科」
+  const BIG_TREE = 3000;          // 超過這麼多科的樹，打開時先只看目前所在的那一段
+  const READ_DWELL_MS = 4000;     // 末端科在正文停留這麼久算讀過
+  const SUTRA_BATCH = 120;        // 一次向伺服器要幾科的經文
+
+  // ───────────── 純函式 ─────────────
+
+  /** id 是否在 rootId 之下（含自己）。 */
+  function isUnder(N, id, rootId) {
+    for (let x = id; x >= 0; x = N[x].p) if (x === rootId) return true;
+    return false;
+  }
+
+  /**
+   * 是否展開：讀者手動收起的不展開；手動打開的、在預設層數內的、目前閱讀路徑上的、搜尋結果的上層都展開。
+   * @param {{ rootId, levels, open:Set, closed:Set, path:Set, hitPath:Set }} st
+   */
+  function isOpen(N, id, st) {
+    if (!N[id] || !N[id].k.length) return false;
+    if (st.closed.has(id)) return false;
+    if (st.open.has(id) || st.path.has(id) || st.hitPath.has(id)) return true;
+    const rd = N[id].d - (st.rootId ? N[st.rootId].d : -1);
+    return rd < st.levels;
+  }
+
+  /** 從 rootId 起依閱讀順序列出看得到的科（rootId 為 0 時含虛擬根）；超過 max 就截斷。 */
+  function visibleIds(N, rootId, openFn, max) {
+    const out = [];
+    const lim = max || MAX_VISIBLE;
+    const stack = [rootId];
+    while (stack.length) {
+      const id = stack.pop();
+      out.push(id);
+      if (out.length >= lim) return { ids: out, truncated: true };
+      if (openFn(id)) for (let i = N[id].k.length - 1; i >= 0; i--) stack.push(N[id].k[i]);
+    }
+    return { ids: out, truncated: false };
+  }
+
+  /**
+   * 版面：橫排由左往右長（同層由上往下排）；直排由上往下長（同層由右往左排，第一科在最右）。
+   * @param {number[]} ids - visibleIds 的結果
+   * @param {Function} size - id → { w, h }
+   * @param {Function} openFn
+   * @param {{ vert?: boolean, gapA?: number, gapB?: number }} o - gapA 層與層的距離、gapB 同層兩科的距離
+   * @returns {{ pos: Map<number,{x,y}>, w: number, h: number }}
+   */
+  function layout(N, rootId, ids, size, openFn, o) {
+    const opt = o || {};
+    const V = !!opt.vert, gapA = opt.gapA ?? 56, gapB = opt.gapB ?? 10;
+    const vis = new Set(ids);
+    const base = N[rootId].d;
+    const A = id => (V ? size(id).h : size(id).w);   // 沿層前進方向
+    const B = id => (V ? size(id).w : size(id).h);   // 同層排列方向
+    const col = [];
+    for (const id of ids) { const r = N[id].d - base; col[r] = Math.max(col[r] || 0, A(id)); }
+    const colA = [0];
+    for (let i = 1; i < col.length; i++) colA[i] = colA[i - 1] + col[i - 1] + gapA;
+    const raw = new Map();
+    let cursor = 0;
+    // 不用遞迴：四十層的樹也不會爆堆疊
+    const post = [];
+    const stack = [[rootId, false]];
+    while (stack.length) {
+      const [id, done] = stack.pop();
+      const kids = openFn(id) ? N[id].k.filter(k => vis.has(k)) : [];
+      if (done || !kids.length) {
+        const r = N[id].d - base;
+        if (!kids.length) {
+          raw.set(id, { a: colA[r], b: cursor, mid: cursor + B(id) / 2 });
+          cursor += B(id) + gapB;
+        } else {
+          const first = raw.get(kids[0]), last = raw.get(kids[kids.length - 1]);
+          const mid = (first.mid + last.mid) / 2;
+          const top = Math.max(mid - B(id) / 2, 0);
+          raw.set(id, { a: colA[r], b: top, mid: top + B(id) / 2 });
+          // 父科比子科群高（直排時是寬）：往後挪，避免和下一群重疊
+          cursor = Math.max(cursor, top + B(id) + gapB);
+        }
+        post.push(id);
+        continue;
+      }
+      stack.push([id, true]);
+      for (let i = kids.length - 1; i >= 0; i--) stack.push([kids[i], false]);
+    }
+    const total = Math.max(0, cursor - gapB);
+    const depthLen = colA.length ? colA[colA.length - 1] + col[col.length - 1] : 0;
+    const pos = new Map();
+    for (const [id, q] of raw) {
+      pos.set(id, V ? { x: total - q.b - size(id).w, y: q.a } : { x: q.a, y: q.b });
+    }
+    return { pos, w: V ? total : depthLen, h: V ? depthLen : total };
+  }
+
+  /** 讀過標記的鍵：檔名｜科判字｜科名（行號會因改稿而移動，不放進鍵）。 */
+  function readKey(payload, n) {
+    const f = n.f >= 0 && payload.files ? payload.files[n.f] : '';
+    return `${f}|${n.m}|${n.t}`;
+  }
+
+  /**
+   * 每一科底下的末端科數與讀過數（O(科數)，由深到淺累加）。
+   * @param {Function} isRead - id → boolean（只對末端科呼叫）
+   * @returns {{ total: Int32Array, read: Int32Array }}
+   */
+  function leafCounts(N, isRead) {
+    const total = new Int32Array(N.length), read = new Int32Array(N.length);
+    for (let id = N.length - 1; id > 0; id--) {
+      if (!N[id].k.length) { total[id] = 1; read[id] = isRead(id) ? 1 : 0; }
+      const p = N[id].p;
+      if (p >= 0) { total[p] += total[id]; read[p] += read[id]; }
+    }
+    return { total, read };
+  }
+
+  /** 底下共有幾科（不只末端）。 */
+  function descCount(N) {
+    const c = new Int32Array(N.length);
+    for (let id = N.length - 1; id > 0; id--) { const p = N[id].p; if (p >= 0) c[p] += c[id] + 1; }
+    return c;
+  }
+
+  /** 打開時的範圍：小樹看全部；大樹只看目前所在的那一段（scopeDepth 那一層），還沒進入任何一科就看全部。 */
+  function initialRoot(N, hereId, scopeDepth) {
+    if (N.length - 1 <= BIG_TREE || !hereId) return 0;
+    const chain = [];
+    for (let x = hereId; x > 0; x = N[x].p) chain.unshift(x);
+    const want = Math.max(0, Math.min(scopeDepth || 0, chain.length - 1));
+    return chain[want] || 0;
+  }
+
+  /** 分享連結：一般短連結（…F碼L行）結尾加 M；長連結（?file=）加 &mm=1。 */
+  function mindmapShareUrl(lineUrl) {
+    const u = String(lineUrl || '');
+    if (!u) return '';
+    return /\/F[0-9a-f]{14}(L\d+)?$/i.test(u) ? u + 'M' : u + (u.includes('?') ? '&' : '?') + 'mm=1';
+  }
+
+  const api = {
+    MAX_VISIBLE, BIG_TREE, READ_DWELL_MS,
+    isUnder, isOpen, visibleIds, layout, readKey, leafCounts, descCount, initialRoot, mindmapShareUrl,
+  };
+  if (typeof document === 'undefined') return api;
+
+  // ───────────── 瀏覽器接線 ─────────────
+
+  const K = () => window.MdwKepan;
+  const KS = () => (K() && K()._state) || {};
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const PREFS = 'mdw-mindmap-v1';
+  const READ_STORE = 'mdw-kepan-read-v1';
+  const touch = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const narrow = () => window.innerWidth <= 600;
+  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 網址帶 mm=1（分享的心智圖連結）：等科判樹載入、定位好後直接打開。app.js 之後可能改寫網址，所以這裡先記下
+  const wantOnLoad = /[?&]mm=1\b/.test(location.search);
+
+  const M = {
+    el: null, opener: null, on: false,
+    N: null, payload: null, dir: '',
+    rootId: 0, levels: 3, open: new Set(), closed: new Set(), path: new Set(), hitPath: new Set(),
+    sel: 0, hits: [], hitIdx: -1, trace: null, folded: new Set(),
+    vert: false, sutra: true, outline: false, kbd: false,
+    scale: 1, tx: 0, ty: 0, w: 0, h: 0,
+    els: new Map(), pos: new Map(), desc: null, counts: null,
+    texts: new Map(), pending: new Set(), read: new Set(),
+  };
+
+  function loadPrefs() {
+    try { const p = JSON.parse(localStorage.getItem(PREFS)) || {}; M.vert = !!p.vert; M.sutra = p.sutra !== false; } catch (_) { /* 用預設 */ }
+  }
+  function savePrefs() {
+    try { localStorage.setItem(PREFS, JSON.stringify({ vert: M.vert, sutra: M.sutra })); } catch (_) { /* 不記也能用 */ }
+  }
+  function loadRead(dir) {
+    try { const all = JSON.parse(localStorage.getItem(READ_STORE)) || {}; return new Set(all[dir] || []); } catch (_) { return new Set(); }
+  }
+  function saveRead() {
+    try {
+      const all = JSON.parse(localStorage.getItem(READ_STORE)) || {};
+      all[M.dir] = [...M.read].slice(-50000);
+      localStorage.setItem(READ_STORE, JSON.stringify(all));
+    } catch (_) { /* 空間滿或私密模式：這次不記 */ }
+  }
+
+  // ── 外框 ──
+  function build() {
+    const el = document.createElement('div');
+    el.className = 'mm';
+    el.id = 'kepanMindmap';
+    el.hidden = true;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'mmTitle');
+    el.innerHTML = `
+      <div class="mm-bar">
+        <h2 class="mm-title" id="mmTitle">科判心智圖</h2>
+        <input type="search" class="mm-search" id="mmSearch" placeholder="搜尋科名或科判字（如 丙三）" aria-label="在心智圖中搜尋" enterkeyhint="search" autocomplete="off" spellcheck="false">
+        <span class="mm-grp" role="group" aria-label="顯示層數">
+          <button type="button" class="mm-btn" id="mmLess" aria-label="少顯示一層">−</button><span class="mm-lv" id="mmLv" aria-live="polite"></span><button type="button" class="mm-btn" id="mmMore" aria-label="多顯示一層">＋</button>
+        </span>
+        <span class="mm-grp" role="group" aria-label="導覽">
+          <button type="button" class="mm-btn" id="mmPrev" title="上一科（依閱讀順序，鍵盤 [）" aria-label="上一科">‹ 上一科</button><button type="button" class="mm-btn" id="mmNext" title="下一科（依閱讀順序，鍵盤 ]）" aria-label="下一科">下一科 ›</button>
+        </span>
+        <button type="button" class="mm-btn" id="mmHere" title="回到目前閱讀的科">目前位置</button>
+        <button type="button" class="mm-btn" id="mmFit" title="縮放到整張圖">全圖</button>
+        <button type="button" class="mm-btn" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
+        <button type="button" class="mm-btn" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
+        <button type="button" class="mm-btn" id="mmOutline" aria-pressed="false" title="改用文字大綱（螢幕閱讀器、列印適用）">文字大綱</button>
+        <span class="mm-sp"></span>
+        <button type="button" class="mm-btn mm-close" id="mmClose" aria-label="關閉心智圖" title="關閉（Esc）">✕</button>
+      </div>
+      <nav class="mm-crumb" id="mmCrumb" aria-label="聚焦路徑" hidden></nav>
+      <div class="mm-stage" id="mmStage" aria-label="心智圖：拖曳移動，Ctrl＋滾輪或雙指縮放">
+        <div class="mm-world" id="mmWorld" role="tree" aria-label="科判心智圖"><svg class="mm-edges" id="mmEdges" width="1" height="1" aria-hidden="true"></svg></div>
+        <canvas class="mm-mini" id="mmMini" width="168" height="112" aria-hidden="true" hidden></canvas>
+        <div class="mm-act" id="mmAct" hidden>
+          <span class="mm-act-lbl" id="mmActLbl"></span>
+          <button type="button" class="mm-btn mm-pri" id="mmRead">閱讀此科</button>
+          <button type="button" class="mm-btn" id="mmFocus">聚焦此科</button>
+          <button type="button" class="mm-btn" id="mmMark">標為已讀</button>
+          <button type="button" class="mm-btn" id="mmShare">分享</button>
+        </div>
+        <div class="mm-hint" aria-hidden="true">拖曳移動 · Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一科／下一科</div>
+      </div>
+      <div class="mm-outline" id="mmOutlineBox" hidden></div>
+      <div class="mm-toast" id="mmToast" role="status" aria-live="polite"></div>`;
+    document.body.appendChild(el);
+    M.el = el;
+    wire();
+  }
+  const $ = id => document.getElementById(id);
+
+  // ── 開關 ──
+  function open(opts) {
+    const s = KS();
+    if (!s.N || !s.payload) return;
+    if (!M.el) build();
+    const o = opts || {};
+    if (M.payload !== s.payload) {
+      M.payload = s.payload; M.N = s.N; M.dir = s.dir;
+      M.desc = descCount(M.N);
+      M.texts.clear(); M.pending.clear(); M.folded.clear();
+      M.read = loadRead(M.dir);
+    }
+    loadPrefs();
+    M.levels = narrow() ? 2 : 3;
+    M.open.clear(); M.closed.clear(); M.hits = []; M.hitIdx = -1; M.hitPath = new Set();
+    const here = s.hereId || 0;
+    M.rootId = initialRoot(M.N, here, s.scopeDepth);
+    M.sel = o.id || here || 0;
+    M.opener = document.activeElement;
+    M.kbd = false;
+    M.el.hidden = false;
+    M.on = true;
+    document.documentElement.classList.add('mm-open');
+    $('mmSearch').value = '';
+    $('mmVert').setAttribute('aria-pressed', M.vert);
+    $('mmSutra').setAttribute('aria-pressed', M.sutra);
+    M.el.classList.toggle('mm-vert', M.vert);
+    M.el.classList.toggle('mm-nosut', !M.sutra);
+    setOutline(false);
+    render();
+    if (M.sel) { showAct(M.sel); center(M.sel, 1); } else fit();
+    focusSel();
+  }
+
+  function close() {
+    if (!M.on) return;
+    M.on = false;
+    M.el.hidden = true;
+    document.documentElement.classList.remove('mm-open');
+    if (M.opener && M.opener.focus && document.contains(M.opener)) M.opener.focus();
+  }
+
+  // ── 繪製 ──
+  function st() { return { rootId: M.rootId, levels: M.levels, open: M.open, closed: M.closed, path: M.path, hitPath: M.hitPath }; }
+  const openFn = id => isOpen(M.N, id, st());
+  function colorOf(id) {
+    if (id === M.rootId) return 'var(--accent)';
+    let b = id;
+    while (M.N[b].p !== M.rootId && M.N[b].p >= 0) b = M.N[b].p;
+    const i = M.N[M.rootId].k.indexOf(b);
+    return `var(--mm-c${(i < 0 ? 0 : i) % 6})`;
+  }
+  function label(n) { return K().shortTitle(n.t, n.k.length); }
+
+  function nodeEl(id) {
+    let e = M.els.get(id);
+    if (e) return e;
+    const n = M.N[id];
+    const d = document.createElement('div');
+    d.className = 'mm-node';
+    d.dataset.id = id;
+    d.setAttribute('role', 'treeitem');
+    d.tabIndex = -1;
+    const head = `${n.m ? `<span class="mm-m">${esc(n.m)}</span>` : ''}<span class="mm-t">${esc(id === 0 ? M.payload.title : label(n))}</span><span class="mm-prog"></span>`;
+    d.innerHTML = n.k.length || id === 0 ? head
+      : `<div class="mm-hd">${head}<button type="button" class="mm-fold" aria-expanded="true">▴</button></div><div class="mm-sut" lang="zh-Hant"></div>`;
+    d.title = id === 0 ? M.payload.title : `${n.m}、${n.t}`;
+    let tg = null;
+    if (n.k.length) {
+      tg = document.createElement('button');
+      tg.type = 'button';
+      tg.className = 'mm-tog';
+      tg.dataset.tog = id;
+      tg.tabIndex = -1;
+      $('mmWorld').appendChild(tg);
+    }
+    $('mmWorld').appendChild(d);
+    e = { d, tg };
+    M.els.set(id, e);
+    return e;
+  }
+
+  function render(keepView) {
+    const N = M.N;
+    const hereId = KS().hereId || 0;
+    M.path = new Set();
+    for (let x = hereId; x > 0; x = N[x].p) if (x !== hereId) M.path.add(x);
+    M.counts = leafCounts(N, id => M.read.has(readKey(M.payload, N[id])));
+    const { ids, truncated } = visibleIds(N, M.rootId, openFn, MAX_VISIBLE);
+    const vs = new Set(ids);
+    for (const [id, e] of M.els) if (!vs.has(id)) { e.d.remove(); if (e.tg) e.tg.remove(); M.els.delete(id); }
+    const onPath = new Set(M.path); if (hereId) onPath.add(hereId);
+    const hitSet = new Set(M.hits);
+    const needText = [];
+    for (const id of ids) {
+      const { d, tg } = nodeEl(id);
+      const n = N[id], rd = n.d - N[M.rootId].d, leaf = !n.k.length && id !== 0;
+      const isRead = leaf && M.read.has(readKey(M.payload, n));
+      d.className = 'mm-node ' + (rd === 0 ? 'mm-d0' : rd === 1 ? 'mm-d1' : rd === 2 ? 'mm-d2' : 'mm-dn')
+        + (leaf ? ' mm-leaf' : '') + (id === hereId ? ' is-here' : '') + (onPath.has(id) ? ' on-path' : '')
+        + (id === M.sel ? ' is-sel' : '') + (hitSet.has(id) ? ' is-hit' : '') + (isRead ? ' is-read' : '')
+        + (M.folded.has(id) ? ' is-folded' : '');
+      d.style.setProperty('--c', colorOf(id));
+      d.setAttribute('aria-level', rd + 1);
+      d.setAttribute('aria-selected', id === M.sel ? 'true' : 'false');
+      if (id === hereId) d.setAttribute('aria-current', 'location'); else d.removeAttribute('aria-current');
+      const prog = d.querySelector('.mm-prog');
+      if (leaf) prog.textContent = isRead ? '✓' : '';
+      else {
+        const r = M.counts.read[id], t = M.counts.total[id];
+        prog.textContent = r ? `${r}/${t}` : '';
+        prog.title = r ? `讀過 ${r} 科，共 ${t} 個末端科` : '';
+      }
+      if (tg) {
+        const o = openFn(id), c = M.desc[id];
+        tg.className = 'mm-tog' + (o ? ' is-open' : '');
+        tg.style.setProperty('--c', colorOf(id));
+        tg.textContent = o ? '−' : (c > 999 ? '999+' : String(c));
+        tg.setAttribute('aria-label', `${o ? '收起' : '展開'}「${n.m} ${label(n)}」，底下 ${c} 科`);
+        d.setAttribute('aria-expanded', o ? 'true' : 'false');
+      }
+      if (leaf) {
+        const box = d.querySelector('.mm-sut');
+        const key = textKey(n);
+        if (M.texts.has(key)) {
+          const t = M.texts.get(key);
+          if (box.textContent !== t) box.textContent = t;
+          d.classList.toggle('no-sut', !t);
+        } else if (M.sutra) { needText.push(id); d.classList.add('no-sut'); }
+        const fb = d.querySelector('.mm-fold');
+        const f = M.folded.has(id);
+        fb.textContent = f ? '▾' : '▴';
+        fb.setAttribute('aria-expanded', f ? 'false' : 'true');
+        fb.setAttribute('aria-label', f ? '展開全部經文' : '折疊經文，只顯示前三行');
+        fb.title = f ? '展開全部經文' : '折疊經文';
+      }
+    }
+    // 量尺寸、排版
+    const size = new Map();
+    for (const id of ids) { const { d } = M.els.get(id); size.set(id, { w: d.offsetWidth, h: d.offsetHeight }); }
+    const gapA = narrow() ? 40 : 56, gapB = narrow() ? 8 : 10;
+    const L = layout(N, M.rootId, ids, id => size.get(id), openFn, { vert: M.vert, gapA, gapB });
+    M.pos = L.pos; M.w = L.w; M.h = L.h; M.size = size;
+    const segs = [];
+    for (const id of ids) {
+      const p = L.pos.get(id), sz = size.get(id), { d, tg } = M.els.get(id);
+      d.style.transform = `translate(${p.x}px,${p.y}px)`;
+      const o = openFn(id);
+      if (tg) {
+        tg.style.transform = M.vert ? `translate(${p.x + sz.w / 2}px,${p.y + sz.h + 14}px)` : `translate(${p.x + sz.w + 14}px,${p.y + sz.h / 2}px)`;
+      }
+      if (id !== M.rootId && vs.has(N[id].p)) {
+        const pid = N[id].p, q = L.pos.get(pid), qs = size.get(pid), gap = M.els.get(pid).tg ? 28 : 0;
+        let path;
+        if (M.vert) {
+          const sx = q.x + qs.w / 2, sy = q.y + qs.h + gap, tx = p.x + sz.w / 2, ty = p.y, my = (sy + ty) / 2;
+          path = `M${sx},${sy} C${sx},${my} ${tx},${my} ${tx},${ty}`;
+        } else {
+          const sx = q.x + qs.w + gap, sy = q.y + qs.h / 2, tx = p.x, ty = p.y + sz.h / 2, mx = (sx + tx) / 2;
+          path = `M${sx},${sy} C${mx},${sy} ${mx},${ty} ${tx},${ty}`;
+        }
+        segs.push(`<path data-id="${id}" d="${path}" stroke="${colorOf(id)}" stroke-width="${N[id].d - N[M.rootId].d <= 1 ? 2.4 : 1.5}" fill="none"/>`);
+      }
+      void o;
+    }
+    $('mmEdges').innerHTML = segs.join('');
+    $('mmLv').textContent = `${M.levels} 層`;
+    $('mmLess').disabled = M.levels <= 1;
+    $('mmMore').disabled = M.levels >= 12;
+    crumb();
+    if (M.trace != null) trace(M.els.has(M.trace) ? M.trace : null);
+    if (!keepView) fit(); else apply();
+    if (truncated) toast(`這一層以下超過 ${MAX_VISIBLE} 科，只畫了前面一部分；請少開一層或「聚焦此科」`);
+    if (needText.length) fetchTexts(needText);
+    if (M.outline) renderOutline();
+  }
+
+  function textKey(n) { return `${n.f}:${n.l}`; }
+
+  // 經文依需要才取；同一科只問一次
+  function fetchTexts(ids) {
+    const byFile = new Map();
+    for (const id of ids) {
+      const n = M.N[id];
+      const key = textKey(n);
+      if (n.f < 0 || !n.l || M.pending.has(key) || M.texts.has(key)) continue;
+      M.pending.add(key);
+      if (!byFile.has(n.f)) byFile.set(n.f, []);
+      byFile.get(n.f).push(n.l);
+    }
+    const payload = M.payload;
+    for (const [f, lines] of byFile) {
+      const file = (payload.dir ? payload.dir + '/' : '') + payload.files[f] + '.md';
+      for (let i = 0; i < lines.length; i += SUTRA_BATCH) {
+        const part = lines.slice(i, i + SUTRA_BATCH);
+        fetch(`/api/kepan/sutra?path=${encodeURIComponent(file)}&lines=${part.join(',')}`)
+          .then(r => (r.ok ? r.json() : { texts: {} }))
+          .catch(() => ({ texts: {} }))
+          .then(j => {
+            if (payload !== M.payload) return;
+            for (const l of part) { const k = `${f}:${l}`; M.pending.delete(k); M.texts.set(k, (j.texts && j.texts[l]) || ''); }
+            if (M.on) render(true);
+          });
+      }
+    }
+  }
+
+  function apply() {
+    $('mmWorld').style.transform = `translate(${M.tx}px,${M.ty}px) scale(${M.scale})`;
+    drawMini();
+  }
+  function glide() {
+    if (reduceMotion()) return;
+    const w = $('mmWorld');
+    w.classList.add('is-glide');
+    clearTimeout(glide.t);
+    glide.t = setTimeout(() => w.classList.remove('is-glide'), 320);
+  }
+  function fit() {
+    const st0 = $('mmStage'), sw = st0.clientWidth, sh = st0.clientHeight;
+    M.scale = Math.min(1.1, Math.max(0.25, Math.min((sw - 48) / Math.max(1, M.w), (sh - 48) / Math.max(1, M.h))));
+    M.tx = (sw - M.w * M.scale) / 2;
+    M.ty = Math.max(16, (sh - M.h * M.scale) / 2);
+    apply();
+  }
+  function center(id, z) {
+    const p = M.pos.get(id), sz = M.size && M.size.get(id);
+    if (!p || !sz) return;
+    if (z) M.scale = z;
+    const st0 = $('mmStage');
+    M.tx = st0.clientWidth / 2 - (p.x + sz.w / 2) * M.scale;
+    M.ty = st0.clientHeight / 2 - (p.y + sz.h / 2) * M.scale;
+    glide();
+    apply();
+  }
+  /** 展開／收起後：這一科連同看得到的子科整塊置中；放得下就放大到 100%，放不下才縮小（最小 50%）。 */
+  function recenter(id) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const stack = [id];
+    while (stack.length) {
+      const x = stack.pop(), p = M.pos.get(x), sz = M.size.get(x);
+      if (!p) continue;
+      x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + sz.w); y1 = Math.max(y1, p.y + sz.h);
+      if (openFn(x)) stack.push(...M.N[x].k);
+    }
+    if (!isFinite(x0)) return;
+    const st0 = $('mmStage'), sw = st0.clientWidth, sh = st0.clientHeight, pad = 40;
+    const fitS = Math.min((sw - pad * 2) / (x1 - x0), (sh - pad * 2) / (y1 - y0));
+    M.scale = Math.max(0.5, Math.min(fitS, 1));
+    M.tx = sw / 2 - (x0 + x1) / 2 * M.scale;
+    M.ty = sh / 2 - (y0 + y1) / 2 * M.scale;
+    glide();
+    apply();
+  }
+  function zoomAt(s, cx, cy) {
+    const r = $('mmStage').getBoundingClientRect();
+    cx -= r.left; cy -= r.top;
+    s = Math.max(0.2, Math.min(2.5, s));
+    M.tx = cx - (cx - M.tx) * s / M.scale;
+    M.ty = cy - (cy - M.ty) * s / M.scale;
+    M.scale = s;
+    apply();
+  }
+
+  // ── 縮圖 ──
+  function drawMini() {
+    const c = $('mmMini');
+    if (!c) return;
+    const st0 = $('mmStage'), sw = st0.clientWidth, sh = st0.clientHeight;
+    const big = M.w * M.scale > sw * 1.05 || M.h * M.scale > sh * 1.05;
+    c.hidden = !big || M.outline;
+    if (c.hidden) return;
+    const W = c.width, H = c.height, k = Math.min(W / Math.max(1, M.w), H / Math.max(1, M.h));
+    const ox = (W - M.w * k) / 2, oy = (H - M.h * k) / 2;
+    M.mini = { k, ox, oy };
+    const g = c.getContext('2d');
+    const cs = getComputedStyle(M.el);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = cs.getPropertyValue('--text-muted').trim() || '#888';
+    g.globalAlpha = 0.45;
+    const here = KS().hereId;
+    for (const [id, p] of M.pos) {
+      const sz = M.size.get(id);
+      g.fillRect(ox + p.x * k, oy + p.y * k, Math.max(1, sz.w * k), Math.max(1, sz.h * k));
+    }
+    g.globalAlpha = 1;
+    const hp = M.pos.get(here);
+    if (hp) { g.fillStyle = cs.getPropertyValue('--accent').trim() || '#a63a2b'; const sz = M.size.get(here); g.fillRect(ox + hp.x * k - 1, oy + hp.y * k - 1, sz.w * k + 2, sz.h * k + 2); }
+    g.strokeStyle = cs.getPropertyValue('--accent').trim() || '#a63a2b';
+    g.lineWidth = 1.5;
+    g.strokeRect(ox + (-M.tx / M.scale) * k, oy + (-M.ty / M.scale) * k, (sw / M.scale) * k, (sh / M.scale) * k);
+  }
+  function miniPan(e) {
+    const c = $('mmMini'), r = c.getBoundingClientRect(), m = M.mini;
+    if (!m) return;
+    const wx = (e.clientX - r.left - m.ox) / m.k, wy = (e.clientY - r.top - m.oy) / m.k;
+    const st0 = $('mmStage');
+    M.tx = st0.clientWidth / 2 - wx * M.scale;
+    M.ty = st0.clientHeight / 2 - wy * M.scale;
+    apply();
+  }
+
+  // ── 互動 ──
+  function toggle(id) {
+    if (openFn(id)) { M.open.delete(id); M.closed.add(id); } else { M.closed.delete(id); M.open.add(id); }
+    render(true);
+    recenter(id);
+  }
+  function select(id, opts) {
+    M.sel = id;
+    render(true);
+    showAct(id);
+    if (!opts || opts.focus !== false) focusSel();
+  }
+  function focusSel() {
+    for (const [id, e] of M.els) e.d.tabIndex = id === M.sel ? 0 : -1;
+    const e = M.els.get(M.sel);
+    if (e) e.d.focus({ preventScroll: true });
+  }
+  function showAct(id) {
+    const n = M.N[id];
+    const box = $('mmAct');
+    if (!id) { box.hidden = true; return; }
+    box.hidden = false;
+    $('mmActLbl').textContent = `${n.m} ${label(n)}`;
+    $('mmFocus').hidden = !n.k.length || id === M.rootId;
+    const leaf = !n.k.length;
+    $('mmMark').hidden = !leaf;
+    if (leaf) $('mmMark').textContent = M.read.has(readKey(M.payload, n)) ? '標為未讀' : '標為已讀';
+    $('mmShare').hidden = typeof window.mdwShareFileUrl !== 'function' || n.f < 0;
+  }
+  function read(id) {
+    if (!id) return;
+    close();
+    K().goTo(id);
+  }
+  function focusOn(id) {
+    M.rootId = id;
+    M.open.clear(); M.closed.clear();
+    render();
+    if (M.sel && M.els.has(M.sel)) showAct(M.sel); else { M.sel = id; showAct(id); }
+    focusSel();
+  }
+  /** 把某一科拉進畫面：不在目前範圍就退回全部（大樹退到它所在的那一段），並展開它的上層。 */
+  function reveal(id) {
+    if (!isUnder(M.N, id, M.rootId)) { M.rootId = initialRoot(M.N, id, KS().scopeDepth); M.open.clear(); M.closed.clear(); }
+    for (let x = M.N[id].p; x >= 0 && x !== M.rootId; x = M.N[x].p) { M.open.add(x); M.closed.delete(x); }
+    M.closed.delete(M.rootId);
+  }
+  function step(dir) {
+    const cur = M.sel || KS().hereId || 0;
+    const id = dir < 0 ? cur - 1 : cur + 1;
+    if (id < 1 || id >= M.N.length) { toast(dir < 0 ? '已是第一科' : '已是最後一科'); return; }
+    reveal(id);
+    M.sel = id;
+    render(true);
+    showAct(id);
+    center(id, Math.max(M.scale, 0.9));
+    focusSel();
+  }
+  function crumb() {
+    const c = $('mmCrumb');
+    if (!M.rootId) { c.hidden = true; c.innerHTML = ''; return; }
+    c.hidden = false;
+    const chain = [];
+    for (let x = M.N[M.rootId].p; x >= 0; x = x === 0 ? -1 : M.N[x].p) chain.unshift(x);
+    c.innerHTML = chain.map(a => `<button type="button" data-root="${a}">${a === 0 ? '全部' : esc(M.N[a].m + ' ' + label(M.N[a]))}</button><span aria-hidden="true">›</span>`).join('')
+      + `<b aria-current="true">${esc(M.N[M.rootId].m + ' ' + label(M.N[M.rootId]))}</b>`;
+  }
+  function trace(id) {
+    M.trace = id;
+    const stage = $('mmStage');
+    stage.classList.toggle('is-tracing', id != null);
+    for (const x of stage.querySelectorAll('.is-trace')) x.classList.remove('is-trace');
+    if (id == null) return;
+    const ids = [id];
+    for (let x = M.N[id].p; x >= 0 && M.els.has(x); x = x === M.rootId ? -1 : M.N[x].p) ids.push(x);
+    if (openFn(id)) ids.push(...M.N[id].k);
+    for (const x of ids) {
+      const e = M.els.get(x);
+      if (e) e.d.classList.add('is-trace');
+      const p = stage.querySelector(`path[data-id="${x}"]`);
+      if (p && x !== M.rootId) p.classList.add('is-trace');
+    }
+  }
+  function search(q) {
+    const r = K().searchNodes(M.N, q, { limit: 60 });
+    M.hits = r.ids;
+    M.hitIdx = M.hits.length ? 0 : -1;
+    M.hitPath = new Set();
+    for (const h of M.hits) for (let x = M.N[h].p; x > 0; x = M.N[x].p) M.hitPath.add(x);
+    if (M.hits.length && !M.hits.every(h => isUnder(M.N, h, M.rootId))) { M.rootId = 0; }
+    render(true);
+    if (M.hits.length) { M.sel = M.hits[0]; showAct(M.sel); center(M.sel, Math.max(M.scale, 0.8)); render(true); }
+    if (q.trim()) toast(M.hits.length ? `找到 ${r.total} 科${r.total > M.hits.length ? `（標出前 ${M.hits.length} 科）` : ''}，Enter 跳下一個` : '找不到符合的科');
+  }
+  function nextHit() {
+    if (!M.hits.length) return;
+    M.hitIdx = (M.hitIdx + 1) % M.hits.length;
+    M.sel = M.hits[M.hitIdx];
+    render(true);
+    showAct(M.sel);
+    center(M.sel);
+  }
+  function share(id) {
+    const n = M.N[id];
+    const file = (M.payload.dir ? M.payload.dir + '/' : '') + M.payload.files[n.f] + '.md';
+    const url = mindmapShareUrl(window.mdwShareFileUrl(file, n.l));
+    const text = `${M.payload.title}｜${n.m} ${label(n)}（科判心智圖）`;
+    if (touch() && navigator.share) { navigator.share({ title: text, url }).catch(() => {}); return; }
+    const done = () => toast('已複製這一科的心智圖連結');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => prompt('複製這個連結', url));
+    else prompt('複製這個連結', url);
+  }
+  function toggleRead(id) {
+    const key = readKey(M.payload, M.N[id]);
+    if (M.read.has(key)) M.read.delete(key); else M.read.add(key);
+    saveRead();
+    render(true);
+    showAct(id);
+  }
+  function setOutline(on) {
+    M.outline = on;
+    $('mmOutline').setAttribute('aria-pressed', on ? 'true' : 'false');
+    $('mmOutlineBox').hidden = !on;
+    $('mmStage').hidden = on;
+    if (on) renderOutline();
+  }
+  function renderOutline() {
+    const N = M.N, box = $('mmOutlineBox');
+    const item = (id, depth) => {
+      const n = N[id], o = openFn(id), leaf = !n.k.length && id !== 0;
+      const t = leaf && M.sutra ? M.texts.get(textKey(n)) : '';
+      const rd = leaf && M.read.has(readKey(M.payload, n));
+      let h = `<li role="treeitem" aria-level="${depth + 1}"${n.k.length ? ` aria-expanded="${o}"` : ''}><div class="mm-ol-row" style="--c:${colorOf(id)}">`
+        + (n.k.length ? `<button type="button" class="mm-ol-x" data-ol-tog="${id}" aria-label="${o ? '收起' : '展開'}">${o ? '▾' : '▸'}</button>` : '<span class="mm-ol-pad"></span>')
+        + (n.m ? `<span class="mm-m">${esc(n.m)}</span>` : '')
+        + `<a href="#" data-ol-read="${id}">${esc(id === 0 ? M.payload.title : label(n))}</a>${rd ? '<span class="mm-ol-read">已讀</span>' : ''}</div>`
+        + (t ? `<p class="mm-ol-sut">${esc(t)}</p>` : '');
+      if (n.k.length && o) h += '<ul role="group">' + n.k.map(k => item(k, depth + 1)).join('') + '</ul>';
+      return h + '</li>';
+    };
+    box.innerHTML = `<ul role="tree" aria-label="科判大綱">${item(M.rootId, 0)}</ul>`;
+  }
+
+  let toastT = 0;
+  function toast(s) {
+    const t = $('mmToast');
+    t.textContent = s;
+    t.classList.add('is-on');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.remove('is-on'), 2600);
+  }
+
+  function wire() {
+    const stage = $('mmStage'), world = $('mmWorld');
+    $('mmClose').addEventListener('click', close);
+    $('mmLess').addEventListener('click', () => { M.levels = Math.max(1, M.levels - 1); M.open.clear(); M.closed.clear(); render(); });
+    $('mmMore').addEventListener('click', () => { M.levels = Math.min(12, M.levels + 1); M.open.clear(); M.closed.clear(); render(); });
+    $('mmFit').addEventListener('click', () => { glide(); fit(); });
+    $('mmHere').addEventListener('click', () => {
+      const h = KS().hereId;
+      if (!h) { toast('還沒進入任何一科'); return; }
+      reveal(h); M.sel = h; render(true); showAct(h); center(h, 1); focusSel();
+    });
+    $('mmPrev').addEventListener('click', () => step(-1));
+    $('mmNext').addEventListener('click', () => step(1));
+    $('mmVert').addEventListener('click', () => {
+      M.vert = !M.vert; savePrefs();
+      $('mmVert').setAttribute('aria-pressed', M.vert);
+      M.el.classList.toggle('mm-vert', M.vert);
+      render();
+      if (M.sel) center(M.sel);
+    });
+    $('mmSutra').addEventListener('click', () => {
+      M.sutra = !M.sutra; savePrefs();
+      $('mmSutra').setAttribute('aria-pressed', M.sutra);
+      M.el.classList.toggle('mm-nosut', !M.sutra);
+      render(true);
+    });
+    $('mmOutline').addEventListener('click', () => setOutline(!M.outline));
+    $('mmRead').addEventListener('click', () => read(M.sel));
+    $('mmFocus').addEventListener('click', () => focusOn(M.sel));
+    $('mmMark').addEventListener('click', () => toggleRead(M.sel));
+    $('mmShare').addEventListener('click', () => share(M.sel));
+    $('mmCrumb').addEventListener('click', e => { const b = e.target.closest('[data-root]'); if (b) focusOn(+b.dataset.root); });
+    const sIn = $('mmSearch');
+    let sT = 0;
+    sIn.addEventListener('input', () => { clearTimeout(sT); sT = setTimeout(() => search(sIn.value), 200); });
+    sIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); nextHit(); } });
+
+    // 點科：單擊選取；兩下（350ms 內）有子科就展開／收起，末端科就閱讀。手機雙點走同一條路
+    let lastTap = { id: -1, t: 0 };
+    world.addEventListener('click', e => {
+      const tg = e.target.closest('.mm-tog');
+      if (tg) { e.stopPropagation(); toggle(+tg.dataset.tog); return; }
+      const fb = e.target.closest('.mm-fold');
+      const nd = e.target.closest('.mm-node');
+      if (!nd) return;
+      e.stopPropagation();
+      const id = +nd.dataset.id;
+      if (fb) { if (M.folded.has(id)) M.folded.delete(id); else M.folded.add(id); render(true); return; }
+      const now = Date.now();
+      if (lastTap.id === id && now - lastTap.t < 350) {
+        lastTap = { id: -1, t: 0 };
+        if (M.N[id].k.length) toggle(id); else read(id);
+        return;
+      }
+      lastTap = { id, t: now };
+      select(id);
+    });
+    world.addEventListener('mousedown', e => { if (e.detail > 1 && e.target.closest('.mm-node')) e.preventDefault(); });
+    world.addEventListener('pointerover', e => {
+      if (e.pointerType !== 'mouse') return;
+      const nd = e.target.closest('.mm-node');
+      if (nd) trace(+nd.dataset.id);
+    });
+    world.addEventListener('pointerout', e => {
+      if (e.pointerType !== 'mouse') return;
+      const nd = e.target.closest('.mm-node');
+      if (nd && !nd.contains(e.relatedTarget)) trace(null);
+    });
+    // 只有鍵盤移動焦點時才突顯（打開時程式把焦點放到選取的科，不該讓整張圖淡掉）
+    world.addEventListener('focusin', e => { const nd = e.target.closest('.mm-node'); if (nd && M.kbd) trace(+nd.dataset.id); });
+    M.el.addEventListener('keydown', () => { M.kbd = true; }, true);
+    M.el.addEventListener('pointerdown', () => { M.kbd = false; }, true);
+    world.addEventListener('focusout', () => trace(null));
+
+    // 拖曳、縮放（滑鼠滾輪＝移動，Ctrl／觸控板捏合＝縮放，雙指＝縮放）
+    const pts = new Map();
+    let pinch = null, moved = false;
+    stage.addEventListener('pointerdown', e => {
+      if (e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini')) return;
+      stage.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = false;
+      stage.classList.add('is-drag');
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: M.scale }; }
+    });
+    stage.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return;
+      const p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; zoomAt(pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); }
+      else { M.tx += dx; M.ty += dy; apply(); }
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('is-drag'); };
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
+    stage.addEventListener('click', e => {
+      if (moved || e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini')) return;
+      M.sel = 0; $('mmAct').hidden = true; render(true);
+    });
+    stage.addEventListener('wheel', e => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) zoomAt(M.scale * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+      else { M.tx -= e.deltaX; M.ty -= e.deltaY; apply(); }
+    }, { passive: false });
+    const mini = $('mmMini');
+    mini.addEventListener('pointerdown', e => { mini.setPointerCapture(e.pointerId); miniPan(e); mini.dataset.drag = '1'; });
+    mini.addEventListener('pointermove', e => { if (mini.dataset.drag) miniPan(e); });
+    mini.addEventListener('pointerup', () => { delete mini.dataset.drag; });
+
+    // 文字大綱
+    $('mmOutlineBox').addEventListener('click', e => {
+      const t = e.target.closest('[data-ol-tog]');
+      if (t) { const id = +t.dataset.olTog; if (openFn(id)) { M.open.delete(id); M.closed.add(id); } else { M.closed.delete(id); M.open.add(id); } render(true); const b = $('mmOutlineBox').querySelector(`[data-ol-tog="${id}"]`); if (b) b.focus(); return; }
+      const a = e.target.closest('[data-ol-read]');
+      if (a) { e.preventDefault(); read(+a.dataset.olRead); }
+    });
+
+    // 鍵盤：↑↓ 同層、← 收起或回上層、→ 展開或進下層、Enter 閱讀、空白鍵 展開收起、[ ] 上一科／下一科、Esc 關閉
+    M.el.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); if (!$('mmAct').hidden && document.activeElement !== $('mmSearch')) { M.sel = 0; $('mmAct').hidden = true; render(true); } else close(); return; }
+      const t = e.target;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (e.key === '[' || e.key === ']') { e.preventDefault(); step(e.key === '[' ? -1 : 1); return; }
+      if (!t || !t.closest('.mm-node')) return;
+      const id = M.sel, n = M.N[id];
+      if (!n) return;
+      const sib = n.p >= 0 ? M.N[n.p].k : [], i = sib.indexOf(id);
+      const prevKey = M.vert ? 'ArrowRight' : 'ArrowUp', nextKey = M.vert ? 'ArrowLeft' : 'ArrowDown';
+      const inKey = M.vert ? 'ArrowDown' : 'ArrowRight', outKey = M.vert ? 'ArrowUp' : 'ArrowLeft';
+      let to = null;
+      if (e.key === nextKey) to = sib[i + 1];
+      else if (e.key === prevKey) to = sib[i - 1];
+      else if (e.key === outKey) { if (openFn(id) && n.k.length) { e.preventDefault(); toggle(id); focusSel(); return; } to = id === M.rootId ? null : n.p; }
+      else if (e.key === inKey) { if (n.k.length && !openFn(id)) { e.preventDefault(); toggle(id); focusSel(); return; } to = n.k[0]; }
+      else if (e.key === 'Enter') { e.preventDefault(); read(id); return; }
+      else if (e.key === ' ') { e.preventDefault(); if (n.k.length) { toggle(id); focusSel(); } return; }
+      else return;
+      e.preventDefault();
+      if (to != null && to >= 0 && M.els.has(to)) { select(to); center(to); }
+    });
+    // 焦點留在對話框裡
+    M.el.addEventListener('focusout', e => {
+      if (M.on && e.relatedTarget && !M.el.contains(e.relatedTarget)) setTimeout(() => { if (M.on) $('mmClose').focus(); }, 0);
+    });
+    window.addEventListener('resize', () => { if (M.on && !M.outline) render(true); });
+  }
+
+  // ── 與正文同步 ──
+  let dwellT = 0;
+  document.addEventListener('mdw:kepan-here', e => {
+    const id = e.detail && e.detail.id;
+    clearTimeout(dwellT);
+    const s = KS();
+    if (!id || !s.N || !s.N[id] || s.N[id].k.length) return;
+    // 末端科在正文停留一陣子才算讀過（快速捲過去的不算）
+    dwellT = setTimeout(() => {
+      const ss = KS();
+      if (ss.hereId !== id || !ss.payload) return;
+      if (M.payload !== ss.payload) { M.payload = ss.payload; M.N = ss.N; M.dir = ss.dir; M.desc = descCount(M.N); M.texts.clear(); M.read = loadRead(M.dir); }
+      const key = readKey(ss.payload, ss.N[id]);
+      if (!M.read.has(key)) { M.read.add(key); saveRead(); }
+      if (M.on) render(true);
+    }, READ_DWELL_MS);
+  });
+  document.addEventListener('mdw:kepan-ready', () => {
+    if (!wantOnLoad || api._openedFromUrl) return;
+    api._openedFromUrl = true;
+    // 網址的 mm=1 用過就拿掉，重新整理不會一直跳出來
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.has('mm')) { u.searchParams.delete('mm'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+    } catch (_) { /* 不影響打開 */ }
+    setTimeout(() => open(), 400);
+  });
+  // 入口：側欄科判搜尋框旁的鈕、地標列的鈕（data-mm-open），鍵盤 M
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-mm-open]');
+    if (!b) return;
+    e.preventDefault();
+    open();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'm' && e.key !== 'M') return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || M.on) return;
+    if (!document.body.classList.contains('has-kepan')) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();
+    open();
+  });
+
+  return Object.assign(api, { open, close, _state: M });
+});

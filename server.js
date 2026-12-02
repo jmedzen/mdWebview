@@ -1392,6 +1392,37 @@ async function handleKepan(req, res, query) {
 }
 
 /**
+ * 科判心智圖末端科的經文（GET /api/kepan/sutra?path=...&lines=12,40,...）。
+ * lines 是該篇科判標題的行號（與 /api/kepan 的行號相同，含 frontmatter），一次最多 KEPAN_SUTRA_MAX_LINES 個。
+ * 回傳 `{ texts: { 行號: 經文 } }`，抽取規則見 lib/kepan.js sutraAt()。
+ * 檔案權限與 /api/kepan 相同：只限主經庫、不可經符號連結逃出根目錄。
+ */
+const KEPAN_SUTRA_MAX_LINES = 300;
+async function handleKepanSutra(req, res, query) {
+  const r = resolveMdPath(query.path);
+  if (!r) return sendJSON(res, 404, { error: 'File not found' });
+  if (path.resolve(r.root) !== path.resolve(getMdRoot())) return sendJSON(res, 200, { texts: {} });
+  const nums = String(query.lines || '').split(',').map(x => Number(x)).filter(n => Number.isInteger(n) && n > 0);
+  if (!nums.length || nums.length > KEPAN_SUTRA_MAX_LINES) return sendJSON(res, 400, { error: 'Bad lines' });
+  try {
+    if (!(await isRealPathWithinRoot(r.root, r.resolved))) return sendJSON(res, 403, { error: 'Access denied' });
+    const text = await fs.promises.readFile(r.resolved, 'utf8');
+    const lines = text.split(/\r?\n/);
+    const texts = {};
+    for (const n of nums) if (n <= lines.length) texts[n] = kepan.sutraAt(lines, n);
+    const body = JSON.stringify({ texts });
+    return sendCompressed(req, res, 200, Object.assign({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    }, SECURITY_HEADERS), Buffer.from(body, 'utf-8'));
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return sendJSON(res, 404, { error: 'File not found' });
+    Logger.warn('Kepan', `經文擷取失敗：${r.relPath}：${err.message}`, req);
+    return sendJSON(res, 500, { error: 'Failed to read sutra text' });
+  }
+}
+
+/**
  * 傳回大型 Markdown 檔案的 Section Index（GET /api/section-index?path=...）。
  * 若檔案小於 LARGE_FILE_MIN_BYTES（1MB），回傳 `{ large: false }`，前端以普通模式渲染。
  * 若超過閾值，回傳 Section Index 供前端進行虛擬化分塊渲染。
@@ -4755,7 +4786,7 @@ async function handleShortFileRedirect(req, res, parsed) {
     const files = await listMdFilesForQr();
     found = shareLink.resolve(files, parsed.code);
     if (found) {
-      location = shareQr.fileUrl(found.path, parsed.line);
+      location = shareQr.fileUrl(found.path, parsed.line) + (parsed.mindmap ? '&mm=1' : '');
       if (found.ambiguous) Logger.warn('ShareLink', `Short link code ${parsed.code} matches several files; using ${found.path}`, req);
     }
   } catch (err) {
@@ -5899,6 +5930,9 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/kepan' && req.method === 'GET') {
     return handleKepan(req, res, query);
+  }
+  if (pathname === '/api/kepan/sutra' && req.method === 'GET') {
+    return handleKepanSutra(req, res, query);
   }
   if (pathname === '/api/render-chunk' && req.method === 'GET') {
     return handleRenderChunk(req, res, query);
