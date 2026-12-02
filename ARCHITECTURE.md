@@ -820,6 +820,8 @@ flowchart TD
 | `lib/share-quotes.js` | 選字製作的早安圖（選句）純函式：到原檔核對選取的字（只比 `\p{L}\p{N}`、簡繁 fold）、卡片文字一律取自原檔、代號產生 | `MAX_CHARS`, `MIN_CHARS`, `MAX_INPUT_CHARS`, `QUOTA_PER_HOUR`, `QUOTA_PER_DAY`, `ID_RE`, `cleanMarkdownLine`, `buildKey`, `cardLength`, `tidyCardText`, `locate`, `extractQuote`, `textKey` |
 | `lib/share-qr.js` | 早安圖 QR 碼的短網址：`/V<7碼><版型>`（每日經句）、`/Q<7碼><版型>`（經文選句），全大寫英數以縮小 QR 密度；掃描後 302 轉到原文那一行並記 `qrScan` | `CODE_LEN`, `shortCode`, `qrUrl`, `parseQrPath`, `findLine`, `candidateFiles`, `locateVerse`, `fileUrl` |
 | `lib/share-link.js` | 經文某一行的短分享連結：`/F<14碼>[L<行>]`，14 碼 = 經文路徑（NFC）的 53 位元 cyrb53 雜湊（小寫十六進位），整條只有英數字，貼進 LINE、Google Chat 都不會斷；伺服器用經文清單反查，無需資料庫。雜湊必須與 `app.js` 的 `shareHash53()` 逐字相同 | `hash53`, `pathCode`, `parsePath`, `indexFor`, `resolve` |
+| `lib/folder-overview.js` | 資料夾總覽（沒有手作總目錄的資料夾自動列出經目，`/?dir=`，app.js §17e）：資料夾短連結 `/D<14碼>`（與 `/F` 同一套雜湊，用經文清單推出所有資料夾反查）、手作總目錄檔名判斷、檔名拆編號、右側預覽摘要。`isIndexName`／`parseName` 必須與 app.js `folderIndexName()`／`folderParseName()` 逐字相同（測試對照） | `parseDirPath`, `dirCode`, `resolveDir`, `isIndexName`, `parseName`, `parseBrief` |
+| `lib/folder-card.js` | 分享資料夾的圖：`/api/folder-card.jpg?dir=&size=og\|portrait`（1200×630 連結預覽、1080×1350 目錄卡片含 QR），用早安圖同一套 @napi-rs/canvas 與字型 | `render`, `draw`, `available` |
 | `lib/share-card-draw.js` | 早安圖真正畫圖的那一段（v4.24.0）：背景圖解碼快取、`bg` 變體縮圖（第一次用到就縮成剛好蓋滿 1620×2025 存到 `bgDir`，重開機後沿用）、畫圖＋JPEG 編碼。給 Worker 與主執行緒備援共用 | `createDrawer`, `bgVariantSize`, `bgVariantName`, `writeAtomic`, `lruGet`, `lruSet` |
 | `lib/share-card-render-worker.js` | 早安圖的畫圖工作執行緒（v4.24.0）：`ShareCard.draw` 是同步的，8 張壓在主執行緒會讓全站卡 0.4–1.6 秒，搬到這裡後主執行緒只收發訊息；v4.30.0 起 Worker 是按需開的執行緒池（`SHARE_CARD_WORKERS`，預設可用核心數 − 1、上限 4，Docker 有 CPU 限制時跟著縮），8 張預覽可多條並行；每條各留一份背景圖解碼快取（約 100MB） | （Worker 入口，無具名導出） |
 | `lib/share-card-server.js` | 早安圖伺服器端：`pic-card/` 背景圖庫遞迴掃描（每分鐘最多重掃一次）、依「經句＋日期」雜湊挑圖、`@napi-rs/canvas` 延遲載入（失敗＝不能畫，回 503）、字型註冊、成品磁碟快取與 Worker 管理 | `picDir`, `fontDirs`, `listPics`, `describePics`, `readImageSize`, `pickPic`, `resolvePic`, `isRealPicPath`, `available`, `status`, `render`, `cacheDir`, `cacheStatus`, `shutdown`, `decodeCount` |
@@ -900,6 +902,8 @@ flowchart TD
 | `/api/admin/share-card` | GET | `handleAdminShareCard()` | ✅ | 圖庫張數與位置、畫圖套件與字型狀態；`?pics=1` 另附 `gallery`（每張圖的大小、寬高、修改時間、可用與否 `problem`，以及被略過的檔案 `skipped`），`&rescan=1` 先立刻重掃圖庫（平常最多每分鐘一次） |
 | `/V<7碼><版型>`、`/Q<7碼><版型>` | GET | `handleShareQrRedirect()` | ❌ | 早安圖 QR 碼的短網址（大小寫通用）：記 `qrScan`，302 轉到原文那一行；找不到回首頁（v4.18.0） |
 | `/F<14碼>[L<行>]` | GET／HEAD | `handleShortFileRedirect()` | ❌ | 經文某一行的短分享連結（選字分享、頁首「連結」鈕、點行號複製都用它）：反查路徑後 302 轉到 `/?file=…&line=…`；找不到（改名、刪除）回首頁。辭典與帶 `q` 參數的頁面仍用純 ASCII 的長連結 `?file=` |
+| `/D<14碼>` | GET／HEAD | `handleShortDirRedirect()` | ❌ | 資料夾短分享連結：反查資料夾後 302 轉到 `/?dir=…`（首頁 HTML，og 換成資料夾名、前幾部經名、`/api/folder-card.jpg`）；找不到回首頁 |
+| `/api/file-brief?path=` | GET | `handleFileBrief()` | ❌ | 資料夾總覽右側預覽：譯者、卷數、前 12 個標題（含行號）、開頭一段、字數；超過 8 MB 只讀前 2 MB |
 | `/api/share-card/quote` | POST | `handleCreateShareQuote()` | 登入 | 選字製作早安圖：`{path, line, text}` → 伺服器核對原文、建立選句 `{quote}`（v4.17.0） |
 | `/api/share-card/quote` | GET | `handleGetShareQuote()` | ❌ | `?id=` 選句內容（已隱藏回 404） |
 | `/api/admin/share-quotes` | GET | `handleAdminShareQuotes()` | ✅ | 選句清單（最新 50 筆，`q`、`offset`） |
