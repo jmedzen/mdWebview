@@ -13846,7 +13846,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
   background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px;
 }
 .kepan-help-close:hover { background: var(--hover-bg); color: var(--text-primary); }
-.kepan-help-rel { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
+.kepan-help-rel { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
 .kepan-help-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
 .kepan-help-list dt { color: var(--accent); white-space: nowrap; }
 .kepan-help-list dd { margin: 0; color: var(--text-secondary, var(--text-muted)); }
@@ -15341,7 +15341,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-intro-steps { margin: 0 0 10px; padding-left: 1.4em; }
 .mm-intro-steps li { margin: 2px 0; }
 .mm-intro-rel { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg-tertiary, var(--bg-primary)); color: var(--text-secondary); }
-.mm-intro-note { margin: 0 0 10px; font-size: 13px; color: var(--text-muted); }
+.mm-intro-note { margin: 0 0 10px; font-size: 12px; color: var(--text-muted); }
 .mm-intro [data-intro-ok] { width: 100%; min-height: 40px; }
 .mm-help-btn { min-width: 36px; font-weight: 600; }
 .mm-act-lbl { font-size: 14px; color: var(--text-secondary); max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
