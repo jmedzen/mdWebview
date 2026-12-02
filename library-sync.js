@@ -23,6 +23,8 @@
     maxBookmarkRows: 4000,     // 每個帳號書籤總列數（有效＋墓碑），防止用大量「刪除」灌爆資料庫
     maxHistoryRows: 400,       // 每個帳號歷程總列數（有效＋墓碑）
     maxClockSkewMs: 60 * 1000, // 超過伺服器時間這麼多的時間戳視為未來，截斷
+    maxPullRows: 1000,         // 每次回應最多帶回幾筆異動（書籤＋歷程＋劃線合計）；更多就分頁，回應帶 more: true
+    maxPushBytes: 600 * 1024,  // 前端每次送出的異動（JSON）大約上限；伺服器收 1 MB
     tombstoneTtlMs: 90 * 24 * 3600 * 1000
   };
 
