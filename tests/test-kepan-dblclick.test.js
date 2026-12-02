@@ -95,20 +95,27 @@ describe('makeTapGate', () => {
   });
 });
 
-describe('接線', () => {
+describe('接線（2026-12-02 起：單擊＝閱讀＋展開，不再雙擊）', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'kepan-sidebar.js'), 'utf-8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf-8');
 
-  test('側欄點擊經過 tap gate；+/− 鈕、末端科、鍵盤 click 不等', () => {
-    assert.match(src, /const gate = makeTapGate\(DOUBLE_TAP_MS\)/);
-    assert.match(src, /\[data-toggle\]'\)\) \{ gate\.cancel\(\); toggle\(id\); return; \}/);
-    assert.match(src, /!S\.N\[id\]\.k\.length \|\| e\.detail === 0\) \{ gate\.flush\(\); goTo\(id\); return; \}/);
-    assert.match(src, /gate\.tap\(id, goTo, toggle\)/);
+  test('側欄點擊不經 tap gate：＋／− 只切換、朗讀鈕朗讀、其餘 activate', () => {
+    assert.doesNotMatch(src, /const gate = makeTapGate\(/);
+    assert.match(src, /\[data-toggle\]'\)\) \{ toggle\(id\); return; \}/);
+    assert.match(src, /\[data-speak\]'\)\) \{ speak\(id\); return; \}/);
+    assert.match(src, /activate\(id\);\n    \}\);/);
   });
 
-  test('雙擊時不選字；有子科的列提示可雙擊', () => {
-    assert.match(src, /e\.detail > 1 && e\.target\.closest\('\.kepan-row'\)\) e\.preventDefault\(\)/);
-    assert.match(src, /雙擊\$\{open \? '收合' : '展開'\}/);
+  test('activate：未展開才展開，已展開不收起，然後前往', () => {
+    const body = src.slice(src.indexOf('function activate(id)'), src.indexOf('function init()'));
+    assert.match(body, /!S\.expanded\.has\(id\)/);
+    assert.match(body, /S\.userOpen\.add\(id\)/);
+    assert.doesNotMatch(body, /userOpen\.delete/);
+    assert.match(body, /goTo\(id\)/);
+  });
+
+  test('列不再提示雙擊；仍不選字、不延遲觸控', () => {
+    assert.doesNotMatch(src, /雙擊\$\{open/);
     const rule = css.slice(css.indexOf('.kepan-row {'), css.indexOf('}', css.indexOf('.kepan-row {')));
     assert.match(rule, /user-select: none/);
     assert.match(rule, /touch-action: manipulation/);

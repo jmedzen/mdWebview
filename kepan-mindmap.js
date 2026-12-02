@@ -15,7 +15,7 @@
  *   - 預設直排（2026-12-02 起）；讀者按成橫排才記住。
  *   - 縮圖：圖比畫面大時，右下角有小地圖，可點、可拖。
  *   - 分享某一科：短連結結尾加 M（/F…L行M），打開後直接顯示心智圖並選取那一科。
- *   - 文字大綱：同一份資料的巢狀清單，給螢幕閱讀器與想用清單看的人。
+ *   - 科判列表／大綱列表（2026-12-02 前叫「文字大綱」，和側欄「大綱」分頁撞名而改）：同一份資料的巢狀清單，給螢幕閱讀器與想用清單看的人。
  *   - 大綱心智圖（v5.3.x）：沒有科判的文章，用「大綱」分頁的標題（h1–h6）畫同一張圖。
  *     末端標題附標題下第一段（預設收成前三行）；偏好、分享連結結尾（O、&mm=2）都和科判分開。
  *
@@ -258,8 +258,8 @@
   const lineOnLoad = (() => { const m = /[?&]line=(\d+)/.exec(location.search); return m ? Number(m[1]) : 0; })();
   // 兩種來源的用語
   const WORDS = {
-    kepan: { title: '科判心智圖', u: '科', search: '搜尋科名或科判字（如 丙三）', text: '經文', list: '科判大綱' },
-    outline: { title: '大綱心智圖', u: '節', search: '搜尋標題', text: '內文', list: '大綱' },
+    kepan: { title: '科判心智圖', u: '科', search: '搜尋科名、科判字或品名', text: '經文', list: '科判列表' },
+    outline: { title: '大綱心智圖', u: '節', search: '搜尋標題', text: '內文', list: '大綱列表' },
   };
   const W = () => WORDS[M.src] || WORDS.kepan;
 
@@ -310,6 +310,37 @@
     if (M.src === 'outline') p.otext = M.sutra; else p.sutra = M.sutra;
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (_) { /* 不記也能用 */ }
   }
+  // ── 每部書記住自己的檢視（2026-12-02 審計 #10）：層數、展開／收起、縮放比例。只記在這台裝置，最多 40 部 ──
+  const BOOKS = 'mdw-mindmap-books-v1', BOOKS_MAX = 40, BOOK_IDS_MAX = 400;
+  function bookKey() {
+    const p = M.payload || {};
+    return M.src === 'outline' ? 'o:' + (p.path || '') : 'k:' + (p.dir || '') + '|' + (p.title || '');
+  }
+  function readBooks() { try { return JSON.parse(localStorage.getItem(BOOKS)) || {}; } catch (_) { return {}; } }
+  function writeBooks(all) { try { localStorage.setItem(BOOKS, JSON.stringify(all)); } catch (_) { /* 記不住也能用 */ } }
+  /** 讀回這部書上次的檢視；資料改過（科數變了）的 id 不在範圍內就丟掉 */
+  function bookView() {
+    const r = readBooks()[bookKey()];
+    if (!r || typeof r !== 'object') return null;
+    const ok = id => Number.isInteger(id) && id >= 0 && id < M.N.length;
+    return {
+      lv: Math.min(12, Math.max(1, Number(r.lv) || 0)) || 0,
+      o: (Array.isArray(r.o) ? r.o : []).filter(ok),
+      c: (Array.isArray(r.c) ? r.c : []).filter(ok),
+      z: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(r.z) || 1)),
+    };
+  }
+  function rememberBook() {
+    if (!M.N || !M.payload) return;
+    const all = readBooks();
+    all[bookKey()] = { lv: M.levels, o: [...M.open].slice(-BOOK_IDS_MAX), c: [...M.closed].slice(-BOOK_IDS_MAX), z: Math.round(M.scale * 100) / 100, t: Date.now() };
+    const keys = Object.keys(all);
+    if (keys.length > BOOKS_MAX) keys.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)).slice(0, keys.length - BOOKS_MAX).forEach(k => delete all[k]);
+    writeBooks(all);
+  }
+  function forgetBook() { const all = readBooks(); delete all[bookKey()]; writeBooks(all); }
+  const defaultLevels = () => narrow() ? 2 : 3;
+
   /** 換成另一份資料（另一部科判或另一篇的大綱）：經文快取、折疊都跟著換 */
   function adopt(src, s) {
     M.src = src;
@@ -328,6 +359,7 @@
     $('mmNext').textContent = `下一${u} ›`; $('mmNext').title = `下一${u}（依閱讀順序，鍵盤 ]）`; $('mmNext').setAttribute('aria-label', `下一${u}`);
     $('mmHere').title = `回到目前閱讀的${u}`;
     $('mmSutra').textContent = w.text;
+    $('mmOutline').textContent = w.list;
     $('mmSutra').title = M.src === 'outline' ? '在末端標題下顯示該節的第一段內文' : '在末端科下顯示該科經文';
     $('mmWorld').setAttribute('aria-label', w.title);
     $('mmRead').textContent = `閱讀此${u}`;
@@ -352,18 +384,21 @@
         <span class="mm-grp" role="group" aria-label="顯示層數">
           <button type="button" class="mm-btn" id="mmLess" aria-label="少顯示一層">−</button><span class="mm-lv" id="mmLv" aria-live="polite"></span><button type="button" class="mm-btn" id="mmMore" aria-label="多顯示一層">＋</button>
         </span>
-        <span class="mm-grp" role="group" aria-label="導覽">
+        <span class="mm-grp mm-fold-phone" role="group" aria-label="導覽">
           <button type="button" class="mm-btn" id="mmPrev" title="上一科（依閱讀順序，鍵盤 [）" aria-label="上一科">‹ 上一科</button><button type="button" class="mm-btn" id="mmNext" title="下一科（依閱讀順序，鍵盤 ]）" aria-label="下一科">下一科 ›</button>
         </span>
-        <button type="button" class="mm-btn" id="mmHere" title="回到目前閱讀的科">目前位置</button>
-        <button type="button" class="mm-btn" id="mmFit" title="縮放到整張圖">全圖</button>
-        <button type="button" class="mm-btn" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
-        <button type="button" class="mm-btn" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
-        <button type="button" class="mm-btn" id="mmOutline" aria-pressed="false" title="改用文字大綱（螢幕閱讀器、列印適用）">文字大綱</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmHere" title="回到目前閱讀的科">目前位置</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmFit" title="縮放到整張圖">全圖</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmReset" title="回到預設檢視：層數、展開、縮放（這部書記住的檢視會清掉）">重設</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmOutline" aria-pressed="false" title="改用列表檢視（螢幕閱讀器、列印適用）">科判列表</button>
         <span class="mm-grp mm-tts" id="mmTts" role="group" aria-label="朗讀" hidden>
           <span class="mm-tts-lbl" id="mmTtsLbl" aria-live="polite"></span><button type="button" class="mm-btn" id="mmTtsPlay">暫停</button><button type="button" class="mm-btn" id="mmTtsStop" aria-label="停止朗讀">停止</button>
         </span>
+        <button type="button" class="mm-btn mm-only-phone" id="mmMoreBtn" aria-expanded="false" aria-label="更多功能：目前位置、全圖、直排、經文、重設、列表、說明" title="更多功能">⋯</button>
         <span class="mm-sp"></span>
+        <button type="button" class="mm-btn mm-help-btn mm-fold-phone" id="mmHelpBtn" aria-expanded="false" aria-controls="mmIntro" title="怎麼用心智圖" aria-label="怎麼用心智圖">?</button>
         <button type="button" class="mm-btn mm-close" id="mmClose" aria-label="關閉心智圖" title="關閉（Esc）">✕</button>
       </div>
       <nav class="mm-crumb" id="mmCrumb" aria-label="聚焦路徑" hidden></nav>
@@ -383,6 +418,7 @@
         <div class="mm-hint" aria-hidden="true">拖曳移動 · ＋／−、Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一科／下一科</div>
       </div>
       <div class="mm-outline" id="mmOutlineBox" hidden></div>
+      <section class="mm-intro" id="mmIntro" role="region" aria-labelledby="mmIntroHead" hidden></section>
       <div class="mm-toast" id="mmToast" role="status" aria-live="polite"></div>`;
     document.body.appendChild(el);
     M.el = el;
@@ -408,8 +444,14 @@
     if (M.payload !== s.payload || M.src !== src) adopt(src, s);
     loadPrefs();
     relabel();
-    M.levels = narrow() ? 2 : 3;
+    M.levels = defaultLevels();
     M.open.clear(); M.closed.clear(); M.hits = []; M.hitIdx = -1; M.hitPath = new Set();
+    // 這部書上次怎麼看（層數、展開、縮放），回來時照舊；「重設」鈕清掉
+    const mem = bookView();
+    if (mem) {
+      if (mem.lv) M.levels = mem.lv;
+      mem.o.forEach(id => M.open.add(id)); mem.c.forEach(id => M.closed.add(id));
+    }
     const here = s.hereId || 0;
     const at = o.line && src === 'outline' ? hereFromLine(M.N, o.line) : 0;
     M.rootId = initialRoot(M.N, at || here, s.scopeDepth);
@@ -431,13 +473,19 @@
     render();
     if (M.tts.active) { M.speak = -1; syncSpeak(); }   // 工具列的暫停／停止與「朗讀中」
     M.autoFit = !M.sel;
-    if (M.sel) { showAct(M.sel); center(M.sel, 1); } else fit();
+    M.aim = null;
+    // 沒有選取時也要把下方那列收起：否則留著上一次（例如上一部科判）的「丑五 結／閱讀此科」，點了沒反應（2026-12-02 回報）
+    showAct(M.sel);
+    if (M.sel) center(M.sel, mem ? mem.z : 1); else fit();
     focusSel();
+    maybeIntro();
   }
 
   function close() {
     if (!M.on) return;
     M.on = false;
+    rememberBook();
+    showIntro(false);
     M.el.hidden = true;
     document.documentElement.classList.remove('mm-open');
     if (M.opener && M.opener.focus && document.contains(M.opener)) M.opener.focus();
@@ -783,9 +831,9 @@
     if (e) e.d.focus({ preventScroll: true });
   }
   function showAct(id) {
-    const n = M.N[id];
+    const n = M.N && M.N[id];
     const box = $('mmAct');
-    if (!id) { box.hidden = true; return; }
+    if (!id || !n) { box.hidden = true; return; }
     box.hidden = false;
     $('mmActLbl').textContent = `${n.m} ${label(n)}`;
     $('mmFocus').hidden = !n.k.length || id === M.rootId;
@@ -854,7 +902,10 @@
   }
   function search(q) {
     const r = K().searchNodes(M.N, q, { limit: 60 });
-    M.hits = r.ids;
+    // 科判也比對篇名（品名）：選中該篇第一科（2026-12-02）
+    const files = M.src === 'kepan' && K().searchFiles ? K().searchFiles(M.payload, M.N, q) : [];
+    M.hits = files.map(x => x.id).concat(r.ids.filter(id => !files.some(x => x.id === id)));
+    r.total += files.length;
     M.hitIdx = M.hits.length ? 0 : -1;
     M.hitPath = new Set();
     for (const h of M.hits) for (let x = M.N[h].p; x > 0; x = M.N[x].p) M.hitPath.add(x);
@@ -956,12 +1007,61 @@
     toastT = setTimeout(() => t.classList.remove('is-on'), 2600);
   }
 
+  // ── 第一次打開的三步說明（2026-12-02 審計 #13）：每台裝置只自動出現一次，之後在工具列「?」 ──
+  const INTRO = 'mdw-mindmap-intro-v1';
+  function introHtml() {
+    const w = W(), u = w.u, list = w.list;
+    const side = M.src === 'outline' ? '側欄「大綱」' : '側欄「科判」';
+    return `<h3 class="mm-intro-head" id="mmIntroHead">心智圖怎麼用</h3>`
+      + '<ol class="mm-intro-steps">'
+      + `<li><b>點一下${u}名</b>：選取，下方出現「閱讀此${u}」</li>`
+      + `<li><b>點圓點或雙擊</b>：展開、收起下一層</li>`
+      + `<li><b>閱讀此${u}</b>：回到正文的這一${u}</li>`
+      + '</ol>'
+      + '<p class="mm-intro-rel"><b>三種看法，同一份大綱</b><br>'
+      + `${side}：邊讀邊看自己在哪裡<br>心智圖：看整部的骨架<br>${list}：一行一行讀（螢幕閱讀器、列印）</p>`
+      + '<p class="mm-intro-note">這部書的展開與縮放會記在這台裝置，按「重設」回到預設。</p>'
+      + '<button type="button" class="mm-btn mm-pri" data-intro-ok>知道了</button>';
+  }
+  function showIntro(on) {
+    const box = $('mmIntro');
+    if (!box) return;
+    if (on) box.innerHTML = introHtml();
+    box.hidden = !on;
+    M.el.classList.toggle('mm-intro-on', !!on);   // 說明卡蓋在「閱讀此科」那列的位置上，開著時先藏起那列
+    $('mmHelpBtn').setAttribute('aria-expanded', String(!!on));
+  }
+  function maybeIntro() {
+    let seen = false;
+    try { seen = localStorage.getItem(INTRO) === '1'; localStorage.setItem(INTRO, '1'); } catch (_) { seen = true; /* 記不住就不每次跳 */ }
+    if (!seen) showIntro(true);
+  }
+
   function wire() {
     const stage = $('mmStage'), world = $('mmWorld');
     $('mmClose').addEventListener('click', close);
+    // 手機：工具列放不下，「目前位置、全圖、直排、經文、列表、上一科／下一科」收進 ⋯（2026-12-02）
+    $('mmMoreBtn').addEventListener('click', () => {
+      const bar = M.el.querySelector('.mm-bar'), on = !bar.classList.contains('is-more');
+      bar.classList.toggle('is-more', on);
+      $('mmMoreBtn').setAttribute('aria-expanded', String(on));
+    });
     $('mmLess').addEventListener('click', () => { M.levels = Math.max(1, M.levels - 1); M.open.clear(); M.closed.clear(); render(); });
     $('mmMore').addEventListener('click', () => { M.levels = Math.min(12, M.levels + 1); M.open.clear(); M.closed.clear(); render(); });
     $('mmFit').addEventListener('click', () => { glide(); fit(); });
+    $('mmReset').addEventListener('click', () => {
+      forgetBook();
+      M.levels = defaultLevels(); M.open.clear(); M.closed.clear();
+      if (M.sel) reveal(M.sel);
+      render();
+      glide();
+      if (M.sel && M.pos.has(M.sel)) center(M.sel, 1); else fit();
+      toast('已回到預設檢視');
+    });
+    $('mmHelpBtn').addEventListener('click', () => showIntro($('mmIntro').hidden));
+    $('mmIntro').addEventListener('click', e => { if (e.target.closest('[data-intro-ok]')) { showIntro(false); focusSel(); } });
+    // 第一次的說明卡：在圖上一動手（拖曳、點選）就收起，不擋操作
+    stage.addEventListener('pointerdown', () => { if (!$('mmIntro').hidden) showIntro(false); });
     $('mmZoomIn').addEventListener('click', () => zoomBy(1));
     $('mmZoomOut').addEventListener('click', () => zoomBy(-1));
     $('mmZoomPct').addEventListener('click', () => zoomBy(0));
@@ -1075,7 +1175,7 @@
     mini.addEventListener('pointermove', e => { if (mini.dataset.drag) miniPan(e); });
     mini.addEventListener('pointerup', () => { delete mini.dataset.drag; });
 
-    // 文字大綱
+    // 科判列表／大綱列表
     $('mmOutlineBox').addEventListener('click', e => {
       const t = e.target.closest('[data-ol-tog]');
       if (t) { const id = +t.dataset.olTog; if (openFn(id)) { M.open.delete(id); M.closed.add(id); } else { M.closed.delete(id); M.open.add(id); } render(true); const b = $('mmOutlineBox').querySelector(`[data-ol-tog="${id}"]`); if (b) b.focus(); return; }
@@ -1085,6 +1185,7 @@
 
     // 鍵盤：↑↓ 同層、← 收起或回上層、→ 展開或進下層、Enter 閱讀、空白鍵 展開收起、[ ] 上一科／下一科、Esc 關閉
     M.el.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !$('mmIntro').hidden) { e.preventDefault(); showIntro(false); $('mmHelpBtn').focus(); return; }
       if (e.key === 'Escape') { e.preventDefault(); if (!$('mmAct').hidden && document.activeElement !== $('mmSearch')) { M.sel = 0; $('mmAct').hidden = true; render(true); } else close(); return; }
       const t = e.target;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
@@ -1138,8 +1239,24 @@
     } catch (_) { /* 不影響打開 */ }
     setTimeout(() => open(src === 'outline' ? { src, line: lineOnLoad } : { src }), 400);
   }
-  document.addEventListener('mdw:kepan-ready', () => openFromUrl('kepan'));
-  document.addEventListener('mdw:outline-ready', () => openFromUrl('outline'));
+  document.addEventListener('mdw:kepan-ready', () => { openFromUrl('kepan'); checkStale(); });
+  document.addEventListener('mdw:outline-ready', () => { openFromUrl('outline'); checkStale(); });
+  /**
+   * 心智圖開著時換到另一篇（上一頁、分享連結、搜尋結果…）：這一篇的資料若不是圖上那一份
+   * （例如從科判講記換到只有大綱的文章），圖已經過時，關掉，讀者再按就會打開這一篇的（2026-12-02 回報）。
+   * 同一部科判跨卷（前後科換檔）資料不變，照常留著。科判是非同步載入，稍等一下再判斷。
+   */
+  let staleT = 0;
+  function checkStale() {
+    if (!M.on) return;
+    clearTimeout(staleT);
+    staleT = setTimeout(() => {
+      if (!M.on) return;
+      const cur = pickSource('');
+      const same = cur === M.src && (cur === 'outline' ? outlineState() : KS()).payload === M.payload;
+      if (!same) close();
+    }, 700);
+  }
   // 入口：側欄科判搜尋框旁的鈕、地標列的鈕、大綱分頁的「心智圖」鈕（data-mm-open，可帶 data-mm-src），鍵盤 M
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-mm-open]');
@@ -1147,6 +1264,7 @@
     e.preventDefault();
     open({ src: b.dataset.mmSrc || '' });
   });
+  window.addEventListener('pagehide', () => { if (M.on) rememberBook(); });
   document.addEventListener('keydown', e => {
     if (e.key !== 'm' && e.key !== 'M') return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || M.on) return;

@@ -155,7 +155,7 @@ describe('心智圖長科名與置中：瀏覽器實測', () => {
     if (!browser) { t.skip('無法啟動 Chromium'); return null; }
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
     if (sutraDelay) await ctx.route(/\/api\/kepan\/sutra/, async r => { await new Promise(res => setTimeout(res, sutraDelay)); r.continue(); });
-    await ctx.addInitScript(h => { localStorage.setItem('mdw-mindmap-v1', JSON.stringify(h ? { hz: true } : {})); }, hz);
+    await ctx.addInitScript(h => { localStorage.setItem('mdw-mindmap-v1', JSON.stringify(h ? { hz: true } : {})); localStorage.setItem('mdw-mindmap-intro-v1', '1'); }, hz);
     const page = await ctx.newPage();
     const file = encodeURIComponent('測試/' + (outline ? '長大綱.md' : '長科名.md'));
     await page.goto(`http://127.0.0.1:${port}/?file=${file}`, { waitUntil: 'networkidle' });

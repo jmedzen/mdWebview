@@ -5447,6 +5447,8 @@
       el.appendChild(label);
 
       el.addEventListener('click', () => {
+        // 單擊＝閱讀＋展開（2026-12-02，與科判樹一致）：收合中的節點順便展開
+        if (item.hasChildren && item.isCollapsed) chevron.click();
         if (item.entryIndex >= 0) jumpToEntry(item.entryIndex);
         else jumpToTocLine(item.line);
       });
@@ -7082,6 +7084,8 @@
       });
 
       row.addEventListener('click', () => {
+        // 單擊＝閱讀＋展開（2026-12-02，與科判樹一致）：收合中的標題順便展開
+        if (row.classList.contains('collapsed')) chevron.click();
         safeScrollToElement(h, $('content'), 'start');
         // Immediate visual active feedback
         rows.forEach(r => r.classList.remove('active'));
@@ -10118,8 +10122,10 @@
 
   /** 把伺服器回傳的異動併入本機；回傳是否有變動。 */
   function applyRemoteLibrary(res, m) {
-    const mb = LibSync.mergeRemote(state.bookmarks, m.tb, res.bookmarks, { make: w => libraryItemFromWire('b', w) });
-    const mh = LibSync.mergeRemote(state.recentFiles, m.th, res.history, { make: w => libraryItemFromWire('h', w), cap: 20 });
+    // 「讀到哪一科」只記在本機：同一個位置從線上更新回來時沿用本機記的字
+    const keepWhere = (list, it) => { const old = (list || []).find(i => i.filePath === it.filePath); if (old && old.where && old.line === it.line) it.where = old.where; return it; };
+    const mb = LibSync.mergeRemote(state.bookmarks, m.tb, res.bookmarks, { make: w => keepWhere(state.bookmarks, libraryItemFromWire('b', w)) });
+    const mh = LibSync.mergeRemote(state.recentFiles, m.th, res.history, { make: w => keepWhere(state.recentFiles, libraryItemFromWire('h', w)), cap: 20 });
     const ml = LibSync.mergeRemote(state.highlights, m.tl, res.highlights || [], { make: highlightFromWire, localKey: 'id', wireKey: 'id' });
     if (mb.changed) { state.bookmarks = mb.list; m.tb = mb.tombs; }
     if (mh.changed) { state.recentFiles = mh.list; m.th = mh.tombs; }
@@ -10369,9 +10375,37 @@
     } catch (_) { return line; }
   }
 
+  /**
+   * 目前讀到哪一科／哪一節（2026-12-02 審計 #15）：書籤與歷程上寫「讀到 丙二 跡門正說」，比百分比好認。
+   * 有科判用科判，沒有就用畫面頂端之前最近的標題；都沒有回傳空字串。只記在本機（不隨帳號同步）。
+   */
+  function readingSectionLabel() {
+    try {
+      const K = window.MdwKepan && window.MdwKepan._state;
+      if (K && K.N && K.hereId && K.N[K.hereId] && document.body.classList.contains('has-kepan')) {
+        const n = K.N[K.hereId];
+        return `${n.m} ${String(n.t || '').replace(/[（(〔【［\[]分[^）)〕】］\]]*[）)〕】］\]]\s*$/, '')}`.slice(0, 40);
+      }
+      const content = $('content'), body = $('markdownBody');
+      if (!content || !body) return '';
+      const top = content.getBoundingClientRect().top + 8;
+      let best = '';
+      for (const h of body.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (h.getBoundingClientRect().top > top) break;
+        best = h.textContent.trim();
+      }
+      return best.slice(0, 40);
+    } catch (_) { return ''; }
+  }
+
   /** 把目前讀到的位置（百分比、行號）記在最近閱讀那一筆上，給「書籤與歷程」顯示與跳回。 */
   function updateRecentProgress(filePath, pct, line) {
+    const where = readingSectionLabel();
     const bm = (state.bookmarks || []).find(i => i.filePath === filePath);
+    if (bm && where && bm.where !== where) {
+      bm.where = where;
+      if (bm.pct === pct && bm.line === (line || null)) { persistLibrary('b', { progressOnly: true }); if (isLibraryOpen() && libraryUi.tab === 'bookmarks') renderLibrary(); }
+    }
     if (bm && !(bm.pct === pct && bm.line === (line || null))) {
       bm.pct = pct;
       bm.line = line || null;
@@ -10384,6 +10418,10 @@
     }
     const item = (state.recentFiles || []).find(i => i.filePath === filePath);
     if (!item) return;
+    if (where && item.where !== where) {
+      item.where = where;
+      if (item.pct === pct && item.line === line) { persistLibrary('h', { progressOnly: true }); if (isLibraryOpen() && libraryUi.tab === 'recent') renderLibrary(); }
+    }
     if (item.pct === pct && item.line === line) return;
     item.pct = pct;
     item.line = line || null;
@@ -22026,7 +22064,7 @@
 
   function libraryMatches(item, q) {
     if (!q) return true;
-    const hay = `${libraryTitleOf(item)} ${item.filePath || ''}`.toLowerCase();
+    const hay = `${libraryTitleOf(item)} ${item.filePath || ''} ${item.where || ''}`.toLowerCase();
     return hay.includes(q);
   }
 
@@ -22127,7 +22165,7 @@
               + `<span class="library-item-title">${escHtml(libraryTitleOf(b))}</span>`
               + (missing
                 ? '<span class="library-item-sub library-missing">此文件已不在文庫</span>'
-                : (b.time ? `<span class="library-item-sub">加入於 ${escHtml(b.time)}</span>` : ''))
+                : (b.where || b.time ? `<span class="library-item-sub">${b.where ? `讀到 ${escHtml(b.where)}` : ''}${b.where && b.time ? ' · ' : ''}${b.time ? `加入於 ${escHtml(b.time)}` : ''}</span>` : ''))
               + (missing ? '' : libraryProgressBarHtml(pct))
               + `</button>`
               + (pct !== null && !missing ? `<span class="library-pct" title="上次讀到的位置">${pct}%</span>` : '')
@@ -22156,7 +22194,7 @@
             html += `<div class="library-item${current}">`
               + `<button type="button" class="library-open" data-file="${escHtml(r.filePath)}"${r.line ? ` data-line="${Number(r.line) || ''}"` : ''} title="${escHtml(r.filePath || '')}">`
               + `<span class="library-item-title">${escHtml(libraryTitleOf(r))}</span>`
-              + `<span class="library-item-sub">${escHtml(libraryFolderOf(r.filePath))}${r.time ? ` · ${escHtml(r.time)}` : ''}</span>`
+              + `<span class="library-item-sub">${escHtml(libraryFolderOf(r.filePath))}${r.where ? ` · 讀到 ${escHtml(r.where)}` : ''}${r.time ? ` · ${escHtml(r.time)}` : ''}</span>`
               + libraryProgressBarHtml(pct)
               + `</button>`
               + (pct !== null ? `<span class="library-pct" title="上次讀到的位置">${pct}%</span>` : '')
