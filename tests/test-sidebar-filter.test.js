@@ -49,6 +49,7 @@ function makeSandbox(opts = {}) {
   };
   vm.createContext(ctx);
   for (const fn of [
+    'halfwidthAlnum',
     'cleanHeadingText',
     'foldSidebarFilterText',
     'parseSidebarFilterTerms',
@@ -148,6 +149,44 @@ describe('檔案瀏覽器即時篩選 — filterTreeNodes 邏輯', () => {
 
     assert.equal(filtered.length, 1);
     assert.equal(filtered[0].children[0].children.length, 2);
+  });
+
+  const fileNames = (nodes) => {
+    const out = [];
+    const walk = (ns) => ns.forEach((n) => (n.type === 'directory' ? walk(n.children || []) : out.push(n.name)));
+    walk(nodes);
+    return out;
+  };
+  const filterNames = (query, opts) => {
+    const ctx = makeSandbox(opts);
+    return fileNames(ctx.filterTreeNodes(sampleTree, Array.from(ctx.parseSidebarFilterTerms(query))));
+  };
+
+  test('空格＝且（AND）：每個關鍵字都要命中，任一個不中就不列出', () => {
+    assert.deepEqual(filterNames('瑜伽 72'), ['瑜伽講義智禪-72.md']);
+    assert.deepEqual(filterNames('瑜伽 解深密'), [], '兩個詞分屬不同檔案時不列出');
+    // 一個詞命中上層資料夾、另一個詞命中檔名，也算全部命中
+    assert.deepEqual(filterNames('新標藏經 卷一'), ['《解深密經》卷一.md']);
+  });
+
+  test('全形空白、連續空白、頭尾空白都當成一個分隔', () => {
+    const ctx = makeSandbox();
+    assert.deepEqual(Array.from(ctx.parseSidebarFilterTerms('  瑜伽　\t  72  ')), ['瑜伽', '72']);
+    assert.deepEqual(filterNames('瑜伽　72'), ['瑜伽講義智禪-72.md']);
+    assert.deepEqual(filterNames('　瑜伽   72　'), ['瑜伽講義智禪-72.md']);
+    assert.deepEqual(Array.from(ctx.parseSidebarFilterTerms('　 　')), []);
+  });
+
+  test('單一關鍵字照舊；全形英數字與書名號不影響比對', () => {
+    assert.deepEqual(filterNames('解深密'), ['《解深密經》卷一.md', '《解深密經》卷三.md']);
+    assert.deepEqual(filterNames('瑜伽 ７２'), ['瑜伽講義智禪-72.md']);
+    assert.deepEqual(filterNames('《解深密經》卷三'), ['《解深密經》卷三.md']);
+    assert.deepEqual(filterNames('《 》 卷一'), ['《解深密經》卷一.md'], '只剩書名號的詞略過');
+  });
+
+  test('開啟簡繁字組時，多個簡體關鍵字也各自摺疊後再做「且」比對', () => {
+    assert.deepEqual(filterNames('解深密 卷三', { autoS2T: true }), ['《解深密經》卷三.md']);
+    assert.deepEqual(filterNames('解深密经 卷三', { autoS2T: true }), ['《解深密經》卷三.md']);
   });
 
   test('開啟簡繁字組比對或簡體顯示時，輸入簡體可命中繁體檔名', () => {
