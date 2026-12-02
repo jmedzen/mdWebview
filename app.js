@@ -2250,6 +2250,8 @@
     cachedLineAnchors = [];
     resetTocFilterUI();
     const tocList = $('tocList');
+    state._outlineItems = [];
+    if ($('tocMindmapBtn')) $('tocMindmapBtn').hidden = true;
     if (tocList) {
       tocList.innerHTML = '<div class="panel-placeholder"><span class="panel-placeholder-icon">📑</span><span>開啟檔案後顯示大綱</span></div>';
     }
@@ -5220,6 +5222,7 @@
 
     const ni = tocNodeIndexForLine(v, topLine);
     v._activeTocNode = ni;
+    if (v._tocNodes && v._tocNodes[ni]) notifyOutlineHere(v._tocNodes[ni].ls);
     const visibleNode = findVisibleAncestorNode(v, ni);
 
     let row = v._tocRowEls.get(visibleNode);
@@ -5505,6 +5508,7 @@
     if (v._tocRowEls) v._tocRowEls.clear();
     if (v._collapsedNodes) v._collapsedNodes.clear();
     v._tocNodes = null;
+    v._outlineItems = null;
     v._tocItems = null;
     v._tocOffsets = null;
     v._tocNodeItemIndex = null;
@@ -5550,6 +5554,7 @@
     disconnectScrollSpy();
     buildVirtualTocItems(v);
 
+    syncTocMindmapBtn();
     if (!v.entries || v.entries.length === 0) {
       tocList.innerHTML = '<div class="panel-placeholder"><span class="placeholder-icon">📑</span><span>此文件沒有標題</span></div>';
       return;
@@ -5583,6 +5588,7 @@
     renderTocWindow();
     syncTocCollapseBtnState();
     updateVirtualScrollSpy(1);
+    document.dispatchEvent(new CustomEvent('mdw:outline-ready'));
   }
 
   function setupVirtualScroll() {
@@ -7007,6 +7013,13 @@
       }
     });
 
+    // 大綱心智圖（kepan-mindmap.js）用：本篇標題與所在行號
+    state._outlineItems = validItems.map(({ h, text, level }) => {
+      const a = h.querySelector('.line-anchor');
+      return { level, text, line: a ? parseInt(a.dataset.line || '0', 10) || 0 : 0 };
+    });
+    syncTocMindmapBtn();
+
     if (validItems.length === 0) {
       tocList.innerHTML = '<div class="panel-placeholder"><span class="placeholder-icon">📑</span><span>此文件沒有標題</span></div>';
       return;
@@ -7097,6 +7110,46 @@
     applyStandardTocFilter();
     syncTocCollapseBtnState();
     setupScrollSpy(validItems.map(item => item.h));
+    document.dispatchEvent(new CustomEvent('mdw:outline-ready'));
+  }
+
+  // ── 大綱心智圖（kepan-mindmap.js）的資料與入口 ──
+  // 本篇的標題清單：一般檔取自 generateTOC，大檔取自段落索引（與大綱分頁相同的兩個來源）
+  function outlineItems() {
+    if (isVirtualMode()) {
+      const v = state.virtual;
+      if (!v._outlineItems) {
+        if (!v._tocNodes) v._tocNodes = buildVirtualTocNodes(v);
+        v._outlineItems = v._tocNodes.map(n => ({ level: n.level || 1, text: cleanHeadingText(n.h || ''), line: n.ls || 0 }));
+      }
+      return v._outlineItems;
+    }
+    return state._outlineItems || [];
+  }
+  function outlineTitle() {
+    const t = document.title || '';
+    const i = t.lastIndexOf(' — ');
+    return (i > 0 ? t.slice(0, i) : t) || String(state.currentFile || '').split('/').pop().replace(/\.md$/i, '');
+  }
+  window.mdwOutline = () => {
+    const file = state.currentFile;
+    if (!file || file.startsWith('dict:')) return null;
+    return { file, title: outlineTitle(), items: outlineItems() };
+  };
+  // 大綱分頁的「心智圖」鈕：至少兩個標題才出現
+  function syncTocMindmapBtn() {
+    const b = $('tocMindmapBtn');
+    if (!b) return;
+    const f = state.currentFile;
+    b.hidden = !f || f.startsWith('dict:') || outlineItems().filter(x => x.text).length < 2;
+  }
+  // 捲動定位換到另一個標題：通知心智圖（讀過標記、目前位置）
+  let lastOutlineHere = '';
+  function notifyOutlineHere(line) {
+    const key = `${state.currentFile}|${line}`;
+    if (!line || key === lastOutlineHere) return;
+    lastOutlineHere = key;
+    document.dispatchEvent(new CustomEvent('mdw:outline-here', { detail: { file: state.currentFile, line } }));
   }
 
   function resetTocFilterUI() {
@@ -7375,6 +7428,8 @@
 
       const activeTargetId = activeH ? activeH.id : null;
       if (!activeTargetId) return;
+      const activeAnchor = activeH.querySelector('.line-anchor');
+      if (activeAnchor) notifyOutlineHere(parseInt(activeAnchor.dataset.line || '0', 10));
 
       const targetRow = tocMap.get(activeTargetId);
       if (!targetRow) return;

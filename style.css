@@ -15342,3 +15342,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-bar, .mm-crumb, .mm-act, .mm-mini, .mm-hint, .mm-toast { display: none !important; }
   .mm { position: static; }
 }
+
+/* ── 大綱心智圖入口（kepan-mindmap.js，沒有科判的文章用大綱畫心智圖） ── */
+.toc-mm-btn[hidden] { display: none; }
+.toc-mm-btn { color: var(--text-normal); }
+.toc-mm-btn span { white-space: nowrap; }

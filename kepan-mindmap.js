@@ -14,6 +14,8 @@
  *   - 縮圖：圖比畫面大時，右下角有小地圖，可點、可拖。
  *   - 分享某一科：短連結結尾加 M（/F…L行M），打開後直接顯示心智圖並選取那一科。
  *   - 文字大綱：同一份資料的巢狀清單，給螢幕閱讀器與想用清單看的人。
+ *   - 大綱心智圖（v5.3.x）：沒有科判的文章，用「大綱」分頁的標題（h1–h6）畫同一張圖。
+ *     末端標題附標題下第一段（預設收成前三行）；讀過標記、偏好、分享連結結尾（O、&mm=2）都和科判分開。
  *
  * 上半部是純函式（Node 測試直接 require），下半部是瀏覽器接線。
  */
@@ -155,16 +157,66 @@
     return chain[want] || 0;
   }
 
-  /** 分享連結：一般短連結（…F碼L行）結尾加 M；長連結（?file=）加 &mm=1。 */
-  function mindmapShareUrl(lineUrl) {
+  /**
+   * 分享連結：一般短連結（…F碼L行）結尾加 M（科判）或 O（大綱）；長連結（?file=）加 &mm=1 或 &mm=2。
+   * 兩種分開，打開時不會把大綱的連結當成科判（或反過來）。
+   */
+  function mindmapShareUrl(lineUrl, kind) {
     const u = String(lineUrl || '');
     if (!u) return '';
-    return /\/F[0-9a-f]{14}(L\d+)?$/i.test(u) ? u + 'M' : u + (u.includes('?') ? '&' : '?') + 'mm=1';
+    const ol = kind === 'outline';
+    return /\/F[0-9a-f]{14}(L\d+)?$/i.test(u) ? u + (ol ? 'O' : 'M') : u + (u.includes('?') ? '&' : '?') + (ol ? 'mm=2' : 'mm=1');
+  }
+
+  /**
+   * 大綱（標題清單）→ 與科判相同形狀的節點陣列（nodes[0] 是虛擬根，id 依文件順序）。
+   * 層級依標題的 # 數巢狀：較深的標題掛在前面最近一個較淺的標題下；跳級（h2 直接接 h4）也掛在 h2 下。
+   * 沒有行號的標題沿用前一個標題的行號，讓行號保持遞增（hereFromLine 用二分搜尋）。
+   * 整篇只有開頭一個最高層標題（# 篇名）時，那個標題當作根，不另畫一層。
+   * @param {{ level: number, text: string, line: number }[]} items
+   * @param {string} title - 根節點顯示的篇名
+   */
+  function outlineNodes(items, title) {
+    const list = (items || []).filter(it => it && String(it.text || '').trim());
+    const N = [{ id: 0, p: -1, d: -1, m: '', t: String(title || ''), pg: 0, f: -1, l: 0, k: [] }];
+    // 整篇只有開頭一個最高層標題（通常就是篇名，如 # 文章名）：它就是根，不再多畫一層
+    const lvOf = it => Math.max(1, Math.min(6, Number(it.level) || 1));
+    const minLv = list.reduce((m, it) => Math.min(m, lvOf(it)), 7);
+    if (list.length > 1 && lvOf(list[0]) === minLv && list.filter(it => lvOf(it) === minLv).length === 1) {
+      const top = list.shift();
+      if (!N[0].t) N[0].t = String(top.text).trim();
+    }
+    const stack = [{ id: 0, lv: 0 }];
+    let prevLine = 0;
+    for (const it of list) {
+      const t = String((it && it.text) || '').trim();
+      if (!t) continue;
+      const lv = Math.max(1, Math.min(6, Number(it.level) || 1));
+      while (stack.length > 1 && stack[stack.length - 1].lv >= lv) stack.pop();
+      const p = stack[stack.length - 1].id, id = N.length;
+      prevLine = Math.max(Number(it.line) || 0, prevLine);
+      N.push({ id, p, d: N[p].d + 1, m: '', t, pg: 0, f: 0, l: prevLine, k: [] });
+      N[p].k.push(id);
+      stack.push({ id, lv });
+    }
+    return N;
+  }
+
+  /** 讀到第幾行時所在的標題：行號不大於 line 的最後一個標題；還沒到第一個標題回 0。 */
+  function hereFromLine(N, line) {
+    let lo = 1, hi = N.length - 1, ans = 0;
+    const L = Number(line) || 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (N[mid].l <= L) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return ans;
   }
 
   const api = {
     MAX_VISIBLE, BIG_TREE, READ_DWELL_MS,
     isUnder, isOpen, visibleIds, layout, readKey, leafCounts, descCount, initialRoot, mindmapShareUrl,
+    outlineNodes, hereFromLine,
   };
   if (typeof document === 'undefined') return api;
 
@@ -174,39 +226,111 @@
   const KS = () => (K() && K()._state) || {};
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const PREFS = 'mdw-mindmap-v1';
-  const READ_STORE = 'mdw-kepan-read-v1';
+  // 讀過標記：科判與大綱分開存（大綱以檔案路徑為鍵），兩邊永不混用
+  const READ_STORES = { kepan: 'mdw-kepan-read-v1', outline: 'mdw-outline-read-v1' };
   const touch = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const narrow = () => window.innerWidth <= 600;
   const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // 網址帶 mm=1（分享的心智圖連結）：等科判樹載入、定位好後直接打開。app.js 之後可能改寫網址，所以這裡先記下
-  const wantOnLoad = /[?&]mm=1\b/.test(location.search);
+  // 網址帶 mm=1（科判）或 mm=2（大綱）的分享連結：等樹載入、定位好後直接打開。app.js 之後可能改寫網址，所以這裡先記下
+  const wantOnLoad = /[?&]mm=1\b/.test(location.search) ? 'kepan' : /[?&]mm=2\b/.test(location.search) ? 'outline' : '';
+  const lineOnLoad = (() => { const m = /[?&]line=(\d+)/.exec(location.search); return m ? Number(m[1]) : 0; })();
+  // 兩種來源的用語
+  const WORDS = {
+    kepan: { title: '科判心智圖', u: '科', search: '搜尋科名或科判字（如 丙三）', text: '經文', list: '科判大綱' },
+    outline: { title: '大綱心智圖', u: '節', search: '搜尋標題', text: '內文', list: '大綱' },
+  };
+  const W = () => WORDS[M.src] || WORDS.kepan;
+
+  // ── 大綱來源（app.js 的 window.mdwOutline 提供本篇標題；同一篇同一份節點，不重算） ──
+  const O = { sig: '', file: '', N: null, payload: null, hereFile: '', hereLine: 0 };
+  function outlineState() {
+    const o = typeof window.mdwOutline === 'function' ? window.mdwOutline() : null;
+    if (!o || !o.file || !o.items || o.items.length < 2) return null;
+    const last = o.items[o.items.length - 1];
+    const sig = `${o.file}|${o.items.length}|${last.line}|${o.title}`;
+    if (O.sig !== sig) {
+      const parts = o.file.split('/'), name = parts.pop();
+      O.sig = sig; O.file = o.file;
+      O.N = outlineNodes(o.items, o.title);
+      O.payload = { kind: 'outline', title: o.title, dir: parts.join('/'), files: [name.replace(/\.md$/i, '')], path: o.file };
+    }
+    const hereId = O.hereFile === O.file && O.hereLine ? hereFromLine(O.N, O.hereLine) : 0;
+    return { N: O.N, payload: O.payload, dir: O.file, hereId, scopeDepth: 0 };
+  }
+  /** 目前心智圖來源的狀態（科判：kepan-sidebar.js；大綱：本檔 O） */
+  function S() { return M.src === 'outline' ? (outlineState() || {}) : KS(); }
+  const fileOf = (payload, f) => payload.path || ((payload.dir ? payload.dir + '/' : '') + payload.files[f] + '.md');
 
   const M = {
     el: null, opener: null, on: false,
-    N: null, payload: null, dir: '',
+    src: 'kepan', N: null, payload: null, dir: '',
     rootId: 0, levels: 3, open: new Set(), closed: new Set(), path: new Set(), hitPath: new Set(),
-    sel: 0, hits: [], hitIdx: -1, trace: null, folded: new Set(),
+    sel: 0, autoFit: false, hits: [], hitIdx: -1, trace: null, folded: new Set(),
     vert: false, sutra: true, outline: false, kbd: false,
     scale: 1, tx: 0, ty: 0, w: 0, h: 0,
     els: new Map(), pos: new Map(), desc: null, counts: null,
     texts: new Map(), pending: new Set(), read: new Set(),
   };
 
+  // 直排兩邊共用；「經文／內文」開關各記各的（大綱的 otext）
+  function readPrefs() { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch (_) { return {}; } }
   function loadPrefs() {
-    try { const p = JSON.parse(localStorage.getItem(PREFS)) || {}; M.vert = !!p.vert; M.sutra = p.sutra !== false; } catch (_) { /* 用預設 */ }
+    const p = readPrefs();
+    M.vert = !!p.vert;
+    M.sutra = M.src === 'outline' ? p.otext !== false : p.sutra !== false;
   }
   function savePrefs() {
-    try { localStorage.setItem(PREFS, JSON.stringify({ vert: M.vert, sutra: M.sutra })); } catch (_) { /* 不記也能用 */ }
+    const p = readPrefs();
+    p.vert = M.vert;
+    if (M.src === 'outline') p.otext = M.sutra; else p.sutra = M.sutra;
+    try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (_) { /* 不記也能用 */ }
   }
-  function loadRead(dir) {
-    try { const all = JSON.parse(localStorage.getItem(READ_STORE)) || {}; return new Set(all[dir] || []); } catch (_) { return new Set(); }
+  function loadRead(src, dir) {
+    try { const all = JSON.parse(localStorage.getItem(READ_STORES[src])) || {}; return new Set(all[dir] || []); } catch (_) { return new Set(); }
   }
-  function saveRead() {
+  function writeRead(src, dir, set) {
     try {
-      const all = JSON.parse(localStorage.getItem(READ_STORE)) || {};
-      all[M.dir] = [...M.read].slice(-50000);
-      localStorage.setItem(READ_STORE, JSON.stringify(all));
+      const all = JSON.parse(localStorage.getItem(READ_STORES[src])) || {};
+      all[dir] = [...set].slice(-50000);
+      localStorage.setItem(READ_STORES[src], JSON.stringify(all));
     } catch (_) { /* 空間滿或私密模式：這次不記 */ }
+  }
+  function saveRead() { writeRead(M.src, M.dir, M.read); }
+  /** 換成另一份資料（另一部科判或另一篇的大綱）：經文快取、折疊、讀過標記都跟著換 */
+  function adopt(src, s) {
+    M.src = src;
+    M.payload = s.payload; M.N = s.N; M.dir = s.dir;
+    M.desc = descCount(M.N);
+    M.texts.clear(); M.pending.clear(); M.folded.clear();
+    M.read = loadRead(src, M.dir);
+  }
+  /** 讀過某一節：正在用的那份直接記，不是的話寫進對應的存放處 */
+  function markReadIn(src, dir, key) {
+    if (M.payload && M.src === src && M.dir === dir) {
+      if (!M.read.has(key)) { M.read.add(key); saveRead(); }
+      if (M.on) render(true);
+      return;
+    }
+    const set = loadRead(src, dir);
+    if (!set.has(key)) { set.add(key); writeRead(src, dir, set); }
+  }
+  // 末端節點的文字：大綱預設收成前三行（講解段落通常很長），科判預設全文；M.folded 記的是「和預設相反」的節點
+  const isFolded = id => (M.src === 'outline') !== M.folded.has(id);
+  /** 依來源改寫外框上的字 */
+  function relabel() {
+    const w = W(), u = w.u;
+    $('mmTitle').textContent = w.title;
+    $('mmSearch').placeholder = w.search;
+    $('mmPrev').textContent = `‹ 上一${u}`; $('mmPrev').title = `上一${u}（依閱讀順序，鍵盤 [）`; $('mmPrev').setAttribute('aria-label', `上一${u}`);
+    $('mmNext').textContent = `下一${u} ›`; $('mmNext').title = `下一${u}（依閱讀順序，鍵盤 ]）`; $('mmNext').setAttribute('aria-label', `下一${u}`);
+    $('mmHere').title = `回到目前閱讀的${u}`;
+    $('mmSutra').textContent = w.text;
+    $('mmSutra').title = M.src === 'outline' ? '在末端標題下顯示該節的第一段內文' : '在末端科下顯示該科經文';
+    $('mmWorld').setAttribute('aria-label', w.title);
+    $('mmRead').textContent = `閱讀此${u}`;
+    $('mmFocus').textContent = `聚焦此${u}`;
+    M.el.querySelector('.mm-hint').textContent = `拖曳移動 · Ctrl／雙指縮放 · 雙擊展開／收起 · [ ] 上一${u}／下一${u}`;
+    M.el.classList.toggle('mm-src-outline', M.src === 'outline');
   }
 
   // ── 外框 ──
@@ -258,23 +382,30 @@
   const $ = id => document.getElementById(id);
 
   // ── 開關 ──
+  /** 這篇要開哪一種：有科判開科判，否則有大綱（至少兩個標題）開大綱，都沒有回 '' */
+  function pickSource(want) {
+    const ks = KS();
+    const hasK = !!(ks.N && ks.payload && document.body.classList.contains('has-kepan'));
+    if (want === 'kepan') return hasK ? 'kepan' : '';
+    if (want === 'outline') return outlineState() ? 'outline' : '';
+    return hasK ? 'kepan' : outlineState() ? 'outline' : '';
+  }
   function open(opts) {
-    const s = KS();
-    if (!s.N || !s.payload) return;
-    if (!M.el) build();
     const o = opts || {};
-    if (M.payload !== s.payload) {
-      M.payload = s.payload; M.N = s.N; M.dir = s.dir;
-      M.desc = descCount(M.N);
-      M.texts.clear(); M.pending.clear(); M.folded.clear();
-      M.read = loadRead(M.dir);
-    }
+    const src = pickSource(o.src);
+    if (!src) return;
+    const s = src === 'outline' ? outlineState() : KS();
+    if (!M.el) build();
+    if (M.payload !== s.payload || M.src !== src) adopt(src, s);
     loadPrefs();
+    relabel();
     M.levels = narrow() ? 2 : 3;
     M.open.clear(); M.closed.clear(); M.hits = []; M.hitIdx = -1; M.hitPath = new Set();
     const here = s.hereId || 0;
-    M.rootId = initialRoot(M.N, here, s.scopeDepth);
-    M.sel = o.id || here || 0;
+    const at = o.line && src === 'outline' ? hereFromLine(M.N, o.line) : 0;
+    M.rootId = initialRoot(M.N, at || here, s.scopeDepth);
+    if (at) reveal(at);
+    M.sel = o.id || at || here || 0;
     M.opener = document.activeElement;
     M.kbd = false;
     M.el.hidden = false;
@@ -287,6 +418,7 @@
     M.el.classList.toggle('mm-nosut', !M.sutra);
     setOutline(false);
     render();
+    M.autoFit = !M.sel;
     if (M.sel) { showAct(M.sel); center(M.sel, 1); } else fit();
     focusSel();
   }
@@ -309,7 +441,7 @@
     const i = M.N[M.rootId].k.indexOf(b);
     return `var(--mm-c${(i < 0 ? 0 : i) % 6})`;
   }
-  function label(n) { return K().shortTitle(n.t, n.k.length); }
+  function label(n) { return M.src === 'outline' ? n.t : K().shortTitle(n.t, n.k.length); }
 
   function nodeEl(id) {
     let e = M.els.get(id);
@@ -341,7 +473,7 @@
 
   function render(keepView) {
     const N = M.N;
-    const hereId = KS().hereId || 0;
+    const hereId = S().hereId || 0;
     M.path = new Set();
     for (let x = hereId; x > 0; x = N[x].p) if (x !== hereId) M.path.add(x);
     M.counts = leafCounts(N, id => M.read.has(readKey(M.payload, N[id])));
@@ -358,7 +490,7 @@
       d.className = 'mm-node ' + (rd === 0 ? 'mm-d0' : rd === 1 ? 'mm-d1' : rd === 2 ? 'mm-d2' : 'mm-dn')
         + (leaf ? ' mm-leaf' : '') + (id === hereId ? ' is-here' : '') + (onPath.has(id) ? ' on-path' : '')
         + (id === M.sel ? ' is-sel' : '') + (hitSet.has(id) ? ' is-hit' : '') + (isRead ? ' is-read' : '')
-        + (M.folded.has(id) ? ' is-folded' : '');
+        + (leaf && isFolded(id) ? ' is-folded' : '');
       d.style.setProperty('--c', colorOf(id));
       d.setAttribute('aria-level', rd + 1);
       d.setAttribute('aria-selected', id === M.sel ? 'true' : 'false');
@@ -368,14 +500,14 @@
       else {
         const r = M.counts.read[id], t = M.counts.total[id];
         prog.textContent = r ? `${r}/${t}` : '';
-        prog.title = r ? `讀過 ${r} 科，共 ${t} 個末端科` : '';
+        prog.title = r ? `讀過 ${r} ${W().u}，共 ${t} 個末端${W().u}` : '';
       }
       if (tg) {
         const o = openFn(id), c = M.desc[id];
         tg.className = 'mm-tog' + (o ? ' is-open' : '');
         tg.style.setProperty('--c', colorOf(id));
         tg.textContent = o ? '−' : (c > 999 ? '999+' : String(c));
-        tg.setAttribute('aria-label', `${o ? '收起' : '展開'}「${n.m} ${label(n)}」，底下 ${c} 科`);
+        tg.setAttribute('aria-label', `${o ? '收起' : '展開'}「${n.m} ${label(n)}」，底下 ${c} ${W().u}`);
         d.setAttribute('aria-expanded', o ? 'true' : 'false');
       }
       if (leaf) {
@@ -387,11 +519,11 @@
           d.classList.toggle('no-sut', !t);
         } else if (M.sutra) { needText.push(id); d.classList.add('no-sut'); }
         const fb = d.querySelector('.mm-fold');
-        const f = M.folded.has(id);
+        const f = isFolded(id), tx = W().text;
         fb.textContent = f ? '▾' : '▴';
         fb.setAttribute('aria-expanded', f ? 'false' : 'true');
-        fb.setAttribute('aria-label', f ? '展開全部經文' : '折疊經文，只顯示前三行');
-        fb.title = f ? '展開全部經文' : '折疊經文';
+        fb.setAttribute('aria-label', f ? `展開全部${tx}` : `折疊${tx}，只顯示前三行`);
+        fb.title = f ? `展開全部${tx}` : `折疊${tx}`;
       }
     }
     // 量尺寸、排版
@@ -429,7 +561,7 @@
     crumb();
     if (M.trace != null) trace(M.els.has(M.trace) ? M.trace : null);
     if (!keepView) fit(); else apply();
-    if (truncated) toast(`這一層以下超過 ${MAX_VISIBLE} 科，只畫了前面一部分；請少開一層或「聚焦此科」`);
+    if (truncated) toast(`這一層以下超過 ${MAX_VISIBLE} ${W().u}，只畫了前面一部分；請少開一層或「聚焦此${W().u}」`);
     if (needText.length) fetchTexts(needText);
     if (M.outline) renderOutline();
   }
@@ -449,7 +581,7 @@
     }
     const payload = M.payload;
     for (const [f, lines] of byFile) {
-      const file = (payload.dir ? payload.dir + '/' : '') + payload.files[f] + '.md';
+      const file = fileOf(payload, f);
       for (let i = 0; i < lines.length; i += SUTRA_BATCH) {
         const part = lines.slice(i, i + SUTRA_BATCH);
         fetch(`/api/kepan/sutra?path=${encodeURIComponent(file)}&lines=${part.join(',')}`)
@@ -458,7 +590,7 @@
           .then(j => {
             if (payload !== M.payload) return;
             for (const l of part) { const k = `${f}:${l}`; M.pending.delete(k); M.texts.set(k, (j.texts && j.texts[l]) || ''); }
-            if (M.on) render(true);
+            if (M.on) { render(true); if (M.autoFit) fit(); }   // 剛打開還沒動過：文字到了框變高，重新放進畫面
           });
       }
     }
@@ -537,7 +669,7 @@
     g.clearRect(0, 0, W, H);
     g.fillStyle = cs.getPropertyValue('--text-muted').trim() || '#888';
     g.globalAlpha = 0.45;
-    const here = KS().hereId;
+    const here = S().hereId;
     for (const [id, p] of M.pos) {
       const sz = M.size.get(id);
       g.fillRect(ox + p.x * k, oy + p.y * k, Math.max(1, sz.w * k), Math.max(1, sz.h * k));
@@ -561,12 +693,14 @@
 
   // ── 互動 ──
   function toggle(id) {
+    M.autoFit = false;
     if (openFn(id)) { M.open.delete(id); M.closed.add(id); } else { M.closed.delete(id); M.open.add(id); }
     render(true);
     recenter(id);
   }
   function select(id, opts) {
     M.sel = id;
+    M.autoFit = false;
     render(true);
     showAct(id);
     if (!opts || opts.focus !== false) focusSel();
@@ -591,7 +725,11 @@
   function read(id) {
     if (!id) return;
     close();
-    K().goTo(id);
+    if (M.src !== 'outline') { K().goTo(id); return; }
+    const n = M.N[id];
+    O.hereFile = O.file; O.hereLine = n.l;
+    if (typeof window.mdwScrollToLine === 'function') window.mdwScrollToLine(n.l);
+    if (window.innerWidth <= 768 && typeof window.mdwCloseMobileSidebars === 'function') window.mdwCloseMobileSidebars();
   }
   function focusOn(id) {
     M.rootId = id;
@@ -602,14 +740,14 @@
   }
   /** 把某一科拉進畫面：不在目前範圍就退回全部（大樹退到它所在的那一段），並展開它的上層。 */
   function reveal(id) {
-    if (!isUnder(M.N, id, M.rootId)) { M.rootId = initialRoot(M.N, id, KS().scopeDepth); M.open.clear(); M.closed.clear(); }
+    if (!isUnder(M.N, id, M.rootId)) { M.rootId = initialRoot(M.N, id, S().scopeDepth); M.open.clear(); M.closed.clear(); }
     for (let x = M.N[id].p; x >= 0 && x !== M.rootId; x = M.N[x].p) { M.open.add(x); M.closed.delete(x); }
     M.closed.delete(M.rootId);
   }
   function step(dir) {
-    const cur = M.sel || KS().hereId || 0;
+    const cur = M.sel || S().hereId || 0;
     const id = dir < 0 ? cur - 1 : cur + 1;
-    if (id < 1 || id >= M.N.length) { toast(dir < 0 ? '已是第一科' : '已是最後一科'); return; }
+    if (id < 1 || id >= M.N.length) { toast(dir < 0 ? `已是第一${W().u}` : `已是最後一${W().u}`); return; }
     reveal(id);
     M.sel = id;
     render(true);
@@ -651,7 +789,8 @@
     if (M.hits.length && !M.hits.every(h => isUnder(M.N, h, M.rootId))) { M.rootId = 0; }
     render(true);
     if (M.hits.length) { M.sel = M.hits[0]; showAct(M.sel); center(M.sel, Math.max(M.scale, 0.8)); render(true); }
-    if (q.trim()) toast(M.hits.length ? `找到 ${r.total} 科${r.total > M.hits.length ? `（標出前 ${M.hits.length} 科）` : ''}，Enter 跳下一個` : '找不到符合的科');
+    const u = W().u;
+    if (q.trim()) toast(M.hits.length ? `找到 ${r.total} ${u}${r.total > M.hits.length ? `（標出前 ${M.hits.length} ${u}）` : ''}，Enter 跳下一個` : `找不到符合的${u}`);
   }
   function nextHit() {
     if (!M.hits.length) return;
@@ -663,11 +802,11 @@
   }
   function share(id) {
     const n = M.N[id];
-    const file = (M.payload.dir ? M.payload.dir + '/' : '') + M.payload.files[n.f] + '.md';
-    const url = mindmapShareUrl(window.mdwShareFileUrl(file, n.l));
-    const text = `${M.payload.title}｜${n.m} ${label(n)}（科判心智圖）`;
+    const file = fileOf(M.payload, n.f);
+    const url = mindmapShareUrl(window.mdwShareFileUrl(file, n.l), M.src);
+    const text = `${M.payload.title}｜${n.m ? n.m + ' ' : ''}${label(n)}（${W().title}）`;
     if (touch() && navigator.share) { navigator.share({ title: text, url }).catch(() => {}); return; }
-    const done = () => toast('已複製這一科的心智圖連結');
+    const done = () => toast(`已複製這一${W().u}的心智圖連結`);
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => prompt('複製這個連結', url));
     else prompt('複製這個連結', url);
   }
@@ -699,7 +838,7 @@
       if (n.k.length && o) h += '<ul role="group">' + n.k.map(k => item(k, depth + 1)).join('') + '</ul>';
       return h + '</li>';
     };
-    box.innerHTML = `<ul role="tree" aria-label="科判大綱">${item(M.rootId, 0)}</ul>`;
+    box.innerHTML = `<ul role="tree" aria-label="${W().list}">${item(M.rootId, 0)}</ul>`;
   }
 
   let toastT = 0;
@@ -718,8 +857,8 @@
     $('mmMore').addEventListener('click', () => { M.levels = Math.min(12, M.levels + 1); M.open.clear(); M.closed.clear(); render(); });
     $('mmFit').addEventListener('click', () => { glide(); fit(); });
     $('mmHere').addEventListener('click', () => {
-      const h = KS().hereId;
-      if (!h) { toast('還沒進入任何一科'); return; }
+      const h = S().hereId;
+      if (!h) { toast(`還沒進入任何一${W().u}`); return; }
       reveal(h); M.sel = h; render(true); showAct(h); center(h, 1); focusSel();
     });
     $('mmPrev').addEventListener('click', () => step(-1));
@@ -758,7 +897,7 @@
       if (!nd) return;
       e.stopPropagation();
       const id = +nd.dataset.id;
-      if (fb) { if (M.folded.has(id)) M.folded.delete(id); else M.folded.add(id); render(true); return; }
+      if (fb) { if (M.folded.has(id)) M.folded.delete(id); else M.folded.add(id); render(true); return; }   // 與預設相反的才記
       const now = Date.now();
       if (lastTap.id === id && now - lastTap.t < 350) {
         lastTap = { id: -1, t: 0 };
@@ -790,6 +929,7 @@
     let pinch = null, moved = false;
     stage.addEventListener('pointerdown', e => {
       if (e.target.closest('.mm-node, .mm-tog, .mm-act, .mm-mini')) return;
+      M.autoFit = false;
       stage.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved = false;
@@ -813,6 +953,7 @@
     });
     stage.addEventListener('wheel', e => {
       e.preventDefault();
+      M.autoFit = false;
       if (e.ctrlKey || e.metaKey) zoomAt(M.scale * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
       else { M.tx -= e.deltaX; M.ty -= e.deltaY; apply(); }
     }, { passive: false });
@@ -870,35 +1011,51 @@
     dwellT = setTimeout(() => {
       const ss = KS();
       if (ss.hereId !== id || !ss.payload) return;
-      if (M.payload !== ss.payload) { M.payload = ss.payload; M.N = ss.N; M.dir = ss.dir; M.desc = descCount(M.N); M.texts.clear(); M.read = loadRead(M.dir); }
-      const key = readKey(ss.payload, ss.N[id]);
-      if (!M.read.has(key)) { M.read.add(key); saveRead(); }
-      if (M.on) render(true);
+      markReadIn('kepan', ss.dir, readKey(ss.payload, ss.N[id]));
     }, READ_DWELL_MS);
   });
-  document.addEventListener('mdw:kepan-ready', () => {
-    if (!wantOnLoad || api._openedFromUrl) return;
+  // 大綱：app.js 的捲動定位換到另一個標題時通知（detail.line 是該標題的行號）。科判系列不算（那邊用科判）
+  let oDwellT = 0;
+  document.addEventListener('mdw:outline-here', e => {
+    const d = e.detail || {};
+    clearTimeout(oDwellT);
+    O.hereFile = d.file || ''; O.hereLine = Number(d.line) || 0;
+    if (!O.hereLine || document.body.classList.contains('has-kepan')) return;
+    const file = O.hereFile, line = O.hereLine;
+    oDwellT = setTimeout(() => {
+      if (O.hereFile !== file || O.hereLine !== line || document.body.classList.contains('has-kepan')) return;
+      const os = outlineState();
+      if (!os || os.dir !== file) return;
+      const id = os.hereId;
+      if (!id || os.N[id].k.length) return;
+      markReadIn('outline', os.dir, readKey(os.payload, os.N[id]));
+    }, READ_DWELL_MS);
+  });
+  // 分享連結打開：網址的 mm 用過就拿掉，重新整理不會一直跳出來
+  function openFromUrl(src) {
+    if (wantOnLoad !== src || api._openedFromUrl) return;
     api._openedFromUrl = true;
-    // 網址的 mm=1 用過就拿掉，重新整理不會一直跳出來
     try {
       const u = new URL(location.href);
       if (u.searchParams.has('mm')) { u.searchParams.delete('mm'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
     } catch (_) { /* 不影響打開 */ }
-    setTimeout(() => open(), 400);
-  });
-  // 入口：側欄科判搜尋框旁的鈕、地標列的鈕（data-mm-open），鍵盤 M
+    setTimeout(() => open(src === 'outline' ? { src, line: lineOnLoad } : { src }), 400);
+  }
+  document.addEventListener('mdw:kepan-ready', () => openFromUrl('kepan'));
+  document.addEventListener('mdw:outline-ready', () => openFromUrl('outline'));
+  // 入口：側欄科判搜尋框旁的鈕、地標列的鈕、大綱分頁的「心智圖」鈕（data-mm-open，可帶 data-mm-src），鍵盤 M
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-mm-open]');
     if (!b) return;
     e.preventDefault();
-    open();
+    open({ src: b.dataset.mmSrc || '' });
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'm' && e.key !== 'M') return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || M.on) return;
-    if (!document.body.classList.contains('has-kepan')) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (!pickSource('')) return;
     e.preventDefault();
     open();
   });

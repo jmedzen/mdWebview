@@ -4788,7 +4788,7 @@ async function handleShortFileRedirect(req, res, parsed) {
     const files = await listMdFilesForQr();
     found = shareLink.resolve(files, parsed.code);
     if (found) {
-      location = shareQr.fileUrl(found.path, parsed.line) + (parsed.mindmap ? '&mm=1' : '');
+      location = shareQr.fileUrl(found.path, parsed.line) + (parsed.mindmap ? '&mm=1' : parsed.outlineMap ? '&mm=2' : '');
       if (found.ambiguous) Logger.warn('ShareLink', `Short link code ${parsed.code} matches several files; using ${found.path}`, req);
     }
   } catch (err) {
