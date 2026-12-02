@@ -31,6 +31,7 @@
   const MAX_VISIBLE = 800;        // 一次最多畫幾科；超過請讀者少開幾層或「聚焦此科」
   const BIG_TREE = 3000;          // 超過這麼多科的樹，打開時先只看目前所在的那一段
   const FOLLOW_IDLE_MS = 8000;     // 朗讀跟隨置中：讀者拖動、縮放後這段時間內不搶畫面
+  const AIM_WAIT_MS = 700;         // 展開後等末端科經文抓回來再置中，最多等這麼久
   const SUTRA_BATCH = 120;        // 一次向伺服器要幾科的經文
 
   // ───────────── 純函式 ─────────────
@@ -291,7 +292,7 @@
     scale: 1, tx: 0, ty: 0, w: 0, h: 0,
     els: new Map(), pos: new Map(), desc: null,
     texts: new Map(), pending: new Set(),
-    tts: { active: false, playing: false, ended: false, file: '', line: 0 }, speak: 0, userMoveAt: 0,
+    tts: { active: false, playing: false, ended: false, file: '', line: 0 }, speak: 0, userMoveAt: 0, aim: null, aimTimer: 0,
   };
 
   // 直排兩邊共用，預設直排（2026-12-02 起）：只有讀者自己按成橫排才記 hz，舊版留下的 vert 不再看；
@@ -600,7 +601,10 @@
           .then(j => {
             if (payload !== M.payload) return;
             for (const l of part) { const k = `${f}:${l}`; M.pending.delete(k); M.texts.set(k, (j.texts && j.texts[l]) || ''); }
-            if (M.on) { render(true); if (M.autoFit) fit(); }   // 剛打開還沒動過：文字到了框變高，重新放進畫面
+            if (!M.on) return;
+            render(true);
+            if (M.autoFit) fit();   // 剛打開還沒動過：文字到了框變高，重新放進畫面
+            else if (!M.pending.size) reaim();   // 置中過的科：經文到了框變大、版面跟著移動，用最後的大小再置中一次
           });
       }
     }
@@ -635,13 +639,45 @@
     glide.t = setTimeout(() => w.classList.remove('is-glide'), 320);
   }
   function fit() {
+    M.aim = null;
     const st0 = $('mmStage'), sw = st0.clientWidth, sh = st0.clientHeight;
     M.scale = Math.min(1.1, Math.max(0.25, Math.min((sw - 48) / Math.max(1, M.w), (sh - 48) / Math.max(1, M.h))));
     M.tx = (sw - M.w * M.scale) / 2;
     M.ty = Math.max(16, (sh - M.h * M.scale) / 2);
     apply();
   }
+  /**
+   * 置中目標（M.aim）：記住最後一次是「置中某科」還是「置中某科＋子科整塊」。
+   * 末端科的經文是展開後才去抓的，抓到後框變大、整張圖重排，原本算好的置中就歪了；
+   * 經文全文／折疊三行、經文開關也會改變大小。所以大小一變就用新的大小再對一次，
+   * 直到讀者自己拖曳、縮放（M.userMoveAt 晚於 aim.at）為止。
+   */
+  function aimValid() { return !!(M.aim && M.userMoveAt <= M.aim.at && M.pos.has(M.aim.id)); }
+  function reaim() {
+    clearTimeout(M.aimTimer);
+    if (!aimValid()) return false;
+    const a = M.aim;
+    if (a.kind === 'block') placeBlock(a.id); else placeNode(a.id, a.z);
+    return true;
+  }
+  /** 這一科連同看得到的子科，還有沒抓到經文的末端科 */
+  function blockPending(id) {
+    if (!M.sutra || !M.pending.size) return false;
+    const stack = [id];
+    while (stack.length) {
+      const x = stack.pop(), n = M.N[x];
+      if (!M.pos.has(x)) continue;
+      if (!n.k.length && M.pending.has(textKey(n))) return true;
+      if (openFn(x)) stack.push(...n.k);
+    }
+    return false;
+  }
   function center(id, z) {
+    if (!M.pos.get(id) || !(M.size && M.size.get(id))) return;
+    M.aim = { kind: 'node', id, z: z || 0, at: Date.now() };
+    placeNode(id, z);
+  }
+  function placeNode(id, z) {
     const p = M.pos.get(id), sz = M.size && M.size.get(id);
     if (!p || !sz) return;
     if (z) M.scale = z;
@@ -651,8 +687,17 @@
     glide();
     apply();
   }
-  /** 展開／收起後：這一科連同看得到的子科整塊置中；放得下就放大到 100%，放不下才縮小（最小 50%）。 */
+  /**
+   * 展開／收起後：這一科連同看得到的子科整塊置中；放得下就放大到 100%，放不下才縮小（最小 50%）。
+   * 剛展開的末端科經文還在抓：先等一下（最多 AIM_WAIT_MS），用經文放進去後的大小置中，不要置中兩次。
+   */
   function recenter(id) {
+    M.aim = { kind: 'block', id, at: Date.now() };
+    clearTimeout(M.aimTimer);
+    if (blockPending(id)) { M.aimTimer = setTimeout(reaim, AIM_WAIT_MS); return; }
+    placeBlock(id);
+  }
+  function placeBlock(id) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const stack = [id];
     while (stack.length) {
@@ -939,6 +984,8 @@
       $('mmSutra').setAttribute('aria-pressed', M.sutra);
       M.el.classList.toggle('mm-nosut', !M.sutra);
       render(true);
+      // 經文開關讓所有末端科變大變小：照原本的置中目標再對一次；沒有就把選取的科留在中間
+      if (!reaim() && M.sel && M.pos.has(M.sel)) center(M.sel);
     });
     $('mmOutline').addEventListener('click', () => setOutline(!M.outline));
     $('mmRead').addEventListener('click', () => read(M.sel));
@@ -963,7 +1010,7 @@
       if (!nd) return;
       e.stopPropagation();
       const id = +nd.dataset.id;
-      if (fb) { if (M.folded.has(id)) M.folded.delete(id); else M.folded.add(id); render(true); return; }   // 與預設相反的才記
+      if (fb) { if (M.folded.has(id)) M.folded.delete(id); else M.folded.add(id); render(true); reaim(); return; }   // 與預設相反的才記；框變大小後重新置中
       const now = Date.now();
       if (lastTap.id === id && now - lastTap.t < 350) {
         lastTap = { id: -1, t: 0 };
