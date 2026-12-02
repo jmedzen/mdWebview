@@ -13846,6 +13846,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
   background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px;
 }
 .kepan-help-close:hover { background: var(--hover-bg); color: var(--text-primary); }
+.kepan-help-rel { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
 .kepan-help-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
 .kepan-help-list dt { color: var(--accent); white-space: nowrap; }
 .kepan-help-list dd { margin: 0; color: var(--text-secondary, var(--text-muted)); }
@@ -13874,6 +13875,8 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
 .kepan-path-more:hover { color: var(--accent); border-color: var(--accent); }
 .kepan-path-more.is-open { margin-left: 4px; }
 .kepan-path a:hover { color: var(--accent); }
+.kepan-span { color: var(--text-secondary); white-space: normal; }
+.kepan-span a { color: var(--text-primary); white-space: normal; }
 .kepan-path small { font-size: 12px; margin-left: 2px; opacity: .7; font-weight: 400; }
 .kepan-sep { color: var(--text-muted); opacity: .6; }
 /* 前一科／後一科：外觀與互動沿用 .entry-nav（辭典前一條／後一條的浮動膠囊），
@@ -15325,6 +15328,22 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   box-shadow: 0 8px 24px var(--mm-shadow); font-family: var(--mm-ui);
 }
 .mm-act[hidden] { display: none; }
+.mm-intro-on .mm-act { visibility: hidden; }
+/* 第一次打開的三步說明（2026-12-02）：工具列「?」可再叫出 */
+.mm-intro {
+  position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 6;
+  width: min(420px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow-y: auto;
+  padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-secondary);
+  box-shadow: 0 8px 24px var(--mm-shadow); font: 14px/1.7 var(--mm-ui); color: var(--text-primary);
+}
+.mm-intro[hidden] { display: none; }
+.mm-intro-head { margin: 0 0 6px; font-size: 16px; }
+.mm-intro-steps { margin: 0 0 10px; padding-left: 1.4em; }
+.mm-intro-steps li { margin: 2px 0; }
+.mm-intro-rel { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg-tertiary, var(--bg-primary)); color: var(--text-secondary); }
+.mm-intro-note { margin: 0 0 10px; font-size: 13px; color: var(--text-muted); }
+.mm-intro [data-intro-ok] { width: 100%; min-height: 40px; }
+.mm-help-btn { min-width: 36px; font-weight: 600; }
 .mm-act-lbl { font-size: 14px; color: var(--text-secondary); max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
 .mm-hint { position: absolute; left: 12px; bottom: 12px; font: 12px var(--mm-ui); color: var(--text-muted); pointer-events: none; }
 .mm-act:not([hidden]) ~ .mm-hint { display: none; }
@@ -15377,6 +15396,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-zoom { right: calc(8px + env(safe-area-inset-right, 0px)); }
   /* 手機（2026-12-02）：次要按鈕收進 ⋯，展開時工具列換行顯示；縮圖會蓋住樹上的科，手機不顯示 */
   .mm-bar:not(.is-more) .mm-fold-phone { display: none; }
+  .mm-bar:not(.is-more) .mm-search { flex: 1 1 4em; width: auto; min-width: 4em; }
   .mm-bar.is-more { flex-wrap: wrap; overflow-x: visible; }
   .mm-bar.is-more .mm-close { position: static; box-shadow: none; }
   .mm-mini { display: none !important; }
@@ -15397,7 +15417,7 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   .mm-node, .mm-btn, .mm-toast, .mm-edges path, .mm-world.is-glide { transition: none; }
 }
 @media print {
-  .mm-bar, .mm-crumb, .mm-act, .mm-mini, .mm-zoom, .mm-hint, .mm-toast { display: none !important; }
+  .mm-bar, .mm-crumb, .mm-act, .mm-mini, .mm-zoom, .mm-hint, .mm-toast, .mm-intro { display: none !important; }
   .mm { position: static; }
 }
 

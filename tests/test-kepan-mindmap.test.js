@@ -237,7 +237,7 @@ describe('縮放 ＋／−', () => {
     assert.match(src, /e\.key === '-' \|\| e\.key === '_'\) \{ e\.preventDefault\(\); zoomBy\(-1\)/);
     assert.equal((src.match(/\.mm-node, \.mm-tog, \.mm-act, \.mm-mini, \.mm-zoom/g) || []).length, 2, '按 ＋／− 不算拖曳、不取消選取');
     const css = read('style.css');
-    assert.match(css, /\.mm-bar, \.mm-crumb, \.mm-act, \.mm-mini, \.mm-zoom, \.mm-hint, \.mm-toast \{ display: none !important; \}/);
+    assert.match(css, /\.mm-bar, \.mm-crumb, \.mm-act, \.mm-mini, \.mm-zoom, \.mm-hint, \.mm-toast, \.mm-intro \{ display: none !important; \}/);
     assert.match(css, /@media \(pointer: coarse\) \{[^}]*\}\s*\.mm-zoom \.mm-btn \{ width: 44px; min-width: 44px; \}/);
   });
 

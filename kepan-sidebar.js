@@ -221,6 +221,16 @@
     return out;
   }
 
+  /**
+   * 一篇講記涵蓋的科：第一科、最後一科、科數（地標列換篇時的「本篇從 X 講到 Y」）。
+   * @returns {{ first: number, last: number, count: number } | null}
+   */
+  function fileSpan(N, f) {
+    let first = 0, last = 0, count = 0;
+    for (let x = 1; x < N.length; x++) if (N[x].f === f) { if (!first) first = x; last = x; count++; }
+    return count ? { first, last, count } : null;
+  }
+
   /** 前後科和目前這一科的關係：前一科常是上層、後一科常是子科，按鈕上要寫出來，免得兩邊同名分不出 */
   function navRel(N, id, t) {
     if (!t || !N[id]) return '';
@@ -365,7 +375,7 @@
     SCOPE_DEPTH, FULL_LEVELS, INDENT, DEEP_INDENT, JUMP_GAP,
     expandNodes, ancestors, scopeOf, altFor, roundTarget, indentFor, computeExpanded, visibleRows,
     hereFromLine, headingSegments, juanOf, jumpScrollTop, spyLine, normalizeQuery, searchNodes,
-    navTargets, navLabel, navRel, posLabel, searchFiles, roundDetail, roundGroups, scopeOptions, pathKeep, roundPickerLabel, shortTitle,
+    navTargets, navLabel, navRel, posLabel, fileSpan, searchFiles, roundDetail, roundGroups, scopeOptions, pathKeep, roundPickerLabel, shortTitle,
   };
   if (typeof document === 'undefined') return api;
 
@@ -384,7 +394,7 @@
     rootId: 0, scopeAll: true, scopePick: '', hereId: 0,
     userOpen: new Set(), userClosed: new Set(), expanded: new Set(),
     rows: [], rowIndex: new Map(), focusId: null,
-    anchors: [], anchorsDirty: true, barMax: 0,
+    anchors: [], anchorsDirty: true, barMax: 0, barFile: -2, intro: 0,
     loadToken: 0, busyInTree: false, busyTimer: null,
     hay: [], found: [], active: -1, composing: false,
     scopeDepth: SCOPE_DEPTH, pendingAlt: null, virtual: false,
@@ -492,7 +502,9 @@
     if (!touch) rows.push(['鍵盤 ↑↓←→、Enter', '在科判樹裡移動、展開、前往'], ['鍵盤 [ ／ ]', '前一科／後一科'], ['鍵盤 M', '整頁心智圖']);
     return '<div class="kepan-help-head"><span>科判樹怎麼用</span>'
       + '<button type="button" class="kepan-help-close" data-help-close aria-label="關閉說明">✕</button></div>'
-      + '<dl class="kepan-help-list">' + rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') + '</dl>';
+      + '<dl class="kepan-help-list">' + rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') + '</dl>'
+      // 三種看法的關係（2026-12-02 審計 #13，心智圖的「?」講同一件事）
+      + '<p class="kepan-help-rel"><b>三種看法，同一份科判</b>：側欄科判樹邊讀邊看自己在哪裡；心智圖看整部的骨架；心智圖裡的「科判列表」一行一行讀。</p>';
   }
   function renderHint() {
     const btn = $('kepanHelpBtn');
@@ -800,7 +812,15 @@
     const less = S.pathOpen && chain.length > keep
       ? `<button type="button" class="kepan-path-more is-open" data-path-toggle aria-expanded="true" title="只顯示最後幾層">收起</button>` : '';
     const path = $('kepanPath');
-    path.innerHTML = more + links + less;
+    // 剛換到另一篇：路徑那一行先說「本篇從 X 講到 Y」，捲動到下一科就換回路徑（2026-12-02 審計 #14）
+    const f = S.fileIndex;   // 目前打開的這一篇（開頭還在上一篇最後一科時，N[id].f 是上一篇）
+    if (f !== S.barFile) { S.barFile = f; S.intro = f >= 0 ? id : 0; }
+    else if (S.intro && S.intro !== id) S.intro = 0;
+    const span = S.intro ? fileSpan(N, f) : null;
+    if (span && span.last !== span.first) {
+      path.innerHTML = `<span class="kepan-span">本篇從 <a href="#" data-go="${span.first}" title="${esc(N[span.first].m + '、' + N[span.first].t)}">${esc(N[span.first].m)} ${esc(shortTitle(N[span.first].t, N[span.first].k.length))}</a>`
+        + ` 講到 <a href="#" data-go="${span.last}" title="${esc(N[span.last].m + '、' + N[span.last].t)}">${esc(N[span.last].m)} ${esc(shortTitle(N[span.last].t, N[span.last].k.length))}</a>，共 ${span.count.toLocaleString('en-US')} 科</span>`;
+    } else path.innerHTML = more + links + less;
     if (S.pathOpen) path.scrollTop = path.scrollHeight;   // 展開後若仍在列內捲動，停在目前科
     const t = navTargets(N, id), nx = t.next ? N[t.next] : null, pv = t.prev ? N[t.prev] : null;
     setNavBtn($('kepanPrev'), pv, '前一科', '已是第一科', navRel(N, id, t.prev));
@@ -1103,6 +1123,7 @@
     if (S.payload !== payload) {
       S.payload = payload;
       S.N = expandNodes(payload);
+      S.barFile = -2; S.intro = 0;
       S.dir = payload.key || payload.dir;
       S.scopeDepth = payload.scopeDepth === undefined ? SCOPE_DEPTH : payload.scopeDepth;
       S.hereId = 0;
