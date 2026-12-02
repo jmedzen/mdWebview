@@ -53,6 +53,8 @@ function makeElement(tag) {
  */
 function makeWatcher(o = {}) {
   const body = makeElement('body');
+  // 新版本提示放在 toast 堆疊最下面的 #toastActions（index.html）。
+  const actionsHost = makeElement('div');
   const docListeners = {};
   const winListeners = {};
   const intervals = [];
@@ -64,6 +66,7 @@ function makeWatcher(o = {}) {
     body,
     visibilityState: 'visible',
     createElement: makeElement,
+    getElementById: (id) => (id === 'toastActions' ? actionsHost : null),
     addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
   };
   const window = {
@@ -88,13 +91,21 @@ function makeWatcher(o = {}) {
   );
   const api = factory(window, document, navigator, fetch, setInterval, DateShim);
 
-  const banners = () => body.children.filter(c => c.className === 'update-banner');
+  const banners = () => actionsHost.children.concat(body.children).filter(c => c.className === 'update-banner');
   return {
     api, body, document, window, navigator, fetchCalls, intervals, docListeners, winListeners, banners,
     reloads: () => reloads,
     advance(ms) { nowMs += ms; },
   };
 }
+
+/** 橫幅裡所有按鈕（按鈕包在 .update-banner-actions 裡）。 */
+function bannerButtons(banner) {
+  const out = [];
+  (function walk(n) { for (const c of n.children) { if (c.tagName === 'BUTTON') out.push(c); walk(c); } })(banner);
+  return out;
+}
+const bannerButton = (banner, label) => bannerButtons(banner).find(b => b.textContent === label);
 
 const respond = (assetVersion) => async () => ({ ok: true, json: async () => ({ version: '1.0.0', assetVersion }) });
 
@@ -115,8 +126,9 @@ describe('新版本偵測：checkForNewVersion', () => {
     const banners = w.banners();
     assert.equal(banners.length, 1);
     assert.equal(banners[0].attrs.role, 'status');
-    const buttons = banners[0].children.filter(c => c.tagName === 'BUTTON');
-    assert.deepEqual(buttons.map(b => b.textContent), ['重新載入', '稍後']);
+    assert.equal(w.body.children.length, 0, '提示放進 #toastActions，不再直接掛在 body（手機上會被擠成一字一行）');
+    const buttons = bannerButtons(banners[0]);
+    assert.deepEqual(buttons.map(b => b.textContent), ['稍後', '重新載入'], '主要按鈕在右邊（手機上離拇指最近）');
     assert.ok(buttons.every(b => b.type === 'button'), '按鈕不可是 submit');
     assert.match(banners[0].children[0].textContent, /新版本/);
   });
@@ -124,7 +136,7 @@ describe('新版本偵測：checkForNewVersion', () => {
   test('按「重新載入」→ 重新整理頁面', async () => {
     const w = makeWatcher({ assetVersion: '1.0.0-aaaaaaaaaa', fetchImpl: respond('1.0.0-bbbbbbbbbb') });
     await w.api.checkForNewVersion(true);
-    const reload = w.banners()[0].children.find(c => c.textContent === '重新載入');
+    const reload = bannerButton(w.banners()[0], '重新載入');
     assert.equal(w.reloads(), 0);
     reload.click();
     assert.equal(w.reloads(), 1);
@@ -134,7 +146,7 @@ describe('新版本偵測：checkForNewVersion', () => {
     let server = '1.0.0-bbbbbbbbbb';
     const w = makeWatcher({ assetVersion: '1.0.0-aaaaaaaaaa', fetchImpl: async () => ({ ok: true, json: async () => ({ assetVersion: server }) }) });
     await w.api.checkForNewVersion(true);
-    w.banners()[0].children.find(c => c.textContent === '稍後').click();
+    bannerButton(w.banners()[0], '稍後').click();
     assert.equal(w.banners().length, 0);
 
     await w.api.checkForNewVersion(true);
@@ -271,12 +283,19 @@ describe('新版本偵測：與 Service Worker、Worker、樣式的接線（原�
     assert.ok(APP_SRC.includes("new Worker('/md-worker.js' + assetVersionQuery())"));
   });
 
-  test('橫幅樣式存在，疊在 toast 之上並使用主題變數', () => {
+  test('橫幅樣式存在，放在固定的 toast 堆疊裡、按鈕 44px，並使用主題變數', () => {
+    const stack = CSS_SRC.match(/\.toast-stack \{([^}]*)\}/);
+    assert.ok(stack, 'style.css 應定義 .toast-stack');
+    assert.match(stack[1], /position:\s*fixed/);
+    assert.match(stack[1], /env\(safe-area-inset-bottom/, '底部要讓出安全區');
+    const sz = Number((stack[1].match(/z-index:\s*(\d+)/) || [])[1]);
+    assert.ok(sz > 10000, `堆疊 z-index (${sz}) 應高於一般浮層`);
     const m = CSS_SRC.match(/\.update-banner \{([^}]*)\}/);
     assert.ok(m, 'style.css 應定義 .update-banner');
-    assert.match(m[1], /position:\s*fixed/);
-    const z = Number((m[1].match(/z-index:\s*(\d+)/) || [])[1]);
-    assert.ok(z > 10000, `z-index (${z}) 應高於 toast (10000)`);
+    assert.doesNotMatch(m[1], /translateX\(-50%\)|left:\s*50%/, '不可再用 left:50% 置中（手機上寬度只剩一半）');
+    assert.match(m[1], /pointer-events:\s*auto/);
+    const btn = CSS_SRC.match(/\.update-banner-btn \{([^}]*)\}/);
+    assert.ok(btn && /min-height:\s*44px/.test(btn[1]), '按鈕至少 44px 高');
     assert.ok(/var\(--bg-tertiary\)/.test(m[1]) && /var\(--accent\)/.test(m[1]), '應使用主題變數');
     const reload = CSS_SRC.match(/\.update-banner-reload \{([^}]*)\}/);
     assert.ok(reload && /color:\s*var\(--bg-primary\)/.test(reload[1]), '強調色底的文字必須用 var(--bg-primary)');

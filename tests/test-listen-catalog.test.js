@@ -460,3 +460,12 @@ describe('後台：直接編輯群組與經目（validateCatalog、app.js §21.9
     assert.match(save, /renderTtsLcEstimate\(null\);/);
   });
 });
+
+describe('聽經卡片操作列不超出卡片', () => {
+  test('.listen-actions 允許換行（桌機三欄卡片約 325px 時「看經文」原本擠出右緣）', () => {
+    const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+    const m = css.match(/\n\.listen-actions \{([^}]*)\}/);
+    assert.ok(m, 'style.css 應有 .listen-actions 規則');
+    assert.match(m[1], /flex-wrap:\s*wrap/);
+  });
+});

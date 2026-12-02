@@ -246,6 +246,102 @@
     return null;
   }
 
+  // ───────────────────────────────────────────────────────────
+  // 書籤的閱讀位置：記下讀到那一行開頭的幾個字（忽略標點與空白），
+  // 經文改過（含改成新標點版、斷行不同）後，用這幾個字重新找回該行。
+  // ───────────────────────────────────────────────────────────
+  const READ_ANCHOR = { quote: 16, context: 12, minQuote: 4, wire: 40 };
+  const PUNCT_RE = /[\s\p{P}\p{S}]/u;
+
+  /** 去掉標點與空白後的字串，以及每個字在原 text 的位置。 */
+  function stripIndex(text) {
+    const map = [];
+    let out = '';
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (PUNCT_RE.test(ch)) continue;
+      out += ch;
+      map.push(i);
+    }
+    return { s: out, map };
+  }
+
+  /** 原 text 的第 pos 個字對應到去標點字串的第幾個字（pos 之後第一個保留字）。 */
+  function strippedPosOf(map, pos) {
+    let lo = 0, hi = map.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (map[mid] < pos) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
+
+  /** 建立書籤閱讀位置的定位資料；該行不在 text 或字太少時回傳 null。 */
+  function makeReadingAnchor(text, lineStarts, line) {
+    const ls = lineStart(lineStarts, line);
+    if (ls == null || !text) return null;
+    const { s, map } = stripIndex(text);
+    const i = strippedPosOf(map, ls);
+    const q = s.slice(i, i + READ_ANCHOR.quote);
+    if (q.length < READ_ANCHOR.minQuote) return null;
+    return {
+      off: map[i] - ls,
+      q,
+      pre: s.slice(Math.max(0, i - READ_ANCHOR.context), i),
+      suf: s.slice(i + q.length, i + q.length + READ_ANCHOR.context)
+    };
+  }
+
+  /**
+   * 依書籤的定位資料找出現在該讀到第幾行。
+   * @param {string} text 內文
+   * @param {Array} lineStarts
+   * @param {{line:number}} item 書籤（line 為舊行號）
+   * @param {{off:number,q:string,pre:string,suf:string}} a
+   * @returns {number|null} 新行號；找不到或不可靠時 null（呼叫端沿用舊行號）
+   */
+  function resolveReadingLine(text, lineStarts, item, a) {
+    if (!a || !a.q || a.q.length < READ_ANCHOR.minQuote || !text) return null;
+    const { s, map } = stripIndex(text);
+    if (!s.length) return null;
+    const ls = lineStart(lineStarts, item && item.line);
+    const expected = ls == null ? null : strippedPosOf(map, ls);
+    const q = a.q;
+    let start = -1;
+    const hits = allIndexes(s, q, 400);
+    if (hits.length) {
+      let best = null;
+      for (const p of hits) {
+        const ctx = contextScore(s, p, p + q.length, a);
+        const dist = expected == null ? 0 : Math.abs(p - expected);
+        const score = ctx * 1000 - dist;
+        if (!best || score > best.score) best = { p, score };
+      }
+      start = best.p;
+    } else if (expected != null) {
+      const maxCost = Math.max(1, Math.floor(q.length / 4));
+      const w0 = Math.max(0, expected - LIMITS.fuzzyWindow);
+      const w1 = Math.min(s.length, expected + q.length + LIMITS.fuzzyWindow);
+      const r = approxSearch(q, s.slice(w0, w1));
+      if (r && r.cost <= maxCost && contextScore(s, w0 + r.s, w0 + r.e, a) >= 4) start = w0 + r.s;
+    }
+    if (start < 0 || start >= map.length) return null;
+    return lineAt(lineStarts, map[start]).line;
+  }
+
+  /** 整理線上資料裡書籤的定位資料；不合格式回傳 null。 */
+  function cleanReadingAnchor(a) {
+    if (!a || typeof a !== 'object') return null;
+    const q = cleanStr(a.q, READ_ANCHOR.wire);
+    if (q.length < READ_ANCHOR.minQuote) return null;
+    return {
+      off: cleanInt(a.off, 0) || 0,
+      q,
+      pre: cleanStr(a.pre, READ_ANCHOR.wire),
+      suf: cleanStr(a.suf, READ_ANCHOR.wire)
+    };
+  }
+
   /** 取出檔名開頭的經號（例如 T0251、X1234、T0220a），沒有時回傳 ''。 */
   function sutraNumber(filePath) {
     const base = String(filePath || '').split('/').pop().replace(/\.md$/i, '');
@@ -581,7 +677,7 @@
 
   return {
     LIMITS, COLORS, newId, normalizeWire, lineAt, lineStart, trimRange, makeAnchor,
-    contextScore, approxSearch, locate, sutraNumber, findMovedFile,
+    contextScore, approxSearch, locate, makeReadingAnchor, resolveReadingLine, cleanReadingAnchor, sutraNumber, findMovedFile,
     EXPORT, plainLine, plainTextOfMarkdown, buildExcerpts, buildLibraryMarkdown,
     safeFileNamePart, exportFileName
   };

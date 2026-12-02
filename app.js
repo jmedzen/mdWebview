@@ -1008,19 +1008,19 @@
     if (_updateBanner) return;
     if (_updateDismissedFor !== null && _updateDismissedFor === serverVersion) return;
 
+    // 樣式與一般 toast 同一套（§30），放在 toast 堆疊最下面的 #toastActions：
+    // 位置固定、不被短暫的 toast 擠動，也跟著堆疊避開朗讀列、前後科與鍵盤。
+    // 手機上文字一行、按鈕自成一行靠右（44px 觸控高度），不再擠成一字一行。
     const bar = document.createElement('div');
     bar.className = 'update-banner';
     bar.setAttribute('role', 'status');
 
     const text = document.createElement('span');
     text.className = 'update-banner-text';
-    text.textContent = '🎉 有新版本可用，重新載入即可使用最新功能';
+    text.textContent = '🎉 有新版本，重新載入即可使用最新功能';
 
-    const reload = document.createElement('button');
-    reload.type = 'button';
-    reload.className = 'update-banner-btn update-banner-reload';
-    reload.textContent = '重新載入';
-    reload.addEventListener('click', reloadForNewVersion);
+    const actions = document.createElement('span');
+    actions.className = 'update-banner-actions';
 
     const later = document.createElement('button');
     later.type = 'button';
@@ -1031,9 +1031,18 @@
       dismissUpdateBanner();
     });
 
-    bar.append(text, reload, later);
-    document.body.appendChild(bar);
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'update-banner-btn update-banner-reload';
+    reload.textContent = '重新載入';
+    reload.addEventListener('click', reloadForNewVersion);
+
+    actions.append(later, reload);
+    bar.append(text, actions);
+    const host = (typeof document.getElementById === 'function' && document.getElementById('toastActions')) || document.body;
+    host.appendChild(bar);
     _updateBanner = bar;
+    if (typeof layoutToastStack === 'function') layoutToastStack();
   }
 
   /**
@@ -5851,7 +5860,7 @@
           endContentLoading();
           updateCachedLineAnchors(el);
           if (scrollToLineNum) {
-            setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
+            setTimeout(() => scrollToLine(resolveBookmarkLine(filePath, scrollToLineNum), highlightQuery, searchMode), 80);
           } else {
             content.scrollTop = 0;
           }
@@ -5916,7 +5925,7 @@
       endContentLoading();
 
       if (scrollToLineNum) {
-        setTimeout(() => scrollToLine(scrollToLineNum, highlightQuery, searchMode), 80);
+        setTimeout(() => scrollToLine(resolveBookmarkLine(filePath, scrollToLineNum), highlightQuery, searchMode), 80);
       } else {
         content.scrollTop = 0;
       }
@@ -9937,6 +9946,7 @@
       const w = { path, title: it.fileName || '', updatedAt: it.ts };
       w.pct = typeof it.pct === 'number' ? it.pct : null;
       w.line = it.line || null;
+      if (isB && it.a) w.a = it.a;
       return w;
     }
     if (tomb) return { path, title: '', updatedAt: tomb, deleted: true };
@@ -10009,6 +10019,7 @@
     if (isB) {
       base.time = new Date(w.updatedAt).toLocaleDateString(activeLocale());
       if (typeof w.pct === 'number') { base.pct = w.pct; base.line = w.line || null; }
+      if (w.a) base.a = w.a;
     } else {
       base.time = new Date(w.updatedAt).toLocaleString(activeLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       if (typeof w.pct === 'number') { base.pct = w.pct; base.line = w.line || null; }
@@ -10239,12 +10250,45 @@
     renderRecentFilesList();
   }
 
+  /** 目前開著的這一篇、第 line 行的閱讀位置定位資料；大檔（分段載入）或取不到時回傳 null。 */
+  function readingAnchorForLine(filePath, line) {
+    if (!HL || !line || filePath !== state.currentFile || isVirtualMode()) return null;
+    const body = $('markdownBody');
+    if (!body) return null;
+    const idx = buildHighlightTextIndex(body);
+    // 簡體顯示時文字節點可能被切開，不記
+    if (idx.conv || !idx.text) return null;
+    return HL.makeReadingAnchor(idx.text, idx.lineStarts, line);
+  }
+
+  /**
+   * 開啟檔案前要跳到 line 時：若這個行號正是某本書籤記的位置、且帶有定位文字，
+   * 就用文字在目前的經文裡重新找，經文改過行數或標點時仍回到原處。找不到沿用原行號。
+   */
+  function resolveBookmarkLine(filePath, line) {
+    try {
+      if (!HL || !line) return line;
+      const bm = (state.bookmarks || []).find(b => b.filePath === filePath);
+      if (!bm || !bm.a || bm.line !== line || isVirtualMode()) return line;
+      const body = $('markdownBody');
+      if (!body) return line;
+      const idx = buildHighlightTextIndex(body);
+      if (idx.conv || !idx.text) return line;
+      const found = HL.resolveReadingLine(idx.text, idx.lineStarts, bm, bm.a);
+      if (found && found !== line) log.info(`書籤位置已依文字重新定位：第 ${line} 行 → 第 ${found} 行`);
+      return found || line;
+    } catch (_) { return line; }
+  }
+
   /** 把目前讀到的位置（百分比、行號）記在最近閱讀那一筆上，給「書籤與歷程」顯示與跳回。 */
   function updateRecentProgress(filePath, pct, line) {
     const bm = (state.bookmarks || []).find(i => i.filePath === filePath);
     if (bm && !(bm.pct === pct && bm.line === (line || null))) {
       bm.pct = pct;
       bm.line = line || null;
+      // 記下這一行開頭的字，經文日後修改（含改標點）時用來找回位置
+      const a = readingAnchorForLine(filePath, line);
+      if (a) bm.a = a; else delete bm.a;
       bm.ts = Date.now();
       persistLibrary('b', { progressOnly: true });
       if (isLibraryOpen() && libraryUi.tab === 'bookmarks') renderLibrary();
@@ -10274,13 +10318,55 @@
   // (or duration 0/Infinity) yields a persistent toast; dismiss it via the
   // returned handle's .dismiss(). Rapid successive events stack instead of
   // clobbering each other.
+  //
+  // 位置（§30）：#toastStack 固定在畫面底部，手機滿寬（左右留 12px 與安全區），
+  // 桌機置中；layoutToastStack() 量出底部會擋住的東西（朗讀列、前後科膠囊、
+  // 後台儲存列、iOS 螢幕鍵盤），把整疊 toast 抬到它們上面。
+  // 堆疊規則：一般 toast 最多 3 則，新的在下；需要按的提示（新版本）放在
+  // #toastActions、永遠在最下面且位置不動，不會被一般 toast 擠走或淘汰。
+
+  /** 會擋住底部 toast 的固定元件；只算真的看得到、而且在畫面下半部的。 */
+  const TOAST_OBSTACLES = '.tts-bar, #kepanNav, #entryNav, .admin-savebar';
+  let _toastStackWatching = false;
+
+  function layoutToastStack() {
+    const stack = document.getElementById('toastStack');
+    if (!stack) return;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (!vh) return;
+    let floor = vh;
+    // iOS 鍵盤：版面高度不變、只有 visualViewport 變矮，fixed 的 bottom 會落在鍵盤後面。
+    const vv = window.visualViewport;
+    if (vv && vv.height < vh - 80) floor = Math.min(floor, vv.offsetTop + vv.height);
+    document.querySelectorAll(TOAST_OBSTACLES).forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.top < vh * 0.5 || r.top >= floor) return;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      floor = Math.min(floor, r.top);
+    });
+    stack.style.setProperty('--toast-lift', `${Math.max(0, Math.round(vh - floor))}px`);
+    if (!_toastStackWatching) {
+      _toastStackWatching = true;
+      const relayout = () => { if (stack.childElementCount && (stack.textContent || '').trim()) layoutToastStack(); };
+      window.addEventListener('resize', relayout);
+      if (vv) { vv.addEventListener('resize', relayout); vv.addEventListener('scroll', relayout); }
+      // 朗讀列打開／收起、科判膠囊出現時 body 的 class 會變。
+      try { new MutationObserver(relayout).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (_) {}
+    }
+  }
+
   const TOAST_ICONS = { info: 'ℹ️', success: '✅', warning: '⚠️', error: '❌', loading: '⏳' };
+  /** 呼叫端偶爾寫成 warn／ok；統一成正式型別，邊框顏色才對得上。 */
+  const TOAST_TYPE_ALIASES = { warn: 'warning', ok: 'success', danger: 'error', fail: 'error' };
   const TOAST_MAX_VISIBLE = 3;
   const TOAST_HIDE_MS = 300; // keep in sync with .toast-notification transition
   // Error messages interpolate `${err.message}` (sometimes 38+ CJK chars), so the
   // 2200 ms default is too short to actually read one. 4000 ms is the floor,
   // not an override: callers passing a longer duration keep it.
   const TOAST_ERROR_MIN_MS = 4000;
+  /** 帶按鈕（例如「復原」）的 toast 至少停 6 秒，來得及看完再按。 */
+  const TOAST_ACTION_MIN_MS = 6000;
   // Emoji + the check/cross dingbats (✓ ✔ ✕ ✖ ✗ ✘) callers already prepend.
   const TOAST_HAS_ICON_RE = /^(?:\p{Extended_Pictographic}|[✓-✘])/u;
 
@@ -10301,17 +10387,23 @@
    * 相同 type + 文字且仍在畫面上的 Toast 不會重複堆疊，只會重置其計時器。
    * type === 'error' 的節點帶 role="alert" 以讓螢幕閱讀器即時朗讀（容器本身
    * 為 role="status" aria-live="polite"）。
+   * opts.action = { label, onClick }：附一顆按鈕（例如「復原」），按了執行並收起；
+   * 這種 toast 可以點（其他 toast 不擋點擊），至少停 6 秒。
    *
    * @param {string}  msg             - 通知文字
    * @param {'info'|'success'|'warning'|'error'|'loading'} [type='info'] - 類型
    * @param {number}  [duration=2200] - 顯示毫秒數（0 = 持久）
+   * @param {{ action?: { label: string, onClick: Function } }} [opts]
    * @returns {{ el: HTMLElement, dismiss: Function }} - 可手動關閉的 handle
    */
-  function showToast(msg, type = 'info', duration = 2200) {
+  function showToast(msg, type = 'info', duration = 2200, opts) {
     const container = $('toastContainer');
     if (!container) return { dismiss() {} };
+    type = TOAST_TYPE_ALIASES[type] || type;
+    if (!TOAST_ICONS[type]) type = 'info';
+    const action = opts && opts.action && opts.action.label ? opts.action : null;
 
-    const icon = TOAST_ICONS[type] || TOAST_ICONS.info;
+    const icon = TOAST_ICONS[type];
     const text = TOAST_HAS_ICON_RE.test(String(msg).trim())
       ? msg : `${icon} ${msg}`;
 
@@ -10320,12 +10412,17 @@
     if (type === 'error' && duration !== 0 && duration !== Infinity) {
       duration = Math.max(duration, TOAST_ERROR_MIN_MS);
     }
+    if (action && duration !== 0 && duration !== Infinity) {
+      duration = Math.max(duration, TOAST_ACTION_MIN_MS);
+    }
+
+    if (typeof layoutToastStack === 'function') layoutToastStack();
 
     // Message-level dedup: a mounted window can reject several chunks at once and
     // emit the same failure N times. Reuse the live node (same type + resolved
     // text) instead of stacking duplicates, refreshing its timer.
-    const existing = Array.from(container.querySelectorAll('.toast-notification'))
-      .find(n => !n.classList.contains('hide') && n._toastType === type && n._toastText === text);
+    const existing = action ? null : Array.from(container.querySelectorAll('.toast-notification'))
+      .find(n => !n.classList.contains('hide') && n._toastType === type && n._toastText === text && !n._toastAction);
     if (existing) {
       if (existing._toastTimer) { clearTimeout(existing._toastTimer); existing._toastTimer = null; }
       const persistentExisting = type === 'loading' || duration === 0 || duration === Infinity;
@@ -10339,7 +10436,25 @@
     // Every type carries its own class (including info) so the CSS rules are the
     // single source of truth for the border colour rather than the base default.
     el.className = 'toast-notification toast-' + type;
-    el.textContent = text;
+    if (action) {
+      el.classList.add('toast-has-action');
+      el._toastAction = true;
+      const span = document.createElement('span');
+      span.className = 'toast-text';
+      span.textContent = text;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action-btn';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => {
+        dismissToast(el);
+        try { action.onClick(); } catch (err) { console.error('[Toast] action failed:', err); }
+      });
+      el.appendChild(span);
+      el.appendChild(btn);
+    } else {
+      el.textContent = text;
+    }
     el._toastType = type;
     el._toastText = text;
     // The container is role="status" (polite); errors must interrupt, so mark the
@@ -10860,14 +10975,27 @@
   }
 
   function removeHighlight(id) {
-    const before = (state.highlights || []).length;
-    state.highlights = (state.highlights || []).filter(h => h.id !== id);
-    if (state.highlights.length === before) return;
+    const list = state.highlights || [];
+    const idx = list.findIndex(h => h.id === id);
+    if (idx < 0) return;
+    const removed = list[idx];
+    state.highlights = list.filter(h => h.id !== id);
     delete hlRt.lost[id];
     saveHighlightLost();
     persistLibrary('l');
     renderBookmarksList();
     paintHighlights();
+    // 劃線刪了沒有確認框，所以給一次反悔的機會。
+    showToast('已刪除劃線', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => {
+      if ((state.highlights || []).some(h => h.id === removed.id)) return;
+      const next = (state.highlights || []).slice();
+      next.splice(Math.min(idx, next.length), 0, removed);
+      state.highlights = next;
+      persistLibrary('l');
+      renderBookmarksList();
+      paintHighlights();
+      showToast('已復原劃線', 'success');
+    } } });
   }
 
   function copyHighlightText(id) {
@@ -11311,7 +11439,7 @@
       const start = await loader(token);
       if (token !== ttsRt.token) return;
       if (start < 0) { ttsStop(); showToast('這裡沒有可朗讀的文字', 'info'); return; }
-      if (!status.available && !ttsRt.items.some(it => it.cached)) showToast('朗讀服務暫時無法使用', 'warn', 4000);
+      if (!status.available && !ttsRt.items.some(it => it.cached)) showToast('朗讀服務暫時無法使用', 'warning', 4000);
       { const v = ttsVoice(); ttsTrack('start', { mode: mode || 'here', voice: v ? v.id : '', path: ttsRt.path }); }
       ttsPlayAt(start);
     } catch (err) {
@@ -12697,7 +12825,8 @@
       if (failed) { delete map[ttsOfflineKey(path, v.id)]; storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map); }
       ttsRt.offlineBusy = false;
       renderTtsOffline(failed ? `下載完成，但有 ${failed} 句失敗（${fmtTtsSize(bytes)}）。可以再按一次補下載。` : '');
-      ttsAnnounce(failed ? '下載未完成' : '已下載，可離線收聽');
+      // 下載要好幾分鐘，面板可能早就關了：用 toast（同時會被螢幕閱讀器念出）告知結果。
+      showToast(failed ? `離線下載未完成：${failed} 句失敗，可以再按一次補下載` : '已下載整篇，沒有網路也能收聽', failed ? 'warning' : 'success', failed ? 5000 : 3500);
     } catch (err) {
       if (token !== ttsRt.offlineToken) return; // 使用者按了取消：中斷的請求不算失敗
       renderTtsOffline(`下載失敗：${err.message}`);
@@ -12733,7 +12862,7 @@
     storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
     const keep = new Set(); for (const r of Object.values(map)) for (const s of r.shas || []) keep.add(s);
     try { const cache = await caches.open(TTS_OFFLINE_CACHE); for (const s of rec.shas) if (!keep.has(s)) await cache.delete(`/api/tts/audio/${s}`); } catch (_) {}
-    renderTtsOffline(); ttsAnnounce('已移除離線檔');
+    renderTtsOffline(); showToast('已移除這一篇的離線檔', 'success');
   }
 
   function syncTtsSettings() {
@@ -15933,6 +16062,7 @@
       adminDirtyFields.delete(el);
     });
     refreshAdminSaveBar();
+    if (entries.length) showToast('已還原，這一頁回到上次儲存的設定', 'info', 2600);
   }
 
   function setupAdminDirtyTracking() {
@@ -19887,7 +20017,7 @@
     markAdminSaved('tts');
     renderTtsAdmin();
     refreshTtsStatus(true).then(() => ttsScheduleRepaint());
-    showToast(r.data.probe && !r.data.probe.ok ? `⚠️ 已儲存，但連不上 audio.cpp：${r.data.probe.error}` : '✅ 朗讀設定已儲存', r.data.probe && !r.data.probe.ok ? 'warn' : 'success', 4000);
+    showToast(r.data.probe && !r.data.probe.ok ? `⚠️ 已儲存，但連不上 audio.cpp：${r.data.probe.error}` : '✅ 朗讀設定已儲存', r.data.probe && !r.data.probe.ok ? 'warning' : 'success', 4000);
   }
 
   async function loadTtsAdminCache() {
@@ -20134,7 +20264,7 @@
     // voiceId：讀者回報的「試聽」用回報時的音色（還開放的話），否則用試聽欄選的音色
     const sel = $('adminTtsPreviewVoice');
     const voice = voiceId && [...sel.options].some(o => o.value === voiceId) ? voiceId : sel.value;
-    if (!voice) { showToast('請先在「朗讀」頁的音色表加入至少一個音色', 'warn', 4000); return; }
+    if (!voice) { showToast('請先在「朗讀」頁的音色表加入至少一個音色', 'warning', 4000); return; }
     if (btn) btn.disabled = true;
     const r = await ttsAdminApi('/api/admin/tts/preview', { method: 'POST', body: { voice, text, raw: !!raw } });
     if (btn) btn.disabled = false;
@@ -20255,7 +20385,7 @@
       const r = await ttsAdminApi('/api/admin/tts/refresh', { method: 'POST', body: { action: 'apply' } });
       b.disabled = false;
       if (r.data && r.data.state) renderTtsRefresh(r.data);
-      if (!r.ok) { showToast(`❌ ${r.data.error || '補生成失敗'}`, 'warn', 4000); return; }
+      if (!r.ok) { showToast(`❌ ${r.data.error || '補生成失敗'}`, 'error', 4000); return; }
       showToast(r.data.ids.length ? `✅ 已排入補生成（${r.data.applied.sentences.toLocaleString()} 句）` : '✅ 已清理舊音檔', 'success', 3000);
       if (r.data.jobs) renderTtsAdminJobs(r.data.jobs);
     });
@@ -20921,7 +21051,7 @@
       const c = lcAdmin.cat; if (!c) return;
       const v = lcValidate(c);
       if (v.errors.length) {
-        renderLcIssues(); showToast(`還有 ${v.errors.length} 個問題，修正後才能儲存`, 'warn');
+        renderLcIssues(); showToast(`還有 ${v.errors.length} 個問題，修正後才能儲存`, 'warning');
         const first = $('lcIssues').querySelector('.err .lc-issue-go'); if (first) first.focus();
         return;
       }
@@ -21477,9 +21607,20 @@
       const delRecent = e.target.closest('[data-del-recent]');
       if (delRecent) {
         const file = delRecent.getAttribute('data-del-recent');
-        state.recentFiles = (state.recentFiles || []).filter(i => i.filePath !== file);
+        const prevRecent = (state.recentFiles || []).slice();
+        state.recentFiles = prevRecent.filter(i => i.filePath !== file);
         persistLibrary('h');
         renderRecentFilesList();
+        showToast('已移除這筆閱讀紀錄', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => {
+          const item = prevRecent.find(i => i.filePath === file);
+          if (!item || (state.recentFiles || []).some(i => i.filePath === file)) return;
+          const at = prevRecent.indexOf(item);
+          const next = (state.recentFiles || []).slice();
+          next.splice(Math.min(at, next.length), 0, item);
+          state.recentFiles = next;
+          persistLibrary('h');
+          renderRecentFilesList();
+        } } });
         return;
       }
       if (handleHighlightLibraryClick(e)) return;
@@ -22477,7 +22618,8 @@
         b.textContent = '作廢';
         b.addEventListener('click', async () => {
           const d = await accountApi(`/api/admin/invites/${inv.id}/revoke`, { method: 'POST', body: {} });
-          if (d.ok) renderAdminInvites(d.data.invites);
+          if (d.ok) { renderAdminInvites(d.data.invites); showToast('邀請碼已作廢', 'success'); }
+          else showToast(`❌ ${d.data.error || '作廢失敗，請稍後再試'}`, 'error');
         });
         row.appendChild(b);
       }
@@ -22523,7 +22665,8 @@
       b.textContent = '解除';
       b.addEventListener('click', async () => {
         const d = await accountApi('/api/admin/lockouts/clear', { method: 'POST', body: { key: row.key } });
-        if (d.ok) renderAdminLockouts(d.data);
+        if (d.ok) { renderAdminLockouts(d.data); showToast('已解除鎖定', 'success'); }
+        else showToast(`❌ ${d.data.error || '解除失敗，請稍後再試'}`, 'error');
       });
       el.appendChild(b);
       list.appendChild(el);

@@ -181,6 +181,20 @@ describe('library sync over HTTP', () => {
     assert.equal(pull.json.bookmarks[0].line, 321);
   });
 
+  test('bookmark reading anchor syncs to another device and is dropped on delete', async () => {
+    const a = await signup('sync-bmanchor@example.org');
+    const login = await request('/api/auth/login', { method: 'POST', body: { identifier: 'sync-bmanchor@example.org', password: 'reader-pass-1' } });
+    const b = sessionCookie(login);
+    const t = Date.now();
+    const anchor = { off: 0, q: '觀自在菩薩行深', pre: '般若波羅蜜多心經', suf: '般若波羅蜜多時' };
+    assert.equal((await push(a, { bookmarks: [{ path: 'sutra/q.md', title: 'Q', updatedAt: t, pct: 5, line: 7, a: anchor }] })).status, 200);
+    const pull = await push(b, { cursor: 0 });
+    assert.deepEqual(pull.json.bookmarks[0].a, anchor);
+    assert.equal((await push(a, { bookmarks: [{ path: 'sutra/q.md', title: 'Q', updatedAt: t + 10, pct: 6, line: 8 }] })).status, 200);
+    const pull2 = await push(b, { cursor: pull.json.cursor });
+    assert.equal(pull2.json.bookmarks[0].a, undefined);
+  });
+
   test('two devices converge: add, update, delete (tombstone), pull by cursor', async () => {
     const a = await signup('sync-two@example.org');
     const login = await request('/api/auth/login', { method: 'POST', body: { identifier: 'sync-two@example.org', password: 'reader-pass-1' } });
