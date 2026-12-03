@@ -187,6 +187,29 @@ describe('繁簡顯示 2：DOM 轉換範圍', () => {
     assert.equal(allText(editable), '編輯中的文字', '可編輯區不轉換');
   });
 
+  test('整頁心智圖的科名、經文用逐字轉換；按鈕仍是介面用語', () => {
+    const mm = h('div', { id: 'kepanMindmap' },
+      h('h2', { id: 'mmTitle' }, '軟體建立記'),
+      h('button', { id: 'mmReset', title: '回到預設檢視' }, '重設'),
+      h('nav', { id: 'mmCrumb' }, h('button', {}, '甲一 建立正宗')),
+      h('div', { id: 'mmWorld' },
+        h('div', { class: 'mm-node', title: '建立' }, '乙二 建立道場'),
+        h('div', { class: 'mm-node' }, '資料檔案')),
+      h('span', { id: 'mmActLbl' }, '建立'),
+      h('div', { id: 'mmOutlineBox' }, h('a', {}, '建立道場'))
+    );
+    ds._convertTree(mm);
+    const [title, reset, crumb, world, act, outline] = mm.childNodes;
+    assert.equal(allText(title), '软体建立记');
+    assert.equal(reset.getAttribute('title'), '回到默认查看', '心智圖的按鈕仍屬介面區');
+    assert.equal(allText(crumb), '甲一 建立正宗');
+    assert.equal(allText(world.childNodes[0]), '乙二 建立道场', '科名不可換成「创建」');
+    assert.equal(world.childNodes[0].getAttribute('title'), '建立');
+    assert.equal(allText(world.childNodes[1]), '资料档案', '經文不替換為「数据文件」');
+    assert.equal(allText(act), '建立');
+    assert.equal(allText(outline), '建立道场');
+  });
+
   test('href、src、id、data-* 屬性一律不動', () => {
     const page = buildPage();
     ds._convertTree(page);
