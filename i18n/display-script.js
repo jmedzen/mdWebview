@@ -42,7 +42,9 @@
   const CONTENT_IDS = new Set([
     'markdownBody', 'headerActiveFile', 'fileTree',
     'searchResults', 'tocList', 'dictResults', 'dictFileList',
-    'recentFilesList', 'bookmarksList'
+    'recentFilesList', 'bookmarksList',
+    // 整頁心智圖（kepan-mindmap.js）：科名、經文、經名、聚焦路徑、選取科名、列表檢視
+    'mmWorld', 'mmTitle', 'mmCrumb', 'mmActLbl', 'mmOutlineBox'
   ]);
   // .file-path：內文標頭的經名路徑（同列的「連結」「書籤」按鈕屬介面用語）
   const CONTENT_CLASSES = ['markdown-body', 'suggest-list', 'file-path'];

@@ -9234,6 +9234,27 @@
     state.pageSearchIndex = -1;
   }
 
+  /**
+   * 使用者點了 ctl（搜尋框以外的按鈕）：收起右上角的搜尋框。
+   * 頁內搜尋列：ctl 不在搜尋列、放大鏡、閱讀區裡就關。
+   * 手機／iPad 的搜尋抽屜：ctl 不在側欄、放大鏡、漢堡鈕上就收起抽屜（漢堡鈕自己會切換）。
+   */
+  function dismissHeaderSearchFor(ctl) {
+    if (!ctl || !ctl.closest) return;
+    if (ctl.closest('#pageSearchBar, #headerPageSearchBtn')) return;
+    const bar = $('pageSearchBar');
+    if (bar && bar.classList.contains('visible') && !ctl.closest('#content')) {
+      closePageSearch();
+    }
+    const sidebar = $('sidebar');
+    if (isNarrowView() && sidebar && !sidebar.classList.contains('collapsed') &&
+        state.sidebarTab === 'search' && !ctl.closest('#sidebar, #sidebarToggle')) {
+      sidebar.classList.add('collapsed');
+      state.sidebarCollapsed = true;
+      updateSidebarBackdrop();
+    }
+  }
+
   async function doPageSearch(query) {
     clearPageHighlights();
     state.pageSearchMatches = [];
@@ -16422,6 +16443,17 @@
         }
       });
     }
+
+    // 搜尋框開著時去點別的選單（側欄、使用者選單、朗讀、辭典、筆記、偏好設定…），
+    // 搜尋框要自己收起，不能一直浮在別的選單上面：
+    //   - 頁內搜尋列 #pageSearchBar：點閱讀區以外任何按鈕／連結就關（閱讀區裡點字、劃線不關）。
+    //   - 手機／iPad：放大鏡打開的是側欄「搜尋」抽屜，點側欄以外的按鈕就收起抽屜。
+    // 用 capture 階段，因為使用者選單按鈕會 stopPropagation。
+    document.addEventListener('click', (e) => {
+      const ctl = e.target.closest?.('button, a[href], [role="button"], [role="tab"], [role="menuitem"], select, summary, label');
+      if (!ctl) return;
+      dismissHeaderSearchFor(ctl);
+    }, true);
 
     // 「只搜本頁」：把全文搜尋框的字帶到頁內搜尋（手機先收起抽屜）。只在開著經文時顯示。
     $('searchThisPageBtn')?.addEventListener('click', () => {
