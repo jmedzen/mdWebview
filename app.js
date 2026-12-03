@@ -14778,7 +14778,7 @@
       </div>` : ''}
       ${d.items.length ? shown.map(c => {
         const items = d.items.filter(i => i.cat === c.id);
-        return `<section class="listen-cat" aria-labelledby="listenCat-${escHtml(c.id)}"><h2 id="listenCat-${escHtml(c.id)}">${escHtml(c.name)}${c.note ? `<small>${escHtml(c.note)}</small>` : ''}</h2>
+        return `<section class="listen-cat" aria-labelledby="listenCat-${escHtml(c.id)}"><h2 id="listenCat-${escHtml(c.id)}"><span class="listen-cat-name">${escHtml(c.name)}</span>${c.note ? `<small>${escHtml(c.note)}</small>` : ''}</h2>
           <ul class="listen-list">${items.map(i => listenItemHtml(i, all)).join('')}</ul></section>`;
       }).join('') : '<p class="listen-empty">目錄還是空的。管理員可以在後台「聽經目錄」加入經典。</p>'}
     </div>`;
