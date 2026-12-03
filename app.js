@@ -23,6 +23,7 @@
    §16 Toast Notifications       showToast
    §16.5 PWA Install Prompt      install card, iOS guide modal, settings entry
    §17 Bookmarks                 bookmarks (localStorage)
+   §17f Reader Footer            卷終頁尾：接著讀下一篇、上一篇、本部目錄、聽、筆記、分享
    §18 Read Progress             autoSaveProgress, restoreProgress
    §18.5 Preferences Backup      export / import user preferences JSON
    §19 Sidebar Resize            drag-to-resize sidebar width
@@ -2113,6 +2114,7 @@
           appConfig.announcement.updatedAt = data.settings.announcementUpdatedAt;
         }
 
+        if (data.settings.readerFooterVerse !== undefined) { appConfig.readerFooterVerse = data.settings.readerFooterVerse; refreshReaderFooter(); }
         updateWelcomeFooter(data.settings);
         renderHomeNotice();
       }
@@ -4072,6 +4074,7 @@
       populateSearchFolderSelect(state.treeData);
       renderFileTree();
       reconcileMovedLibraryFiles();
+      refreshReaderFooter();
     } catch (err) {
       container.innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">⚠️</span><span>載入失敗: ${escHtml(err.message)}</span></div>`;
       showToast('檔案目錄載入失敗，請重新整理', 'error');
@@ -6092,6 +6095,7 @@
 
     // Update bookmark button initial UI state
     updateBookmarkButtonUI(filePath);
+    renderReaderFooter(filePath);
   }
 
   function fallbackCopy(text) {
@@ -6391,6 +6395,7 @@
 
   function postProcessMarkdownDOM(container) {
     if (!container) return;
+    markManualDocNav(container);
     renderMath(container);
     renderMermaid(container);
   }
@@ -14202,6 +14207,7 @@
     return { code: '', title: n };
   }
 
+
   /** 這個檔名是不是手作的資料夾總目錄。須與 lib/folder-overview.js isIndexName() 逐字相同。 */
   function folderIndexName(name) {
     const n = String(name || '').replace(/\.md$/i, '').normalize('NFC').trim();
@@ -14713,6 +14719,214 @@
       wasNarrow = n;
     });
   }
+  // ═══════════════════════════════════════════════════════════
+  // §17f 卷終頁尾（2026-12 頁尾審計方案 B 第一期）
+  // ═══════════════════════════════════════════════════════════
+  // 每篇經文讀到最後：卷終尾題、站長設定的回向偈、「接著讀」下一篇大卡、上一篇／本部目錄、
+  // 一排動作（聽這篇、我的筆記、分享、回頂部）。下一篇＝同一資料夾、依目錄樹順序（不含總目錄），
+  // 本部最後一篇改給「上一層總覽」與「隨手翻一卷」。辭典條目不顯示。
+  // 作者在檔尾手寫的「[[…|前一篇]] · [[…|目錄]] · [[…|後一篇]]」：收起那一行，改用它指定的目標。
+
+  const readerFooterRt = { path: '', manual: null, io: null };
+  const MANUAL_NAV_LABELS = { '前一篇': 'prev', '上一篇': 'prev', '後一篇': 'next', '下一篇': 'next', '目錄': 'toc', '總目錄': 'toc' };
+
+  const RF_ICON = {
+    l: '<path d="M15 6l-6 6 6 6"/>',
+    r: '<path d="M9 6l6 6-6 6"/>',
+    list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+    play: '<path d="M8 5v14l11-7z"/>',
+    note: '<path d="M5 4h10l4 4v12H5z"/><path d="M8 11h8M8 15h6"/>',
+    share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v7h14v-7"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    folder: '<path d="M3 7h6l2 2h10v10H3z"/>',
+    dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/>'
+  };
+  const rfIcon = (k) => `<svg class="rf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${RF_ICON[k]}</svg>`;
+  const rfName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+
+  /**
+   * 檔尾手寫導覽：最後幾個段落裡，只由「前一篇／目錄／後一篇」wikilink 與分隔符組成的那一段。
+   * 找到就加 class（有頁尾時 CSS 收起），連同緊接在前的分隔線；目標記在 readerFooterRt.manual。
+   */
+  function markManualDocNav(container) {
+    try {
+      if (!container || !state.currentFile || state.currentFile.startsWith('dict:')) return;
+      const kids = Array.from(container.children).filter(el => !/^(SCRIPT|STYLE)$/.test(el.tagName) && !el.classList.contains('chunk-spacer'));
+      const tail = kids.slice(-3);
+      let found = null;
+      for (const p of tail) {
+        if (p.tagName !== 'P') continue;
+        const links = Array.from(p.querySelectorAll('a.wikilink'));
+        if (!links.length || links.some(a => !MANUAL_NAV_LABELS[a.textContent.trim()])) continue;
+        let rest = p.textContent;
+        for (const a of links) rest = rest.replace(a.textContent, '');
+        if (/[^\s·・|｜、,，]/.test(rest)) continue;
+        const nav = {};
+        for (const a of links) {
+          const f = (a.getAttribute('data-wikilink-file') || '').trim().replace(/\.md$/i, '');
+          const path = f && (wikilinkIndex.get(f) || wikilinkIndex.get(f.toLowerCase()));
+          if (path) nav[MANUAL_NAV_LABELS[a.textContent.trim()]] = path;
+        }
+        p.classList.add('doc-manual-nav');
+        const prevEl = p.previousElementSibling;
+        if (prevEl && prevEl.tagName === 'HR') prevEl.classList.add('doc-manual-nav');
+        found = nav;
+      }
+      if (!found) return;
+      readerFooterRt.manual = Object.assign({ path: state.currentFile }, found);
+      renderReaderFooter(state.currentFile);
+    } catch (err) {
+      log.warn('檔尾手寫導覽判讀失敗', err);
+    }
+  }
+
+  /** 這一篇所在資料夾（只看這一層）的經文，不含手作總目錄。 */
+  function readerFooterSiblings(filePath) {
+    if (!filePath || filePath.startsWith('dict:') || !Array.isArray(state.treeData)) return null;
+    const dir = filePath.split('/').slice(0, -1).join('/');
+    const node = folderNode(dir);
+    if (!node) return null;
+    const files = (node.children || []).filter(n => n.type === 'file' && !folderIndexName(n.name));
+    return { dir, node, files, i: files.findIndex(n => n.path === filePath) };
+  }
+
+  /** 頁尾要用的資料：上一篇、下一篇（路徑）、本部目錄、這是第幾篇。取不到回傳 null。 */
+  function readerFooterModel(filePath) {
+    const sib = readerFooterSiblings(filePath);
+    if (!sib) return null;
+    const isIndex = folderIndexName(rfName(filePath));
+    if (sib.i < 0 && !isIndex) return null;
+    const m = readerFooterRt.manual && readerFooterRt.manual.path === filePath ? readerFooterRt.manual : null;
+    const known = (p) => p && state.fileSizes.has(p) ? p : null;
+    // 手寫的目標若在同一資料夾、卻繞回前面（最後一篇的「後一篇」寫成第一篇），不採用
+    const pos = (p) => sib.files.findIndex(n => n.path === p);
+    if (m && m.next && sib.i >= 0 && pos(m.next) >= 0 && pos(m.next) <= sib.i) m.next = null;
+    if (m && m.prev && sib.i >= 0 && pos(m.prev) >= sib.i) m.prev = null;
+    const prev = known(m && m.prev) || (sib.i > 0 ? sib.files[sib.i - 1].path : null);
+    // 總目錄讀完：從第一篇讀起
+    const next = known(m && m.next) || (isIndex ? (sib.files[0] && sib.files[0].path) : (sib.files[sib.i + 1] && sib.files[sib.i + 1].path)) || null;
+    const nextIdx = next ? sib.files.findIndex(n => n.path === next) : -1;
+    return { dir: sib.dir, node: sib.node, total: sib.files.length, prev, next, nextIdx, toc: known(m && m.toc), isIndex };
+  }
+
+  function refreshReaderFooter() {
+    if (state.currentFile) renderReaderFooter(state.currentFile);
+  }
+
+  function renderReaderFooter(filePath) {
+    const el = $('readerFooter');
+    const wrapper = $('contentWrapper');
+    if (!el) return;
+    if (readerFooterRt.manual && readerFooterRt.manual.path !== filePath) readerFooterRt.manual = null;
+    readerFooterRt.path = filePath;
+    const model = readerFooterModel(filePath);
+    if (!model) {
+      el.hidden = true;
+      el.innerHTML = '';
+      if (wrapper) wrapper.classList.remove('has-reader-footer');
+      return;
+    }
+    const name = rfName(filePath);
+    const verse = String(appConfig.readerFooterVerse || '').split('\n').map(l => l.trim()).filter(Boolean);
+    const folderName = folderDisplayName(model.node.name || '');
+    let html = `<div class="rf-colophon" aria-hidden="true">卷終</div>`
+      + `<h2 class="rf-title">${escHtml(name)}</h2>`
+      + (verse.length ? `<p class="rf-verse">${verse.map(escHtml).join('<br>')}</p>` : '');
+    if (model.next) {
+      const size = state.fileSizes.get(model.next) || 0;
+      const meta = [];
+      if (model.nextIdx >= 0) meta.push(`${escHtml(folderName)} 第 ${model.nextIdx + 1}／${model.total} 篇`);
+      if (size) meta.push(folderFmtTime(size));
+      html += `<button type="button" class="rf-next" data-rf-go="${escHtml(model.next)}">`
+        + `<span class="rf-next-k"><span>${model.isIndex ? '從第一篇讀起' : '接著讀'}</span>${rfIcon('r')}</span>`
+        + `<span class="rf-next-n">${escHtml(rfName(model.next))}</span>`
+        + (meta.length ? `<span class="rf-next-s">${meta.join('・')}</span>` : '')
+        + `</button>`;
+    } else {
+      html += `<div class="rf-end"><p>${escHtml(folderName)}・${model.total} 篇已讀到最後一篇</p>`
+        + `<div class="rf-row2"><button type="button" class="rf-btn" data-rf-act="up">${rfIcon('folder')}<span>上一層總覽</span></button>`
+        + `<button type="button" class="rf-btn" data-rf-act="random">${rfIcon('dice')}<span>隨手翻一卷</span></button></div></div>`;
+    }
+    html += `<div class="rf-row2">`
+      + (model.prev
+        ? `<button type="button" class="rf-btn" data-rf-go="${escHtml(model.prev)}" title="${escHtml(rfName(model.prev))}">${rfIcon('l')}<span>上一篇</span></button>`
+        : `<button type="button" class="rf-btn" disabled>${rfIcon('l')}<span>上一篇</span></button>`)
+      + `<button type="button" class="rf-btn" data-rf-act="toc">${rfIcon('list')}<span>本部目錄</span></button></div>`;
+    const acts = [];
+    acts.push(['listen', 'play', '聽這篇']); // 朗讀沒開時由 CSS（body:not(.tts-enabled)）藏起
+    const hlN = HL ? highlightsOf(filePath).length : 0;
+    if (hlN) acts.push(['notes', 'note', `我的筆記 <em>${hlN > 99 ? '99+' : hlN}</em>`]);
+    acts.push(['share', 'share', '分享'], ['top', 'up', '回頂部']);
+    html += `<div class="rf-acts">`
+      + acts.map(([a, i, l]) => `<button type="button" class="rf-act" data-rf-act="${a}">${rfIcon(i)}<span>${l}</span></button>`).join('')
+      + `</div>`;
+    el.innerHTML = html;
+    el.hidden = false;
+    if (wrapper) wrapper.classList.add('has-reader-footer');
+  }
+
+  /** 分享本篇：手機、平板用系統分享；桌機複製短連結。 */
+  function readerFooterShare(filePath) {
+    const url = currentPageShareUrl({ origin: location.origin, pathname: location.pathname, search: '' }, filePath);
+    const title = `${rfName(filePath)} — ${state.siteName}`;
+    if (isPhoneOrTablet() && navigator.share) {
+      navigator.share({ title, url }).catch(() => {});
+      return;
+    }
+    const done = () => showToast('🔗 已複製經文連結至剪貼簿', 'success');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done).catch(() => { if (fallbackCopy(url)) done(); else showToast('❌ 複製失敗', 'error'); });
+    } else if (fallbackCopy(url)) done();
+    else showToast('❌ 複製失敗', 'error');
+  }
+
+  function readerFooterAction(act) {
+    const fp = state.currentFile;
+    if (!fp) return;
+    const content = $('content');
+    if (act === 'top') { if (content) content.scrollTo({ top: 0, behavior: smoothBehavior() }); return; }
+    if (act === 'listen') { ttsSetStartMode('top'); ttsStartFromLine(1, false); return; }
+    if (act === 'share') { readerFooterShare(fp); return; }
+    if (act === 'random') { openRandomScripture(); return; }
+    const model = readerFooterModel(fp);
+    if (act === 'toc') {
+      if (model && model.toc) openFile(model.toc);
+      else openFolderView(model ? model.dir : fp.split('/').slice(0, -1).join('/'));
+      return;
+    }
+    if (act === 'up') {
+      const dir = model ? model.dir : fp.split('/').slice(0, -1).join('/');
+      openFolderView(dir.split('/').slice(0, -1).join('/'), { auto: true });
+      return;
+    }
+    if (act === 'notes') {
+      if (notesPanelAllowed()) { openSidePanel('notes'); return; }
+      libraryUi.hlOpen[fp] = true;
+      saveLibraryPrefs();
+      openLibrary('bookmarks');
+    }
+  }
+
+  /** 綁定頁尾點擊；頁尾在畫面上時藏起浮動的「回到頂部」，免得兩顆、也不壓字。 */
+  function setupReaderFooter(contentEl, backToTop) {
+    const el = $('readerFooter');
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+      const go = e.target.closest('[data-rf-go]');
+      if (go && !go.disabled) { openFile(go.getAttribute('data-rf-go')); return; }
+      const a = e.target.closest('[data-rf-act]');
+      if (a && !a.disabled) readerFooterAction(a.getAttribute('data-rf-act'));
+    });
+    document.addEventListener('mdw:notes-changed', refreshReaderFooter);
+    if ('IntersectionObserver' in window && backToTop) {
+      readerFooterRt.io = new IntersectionObserver((entries) => {
+        for (const en of entries) backToTop.classList.toggle('footer-in-view', en.isIntersecting && !el.hidden);
+      }, { root: contentEl, threshold: 0 });
+      readerFooterRt.io.observe(el);
+    }
+  }
+
+
 
   // ═══════════════════════════════════════════════════════════
   // §17d LISTEN CATALOG（聽經目錄：精選經目 → 品／卷 → 朗讀）
@@ -17116,6 +17330,7 @@
     backToTop.addEventListener('click', () => {
       contentEl.scrollTo({ top: 0, behavior: smoothBehavior() });
     });
+    setupReaderFooter(contentEl, backToTop);
 
     // ── 浮動膠囊（前一科／後一科、前一條／後一條）對齊閱讀區正中 ──
     syncFloatingNavCenter(contentEl);
@@ -17422,6 +17637,8 @@
       const maxProximityDistance = parseInt(($('settingsMaxProximityDistance') || {}).value) || 150;
       const defaultSearchMode = ($('settingsDefaultSearchMode') || {}).value || 'loose';
       const timezone = ($('settingsTimezone') || {}).value || 'auto';
+      const verseEl = $('settingsReaderFooterVerse');
+      const readerFooterVerse = verseEl ? verseEl.value : undefined;
       storage.set(STORAGE_KEYS.ADMIN_TZ, timezone);
       const errorEl = $('settingsErrorMsg');
       const successEl = $('settingsSuccessMsg');
@@ -17436,7 +17653,7 @@
             settings: {
               siteName, siteUrl, mdRoot, defaultFontSize, defaultTheme, createIfNotExists,
               enableVersion, version, enableDownload, downloadUrl, dictionaryEnabled, dictionaryPath, maxProximityDistance, defaultSearchMode, timezone,
-              enableAnnouncement, announcementMessage,
+              enableAnnouncement, announcementMessage, readerFooterVerse,
               announcementCollapsedCount: Number.isFinite(announcementCollapsedCount) ? announcementCollapsedCount : undefined
             }
           })
@@ -17492,6 +17709,7 @@
           appConfig.announcement.enabled = !!data.settings.enableAnnouncement;
           appConfig.announcement.message = data.settings.announcementMessage || '';
           appConfig.announcement.updatedAt = data.settings.announcementUpdatedAt || 0;
+          if (data.settings.readerFooterVerse !== undefined) { appConfig.readerFooterVerse = data.settings.readerFooterVerse; refreshReaderFooter(); }
           updateWelcomeFooter(data.settings);
           renderHomeNotice();
         }
@@ -18988,6 +19206,7 @@
       $('settingsVersion').value = data.settings.version || '';
       $('settingsEnableDownload').checked = !!data.settings.enableDownload;
       $('settingsDownloadUrl').value = data.settings.downloadUrl || '';
+      { const v = $('settingsReaderFooterVerse'); if (v) v.value = data.settings.readerFooterVerse || ''; }
       const dictEnabledEl = $('settingsEnableDictionary');
       if (dictEnabledEl) dictEnabledEl.checked = !!data.settings.dictionaryEnabled;
       const dictPathEl = $('settingsDictionaryPath');
