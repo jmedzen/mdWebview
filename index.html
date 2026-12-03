@@ -513,6 +513,8 @@
             <nav class="kepan-path" id="kepanPath" aria-label="科判路徑"></nav>
           </div>
           <article class="markdown-body" id="markdownBody"></article>
+          <!-- 卷終頁尾（app.js §17f renderReaderFooter）：接著讀下一篇、上一篇、本部目錄、聽、筆記、分享 -->
+          <footer class="reader-footer" id="readerFooter" hidden></footer>
           <!-- 前一科／後一科：沿用辭典「前一條／後一條」的浮動膠囊，按鈕上直接寫前後科的科名 -->
           <nav class="entry-nav kepan-nav" id="kepanNav" aria-label="前後科" hidden>
             <button type="button" class="entry-nav-btn kepan-nav-btn" id="kepanPrev" title="前一科"><span class="kepan-nav-arrow" aria-hidden="true">←</span><span class="kepan-nav-name">前一科</span></button>
@@ -1317,7 +1319,7 @@
             <div class="admin-nav-group-title">網站</div>
             <button type="button" class="admin-nav-item" data-page="site" data-save="config" data-pane="config" data-cards="site"><span class="admin-nav-icon" aria-hidden="true">🌐</span><span class="admin-nav-label">網站與經文庫</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="reading" data-save="config" data-pane="config" data-cards="reading"><span class="admin-nav-icon" aria-hidden="true">🎨</span><span class="admin-nav-label">閱讀預設</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
-            <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,announce"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,readerfooter,announce"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="suggest" data-save="suggest" data-pane="suggest" data-cards=""><span class="admin-nav-icon" aria-hidden="true">📖</span><span class="admin-nav-label">推薦閱讀</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="listen" data-pane="listen" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🎧</span><span class="admin-nav-label">聽經目錄</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="seo" data-save="seo" data-pane="seo" data-cards="" data-web-only><span class="admin-nav-icon" aria-hidden="true">🔍</span><span class="admin-nav-label">搜尋引擎與分享</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
@@ -1543,6 +1545,21 @@
                     <button type="button" class="btn-diagnose" id="btnDiagnoseDict" title="測試辭典目錄與檔案筆數">🔍 檢測路徑</button>
                   </div>
                   <div id="diagnoseDictResult" class="diagnose-result" style="display: none;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3b: 經文卷終 -->
+            <div data-card="readerfooter" class="config-card">
+              <div class="config-card-header">
+                <span class="config-card-icon">📜</span>
+                <h3 class="config-card-title">經文卷終</h3>
+              </div>
+              <div class="config-card-body">
+                <div class="form-group">
+                  <label for="settingsReaderFooterVerse">卷終回向偈</label>
+                  <textarea id="settingsReaderFooterVerse" rows="2" maxlength="200" placeholder="願以此功德　普及於一切&#10;我等與眾生　皆共成佛道"></textarea>
+                  <span class="field-hint">每篇經文讀到最後，「卷終」下方顯示的文字；可換行，空白就不顯示。</span>
                 </div>
               </div>
             </div>

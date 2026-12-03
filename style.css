@@ -4053,6 +4053,151 @@ kbd {
   box-shadow: var(--elev-3);
 }
 
+/* ── 卷終頁尾（app.js §17f）：讀到最後的接續。主行動只有「接著讀」，其餘降一級 ── */
+.reader-footer {
+  max-width: min(640px, 100%);
+  margin: 40px auto 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif;
+  color: var(--text-primary);
+}
+.reader-footer[hidden] { display: none; }
+/* 作者手寫的「前一篇・目錄・後一篇」：頁尾已有同樣的按鈕，收起 */
+.has-reader-footer .doc-manual-nav { display: none; }
+.rf-colophon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-family: var(--cjk-serif), serif;
+  font-size: 16px;
+  letter-spacing: 0.5em;
+  padding-left: 0.5em;
+  color: var(--text-muted);
+}
+.rf-colophon::before,
+.rf-colophon::after {
+  content: "";
+  width: min(120px, 22vw);
+  height: 1px;
+  background: var(--border);
+}
+.rf-title {
+  margin: 6px 0 0;
+  text-align: center;
+  font-family: var(--cjk-serif), serif;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.rf-verse {
+  margin: 6px 0 0;
+  text-align: center;
+  font-family: var(--cjk-serif), serif;
+  font-size: 14px;
+  line-height: 1.9;
+  color: var(--text-muted);
+}
+.rf-next {
+  display: block;
+  width: 100%;
+  margin: 22px 0 10px;
+  padding: 14px 18px;
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--accent-dim);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease-std), transform 0.15s var(--ease-std);
+}
+.rf-next:hover { border-color: var(--accent); }
+.rf-next:active { transform: scale(0.99); }
+.rf-next-k {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--accent);
+}
+.rf-next-n {
+  display: block;
+  margin: 4px 0 2px;
+  font-family: var(--cjk-serif), serif;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.rf-next-s { display: block; font-size: 12px; color: var(--text-muted); }
+.rf-end {
+  margin: 22px 0 10px;
+  padding: 14px 16px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.rf-end p { margin: 0 0 10px; font-family: var(--cjk-serif), serif; font-size: 16px; }
+.rf-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.rf-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.rf-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-btn:hover:not([disabled]) { background: var(--hover-bg); }
+.rf-btn[disabled] { opacity: 0.4; cursor: default; }
+.rf-acts { display: flex; gap: 4px; margin-top: 12px; }
+.rf-act {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 58px;
+  padding: 4px 2px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.rf-act span { white-space: nowrap; }
+.rf-act em { font-style: normal; font-weight: 600; color: var(--accent); }
+.rf-act:hover { background: var(--hover-bg); color: var(--text-primary); }
+body:not(.tts-enabled) .rf-act[data-rf-act="listen"] { display: none; }
+.rf-ico { width: 20px; height: 20px; flex: none; }
+.reader-footer :is(.rf-next, .rf-btn, .rf-act):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 頁尾在畫面上：浮動「回到頂部」讓位（頁尾已有回頂部），也不會壓到最後一行 */
+.back-to-top.visible.footer-in-view { opacity: 0; transform: translateY(20px); pointer-events: none; }
+/* 朗讀列在底部時，留白移到頁尾下方 */
+body.tts-active .has-reader-footer #markdownBody { padding-bottom: 0; }
+body.tts-active .reader-footer { padding-bottom: calc(var(--tts-bar-h) + 24px); }
+@media (max-width: 600px) {
+  .reader-footer { margin-top: 32px; }
+  .rf-next { padding: 12px 14px; }
+  .rf-next-n { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-next { transition: none; }
+  .rf-next:active { transform: none; }
+}
+
 /* ── §17 Content Loading ────────────────────────────────────── */
 .content-loading {
   position: absolute;
