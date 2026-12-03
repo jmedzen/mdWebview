@@ -105,6 +105,13 @@ describe('繁簡顯示 1：OpenCC 轉換與佛學名相', () => {
     assert.equal(converters.ui('複製連結'), '复制链接', 'UI 修正表：拷贝链接 → 复制链接');
   });
 
+  test('「建立」不轉成「创建」（使用者指定保留）', () => {
+    assert.equal(converters.ui('建立'), '建立');
+    assert.equal(converters.ui('重新建立索引'), '重新建立索引');
+    assert.equal(converters.ui('建立帳號'), '建立帐号');
+    assert.equal(converters.content('建立'), '建立');
+  });
+
   test('轉換結果再轉一次不變（避免複製出來的文字被二次轉換成錯字）', () => {
     const offenders = new Set();
     for (const fn of [converters.content, converters.ui]) {
