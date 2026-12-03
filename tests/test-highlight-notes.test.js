@@ -295,4 +295,62 @@ describe('筆記：瀏覽器實測（單機版）', () => {
     assert.equal(m.sameRow, true, '色點和動作在同一列');
     await ctx.close();
   });
+  test('筆記自動儲存：打字停手就存、Esc 與點別處關掉都存、清空＝刪除筆記', async (t) => {
+    if (!browser) { t.skip('無法啟動 Chromium'); return; }
+    const now = Date.now();
+    const hl = [
+      { id: 'as1', filePath: FILE, line: 5, off: 0, q: '爾時，世尊食時', pre: '', suf: '，著衣', c: 'r', ts: now },
+      { id: 'as2', filePath: FILE, line: 7, off: 0, q: '凡所有相', pre: '', suf: '，皆是', c: 'g', ts: now, n: '舊筆記', nAt: now }
+    ];
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await ctx.addInitScript((h) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('mdWebview-user-highlights', JSON.stringify(h)); } }, hl);
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => { if (!/sandboxed/.test(e.message)) errs.push(e.message); });
+    await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.querySelector('#markdownBody') && document.querySelector('#markdownBody').textContent.includes('凡所有相'));
+    await page.waitForTimeout(400);
+    const noteOf = id => page.evaluate((i) => (JSON.parse(localStorage.getItem('mdWebview-user-highlights')).find(h => h.id === i) || {}).n || '', id);
+    const tap = async (s) => {
+      const pt = await page.evaluate((q) => {
+        const w = document.createTreeWalker(document.getElementById('markdownBody'), NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = w.nextNode())) { const k = n.textContent.indexOf(q); if (k >= 0) { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1); const a = r.getBoundingClientRect(); return { x: a.left + a.width / 2, y: a.top + a.height / 2 }; } }
+        return null;
+      }, s);
+      await page.mouse.click(pt.x, pt.y);
+      await page.waitForFunction(() => { const b = document.getElementById('selectionHlNoteBtn'); return b && b.offsetParent !== null; });
+      await page.click('#selectionHlNoteBtn');
+      await page.waitForSelector('#hlNoteEditor textarea', { state: 'visible' });
+    };
+    // 1. 打字停手：框還開著就已經存了
+    await tap('世尊');
+    assert.equal(await page.locator('#hlNoteEditor .hl-note-cancel').count(), 0, '沒有取消鈕');
+    await page.keyboard.type('自動');
+    await page.waitForTimeout(1300);
+    assert.equal(await noteOf('as1'), '自動');
+    assert.equal(await page.textContent('#hlNoteStatus'), '已自動儲存');
+    // 2. Esc 關掉也存
+    await page.keyboard.type('儲存');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    assert.equal(await page.isVisible('#hlNoteEditor'), false);
+    assert.equal(await noteOf('as1'), '自動儲存');
+    // 3. 點別處關掉也存
+    await tap('世尊');
+    await page.keyboard.type('！');
+    await page.mouse.click(30, 760);
+    await page.waitForTimeout(200);
+    assert.equal(await page.isVisible('#hlNoteEditor'), false);
+    assert.equal(await noteOf('as1'), '自動儲存！');
+    // 4. 清空後關掉＝刪除筆記，劃線照留
+    await tap('所有');
+    await page.fill('#hlNoteEditor textarea', '');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    assert.equal(await noteOf('as2'), '');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mdWebview-user-highlights')).length), 2);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
 });
