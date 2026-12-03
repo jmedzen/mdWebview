@@ -15172,7 +15172,10 @@ html.kb-open .admin-palette-box {
   .folder-btn-label { display: none; }
   #folderShareBtn { min-width: 44px; padding: 0; }
   .folder-split { display: block; height: auto; min-height: 0; border: 0; border-radius: 0; overflow: visible; }
-  .folder-list { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  /* 手機上清單不自己捲，整頁（#content）捲。不能用 overflow:hidden＋overscroll-behavior:contain：
+     Android Chrome 把 overflow:hidden 當捲動容器，contain 又擋住往外傳，手指放在經目上就拖不動整頁。
+     overflow:clip 只裁圓角、不是捲動容器（舊版 Safari 不認得 clip 就退回 hidden，iOS 本來就沒這問題）。 */
+  .folder-list { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; overflow: clip; overscroll-behavior: auto; }
   .folder-preview { display: none; }
   .folder-subs { grid-template-columns: 1fr; }
   .folder-sub-card { min-height: 72px; }
