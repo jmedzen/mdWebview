@@ -3037,9 +3037,10 @@ body.focus-mode .focus-mode-pill {
   }
 }
 
-/* 手機沒有 Esc 可離開，所以不提供專注模式 */
+/* 手機沒有 Esc 可離開，所以不提供專注模式（按鈕在使用者選單裡，要壓過 .user-menu-item 的 display） */
 @media (max-width: 768px) {
-  .focus-mode-btn {
+  .focus-mode-btn,
+  .user-menu-item.focus-mode-btn {
     display: none;
   }
 }
@@ -15804,7 +15805,19 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 }
 .notes-panel.collapsed { width: 0; border-left: none; visibility: hidden; }
 @media (max-width: 768px) { .notes-panel { display: none; } }
-.np-head { display: flex; align-items: center; gap: 6px; padding: 12px 10px 6px 16px; }
+.np-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 0 4px; border-bottom: 1px solid var(--border); }
+/* 側欄分頁（本篇筆記／書籤／歷程）：沿用書籤抽屜的 .library-tab 外觀；底線由 .np-head 畫 */
+.notes-panel .sp-tabs { flex: 1; min-width: 0; padding: 0 4px; border-bottom: 0; gap: 2px; }
+.notes-panel .sp-tabs .library-tab { padding: 8px 10px; white-space: nowrap; }
+.notes-panel .sp-tabs .library-tab small:empty { display: none; }
+.notes-panel .library-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.sp-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sp-pane[hidden] { display: none; }
+.np-sub { padding: 6px 16px 0; }
+.np-sub:has(> .np-count:empty) { display: none; }
+.sp-lib .library-tools { padding: 10px 12px 6px; }
+.sp-lib .library-resume { margin-left: 12px; margin-right: 12px; }
+.sp-lib [hidden] { display: none !important; }
 .np-title { flex: 1; margin: 0; font-size: 16px; font-weight: 600; color: var(--text-primary); display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .np-count { font-size: 12px; font-weight: 400; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-close {
