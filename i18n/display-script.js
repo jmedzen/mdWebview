@@ -38,17 +38,40 @@
   const ATTR_ONLY_TAGS = new Set(['TEXTAREA']);
   const SKIP_CLASSES = ['katex', 'mermaid', 'ignore-opencc'];
 
-  // 內文區：經文本身、以及顯示經文片段或經名的清單。這些區域只做逐字轉換。
+  // 內文區：經論內文、經名、科名、辭典條目，以及顯示這些文字的清單。
+  // 這些區域只做逐字轉換（使用者規定：詞彙轉換只限介面用語，經論內文一律逐字）。
   const CONTENT_IDS = new Set([
     'markdownBody', 'headerActiveFile', 'fileTree',
     'searchResults', 'tocList', 'dictResults', 'dictFileList',
     'recentFilesList', 'bookmarksList',
     // 整頁心智圖（kepan-mindmap.js）：科名、經文、經名、聚焦路徑、選取科名、列表檢視
-    'mmWorld', 'mmTitle', 'mmCrumb', 'mmActLbl', 'mmOutlineBox'
+    'mmWorld', 'mmTitle', 'mmCrumb', 'mmActLbl', 'mmOutlineBox',
+    // 左側科判（kepan-sidebar.js）：科判樹、搜尋結果、範圍、講次、無科判清單、提示；
+    // 內文上方的科判路徑與前後科
+    'kepanTree', 'kepanResults', 'kepanScope', 'kepanRounds', 'kepanNone', 'kepanToast',
+    'kepanLandmark', 'kepanPath', 'kepanNav',
+    // 首頁：每日經句與出處、經名搜尋結果、繼續聽、我的書架、每日一詞
+    'homeVerseText', 'homeVerseSource', 'homeSearchResults', 'homeResumeText', 'homeShelf',
+    'homeWordDict', 'homeWordOpen', 'homeWordDef', 'homeWordMore',
+    // 辭典條目與查詢紀錄、條目前後導覽
+    'dictEntry', 'dictHistory', 'entryNavLabel',
+    // 書庫（書籤、最近讀過）、本篇劃線與筆記側欄
+    'libraryList', 'libraryResumeTitle', 'notesPanelList',
+    // 朗讀：經名、聽經標題、誦經模式經名與當句、從上次句子繼續
+    'ttsTitle', 'ttsListenTitle', 'ttsChantTitle', 'ttsChantCurrent', 'ttsMenuResumeSub',
+    // 圖片說明（取自經文）、資料夾總覽標題
+    'mediaLightboxCaption', 'folderTitle'
   ]);
   // .file-path：內文標頭的經名路徑（同列的「連結」「書籤」按鈕屬介面用語）
-  const CONTENT_CLASSES = ['markdown-body', 'suggest-list', 'file-path'];
-
+  // folder-*：資料夾總覽的路徑、經目、子資料夾、預覽；listen-*：聽經目錄的經名、分類、品名；
+  // hl-note-*：筆記框上方的出處與引文
+  const CONTENT_CLASSES = [
+    'markdown-body', 'suggest-list', 'file-path',
+    'folder-crumbs', 'folder-resume-text', 'folder-sub-name', 'folder-sub-first', 'folder-list',
+    'folder-pv-title', 'folder-pv-meta', 'folder-pv-toc', 'folder-pv-excerpt', 'folder-share-head',
+    'listen-item-head', 'listen-resume-t', 'listen-filter', 'listen-cat-name', 'listen-juan', 'listen-pn',
+    'hl-note-where', 'hl-note-quote'
+  ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];
 
   const textRecords = new WeakMap();   // Text → { orig, conv }
@@ -398,6 +421,8 @@
     originalTextContent,
     originalTextOfRange,
     // 以下供測試使用
+    _CONTENT_IDS: CONTENT_IDS,
+    _CONTENT_CLASSES: CONTENT_CLASSES,
     _createConverters: createConverters,
     _setConverters: setConverters,
     _convertTree: convertTree,

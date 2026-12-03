@@ -210,6 +210,42 @@ describe('繁簡顯示 2：DOM 轉換範圍', () => {
     assert.equal(allText(outline), '建立道场');
   });
 
+  test('經論內文區（科判側欄、首頁、辭典、書庫、筆記、朗讀、資料夾、聽經）一律逐字轉換', () => {
+    // 「建立資料檔案」用介面詞彙轉換會變成「创建数据文件」，逐字轉換應是「建立资料档案」
+    const sample = '建立資料檔案';
+    assert.equal(converters.ui(sample), '创建数据文件', '前提：介面區會做詞彙替換');
+    const ids = [...ds._CONTENT_IDS];
+    const classes = [...ds._CONTENT_CLASSES];
+    for (const id of ['kepanTree', 'kepanResults', 'kepanPath', 'kepanLandmark', 'kepanNav', 'kepanScope',
+      'homeVerseText', 'homeShelf', 'homeWordDef', 'dictEntry', 'libraryList', 'notesPanelList',
+      'ttsTitle', 'ttsChantCurrent', 'folderTitle', 'mmWorld']) {
+      assert.ok(ids.includes(id), `${id} 應列為內文區`);
+    }
+    for (const id of ids) {
+      const box = h('div', { id }, h('span', { title: sample }, sample));
+      ds._convertTree(h('div', {}, box));
+      assert.equal(allText(box), '建立资料档案', `#${id} 應逐字轉換`);
+      assert.equal(box.childNodes[0].getAttribute('title'), '建立资料档案', `#${id} 的 title 應逐字轉換`);
+    }
+    for (const cls of classes) {
+      const box = h('div', { class: cls }, sample);
+      ds._convertTree(h('div', {}, box));
+      assert.equal(allText(box), '建立资料档案', `.${cls} 應逐字轉換`);
+    }
+  });
+
+  test('內文區清單的 id／class 都還存在於頁面或程式中（改名時提醒同步）', () => {
+    const src = ['index.html', 'app.js', 'kepan-sidebar.js', 'kepan-mindmap.js']
+      .map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+    for (const id of ds._CONTENT_IDS) {
+      if (id === 'recentFilesList' || id === 'bookmarksList') continue; // 舊版側欄，保留相容
+      assert.ok(src.includes(`id="${id}"`) || src.includes(`'${id}'`), `找不到 #${id}`);
+    }
+    for (const cls of ds._CONTENT_CLASSES) {
+      assert.ok(new RegExp(`class="[^"]*\\b${cls}\\b|className = '[^']*\\b${cls}\\b`).test(src), `找不到 .${cls}`);
+    }
+  });
+
   test('href、src、id、data-* 屬性一律不動', () => {
     const page = buildPage();
     ds._convertTree(page);
