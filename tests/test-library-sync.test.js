@@ -318,6 +318,156 @@ describe('library sync over HTTP', () => {
     assert.ok(d.prepare('SELECT 1 FROM read_progress WHERE user_id = ? AND path = ?').get(uid, 'h-new-live.md'));
   });
 
+  test('highlight tombstones cannot grow the table without limit either', async () => {
+    const hl = require('../highlights.js');
+    const c = await signup('sync-hl-tomb@example.org');
+    const d = db.getDb();
+    const uid = db.getUserByEmail('sync-hl-tomb@example.org').id;
+    const t = Date.now();
+    const ins = d.prepare('INSERT OR IGNORE INTO highlights (user_id, id, path, data, updated_at, deleted_at, seq) VALUES (?, ?, ?, NULL, ?, ?, 0)');
+    d.exec('BEGIN');
+    for (let i = 0; i < hl.LIMITS.maxHighlightRows; i++) ins.run(uid, `t${i}`, 'a.md', t - 1000, t - 500);
+    d.exec('COMMIT');
+    const r = await push(c, { cursor: 1e9, highlights: [
+      { id: 'newtomb', path: 'a.md', updatedAt: t, deleted: true },
+      { id: 'newlive', path: 'a.md', updatedAt: t, line: 1, off: 0, q: '如是我聞', c: 'r' }
+    ] });
+    assert.equal(r.json.rejected, 2, 'new ids beyond the row cap are refused, deleted or not');
+    const again = await push(c, { cursor: 1e9, highlights: [{ id: 't0', path: 'a.md', updatedAt: t + 5, line: 1, off: 0, q: '如是我聞', c: 'y' }] });
+    assert.equal(again.json.rejected, 0, 'existing rows can still be revived');
+  });
+
+  test('pull is paged: at most maxPullRows changes per response, more:true until done', async () => {
+    const c = await signup('sync-page@example.org');
+    const t = Date.now();
+    // 120 bookmarks + 150 highlights + 30 history = 300 changes; page size 100 for the test
+    const bookmarks = Array.from({ length: 120 }, (_, i) => ({ path: `p/b${i}.md`, title: `b${i}`, updatedAt: t + i }));
+    const history = Array.from({ length: 30 }, (_, i) => ({ path: `p/h${i}.md`, title: `h${i}`, pct: 1, updatedAt: t + i }));
+    const highlights = Array.from({ length: 150 }, (_, i) => ({ id: `pg${i}`, path: 'p/b0.md', updatedAt: t + i, line: 1, off: i, q: '如是我聞', c: 'g' }));
+    const w = await push(c, { cursor: 1e9, bookmarks, history, highlights: highlights.slice(0, 100) });
+    assert.equal(w.json.rejected, 0);
+    await push(c, { cursor: 1e9, highlights: highlights.slice(100) });
+
+    let cursor = 0, pages = 0;
+    const seen = { b: new Set(), h: new Set(), l: new Set() };
+    for (;;) {
+      const r = await push(c, { cursor, pageSize: 100 });
+      assert.equal(r.status, 200, r.body);
+      const n = r.json.bookmarks.length + r.json.history.length + r.json.highlights.length;
+      assert.ok(n <= 100, `page ${pages} has ${n} rows`);
+      r.json.bookmarks.forEach(x => seen.b.add(x.path));
+      r.json.history.forEach(x => seen.h.add(x.path));
+      r.json.highlights.forEach(x => seen.l.add(x.id));
+      assert.ok(r.json.cursor > cursor || !r.json.more, 'cursor advances');
+      cursor = r.json.cursor;
+      pages++;
+      if (!r.json.more) break;
+      assert.ok(pages < 10, 'terminates');
+    }
+    assert.equal(pages, 3);
+    assert.equal(seen.b.size, 120);
+    assert.equal(seen.h.size, 30);
+    assert.equal(seen.l.size, 150);
+    // 已拉完：再要一次是空的，沒有 more
+    const done = await push(c, { cursor });
+    assert.equal(done.json.more, undefined);
+    assert.equal(done.json.bookmarks.length + done.json.history.length + done.json.highlights.length, 0);
+    // 沒指定 pageSize：預設 maxPullRows，一頁就拿完
+    const all = await push(c, { cursor: 0 });
+    assert.equal(all.json.more, undefined);
+    assert.equal(all.json.bookmarks.length, 120);
+    assert.equal(all.json.highlights.length, 150);
+  });
+
+  test('highlight notes: sync, keep when absent, clear with empty string, delete with the highlight', async () => {
+    const a = await signup('sync-note-a@example.org');
+    const t = Date.now() - 60000;
+    const base = { id: 'n1', path: 'a.md', line: 1, off: 0, q: '如是我聞', c: 'r' };
+    let r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t, n: '第一則\n第二行', nAt: t })] });
+    assert.equal(r.json.rejected, 0);
+    let got = r.json.highlights.find(x => x.id === 'n1');
+    assert.equal(got.n, '第一則\n第二行');
+    assert.equal(got.nAt, t);
+    // 舊版前端：沒帶 n 的改色不會清掉筆記
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 1, c: 'y' })] });
+    got = r.json.highlights.find(x => x.id === 'n1');
+    assert.equal(got.c, 'y');
+    assert.equal(got.n, '第一則\n第二行');
+    // n:'' 刪除筆記（墓碑留在 note_at）
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 2, c: 'y', n: '', nAt: t + 2 })] });
+    got = r.json.highlights.find(x => x.id === 'n1');
+    assert.equal(got.n, '');
+    assert.equal(got.nAt, t + 2);
+    // 刪除劃線：筆記一起刪
+    await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 3, n: '再寫', nAt: t + 3 })] });
+    r = await push(a, { cursor: 0, highlights: [{ id: 'n1', path: 'a.md', updatedAt: t + 4, deleted: true }] });
+    const row = db.getDb().prepare('SELECT note, note_at, deleted_at FROM highlights WHERE id = ?').get('n1');
+    assert.ok(row.deleted_at);
+    assert.equal(row.note, null);
+    // 筆記太長：伺服器截到 maxNote 字
+    const hl = require('../highlights.js');
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { id: 'n2', updatedAt: t + 5, n: '字'.repeat(hl.LIMITS.maxNote + 50), nAt: t + 5 })] });
+    assert.equal(r.json.highlights.find(x => x.id === 'n2').n.length, hl.LIMITS.maxNote);
+  });
+
+  test('highlight notes merge field by field: recolor elsewhere never drops a newer note', async () => {
+    const a = await signup('sync-note-merge@example.org');
+    const t = Date.now() - 60000;
+    const base = { id: 'm1', path: 'a.md', line: 1, off: 0, q: '凡所有相', c: 'r' };
+    await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t, n: '舊筆記', nAt: t })] });
+    // 手機寫了新筆記（t+10）
+    await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 10, n: '手機的新筆記', nAt: t + 10 })] });
+    // iPad 離線時改色（t+20），帶著它所知道的舊筆記（nAt=t）：顏色要更新，筆記不能被舊的蓋掉
+    let r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 20, c: 'b', n: '舊筆記', nAt: t })] });
+    let got = r.json.highlights.find(x => x.id === 'm1');
+    assert.equal(got.c, 'b');
+    assert.equal(got.n, '手機的新筆記');
+    // 反過來：劃線本身較舊（t+15 < t+20），但帶了更新的筆記（t+30）→ 只收筆記
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 15, c: 'g', n: '最新的筆記', nAt: t + 30 })] });
+    got = r.json.highlights.find(x => x.id === 'm1');
+    assert.equal(got.c, 'b', 'older highlight data is ignored');
+    assert.equal(got.n, '最新的筆記', 'newer note is taken');
+    // 另一台裝置以 cursor 拉到這筆筆記異動
+    assert.ok(r.json.cursor > 0);
+  });
+
+  test('highlight notes: per-account total cap', async () => {
+    const hl = require('../highlights.js');
+    const a = await signup('sync-note-cap@example.org');
+    const d = db.getDb();
+    const uid = db.getUserByEmail('sync-note-cap@example.org').id;
+    const t = Date.now() - 60000;
+    const big = '經'.repeat(hl.LIMITS.maxNote);
+    const ins = d.prepare("INSERT INTO highlights (user_id, id, path, data, updated_at, deleted_at, seq, note, note_at) VALUES (?, ?, 'a.md', ?, ?, NULL, 0, ?, ?)");
+    const data = JSON.stringify({ line: 1, off: 0, q: '如是', pre: '', suf: '', c: 'r' });
+    const full = Math.floor(hl.LIMITS.maxNotesTotal / hl.LIMITS.maxNote);
+    d.exec('BEGIN');
+    for (let i = 0; i < full; i++) ins.run(uid, `c${i}`, data, t, big, t);
+    d.exec('COMMIT');
+    const r = await push(a, { cursor: 1e9, highlights: [
+      { id: 'c-new', path: 'a.md', updatedAt: t + 1, line: 1, off: 0, q: '如是', c: 'r', n: '再多一則', nAt: t + 1 },
+      { id: 'c0', path: 'a.md', updatedAt: t + 1, line: 1, off: 0, q: '如是', c: 'r', n: '縮短', nAt: t + 1 }
+    ] });
+    assert.equal(r.json.rejected, 1, 'a note that would exceed the total is refused');
+    const rows = Object.fromEntries(d.prepare("SELECT id, note FROM highlights WHERE user_id = ? AND id IN ('c-new', 'c0')").all(uid).map(x => [x.id, x.note]));
+    assert.equal(rows['c-new'], null, 'the highlight itself is kept, without the note');
+    assert.equal(rows.c0, '縮短', 'shrinking a note is always allowed');
+  });
+
+  test('account export includes highlight notes and anchors', async () => {
+    const a = await signup('sync-note-export@example.org');
+    const t = Date.now() - 60000;
+    await push(a, { cursor: 0, highlights: [{ id: 'e1', path: 'a.md', line: 2, off: 3, q: '如是我聞', pre: '前', suf: '後', c: 'g', updatedAt: t, n: '我的心得', nAt: t }] });
+    const exRes = await request('/api/me/export', { cookie: a });
+    assert.equal(exRes.status, 200);
+    const ex = exRes.json;
+    const h = ex.highlights.find(x => x.text === '如是我聞');
+    assert.equal(h.note, '我的心得');
+    assert.equal(h.offset, 3);
+    assert.equal(h.before, '前');
+    assert.equal(h.after, '後');
+  });
+
   test('oversized body is rejected with 413, bad JSON with 400', async () => {
     const c = await signup('sync-big@example.org');
     const big = JSON.stringify({ bookmarks: [{ path: 'a.md', title: 'x'.repeat(1100 * 1024), updatedAt: 1 }] });
@@ -410,6 +560,14 @@ describe('client wiring (static checks)', () => {
     const fn = app.slice(app.indexOf('function onLibraryAccountChange'), app.indexOf('function clearLocalLibrary'));
     assert.match(fn, /m\.uid && m\.uid !== syncRt\.user\.id/);
     assert.match(fn, /clearLocalLibrary\(\)/);
+  });
+
+  test('push is split by size and paging/partial pushes continue quickly', () => {
+    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    assert.match(app, /const budget = LibSync\.LIMITS\.maxPushBytes/);
+    assert.match(app, /if \(r\.data\.more \|\| partial\) scheduleLibrarySync\(SYNC_MORE_DELAY_MS\);/);
+    assert.match(app, /const SYNC_MORE_DELAY_MS = 1500;/);
+    assert.ok(sync.LIMITS.maxPushBytes < 1024 * 1024, 'push budget stays under the server body limit');
   });
 
   test('storage access is guarded (Safari private mode / blocked storage)', () => {

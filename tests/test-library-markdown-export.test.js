@@ -220,7 +220,7 @@ describe('匯出檔名', () => {
   test('兩個個人匯出都用新檔名', () => {
     const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     assert.match(app, /personalExportFileName\('個人偏好備份', 'json'\)/);
-    assert.match(app, /personalExportFileName\('書籤與劃線', 'md'\)/);
+    assert.match(app, /personalExportFileName\(noteN \? '書籤劃線與筆記' : '書籤與劃線', 'md'\)/);
     assert.ok(!/a\.download = `mdWebview-(user-preferences|bookmarks-highlights)/.test(app));
   });
 });

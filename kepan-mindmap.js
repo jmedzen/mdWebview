@@ -280,10 +280,42 @@
     return c;
   }
 
+  /**
+   * 劃線筆記掛到科上（第二期）：每則筆記屬於「該檔行號不大於筆記行號的最後一科」（同 speakNodeAt），
+   * 再往上加總。notes：[{ f, line, ... }]（f＝第幾個檔）。
+   * @returns {{ count: Int32Array, own: Map<number, object[]> }} count＝這一科（含底下）幾則；own＝直接落在這一科的筆記
+   */
+  function noteNodes(N, notes) {
+    const count = new Int32Array(N.length);
+    const own = new Map();
+    if (!notes || !notes.length) return { count, own };
+    const byFile = new Map();
+    for (let id = 1; id < N.length; id++) {
+      const n = N[id];
+      if (!(n.l > 0) || n.f < 0) continue;
+      let a = byFile.get(n.f);
+      if (!a) byFile.set(n.f, a = []);
+      a.push(id);
+    }
+    for (const a of byFile.values()) a.sort((x, y) => (N[x].l - N[y].l) || (x - y));
+    for (const nt of notes) {
+      const a = byFile.get(nt.f);
+      let best = 0;
+      if (a) {
+        let lo = 0, hi = a.length - 1;
+        while (lo <= hi) { const m = (lo + hi) >> 1; if (N[a[m]].l <= nt.line) { best = a[m]; lo = m + 1; } else hi = m - 1; }
+      }
+      if (!own.has(best)) own.set(best, []);
+      own.get(best).push(nt);
+      for (let x = best; x >= 0 && N[x]; x = N[x].p) { count[x]++; if (x === 0) break; }
+    }
+    return { count, own };
+  }
+
   const api = {
     MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep, colorIndex, TAP2_MS, TAP2_PX, isEmptyDoubleTap, tapZoom,
     isUnder, isOpen, visibleIds, layout, speakRange, speakNodeAt, descCount, initialRoot, mindmapShareUrl,
-    outlineNodes, hereFromLine,
+    outlineNodes, hereFromLine, noteNodes,
   };
   if (typeof document === 'undefined') return api;
 
@@ -586,9 +618,9 @@
     d.dataset.id = id;
     d.setAttribute('role', 'treeitem');
     d.tabIndex = -1;
-    const head = `${n.m ? `<span class="mm-m">${esc(n.m)}</span>` : ''}<span class="mm-t">${esc(id === 0 ? M.payload.title : label(n))}</span><span class="mm-prog"></span>`;
+    const head = `${n.m ? `<span class="mm-m">${esc(n.m)}</span>` : ''}<span class="mm-t">${esc(id === 0 ? M.payload.title : label(n))}</span><span class="mm-prog"></span><span class="mm-note-n" hidden></span>`;
     d.innerHTML = n.k.length || id === 0 ? head
-      : `<div class="mm-hd">${head}<button type="button" class="mm-fold" aria-expanded="true">▴</button></div><div class="mm-sut" lang="zh-Hant"><div class="mm-s"></div><div class="mm-x"></div></div>`;
+      : `<div class="mm-hd">${head}<button type="button" class="mm-fold" aria-expanded="true">▴</button></div><div class="mm-sut" lang="zh-Hant"><div class="mm-s"></div><div class="mm-x"></div></div><div class="mm-note" data-no-t2s hidden></div>`;
     d.title = id === 0 ? M.payload.title : `${n.m}、${n.t}`;
     let tg = null;
     if (n.k.length) {
@@ -605,6 +637,33 @@
     return e;
   }
 
+  // ── 劃線筆記（第二期）：app.js 的 window.mdwNotes 給本機的筆記；同一份資料、同一批筆記不重算 ──
+  function noteInfo() {
+    const P = M.payload, api2 = window.mdwNotes;
+    const empty = { count: new Int32Array(0), own: new Map() };
+    if (!P || !M.N || !api2 || typeof api2.all !== 'function') return empty;
+    const all = api2.all();
+    const key = `${M.src}|${P.path || P.dir || ''}|${M.N.length}|${all.map(x => `${x.id}:${x.file}:${x.line}:${x.at}`).join(',')}`;
+    if (M.noteKey === key && M.noteInfo) return M.noteInfo;
+    const notes = [];
+    for (const x of all) {
+      const f = fileIndexOf(x.file);
+      if (f >= 0) notes.push(Object.assign({ f }, x));
+    }
+    notes.sort((a, b) => (a.f - b.f) || (a.line - b.line));
+    M.noteKey = key;
+    M.noteInfo = noteNodes(M.N, notes);
+    return M.noteInfo;
+  }
+  /** 這一科（含底下）的筆記，依經文順序 */
+  function noteList(NT, id) {
+    const out = [];
+    const walk = x => { const o = NT.own.get(x); if (o) out.push(...o); for (const k of M.N[x].k) if (NT.count[k]) walk(k); };
+    walk(id);
+    return out;
+  }
+  function brief(t, n) { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; }
+
   function render(keepView) {
     const N = M.N;
     const hereId = S().hereId || 0;
@@ -614,6 +673,7 @@
     const speakPath = new Set();
     if (speak) for (let x = N[speak].p; x > 0; x = N[x].p) speakPath.add(x);
     const { ids, truncated } = visibleIds(N, M.rootId, openFn, MAX_VISIBLE);
+    const NT = noteInfo();
     const vs = new Set(ids);
     for (const [id, e] of M.els) if (!vs.has(id)) { e.d.remove(); if (e.tg) e.tg.remove(); M.els.delete(id); }
     const onPath = new Set(M.path); if (hereId) onPath.add(hereId);
@@ -635,6 +695,22 @@
       const sp = !!speak && id === speak;
       prog.textContent = sp ? (M.tts.playing ? '🔊' : M.tts.ended ? '' : '⏸') : '';
       prog.title = sp ? (M.tts.playing ? '正在朗讀' : M.tts.ended ? '' : '朗讀暫停') : '';
+      // 劃線筆記（第二期）：科名後「✎ 幾則」（含底下各科）；末端科在經文下附自己的筆記
+      const nb = d.querySelector('.mm-note-n'), nc = NT.count[id] || 0;
+      nb.hidden = !nc;
+      if (nc) {
+        nb.textContent = `✎${nc}`;
+        const mine = noteList(NT, id);
+        nb.title = `${nc} 則筆記` + (mine.length ? '：\n' + mine.slice(0, 3).map(x => '・' + brief(x.n, 40)).join('\n') : '');
+        nb.setAttribute('aria-label', `${nc} 則筆記`);
+      }
+      if (leaf) {
+        const nd = d.querySelector('.mm-note'), own = NT.own.get(id) || [];
+        nd.hidden = !own.length;
+        const txt = own.map(x => brief(x.n, 80)).join('\n');
+        if (nd.textContent !== txt) nd.textContent = txt;
+        d.classList.toggle('has-note', !!own.length);
+      }
       if (tg) {
         const o = openFn(id), c = M.desc[id];
         tg.className = 'mm-tog' + (o ? ' is-open' : '');
@@ -1481,6 +1557,8 @@
     escape();
   });
 
+  // 劃線筆記改了：心智圖開著就重畫記號
+  document.addEventListener('mdw:notes-changed', () => { if (M.on && M.N) render(true); });
   // ── 與朗讀同步 ──
   document.addEventListener('mdw:tts-state', e => {
     M.tts = Object.assign({ active: false, playing: false, ended: false, file: '', line: 0 }, e.detail || {});

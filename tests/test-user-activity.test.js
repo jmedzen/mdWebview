@@ -147,9 +147,9 @@ describe('v6 migration backfills activity from existing data', () => {
     db.getDb().prepare(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES ('h', ?, ?, ?, ?)`)
       .run(c.id, t - 60 * DAY, t - 20 * DAY, t + DAY);
     db.close();
-    // 退回 v5：拿掉新表，重開時跑 v6 遷移
+    // 退回 v5：拿掉新表與 v7 的筆記欄位，重開時跑 v6、v7 遷移
     const raw = new DatabaseSync(file);
-    raw.exec('DROP TABLE user_activity; PRAGMA user_version = 5;');
+    raw.exec('DROP TABLE user_activity; ALTER TABLE highlights DROP COLUMN note; ALTER TABLE highlights DROP COLUMN note_at; PRAGMA user_version = 5;');
     raw.close();
     db.open({ path: file, backupDir: null, force: true });
     assert.equal(db.getStatus().userVersion, db.SCHEMA_VERSION);
