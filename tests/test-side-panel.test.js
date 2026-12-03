@@ -94,9 +94,9 @@ function firstMdFile(root) {
 describe('右上角整合：瀏覽器實測', () => {
   const pw = loadPlaywright();
   const mdRoot = resolveTestMdRoot();
-  const hasCorpus = fs.existsSync(mdRoot) && fs.readdirSync(mdRoot).length > 0;
-  const skip = !pw ? '未安裝 playwright' : (!hasCorpus ? 'md/ 為空（先跑 tests/fixtures/make-test-corpus.js）' : false);
-  const FILE = hasCorpus ? firstMdFile(mdRoot) : null;
+  // md/ 只有 .gitkeep 時也算空的：要真的找得到一個 .md 才跑，否則會開 ?file=null 等不到書籤鈕
+  const FILE = fs.existsSync(mdRoot) ? firstMdFile(mdRoot) : null;
+  const skip = !pw ? '未安裝 playwright' : (!FILE ? 'md/ 沒有 .md（先跑 tests/fixtures/make-test-corpus.js）' : false);
 
   let child = null;
   let port = 0;
