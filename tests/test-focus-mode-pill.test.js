@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveTestMdRoot } = require('./helpers/md-root');
+const { hasAnyCorpus } = require('./helpers/corpus');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
@@ -87,7 +88,7 @@ function stopServer(child) {
 describe('專注模式 pill：瀏覽器實測', () => {
   const pw = loadPlaywright();
   const mdRoot = resolveTestMdRoot();
-  const hasCorpus = fs.existsSync(mdRoot) && fs.readdirSync(mdRoot).length > 0;
+  const hasCorpus = hasAnyCorpus(mdRoot); // md/ 只有 .gitkeep 也算空
   const skip = !pw ? '未安裝 playwright' : (!hasCorpus ? 'md/ 為空（先跑 tests/fixtures/make-test-corpus.js）' : false);
 
   let child = null;
