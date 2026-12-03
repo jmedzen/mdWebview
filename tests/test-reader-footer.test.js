@@ -26,6 +26,16 @@ describe('卷終頁尾：設定與結構', () => {
     assert.match(server, /config\.settings\.readerFooterVerse = /);
     assert.match(read('app.js'), /announcementMessage, readerFooterVerse,/);
   });
+  test('頁尾字級跟著閱讀字級（--content-font-size），不寫死 px', () => {
+    const css = read('style.css');
+    const seg = css.slice(css.indexOf('/* ── 卷終頁尾'), css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .rf-next { transition: none; }'));
+    assert.match(seg, /\.reader-footer \{[^}]*--rf-fs: var\(--content-font-size, 16px\)[^}]*font-size: var\(--rf-fs\)/);
+    const px = [...seg.matchAll(/font-size:\s*([^;]+);/g)].map(m => m[1]).filter(v => /\d+px/.test(v));
+    assert.deepEqual(px, [], `頁尾的 font-size 不可寫死 px：${px.join(', ')}`);
+  });
+  test('卷終兩側線：原 120px／22vw 加長 70%', () => {
+    assert.match(read('style.css'), /\.rf-colophon::after \{[^}]*width: min\(calc\(var\(--rf-fs\) \* 12\.75\), 37\.4vw\)/);
+  });
   test('頁尾在畫面上時，浮動「回到頂部」讓位', () => {
     assert.match(read('style.css'), /\.back-to-top\.visible\.footer-in-view \{[^}]*opacity: 0/);
   });
@@ -90,9 +100,9 @@ describe('卷終頁尾：實際開經', () => {
     if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
   });
 
-  async function openAt(file, viewport = { width: 1280, height: 800 }) {
+  async function openAt(file, viewport = { width: 1280, height: 800 }, fontSize = 0) {
     const ctx = await browser.newContext({ viewport });
-    await ctx.addInitScript(() => { try { localStorage.setItem('mdWebview-tts-hint-seen', '1'); } catch (_) {} });
+    await ctx.addInitScript((fs) => { try { localStorage.setItem('mdWebview-tts-hint-seen', '1'); if (fs) localStorage.setItem('mdWebview-user-fontsize', String(fs)); } catch (_) {} }, fontSize);
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(`${DIR}/${file}.md`)}`);
     await page.waitForSelector('#readerFooter:not([hidden]) .rf-colophon', { timeout: 20000 });
@@ -135,6 +145,41 @@ describe('卷終頁尾：實際開經', () => {
       assert.ok(w <= 390, `手機不應橫向溢出（${w}）`);
     } finally { await ctx.close(); }
   });
+
+  for (const [label, vp] of [['桌機', { width: 1280, height: 800 }], ['手機', { width: 375, height: 812 }]]) {
+    test(`使用者字級：頁尾跟著內文放大縮小（${label}）`, { skip }, async (t) => {
+      if (!browser) return t.skip('chromium 無法啟動');
+      for (const fs of [12, 16, 24, 32]) {
+        const { ctx, page } = await openAt('講記01', vp, fs);
+        try {
+          const m = await page.evaluate(() => {
+            const px = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
+            const line = document.querySelector('#readerFooter .rf-colophon');
+            return {
+              body: px('#markdownBody'), title: px('#readerFooter .rf-title'), next: px('#readerFooter .rf-next-n'),
+              btn: px('#readerFooter .rf-btn'), act: px('#readerFooter .rf-act'), colophon: px('#readerFooter .rf-colophon'),
+              line: parseFloat(getComputedStyle(line, '::before').width),
+              colophonH: line.getBoundingClientRect().height,
+              btnClipped: [...document.querySelectorAll('#readerFooter .rf-btn span')].some(e => e.scrollWidth > e.clientWidth + 1),
+              scrollW: document.documentElement.scrollWidth,
+              acts: [...document.querySelectorAll('#readerFooter .rf-act')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); const sp = e.querySelector('span').getBoundingClientRect(); return sp.width <= r.width + 1; })
+            };
+          });
+          assert.equal(m.body, fs, `內文應為 ${fs}px`);
+          assert.equal(m.title, fs, `頁尾篇名應與內文同大（${fs}）`);
+          assert.equal(m.colophon, fs);
+          assert.equal(m.btn, fs * 0.875);
+          assert.equal(m.act, fs * 0.75);
+          assert.ok(Math.abs(m.next - fs * (vp.width <= 600 ? 1.0625 : 1.1875)) < 0.01, `接著讀篇名 ${m.next}`);
+          if (vp.width > 600 && fs <= 24) assert.ok(Math.abs(m.line - fs * 12.75) < 1, `卷終線長 ${m.line}`); // 再大時線可縮短以容納寬度
+          assert.ok(m.colophonH < fs * 2.2, `「卷終」應在同一行（高 ${m.colophonH}）`);
+          assert.equal(m.btnClipped, false, `上一篇／本部目錄不應被截字（${fs}px）`);
+          assert.ok(m.scrollW <= vp.width, `不應橫向溢出（${m.scrollW}）`);
+          assert.ok(m.acts.every(Boolean), `動作列文字不應超出按鈕（${fs}px）`);
+        } finally { await ctx.close(); }
+      }
+    });
+  }
 
   test('總目錄：從第一篇讀起', { skip }, async (t) => {
     if (!browser) return t.skip('chromium 無法啟動');
