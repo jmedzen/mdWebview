@@ -46,6 +46,7 @@ describe('筆記：結構', () => {
   test('訪客（有帳號系統）不能寫，按鈕仍在、點了請登入', () => {
     assert.match(APP, /return !!state\.account\.user \|\| !accountsEnabled\(\);/);
     assert.match(APP, /if \(!canWriteNotes\(\)\) \{ hidePopup\(\); askLoginForNotes\(\); return; \}/);
+    assert.match(APP, /if \(canWriteNotes\(\)\) openNoteEditor\(id, painted\);\n\s+else if \(painted && hlShowEditPopup\) hlShowEditPopup\(h, painted\);/, '劃線後：能寫就開筆記框，訪客改顯示劃線彈窗');
     assert.match(APP, /id="selectionHlNoteNewBtn">\$\{SEL_ICONS\.note\}<span>劃線並寫筆記<\/span>/);
   });
   test('記號、大綱節數、搜尋我的筆記都有接上', () => {
@@ -185,7 +186,7 @@ describe('筆記：瀏覽器實測（單機版）', () => {
     assert.deepEqual(errs, []);
     await ctx.close();
   });
-  test('選字點色點劃線後，彈窗立刻換成這處劃線的動作（可直接按「筆記」）', async (t) => {
+  test('選字點色點劃線後，直接打開筆記輸入框；Esc 關掉時劃線照留', async (t) => {
     if (!browser) { t.skip('無法啟動 Chromium'); return; }
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     const page = await ctx.newPage();
@@ -206,15 +207,17 @@ describe('筆記：瀏覽器實測（單機版）', () => {
     await page.mouse.up();
     await page.waitForFunction(() => { const b = document.querySelector('.hl-swatch[data-hl-color="y"]'); return b && b.offsetParent !== null; });
     await page.click('.hl-swatch[data-hl-color="y"]');
-    await page.waitForTimeout(800);
-    const st = await page.evaluate(() => ({
-      n: JSON.parse(localStorage.getItem('mdWebview-user-highlights') || '[]').length,
-      note: (() => { const b = document.getElementById('selectionHlNoteBtn'); return !!(b && b.offsetParent !== null); })()
-    }));
-    assert.equal(st.n, 1);
-    assert.equal(st.note, true, '劃完後彈窗留著、有「筆記」鈕');
-    await page.click('#selectionHlNoteBtn');
-    await page.waitForSelector('#hlNoteEditor textarea', { state: 'visible' });
+    await page.waitForSelector('#hlNoteEditor textarea', { state: 'visible', timeout: 3000 });
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'hlNoteText', '游標直接在輸入框');
+    assert.equal(await page.isVisible('#hlNoteEditor'), true, '開了之後不會馬上被關掉');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    assert.equal(await page.isVisible('#hlNoteEditor'), false);
+    const data = await page.evaluate(() => JSON.parse(localStorage.getItem('mdWebview-user-highlights') || '[]'));
+    assert.equal(data.length, 1, '劃線照留');
+    assert.equal(data[0].c, 'y');
+    assert.ok(!data[0].n);
     await ctx.close();
   });
   test('本篇筆記側欄：寬螢幕可開、依經文順序列出、點卡片跳到劃線；手機沒有這顆鈕', async (t) => {

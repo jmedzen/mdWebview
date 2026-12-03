@@ -11138,7 +11138,7 @@
    * 以選取的範圍新增一處劃線。與既有劃線重疊時合併成一處（顏色用這次選的）。
    * @returns {string|false} 新劃線的 id；沒有新增時回傳 false
    */
-  function createHighlightFromRange(range, color) {
+  function createHighlightFromRange(range, color, opts) {
     const fp = state.currentFile;
     const body = $('markdownBody');
     if (!HL || !fp || !body || !range || !body.contains(range.commonAncestorContainer)) return false;
@@ -11185,7 +11185,8 @@
     renderBookmarksList();
     paintHighlights();
     if (!hlSupported()) showToast('已劃線並存入書籤；這個瀏覽器版本無法顯示底線，請更新瀏覽器', 'warning', 4000);
-    else if (addedBookmark) showToast('已劃線，並把這一篇加入書籤', 'success');
+    // 接著直接開筆記框時不跳這則提示（手機上會蓋住編輯框的按鈕；頁首的書籤鈕已變成「已加書籤」）
+    else if (addedBookmark && !(opts && opts.quiet)) showToast('已劃線，並把這一篇加入書籤', 'success');
     return item.id;
   }
 
@@ -11411,7 +11412,7 @@
       <div class="hl-note-grab" aria-hidden="true"></div>
       <div class="hl-note-head"><span class="hl-note-title" id="hlNoteTitle">筆記</span><span class="hl-note-where"></span></div>
       <div class="hl-note-quote"></div>
-      <textarea class="hl-note-text" id="hlNoteText" rows="4" placeholder="寫下這段的心得…" aria-label="筆記內容" aria-describedby="hlNoteCount"></textarea>
+      <textarea class="hl-note-text" id="hlNoteText" rows="4" placeholder="寫下這段的心得…（不寫可直接關閉，劃線會保留）" aria-label="筆記內容" aria-describedby="hlNoteCount"></textarea>
       <div class="hl-note-foot">
         <span class="hl-note-count" id="hlNoteCount"></span>
         <button type="button" class="hl-note-del">刪除筆記</button>
@@ -26076,16 +26077,19 @@
         const range = currentRange;
         hidePopup();
         if (!range) return;
-        const id = createHighlightFromRange(range, color);
+        const id = createHighlightFromRange(range, color, { quiet: canWriteNotes() });
         if (id) {
           const sel = window.getSelection();
           if (sel) sel.removeAllRanges();
         }
         currentRange = null;
-        // 劃完立刻換成這處劃線的彈窗（改色／筆記／複製／取消），一點「筆記」就能寫（2026-12-03 使用者要求）
+        // 劃完直接打開筆記輸入框（手機下方編輯框、桌機小卡），2026-12-03 使用者指定。
+        // 不想寫：Esc、取消或點別處關掉，劃線照留。訪客不能寫筆記：改顯示這處劃線的彈窗（改色／筆記／複製／取消）。
         const h = id ? findHighlight(id) : null;
         const painted = id ? paintedRangeOf(id) : null;
-        if (h && painted && hlShowEditPopup) hlShowEditPopup(h, painted);
+        if (!h) return;
+        if (canWriteNotes()) openNoteEditor(id, painted);
+        else if (painted && hlShowEditPopup) hlShowEditPopup(h, painted);
       });
     });
     const openNoteFromPopup = () => {
