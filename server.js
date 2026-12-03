@@ -5937,7 +5937,8 @@ const PUBLIC_STATUS_SETTINGS = Object.freeze([
   'enableAnnouncement', 'announcementMessage', 'announcementUpdatedAt', 'announcementCollapsedCount',
   'suggestListUpdatedAt', 'maxProximityDistance', 'timezone',
   'seoSiteDescription', 'seoKeywords', 'seoOgImage', 'seoRobotsIndex', 'seoBlockAiBots', 'seoDisallowPaths',
-  'googleSiteVerification', 'bingSiteVerification', 'baiduSiteVerification', 'seoEnableSearchBox', 'seoHomepageSummary'
+  'googleSiteVerification', 'bingSiteVerification', 'baiduSiteVerification', 'seoEnableSearchBox', 'seoHomepageSummary',
+  'readerFooterVerse'
 ]);
 
 // ── §20 HTTP Server & Main Request Router ────────────────────
@@ -6336,7 +6337,8 @@ const server = http.createServer((req, res) => {
         enableVersion, version, enableDownload, downloadUrl, suggestList, maxProximityDistance, defaultSearchMode,
         dictionaryEnabled, dictionaryPath, enableAnnouncement, announcementMessage, announcementCollapsedCount,
         seoSiteDescription, seoKeywords, seoOgImage, seoRobotsIndex, seoBlockAiBots, seoDisallowPaths,
-        googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoEnableSearchBox, seoHomepageSummary
+        googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoEnableSearchBox, seoHomepageSummary,
+        readerFooterVerse
       } = incomingSettings;
 
       // Validate every field's type up front. updateSettings() mutates
@@ -6345,7 +6347,8 @@ const server = http.createServer((req, res) => {
       // half-updated while the file on disk kept the old values.
       const stringFields = { mdRoot, siteName, siteUrl, timezone, version, downloadUrl, dictionaryPath,
         announcementMessage, seoSiteDescription, seoKeywords, seoOgImage, seoDisallowPaths,
-        googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoHomepageSummary, defaultTheme };
+        googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoHomepageSummary, defaultTheme,
+        readerFooterVerse };
       for (const [field, value] of Object.entries(stringFields)) {
         if (value !== undefined && typeof value !== 'string') {
           return sendJSON(res, 400, { error: `欄位 ${field} 必須為字串`, code: 'INVALID_FIELD_TYPE', field });
@@ -6425,6 +6428,11 @@ const server = http.createServer((req, res) => {
         }
         if (downloadUrl !== undefined) {
           config.settings.downloadUrl = String(downloadUrl).trim();
+        }
+        if (readerFooterVerse !== undefined) {
+          // 卷終回向偈：每行去頭尾空白、最多 4 行 200 字
+          config.settings.readerFooterVerse = String(readerFooterVerse).replace(/\r\n?/g, '\n')
+            .split('\n').map(l => l.trim()).filter(Boolean).slice(0, 4).join('\n').slice(0, 200);
         }
         if (enableAnnouncement !== undefined) {
           const nextEnabled = (enableAnnouncement === true || enableAnnouncement === 'true' || enableAnnouncement === 1 || enableAnnouncement === '1' || enableAnnouncement === 'on');
