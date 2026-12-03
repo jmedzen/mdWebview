@@ -36,6 +36,14 @@ describe('卷終頁尾：設定與結構', () => {
   test('卷終兩側線：原 120px／22vw 加長 70%', () => {
     assert.match(read('style.css'), /\.rf-colophon::after \{[^}]*width: min\(calc\(var\(--rf-fs\) \* 12\.75\), 37\.4vw\)/);
   });
+  test('動作列：有「收藏」（＝書籤）、一列平分不折行、筆記數字是圖示角標', () => {
+    const app = read('app.js'); const css = read('style.css');
+    assert.match(app, /acts\.push\(\['fav', 'fav', '收藏'\]\)/);
+    assert.match(app, /if \(act === 'fav'\) \{[\s\S]{0,200}toggleBookmark\(fp,/);
+    assert.match(app, /function updateBookmarkButtonUI\(filePath\) \{\n    if \(filePath === state\.currentFile\) updateReaderFooterFav\(filePath\);/, '書籤從別處改變時，頁尾收藏也要跟著變');
+    assert.match(css, /\.rf-acts \{ display: flex; gap: 4px;/);
+    assert.match(css, /\.rf-act \{\n  flex: 1 1 0;/);
+  });
   test('頁尾在畫面上時，浮動「回到頂部」讓位', () => {
     assert.match(read('style.css'), /\.back-to-top\.visible\.footer-in-view \{[^}]*opacity: 0/);
   });
@@ -63,6 +71,7 @@ function stopServer(child) {
 }
 
 const DIR = '10-測試/某部';
+const HL_SEED = [{ id: 'hl-test-1', filePath: '10-測試/某部/講記01.md', line: 3, off: 0, q: '這是講記', pre: '', suf: '的內文', c: 'r', ts: 1 }];
 const VERSE = '願以此功德　普及於一切';
 function makeCorpus(md) {
   const d = path.join(md, DIR); fs.mkdirSync(d, { recursive: true });
@@ -100,9 +109,15 @@ describe('卷終頁尾：實際開經', () => {
     if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
   });
 
-  async function openAt(file, viewport = { width: 1280, height: 800 }, fontSize = 0) {
+  async function openAt(file, viewport = { width: 1280, height: 800 }, fontSize = 0, opts = {}) {
     const ctx = await browser.newContext({ viewport });
-    await ctx.addInitScript((fs) => { try { localStorage.setItem('mdWebview-tts-hint-seen', '1'); if (fs) localStorage.setItem('mdWebview-user-fontsize', String(fs)); } catch (_) {} }, fontSize);
+    await ctx.addInitScript(([fs, hl]) => {
+      try {
+        localStorage.setItem('mdWebview-tts-hint-seen', '1');
+        if (fs) localStorage.setItem('mdWebview-user-fontsize', String(fs));
+        if (hl && !localStorage.getItem('mdWebview-user-highlights')) localStorage.setItem('mdWebview-user-highlights', JSON.stringify(hl));
+      } catch (_) {}
+    }, [fontSize, opts.highlights || null]);
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(`${DIR}/${file}.md`)}`);
     await page.waitForSelector('#readerFooter:not([hidden]) .rf-colophon', { timeout: 20000 });
@@ -150,8 +165,10 @@ describe('卷終頁尾：實際開經', () => {
     test(`使用者字級：頁尾跟著內文放大縮小（${label}）`, { skip }, async (t) => {
       if (!browser) return t.skip('chromium 無法啟動');
       for (const fs of [12, 16, 24, 32]) {
-        const { ctx, page } = await openAt('講記01', vp, fs);
+        const { ctx, page } = await openAt('講記01', vp, fs, { highlights: HL_SEED });
         try {
+          // 五顆全出現：朗讀開（測試站預設沒開朗讀，直接加 class）＋有劃線（我的筆記）
+          await page.evaluate(() => document.body.classList.add('tts-enabled'));
           const m = await page.evaluate(() => {
             const px = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
             const line = document.querySelector('#readerFooter .rf-colophon');
@@ -162,7 +179,8 @@ describe('卷終頁尾：實際開經', () => {
               colophonH: line.getBoundingClientRect().height,
               btnClipped: [...document.querySelectorAll('#readerFooter .rf-btn span')].some(e => e.scrollWidth > e.clientWidth + 1),
               scrollW: document.documentElement.scrollWidth,
-              acts: [...document.querySelectorAll('#readerFooter .rf-act')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); const sp = e.querySelector('span').getBoundingClientRect(); return sp.width <= r.width + 1; })
+              acts: [...document.querySelectorAll('#readerFooter .rf-act')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); const sp = e.querySelector('span').getBoundingClientRect(); return sp.width <= r.width + 1; }),
+              actTops: [...document.querySelectorAll('#readerFooter .rf-act')].filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().top))
             };
           });
           assert.equal(m.body, fs, `內文應為 ${fs}px`);
@@ -176,10 +194,31 @@ describe('卷終頁尾：實際開經', () => {
           assert.equal(m.btnClipped, false, `上一篇／本部目錄不應被截字（${fs}px）`);
           assert.ok(m.scrollW <= vp.width, `不應橫向溢出（${m.scrollW}）`);
           assert.ok(m.acts.every(Boolean), `動作列文字不應超出按鈕（${fs}px）`);
+          assert.equal(m.actTops.length, 5, `五顆都要出現（${m.actTops.length}）`);
+          assert.equal(new Set(m.actTops).size, 1, `五顆要在同一列（${fs}px：${m.actTops.join(',')}）`);
         } finally { await ctx.close(); }
       }
     });
   }
+
+  test('收藏：頁尾按一下加入書籤、麵包屑「加書籤」同步變；再按取消', { skip }, async (t) => {
+    if (!browser) return t.skip('chromium 無法啟動');
+    const { ctx, page } = await openAt('講記02', { width: 390, height: 844 });
+    try {
+      const fav = '#readerFooter .rf-act[data-rf-act="fav"]';
+      assert.equal(await page.$eval(fav, e => e.textContent.trim() + '|' + e.getAttribute('aria-pressed')), '收藏|false');
+      await page.click(fav);
+      await page.waitForFunction((s) => document.querySelector(s).getAttribute('aria-pressed') === 'true', fav);
+      assert.equal(await page.$eval(fav, e => e.textContent.trim()), '已收藏');
+      assert.equal(await page.$eval('#bookmarkBtn', e => e.getAttribute('aria-pressed')), 'true', '麵包屑的加書籤也要變成已加');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mdWebview-user-bookmarks') || '[]').map(b => b.filePath));
+      assert.ok(saved.some(p => p.endsWith('講記02.md')), `書籤裡要有這篇：${saved}`);
+      // 從麵包屑取消，頁尾也跟著變回「收藏」
+      await page.click('#bookmarkBtn');
+      await page.waitForFunction((s) => document.querySelector(s).getAttribute('aria-pressed') === 'false', fav);
+      assert.equal(await page.$eval(fav, e => e.textContent.trim()), '收藏');
+    } finally { await ctx.close(); }
+  });
 
   test('總目錄：從第一篇讀起', { skip }, async (t) => {
     if (!browser) return t.skip('chromium 無法啟動');

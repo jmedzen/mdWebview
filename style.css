@@ -4165,9 +4165,11 @@ kbd {
 .rf-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rf-btn:hover:not([disabled]) { background: var(--hover-bg); }
 .rf-btn[disabled] { opacity: 0.4; cursor: default; }
-/* 動作列：一般一排；字級大到放不下時自動折成兩排（不橫向溢出、不截字） */
-.rf-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(4em, 100%), 1fr)); gap: 4px; margin-top: 12px; }
+/* 動作列：最多五顆（聽這篇、我的筆記、收藏、分享、回頂部），永遠一列平分；
+   字級大到一格放不下時，字在格內換行（不擠到下一列、不截字、不橫向溢出） */
+.rf-acts { display: flex; gap: 4px; margin-top: 12px; }
 .rf-act {
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -4184,8 +4186,25 @@ kbd {
   border-radius: 10px;
   cursor: pointer;
 }
-.rf-act span { white-space: nowrap; }
-.rf-act em { font-style: normal; font-weight: 600; color: var(--accent); }
+.rf-act span { line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.rf-act-ico { position: relative; display: flex; font-style: normal; }
+.rf-act-ico em {
+  position: absolute;
+  top: -0.5em;
+  left: calc(100% - 0.35em);
+  min-width: 1.5em;
+  padding: 0 0.35em;
+  border-radius: 0.75em;
+  font-style: normal;
+  font-size: 0.8em;
+  font-weight: 600;
+  line-height: 1.5em;
+  text-align: center;
+  color: var(--bg-primary);
+  background: var(--accent);
+}
+.rf-act.is-on { color: var(--accent); }
+.rf-act.is-on .rf-ico { fill: currentColor; }
 .rf-act:hover { background: var(--hover-bg); color: var(--text-primary); }
 body:not(.tts-enabled) .rf-act[data-rf-act="listen"] { display: none; }
 .rf-ico { width: calc(var(--rf-fs) * 1.25); height: calc(var(--rf-fs) * 1.25); flex: none; }
