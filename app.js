@@ -10758,6 +10758,7 @@
   }
 
   function updateBookmarkButtonUI(filePath) {
+    if (filePath === state.currentFile) updateReaderFooterFav(filePath);
     const btn = $('bookmarkBtn');
     const lbl = $('bookmarkLabel');
     if (!btn) return;
@@ -14739,7 +14740,8 @@
     share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v7h14v-7"/>',
     up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     folder: '<path d="M3 7h6l2 2h10v10H3z"/>',
-    dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/>'
+    dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/>',
+    fav: '<path d="M7 3.5h10v17l-5-4-5 4z"/>'
   };
   const rfIcon = (k) => `<svg class="rf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${RF_ICON[k]}</svg>`;
   const rfName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
@@ -14855,14 +14857,19 @@
     const acts = [];
     acts.push(['listen', 'play', '聽這篇']); // 朗讀沒開時由 CSS（body:not(.tts-enabled)）藏起
     const hlN = HL ? highlightsOf(filePath).length : 0;
-    if (hlN) acts.push(['notes', 'note', `我的筆記 <em>${hlN > 99 ? '99+' : hlN}</em>`]);
+    if (hlN) acts.push(['notes', 'note', '我的筆記', hlN > 99 ? '99+' : String(hlN)]);
+    // 收藏＝書籤（與麵包屑旁「加書籤」同一份資料、同步）；2026-12 頁尾新按鈕
+    acts.push(['fav', 'fav', '收藏']);
     acts.push(['share', 'share', '分享'], ['top', 'up', '回頂部']);
     html += `<div class="rf-acts">`
-      + acts.map(([a, i, l]) => `<button type="button" class="rf-act" data-rf-act="${a}">${rfIcon(i)}<span>${l}</span></button>`).join('')
+      // 一列五顆：數字改成圖示右上角的小圓點，字只剩兩到四個字，手機也排得下
+      + acts.map(([a, i, l, n]) => `<button type="button" class="rf-act" data-rf-act="${a}"${n ? ` aria-label="${l}（${n} 處）"` : ''}>`
+        + `<i class="rf-act-ico">${rfIcon(i)}${n ? `<em aria-hidden="true">${n}</em>` : ''}</i><span>${l}</span></button>`).join('')
       + `</div>`;
     el.innerHTML = html;
     el.hidden = false;
     if (wrapper) wrapper.classList.add('has-reader-footer');
+    updateReaderFooterFav(filePath);
   }
 
   /** 分享本篇：手機、平板用系統分享；桌機複製短連結。 */
@@ -14880,9 +14887,26 @@
     else showToast('❌ 複製失敗', 'error');
   }
 
+  /** 頁尾「收藏」的狀態跟著書籤：已收藏時圖示實心、字改「已收藏」。 */
+  function updateReaderFooterFav(filePath) {
+    const btn = document.querySelector('#readerFooter .rf-act[data-rf-act="fav"]');
+    if (!btn) return;
+    const on = !!filePath && (state.bookmarks || []).some(item => item.filePath === filePath);
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.title = on ? '取消收藏（從書籤移除）' : '收藏到書籤';
+    const sp = btn.querySelector('span');
+    if (sp) sp.textContent = on ? '已收藏' : '收藏';
+  }
+
   function readerFooterAction(act) {
     const fp = state.currentFile;
     if (!fp) return;
+    if (act === 'fav') {
+      const t = document.querySelector('#contentHeader .file-title, .content-header .file-title');
+      toggleBookmark(fp, (t && t.textContent.trim()) || rfName(fp));
+      return;
+    }
     const content = $('content');
     if (act === 'top') { if (content) content.scrollTo({ top: 0, behavior: smoothBehavior() }); return; }
     if (act === 'listen') { ttsSetStartMode('top'); ttsStartFromLine(1, false); return; }

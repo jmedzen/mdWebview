@@ -4055,9 +4055,12 @@ kbd {
 
 /* ── 卷終頁尾（app.js §17f）：讀到最後的接續。主行動只有「接著讀」，其餘降一級 ── */
 .reader-footer {
-  max-width: min(640px, 100%);
+  /* 字級跟著使用者的閱讀字級（--content-font-size，§13 applyFontSize）；以下一律用 em，16px 時與原設計一樣 */
+  --rf-fs: var(--content-font-size, 16px);
+  max-width: min(calc(var(--rf-fs) * 40), 100%);
   margin: 40px auto 0;
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif;
+  font-size: var(--rf-fs);
   color: var(--text-primary);
 }
 .reader-footer[hidden] { display: none; }
@@ -4069,15 +4072,18 @@ kbd {
   justify-content: center;
   gap: 14px;
   font-family: var(--cjk-serif), serif;
-  font-size: 16px;
+  font-size: 1em;
   letter-spacing: 0.5em;
   padding-left: 0.5em;
+  white-space: nowrap; /* 「卷終」不被兩側線擠成直排；窄時縮的是線 */
   color: var(--text-muted);
 }
 .rf-colophon::before,
 .rf-colophon::after {
   content: "";
-  width: min(120px, 22vw);
+  /* 2026-12-03 使用者要求加長 70%（原 120px／22vw）；字級放大時跟著變長，窄螢幕可縮 */
+  width: min(calc(var(--rf-fs) * 12.75), 37.4vw);
+  flex: 0 1 auto;
   height: 1px;
   background: var(--border);
 }
@@ -4085,7 +4091,7 @@ kbd {
   margin: 6px 0 0;
   text-align: center;
   font-family: var(--cjk-serif), serif;
-  font-size: 16px;
+  font-size: 1em;
   font-weight: 400;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -4094,7 +4100,7 @@ kbd {
   margin: 6px 0 0;
   text-align: center;
   font-family: var(--cjk-serif), serif;
-  font-size: 14px;
+  font-size: 0.875em;
   line-height: 1.9;
   color: var(--text-muted);
 }
@@ -4118,19 +4124,19 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 0.75em;
   color: var(--accent);
 }
 .rf-next-n {
   display: block;
   margin: 4px 0 2px;
   font-family: var(--cjk-serif), serif;
-  font-size: 19px;
+  font-size: 1.1875em;
   font-weight: 700;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.rf-next-s { display: block; font-size: 12px; color: var(--text-muted); }
+.rf-next-s { display: block; font-size: 0.75em; color: var(--text-muted); }
 .rf-end {
   margin: 22px 0 10px;
   padding: 14px 16px;
@@ -4138,17 +4144,18 @@ kbd {
   border: 1px solid var(--border);
   border-radius: 14px;
 }
-.rf-end p { margin: 0 0 10px; font-family: var(--cjk-serif), serif; font-size: 16px; }
-.rf-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.rf-end p { margin: 0 0 10px; font-family: var(--cjk-serif), serif; font-size: 1em; }
+/* 兩顆並排；字級大到並排會截字（手機 32px）時改成上下各一顆 */
+.rf-row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6.5em, 100%), 1fr)); gap: 10px; }
 .rf-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 46px;
+  min-height: max(46px, calc(var(--rf-fs) * 2.875));
   padding: 6px 10px;
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875em;
   color: var(--text-primary);
   background: none;
   border: 1px solid var(--border);
@@ -4158,6 +4165,8 @@ kbd {
 .rf-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rf-btn:hover:not([disabled]) { background: var(--hover-bg); }
 .rf-btn[disabled] { opacity: 0.4; cursor: default; }
+/* 動作列：最多五顆（聽這篇、我的筆記、收藏、分享、回頂部），永遠一列平分；
+   字級大到一格放不下時，字在格內換行（不擠到下一列、不截字、不橫向溢出） */
 .rf-acts { display: flex; gap: 4px; margin-top: 12px; }
 .rf-act {
   flex: 1 1 0;
@@ -4167,21 +4176,38 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  min-height: 58px;
+  min-height: max(58px, calc(var(--rf-fs) * 3.625));
   padding: 4px 2px;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75em;
   color: var(--text-secondary);
   background: none;
   border: 0;
   border-radius: 10px;
   cursor: pointer;
 }
-.rf-act span { white-space: nowrap; }
-.rf-act em { font-style: normal; font-weight: 600; color: var(--accent); }
+.rf-act span { line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.rf-act-ico { position: relative; display: flex; font-style: normal; }
+.rf-act-ico em {
+  position: absolute;
+  top: -0.5em;
+  left: calc(100% - 0.35em);
+  min-width: 1.5em;
+  padding: 0 0.35em;
+  border-radius: 0.75em;
+  font-style: normal;
+  font-size: 0.8em;
+  font-weight: 600;
+  line-height: 1.5em;
+  text-align: center;
+  color: var(--bg-primary);
+  background: var(--accent);
+}
+.rf-act.is-on { color: var(--accent); }
+.rf-act.is-on .rf-ico { fill: currentColor; }
 .rf-act:hover { background: var(--hover-bg); color: var(--text-primary); }
 body:not(.tts-enabled) .rf-act[data-rf-act="listen"] { display: none; }
-.rf-ico { width: 20px; height: 20px; flex: none; }
+.rf-ico { width: calc(var(--rf-fs) * 1.25); height: calc(var(--rf-fs) * 1.25); flex: none; }
 .reader-footer :is(.rf-next, .rf-btn, .rf-act):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* 頁尾在畫面上：浮動「回到頂部」讓位（頁尾已有回頂部），也不會壓到最後一行 */
 .back-to-top.visible.footer-in-view { opacity: 0; transform: translateY(20px); pointer-events: none; }
@@ -4191,7 +4217,7 @@ body.tts-active .reader-footer { padding-bottom: calc(var(--tts-bar-h) + 24px); 
 @media (max-width: 600px) {
   .reader-footer { margin-top: 32px; }
   .rf-next { padding: 12px 14px; }
-  .rf-next-n { font-size: 17px; }
+  .rf-next-n { font-size: 1.0625em; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rf-next { transition: none; }
