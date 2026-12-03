@@ -15575,9 +15575,14 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .hl-note-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hl-note-count { color: var(--text-muted); font-size: 0.82em; font-variant-numeric: tabular-nums; }
 .hl-note-count.near { color: var(--hl-r); font-weight: 600; }
+.hl-note-status { margin-left: auto; color: var(--text-muted); font-size: 0.82em; white-space: nowrap; }
+.hl-note-status:empty { display: none; }
 .hl-note-keys { margin-left: auto; color: var(--text-muted); font-size: 0.78em; }
+.hl-note-status:not(:empty) + .hl-note-keys { margin-left: 0; }
+.hl-note-status:not(:empty) + .hl-note-keys::before { content: "・"; }
 .hl-note-editor.sheet .hl-note-keys { display: none; }
-.hl-note-editor.sheet .hl-note-cancel { margin-left: auto; }
+.hl-note-editor.sheet .hl-note-save { margin-left: auto; }
+.hl-note-editor.sheet .hl-note-status:not(:empty) + .hl-note-keys + .hl-note-save { margin-left: 0; }
 .hl-note-foot button {
   min-height: 36px;
   padding: 6px 12px;
@@ -15595,7 +15600,7 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .hl-note-foot .hl-note-del[hidden] { display: none; }
 .hl-note-foot button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (hover: hover) {
-  .hl-note-foot .hl-note-cancel:hover, .hl-note-foot .hl-note-del:hover { background: var(--bg-secondary); }
+  .hl-note-foot .hl-note-del:hover { background: var(--bg-secondary); }
   .hl-note-foot .hl-note-save:hover { filter: brightness(1.08); }
 }
 

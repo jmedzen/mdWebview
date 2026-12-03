@@ -11357,6 +11357,7 @@
   const NOTE_MAX = HL ? HL.LIMITS.maxNote : 1000;
   const NOTE_TOTAL_MAX = HL ? HL.LIMITS.maxNotesTotal : 500000;
   const NOTE_TIP_DELAY_MS = 250;
+  const NOTE_AUTOSAVE_MS = 800;   // 打字停手多久自動儲存
   const noteUi = { el: null, id: null, mode: 'card', drafts: new Map(), tip: null, tipTimer: null, ro: null, layoutTimer: null, tocKey: '' };
 
   function hasNote(h) {
@@ -11391,7 +11392,8 @@
    * 存一則筆記（空字串＝刪除筆記）。回傳是否成功。
    * 合計字數超過上限時不存（縮短或刪除一律可以）。
    */
-  function saveHighlightNote(id, text) {
+  function saveHighlightNote(id, text, opts) {
+    const quiet = !!(opts && opts.quiet);
     const h = findHighlight(id);
     if (!h || !HL) return false;
     const n = HL.cleanNote(text);
@@ -11400,6 +11402,8 @@
     if (!n && !hasNote(h)) return true;
     const total = HL.notesTotal(state.highlights) - HL.noteLength(old) + HL.noteLength(n);
     if (HL.noteLength(n) > HL.noteLength(old) && total > NOTE_TOTAL_MAX) {
+      if (quiet && noteUi.capWarned === id) return false;
+      noteUi.capWarned = id;
       showToast(`筆記合計已達上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字，請先整理舊的筆記`, 'warning', 5000);
       return false;
     }
@@ -11412,7 +11416,12 @@
     renderNoteMarks();
     decorateNoteToc();
     notesChanged();
-    if (n && total > NOTE_TOTAL_MAX * 0.8) {
+    if (quiet) {
+      if (n && total > NOTE_TOTAL_MAX * 0.8 && noteUi.nearWarned !== id) {
+        noteUi.nearWarned = id;
+        showToast(`筆記合計已用 ${Math.round(total / NOTE_TOTAL_MAX * 100)}%（上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字）`, 'info', 4500);
+      }
+    } else if (n && total > NOTE_TOTAL_MAX * 0.8) {
       showToast(`已儲存筆記。筆記合計已用 ${Math.round(total / NOTE_TOTAL_MAX * 100)}%（上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字）`, 'info', 4500);
     } else {
       showToast(n ? '已儲存筆記' : '已刪除筆記', 'success');
@@ -11433,13 +11442,13 @@
       <div class="hl-note-grab" aria-hidden="true"></div>
       <div class="hl-note-head"><span class="hl-note-title" id="hlNoteTitle">筆記</span><span class="hl-note-where"></span></div>
       <div class="hl-note-quote"></div>
-      <textarea class="hl-note-text" id="hlNoteText" rows="4" placeholder="寫下這段的心得…（不寫可直接關閉，劃線會保留）" aria-label="筆記內容" aria-describedby="hlNoteCount"></textarea>
+      <textarea class="hl-note-text" id="hlNoteText" rows="4" placeholder="寫下這段的心得…（自動儲存；不寫直接關閉，劃線會保留）" aria-label="筆記內容" aria-describedby="hlNoteCount hlNoteStatus"></textarea>
       <div class="hl-note-foot">
-        <span class="hl-note-count" id="hlNoteCount"></span>
+        <span class="hl-note-count" id="hlNoteCount" title="每則筆記最多 ${NOTE_MAX.toLocaleString()} 字，超過的字不會輸入"></span>
         <button type="button" class="hl-note-del">刪除筆記</button>
-        <span class="hl-note-keys" aria-hidden="true">${mod}＋Enter 儲存・Esc 取消</span>
-        <button type="button" class="hl-note-cancel">取消</button>
-        <button type="button" class="hl-note-save">儲存</button>
+        <span class="hl-note-status" id="hlNoteStatus" role="status" aria-live="polite"></span>
+        <span class="hl-note-keys" aria-hidden="true">Esc 或 ${mod}＋Enter 關閉</span>
+        <button type="button" class="hl-note-save">完成</button>
       </div>`;
     document.body.appendChild(el);
     noteUi.el = el;
@@ -11455,33 +11464,41 @@
       }
       updateNoteCount();
       if (noteUi.id) noteUi.drafts.set(noteUi.id, ta.value);
+      // 打字中自動儲存：停手一下就存（不跳提示，框內顯示「已自動儲存」）
+      setNoteStatus('自動儲存中…');
+      clearTimeout(noteUi.saveTimer);
+      noteUi.saveTimer = setTimeout(() => flushNoteEditor(), NOTE_AUTOSAVE_MS);
     });
+    // 離開輸入框（點別處、切到別的 App）也存
+    ta.addEventListener('blur', () => flushNoteEditor());
     ta.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitNoteEditor(); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); closeNoteEditor(); }
     });
     el.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNoteEditor(false); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNoteEditor(); }
     });
-    el.querySelector('.hl-note-save').addEventListener('click', commitNoteEditor);
-    el.querySelector('.hl-note-cancel').addEventListener('click', () => closeNoteEditor(false));
+    el.querySelector('.hl-note-save').addEventListener('click', () => closeNoteEditor());
     el.querySelector('.hl-note-del').addEventListener('click', () => {
       const id = noteUi.id;
       if (!id) return;
       const h = findHighlight(id);
-      const before = h ? h.n : '';
-      if (saveHighlightNote(id, '')) {
-        closeNoteEditor(false);
-        if (before) {
-          showToast('已刪除筆記', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => saveHighlightNote(id, before) } });
-        }
+      const before = noteUi.openText || (h ? h.n : '') || '';
+      el.querySelector('.hl-note-text').value = '';
+      noteUi.drafts.delete(id);
+      closeNoteEditor({ silent: true });
+      if (before) {
+        showToast('已刪除筆記', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => saveHighlightNote(id, before) } });
       }
     });
-    // 點編輯框以外：收起，未存的字留著當草稿（下次打開同一處還在）
+    // 點編輯框以外：自動儲存並收起
     document.addEventListener('pointerdown', (e) => {
       if (!noteUi.id || el.hidden || el.contains(e.target)) return;
       if (e.target.closest && e.target.closest('.hl-note-mark, #selectionSharePopup')) return;
-      closeNoteEditor(true);
+      closeNoteEditor();
     }, true);
+    // 換頁、關分頁、App 切到背景：先存
+    window.addEventListener('pagehide', () => flushNoteEditor());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNoteEditor(); });
     const vv = window.visualViewport;
     if (vv) {
       const fit = () => { if (!el.hidden && noteUi.mode === 'sheet') placeNoteSheet(); };
@@ -11547,8 +11564,13 @@
     if (!canWriteNotes()) { askLoginForNotes(); return; }
     const h = findHighlight(id);
     if (!h) return;
+    // 正開著別處的筆記：先存好再換
+    if (noteUi.id && noteUi.id !== id) closeNoteEditor();
     const el = ensureNoteEditor();
     noteUi.id = id;
+    noteUi.openText = h.n || '';
+    noteUi.capWarned = null;
+    setNoteStatus('自動儲存');
     noteUi.mode = noteUseSheet() ? 'sheet' : 'card';
     el.className = `hl-note-editor ${noteUi.mode}`;
     el.setAttribute('data-color', h.c);
@@ -11569,31 +11591,72 @@
     a11yAnnounce(hasNote(h) ? '編輯筆記' : '寫筆記');
   }
 
-  function commitNoteEditor() {
-    const id = noteUi.id;
-    if (!id) return;
-    const ta = noteUi.el.querySelector('.hl-note-text');
-    if (saveHighlightNote(id, ta.value)) closeNoteEditor(false);
+  function setNoteStatus(text) {
+    const st = noteUi.el && noteUi.el.querySelector('.hl-note-status');
+    if (st && st.textContent !== text) st.textContent = text;
   }
 
-  /** 收起編輯框。keepDraft：未存的字留著（點外面收起）；否則丟掉（取消、Esc、已儲存）。 */
-  function closeNoteEditor(keepDraft) {
+  /**
+   * 自動儲存（打字停手、離開輸入框、換頁時）：存目前輸入框的字，不收起、不跳提示。
+   * 合計超過上限存不進去時，字留在草稿，提示一次。
+   */
+  function flushNoteEditor() {
+    clearTimeout(noteUi.saveTimer);
+    noteUi.saveTimer = 0;
+    const el = noteUi.el;
+    const id = noteUi.id;
+    if (!el || el.hidden || !id) return true;
+    const ta = el.querySelector('.hl-note-text');
+    const h = findHighlight(id);
+    if (!h) return true;
+    if (HL.cleanNote(ta.value) === (h.n || '').trim()) {
+      noteUi.drafts.delete(id);
+      if (h.n && noteUi.el.querySelector('.hl-note-status').textContent === '自動儲存中…') setNoteStatus('已自動儲存');
+      return true;
+    }
+    const ok = saveHighlightNote(id, ta.value, { quiet: true });
+    if (ok) {
+      noteUi.drafts.delete(id);
+      setNoteStatus(HL.cleanNote(ta.value) ? '已自動儲存' : '自動儲存');
+      el.querySelector('.hl-note-del').hidden = !hasNote(findHighlight(id));
+    } else {
+      noteUi.drafts.set(id, ta.value);
+      setNoteStatus('未儲存：筆記合計已達上限');
+    }
+    return ok;
+  }
+
+  /**
+   * 收起編輯框，一律先自動儲存（Esc、點別處、完成、⌘／Ctrl＋Enter 都一樣，2026-12-03 使用者指定：不再要讀者確認）。
+   * 清空內容＝刪除筆記（可復原）。opts.silent：不跳提示（刪除筆記鈕自己跳）。
+   */
+  function closeNoteEditor(opts) {
     const el = noteUi.el;
     if (!el || el.hidden) return;
     const id = noteUi.id;
+    const silent = !!(opts && opts.silent);
+    let saved = true;
+    let msg = '';
     if (id) {
+      const before = noteUi.openText || '';
+      saved = flushNoteEditor();
       const h = findHighlight(id);
-      const ta = el.querySelector('.hl-note-text');
-      const unchanged = !h || HL.cleanNote(ta.value) === (h.n || '').trim();
-      if (keepDraft && !unchanged) {
-        noteUi.drafts.set(id, ta.value);
-        showToast('筆記還沒儲存，下次打開會接著寫', 'info');
-      } else {
-        noteUi.drafts.delete(id);
+      const now = h && hasNote(h) ? h.n : '';
+      if (saved && now !== before) {
+        if (!now && before) msg = 'deleted';
+        else msg = 'saved';
+      }
+      if (saved && !silent && msg === 'deleted') {
+        showToast('已刪除筆記', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => saveHighlightNote(id, before) } });
+      } else if (saved && !silent && msg === 'saved') {
+        showToast('已自動儲存筆記', 'success');
+      } else if (!saved && !silent) {
+        showToast('筆記合計已達上限，這次的修改沒有存；字留著，下次打開會接著寫', 'warning', 5000);
       }
     }
     el.hidden = true;
     noteUi.id = null;
+    noteUi.openText = '';
   }
 
   // ── 頁邊記號：有筆記的劃線旁一個小圓點（在內文之外的一層，不改動經文 DOM）──
