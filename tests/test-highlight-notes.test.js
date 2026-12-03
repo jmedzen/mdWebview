@@ -253,4 +253,46 @@ describe('筆記：瀏覽器實測（單機版）', () => {
     assert.equal(await pp.evaluate(() => document.getElementById('notesPanelBtn').hidden), true);
     await phone.close();
   });
+  test('桌機點有筆記的劃線：色點和動作在同一列、不出現沒作用的朗讀鈕（網站開朗讀時）', async (t) => {
+    if (!browser) { t.skip('無法啟動 Chromium'); return; }
+    const now = Date.now();
+    const hl = [{ id: 'k1', filePath: FILE, line: 7, off: 0, q: '凡所有相', pre: '', suf: '，皆是', c: 'b', ts: now, n: 'okko', nAt: now }];
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await ctx.addInitScript((h) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('mdWebview-user-highlights', JSON.stringify(h)); } }, hl);
+    const page = await ctx.newPage();
+    await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.querySelector('#markdownBody') && document.querySelector('#markdownBody').textContent.includes('凡所有相'));
+    await page.evaluate(() => document.body.classList.add('tts-enabled'));
+    await page.waitForTimeout(400);
+    const pt = await page.evaluate(() => {
+      const w = document.createTreeWalker(document.getElementById('markdownBody'), NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = w.nextNode())) {
+        const k = n.textContent.indexOf('所有');
+        if (k >= 0) { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1); const a = r.getBoundingClientRect(); return { x: a.left + a.width / 2, y: a.top + a.height / 2 }; }
+      }
+      return null;
+    });
+    await page.mouse.click(pt.x, pt.y);
+    await page.waitForFunction(() => { const b = document.getElementById('selectionHlNoteBtn'); return b && b.offsetParent !== null; });
+    const m = await page.evaluate(() => {
+      const pp = document.getElementById('selectionSharePopup');
+      const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      const sw = pp.querySelector('.hl-swatches');
+      const acts = [...pp.querySelectorAll('.sel-actions button')].filter(e => e.offsetParent);
+      return {
+        read: !!document.getElementById('selectionReadBtn').offsetParent,
+        acts: acts.map(e => e.textContent.trim()),
+        sameRow: acts.every(e => Math.abs(mid(e) - mid(pp.querySelector('.sel-hl'))) < 12),
+        swatchRow: new Set([...sw.querySelectorAll('.hl-swatch')].map(e => Math.round(e.getBoundingClientRect().top))).size,
+        preview: !!pp.querySelector('.sel-hl-note').offsetParent
+      };
+    });
+    assert.equal(m.read, false, '點已劃線處沒有選字，朗讀鈕不顯示');
+    assert.deepEqual(m.acts, ['編輯筆記', '複製', '取消劃線']);
+    assert.equal(m.preview, true);
+    assert.equal(m.swatchRow, 1);
+    assert.equal(m.sameRow, true, '色點和動作在同一列');
+    await ctx.close();
+  });
 });
