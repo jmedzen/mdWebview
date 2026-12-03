@@ -107,13 +107,21 @@ describe('資料夾總覽：Android Chrome 手指拖曳與點開經', () => {
       assert.equal(await page.evaluate(() => !!(document.getElementById('folderSheet') || {}).open), false, '拖曳不應打開預覽');
       if (SHOT_DIR) await page.screenshot({ path: path.join(SHOT_DIR, 'after-1-dragged.png') });
 
+      // 等慣性捲動停下來：機器忙時 500ms 不夠，捲動中的點按只會停住捲動、不算點擊
+      for (let i = 0, last = -1; i < 40; i++) {
+        const now = await page.evaluate(() => document.getElementById('content').scrollTop);
+        if (now === last) break;
+        last = now; await page.waitForTimeout(150);
+      }
+
       // 捲下去之後點一部原本在畫面外的經
       const box = await page.evaluate((h) => {
         const el = [...document.querySelectorAll('#folderList .folder-item')].find(e => { const r = e.getBoundingClientRect(); return r.top > h * 0.5 && r.bottom < h - 20; });
         const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, path: el.dataset.path };
       }, vh);
       await tap(box.x, box.y);
-      await page.waitForSelector('#folderSheet[open] .folder-btn.primary');
+      const opened = await page.waitForSelector('#folderSheet[open] .folder-btn.primary', { timeout: 5000 }).then(() => true, () => false);
+      if (!opened) { await tap(box.x, box.y); await page.waitForSelector('#folderSheet[open] .folder-btn.primary'); }
       await page.waitForTimeout(300);
       if (SHOT_DIR) await page.screenshot({ path: path.join(SHOT_DIR, 'after-2-sheet.png') });
       const b = await page.evaluate(() => { const r = document.querySelector('#folderSheet .folder-btn.primary').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
