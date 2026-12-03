@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveTestMdRoot } = require('./helpers/md-root');
+const { hasAnyCorpus } = require('./helpers/corpus');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
@@ -82,7 +83,7 @@ function stopServer(child) {
 describe('手機首頁按鈕：iPhone 觸控實測', () => {
   const pw = loadPlaywright();
   const mdRoot = resolveTestMdRoot();
-  const hasCorpus = fs.existsSync(mdRoot) && fs.readdirSync(mdRoot).length > 0;
+  const hasCorpus = hasAnyCorpus(mdRoot); // md/ 只有 .gitkeep 也算空
   const skip = !pw ? '未安裝 playwright' : (!hasCorpus ? 'md/ 為空（先跑 tests/fixtures/make-test-corpus.js）' : false);
 
   let child = null;
@@ -150,14 +151,14 @@ describe('手機首頁按鈕：iPhone 觸控實測', () => {
     } finally { await h.ctx.close(); }
   });
 
-  test('點「瀏覽全部經目」打開側欄的檔案分頁', { skip }, async (t) => {
+  // 2026-12 資料夾總覽（#376）起，「瀏覽全部經目」改開最上層的資料夾總覽，不再打開側欄；
+  // 檔案樹還沒載入時才退回打開側欄的檔案分頁（openHomeBrowseSidebar）。
+  test('點「瀏覽全部經目」打開最上層資料夾總覽（側欄不開、不留遮罩）', { skip }, async (t) => {
     const h = await openHome(t); if (!h) return;
     try {
       await h.page.tap('#homeBrowse', { timeout: 5000 });
-      await h.page.waitForTimeout(300);
-      assert.deepEqual(await sidebarState(h.page), { sidebarOpen: true, backdrop: true });
-      const tab = await h.page.evaluate(() => document.querySelector('.sidebar-tab.active')?.dataset.tab);
-      assert.equal(tab, 'files');
+      await h.page.waitForSelector('#folderView:not([hidden])', { timeout: 5000 });
+      assert.deepEqual(await sidebarState(h.page), { sidebarOpen: false, backdrop: false });
     } finally { await h.ctx.close(); }
   });
 
@@ -199,8 +200,9 @@ describe('手機首頁按鈕：iPhone 觸控實測', () => {
   test('側欄開著時點首頁內容區（遮罩）仍會收起側欄', { skip }, async (t) => {
     const h = await openHome(t); if (!h) return;
     try {
-      await h.page.tap('#homeBrowse', { timeout: 5000 });
+      await h.page.tap('#sidebarToggle', { timeout: 5000 });
       await h.page.waitForTimeout(300);
+      assert.deepEqual(await sidebarState(h.page), { sidebarOpen: true, backdrop: true });
       const vp = h.page.viewportSize();
       await h.page.touchscreen.tap(vp.width - 20, vp.height / 2);
       await h.page.waitForTimeout(300);

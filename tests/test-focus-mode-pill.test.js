@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveTestMdRoot } = require('./helpers/md-root');
+const { hasAnyCorpus } = require('./helpers/corpus');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
@@ -87,7 +88,7 @@ function stopServer(child) {
 describe('專注模式 pill：瀏覽器實測', () => {
   const pw = loadPlaywright();
   const mdRoot = resolveTestMdRoot();
-  const hasCorpus = fs.existsSync(mdRoot) && fs.readdirSync(mdRoot).length > 0;
+  const hasCorpus = hasAnyCorpus(mdRoot); // md/ 只有 .gitkeep 也算空
   const skip = !pw ? '未安裝 playwright' : (!hasCorpus ? 'md/ 為空（先跑 tests/fixtures/make-test-corpus.js）' : false);
 
   let child = null;
@@ -127,6 +128,8 @@ describe('專注模式 pill：瀏覽器實測', () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', ...ctxOpts });
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+    // 專注模式在右上角使用者選單裡（2026-12 右上角整合）
+    await page.click('#userMenuBtn');
     await page.waitForSelector('#focusModeBtn', { state: 'visible' });
     await page.click('#focusModeBtn');
     await page.waitForSelector('#focusModeExit', { state: 'visible' });
@@ -134,7 +137,7 @@ describe('專注模式 pill：瀏覽器實測', () => {
   }
   const inFocus = (page) => page.evaluate(() => document.body.classList.contains('focus-mode'));
 
-  test('桌機：滑鼠點 pill 離開專注模式，焦點回到專注模式按鈕', { skip }, async (t) => {
+  test('桌機：滑鼠點 pill 離開專注模式，焦點回到使用者選單鈕', { skip }, async (t) => {
     const h = await enterFocus(t); if (!h) return;
     try {
       assert.equal(await inFocus(h.page), true);
@@ -153,7 +156,7 @@ describe('專注模式 pill：瀏覽器實測', () => {
         await h.page.focus('#focusModeExit');
         await h.page.keyboard.press(key === ' ' ? 'Space' : key);
         assert.equal(await inFocus(h.page), false, `按 ${key === ' ' ? 'Space' : key} 應離開`);
-        assert.equal(await h.page.evaluate(() => document.activeElement && document.activeElement.id), 'focusModeBtn');
+        assert.equal(await h.page.evaluate(() => document.activeElement && document.activeElement.id), 'userMenuBtn');
       } finally { await h.ctx.close(); }
     }
   });

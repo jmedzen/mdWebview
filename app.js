@@ -11357,6 +11357,7 @@
   const NOTE_MAX = HL ? HL.LIMITS.maxNote : 1000;
   const NOTE_TOTAL_MAX = HL ? HL.LIMITS.maxNotesTotal : 500000;
   const NOTE_TIP_DELAY_MS = 250;
+  const NOTE_AUTOSAVE_MS = 800;   // 打字停手多久自動儲存
   const noteUi = { el: null, id: null, mode: 'card', drafts: new Map(), tip: null, tipTimer: null, ro: null, layoutTimer: null, tocKey: '' };
 
   function hasNote(h) {
@@ -11391,7 +11392,8 @@
    * 存一則筆記（空字串＝刪除筆記）。回傳是否成功。
    * 合計字數超過上限時不存（縮短或刪除一律可以）。
    */
-  function saveHighlightNote(id, text) {
+  function saveHighlightNote(id, text, opts) {
+    const quiet = !!(opts && opts.quiet);
     const h = findHighlight(id);
     if (!h || !HL) return false;
     const n = HL.cleanNote(text);
@@ -11400,6 +11402,8 @@
     if (!n && !hasNote(h)) return true;
     const total = HL.notesTotal(state.highlights) - HL.noteLength(old) + HL.noteLength(n);
     if (HL.noteLength(n) > HL.noteLength(old) && total > NOTE_TOTAL_MAX) {
+      if (quiet && noteUi.capWarned === id) return false;
+      noteUi.capWarned = id;
       showToast(`筆記合計已達上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字，請先整理舊的筆記`, 'warning', 5000);
       return false;
     }
@@ -11412,7 +11416,12 @@
     renderNoteMarks();
     decorateNoteToc();
     notesChanged();
-    if (n && total > NOTE_TOTAL_MAX * 0.8) {
+    if (quiet) {
+      if (n && total > NOTE_TOTAL_MAX * 0.8 && noteUi.nearWarned !== id) {
+        noteUi.nearWarned = id;
+        showToast(`筆記合計已用 ${Math.round(total / NOTE_TOTAL_MAX * 100)}%（上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字）`, 'info', 4500);
+      }
+    } else if (n && total > NOTE_TOTAL_MAX * 0.8) {
       showToast(`已儲存筆記。筆記合計已用 ${Math.round(total / NOTE_TOTAL_MAX * 100)}%（上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字）`, 'info', 4500);
     } else {
       showToast(n ? '已儲存筆記' : '已刪除筆記', 'success');
@@ -11433,13 +11442,13 @@
       <div class="hl-note-grab" aria-hidden="true"></div>
       <div class="hl-note-head"><span class="hl-note-title" id="hlNoteTitle">筆記</span><span class="hl-note-where"></span></div>
       <div class="hl-note-quote"></div>
-      <textarea class="hl-note-text" id="hlNoteText" rows="4" placeholder="寫下這段的心得…（不寫可直接關閉，劃線會保留）" aria-label="筆記內容" aria-describedby="hlNoteCount"></textarea>
+      <textarea class="hl-note-text" id="hlNoteText" rows="4" placeholder="寫下這段的心得…（自動儲存；不寫直接關閉，劃線會保留）" aria-label="筆記內容" aria-describedby="hlNoteCount hlNoteStatus"></textarea>
       <div class="hl-note-foot">
-        <span class="hl-note-count" id="hlNoteCount"></span>
+        <span class="hl-note-count" id="hlNoteCount" title="每則筆記最多 ${NOTE_MAX.toLocaleString()} 字，超過的字不會輸入"></span>
         <button type="button" class="hl-note-del">刪除筆記</button>
-        <span class="hl-note-keys" aria-hidden="true">${mod}＋Enter 儲存・Esc 取消</span>
-        <button type="button" class="hl-note-cancel">取消</button>
-        <button type="button" class="hl-note-save">儲存</button>
+        <span class="hl-note-status" id="hlNoteStatus" role="status" aria-live="polite"></span>
+        <span class="hl-note-keys" aria-hidden="true">Esc 或 ${mod}＋Enter 關閉</span>
+        <button type="button" class="hl-note-save">完成</button>
       </div>`;
     document.body.appendChild(el);
     noteUi.el = el;
@@ -11455,33 +11464,41 @@
       }
       updateNoteCount();
       if (noteUi.id) noteUi.drafts.set(noteUi.id, ta.value);
+      // 打字中自動儲存：停手一下就存（不跳提示，框內顯示「已自動儲存」）
+      setNoteStatus('自動儲存中…');
+      clearTimeout(noteUi.saveTimer);
+      noteUi.saveTimer = setTimeout(() => flushNoteEditor(), NOTE_AUTOSAVE_MS);
     });
+    // 離開輸入框（點別處、切到別的 App）也存
+    ta.addEventListener('blur', () => flushNoteEditor());
     ta.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitNoteEditor(); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); closeNoteEditor(); }
     });
     el.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNoteEditor(false); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNoteEditor(); }
     });
-    el.querySelector('.hl-note-save').addEventListener('click', commitNoteEditor);
-    el.querySelector('.hl-note-cancel').addEventListener('click', () => closeNoteEditor(false));
+    el.querySelector('.hl-note-save').addEventListener('click', () => closeNoteEditor());
     el.querySelector('.hl-note-del').addEventListener('click', () => {
       const id = noteUi.id;
       if (!id) return;
       const h = findHighlight(id);
-      const before = h ? h.n : '';
-      if (saveHighlightNote(id, '')) {
-        closeNoteEditor(false);
-        if (before) {
-          showToast('已刪除筆記', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => saveHighlightNote(id, before) } });
-        }
+      const before = noteUi.openText || (h ? h.n : '') || '';
+      el.querySelector('.hl-note-text').value = '';
+      noteUi.drafts.delete(id);
+      closeNoteEditor({ silent: true });
+      if (before) {
+        showToast('已刪除筆記', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => saveHighlightNote(id, before) } });
       }
     });
-    // 點編輯框以外：收起，未存的字留著當草稿（下次打開同一處還在）
+    // 點編輯框以外：自動儲存並收起
     document.addEventListener('pointerdown', (e) => {
       if (!noteUi.id || el.hidden || el.contains(e.target)) return;
       if (e.target.closest && e.target.closest('.hl-note-mark, #selectionSharePopup')) return;
-      closeNoteEditor(true);
+      closeNoteEditor();
     }, true);
+    // 換頁、關分頁、App 切到背景：先存
+    window.addEventListener('pagehide', () => flushNoteEditor());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNoteEditor(); });
     const vv = window.visualViewport;
     if (vv) {
       const fit = () => { if (!el.hidden && noteUi.mode === 'sheet') placeNoteSheet(); };
@@ -11547,8 +11564,13 @@
     if (!canWriteNotes()) { askLoginForNotes(); return; }
     const h = findHighlight(id);
     if (!h) return;
+    // 正開著別處的筆記：先存好再換
+    if (noteUi.id && noteUi.id !== id) closeNoteEditor();
     const el = ensureNoteEditor();
     noteUi.id = id;
+    noteUi.openText = h.n || '';
+    noteUi.capWarned = null;
+    setNoteStatus('自動儲存');
     noteUi.mode = noteUseSheet() ? 'sheet' : 'card';
     el.className = `hl-note-editor ${noteUi.mode}`;
     el.setAttribute('data-color', h.c);
@@ -11569,31 +11591,72 @@
     a11yAnnounce(hasNote(h) ? '編輯筆記' : '寫筆記');
   }
 
-  function commitNoteEditor() {
-    const id = noteUi.id;
-    if (!id) return;
-    const ta = noteUi.el.querySelector('.hl-note-text');
-    if (saveHighlightNote(id, ta.value)) closeNoteEditor(false);
+  function setNoteStatus(text) {
+    const st = noteUi.el && noteUi.el.querySelector('.hl-note-status');
+    if (st && st.textContent !== text) st.textContent = text;
   }
 
-  /** 收起編輯框。keepDraft：未存的字留著（點外面收起）；否則丟掉（取消、Esc、已儲存）。 */
-  function closeNoteEditor(keepDraft) {
+  /**
+   * 自動儲存（打字停手、離開輸入框、換頁時）：存目前輸入框的字，不收起、不跳提示。
+   * 合計超過上限存不進去時，字留在草稿，提示一次。
+   */
+  function flushNoteEditor() {
+    clearTimeout(noteUi.saveTimer);
+    noteUi.saveTimer = 0;
+    const el = noteUi.el;
+    const id = noteUi.id;
+    if (!el || el.hidden || !id) return true;
+    const ta = el.querySelector('.hl-note-text');
+    const h = findHighlight(id);
+    if (!h) return true;
+    if (HL.cleanNote(ta.value) === (h.n || '').trim()) {
+      noteUi.drafts.delete(id);
+      if (h.n && noteUi.el.querySelector('.hl-note-status').textContent === '自動儲存中…') setNoteStatus('已自動儲存');
+      return true;
+    }
+    const ok = saveHighlightNote(id, ta.value, { quiet: true });
+    if (ok) {
+      noteUi.drafts.delete(id);
+      setNoteStatus(HL.cleanNote(ta.value) ? '已自動儲存' : '自動儲存');
+      el.querySelector('.hl-note-del').hidden = !hasNote(findHighlight(id));
+    } else {
+      noteUi.drafts.set(id, ta.value);
+      setNoteStatus('未儲存：筆記合計已達上限');
+    }
+    return ok;
+  }
+
+  /**
+   * 收起編輯框，一律先自動儲存（Esc、點別處、完成、⌘／Ctrl＋Enter 都一樣，2026-12-03 使用者指定：不再要讀者確認）。
+   * 清空內容＝刪除筆記（可復原）。opts.silent：不跳提示（刪除筆記鈕自己跳）。
+   */
+  function closeNoteEditor(opts) {
     const el = noteUi.el;
     if (!el || el.hidden) return;
     const id = noteUi.id;
+    const silent = !!(opts && opts.silent);
+    let saved = true;
+    let msg = '';
     if (id) {
+      const before = noteUi.openText || '';
+      saved = flushNoteEditor();
       const h = findHighlight(id);
-      const ta = el.querySelector('.hl-note-text');
-      const unchanged = !h || HL.cleanNote(ta.value) === (h.n || '').trim();
-      if (keepDraft && !unchanged) {
-        noteUi.drafts.set(id, ta.value);
-        showToast('筆記還沒儲存，下次打開會接著寫', 'info');
-      } else {
-        noteUi.drafts.delete(id);
+      const now = h && hasNote(h) ? h.n : '';
+      if (saved && now !== before) {
+        if (!now && before) msg = 'deleted';
+        else msg = 'saved';
+      }
+      if (saved && !silent && msg === 'deleted') {
+        showToast('已刪除筆記', 'success', TOAST_ACTION_MIN_MS, { action: { label: '復原', onClick: () => saveHighlightNote(id, before) } });
+      } else if (saved && !silent && msg === 'saved') {
+        showToast('已自動儲存筆記', 'success');
+      } else if (!saved && !silent) {
+        showToast('筆記合計已達上限，這次的修改沒有存；字留著，下次打開會接著寫', 'warning', 5000);
       }
     }
     el.hidden = true;
     noteUi.id = null;
+    noteUi.openText = '';
   }
 
   // ── 頁邊記號：有筆記的劃線旁一個小圓點（在內文之外的一層，不改動經文 DOM）──
@@ -11796,7 +11859,10 @@
 
   // ── 本篇筆記側欄（第二期，方案 B）：寬螢幕（桌機、iPad 橫向）右側列出本篇所有劃線與筆記 ──
   // 依經文順序；點卡片跳到那處劃線；捲動經文時目前讀到的那一張亮起。手機與直向平板不顯示（用書庫抽屜）。
-  const notesPanel = { open: false, wantOpen: false, q: '', onlyNotes: false, raf: 0, scrollRaf: 0, here: null, key: '' };
+  // 2026-12：右上角整合，書籤與歷程也併進這個側欄（三個分頁：notes／bookmarks／recent），同一顆按鈕。
+  const notesPanel = { open: false, wantOpen: false, tab: 'notes', q: '', onlyNotes: false, raf: 0, scrollRaf: 0, here: null, key: '' };
+  const SIDE_TABS = ['notes', 'bookmarks', 'recent'];
+  try { const t = localStorage.getItem('mdw-side-tab-v1'); if (SIDE_TABS.includes(t)) notesPanel.tab = t; } catch (_) { /* 私密模式 */ }
 
   /** 夠寬才有側欄：和筆記小卡同一個判斷（手機、直向平板用下方編輯框）。 */
   function notesPanelAllowed() {
@@ -11816,17 +11882,95 @@
 
   function syncNotesPanelBtn() {
     const btn = $('notesPanelBtn');
-    const ok = !!(HL && state.currentFile && notesPanelAllowed());
+    // 寬螢幕一律有側欄鈕（書籤、歷程不必開著經文）；本篇筆記分頁沒開經文時顯示提示
+    const ok = !!HL && notesPanelAllowed();
+    placeLibraryBody(ok);
+    // 書籤與歷程在寬螢幕改由側欄進入，選單不重複列；手機、直向平板仍從選單開抽屜
+    const libBtn = $('userMenuLibraryBtn');
+    if (libBtn) libBtn.hidden = ok;
+    const n = ok && state.currentFile ? highlightsOf(state.currentFile).filter(hasNote).length : 0;
     if (btn) {
       btn.hidden = !ok;
       btn.classList.toggle('active', ok && notesPanel.open);
       btn.setAttribute('aria-expanded', ok && notesPanel.open ? 'true' : 'false');
-      const n = ok ? highlightsOf(state.currentFile).filter(hasNote).length : 0;
       const badge = btn.querySelector('.notes-btn-count');
       if (badge) { badge.textContent = n ? String(n > 99 ? '99+' : n) : ''; badge.hidden = !n; }
     }
+    syncSidePanelCounts(n);
     if (!ok && notesPanel.open) toggleNotesPanel(false, true);
-    else if (ok && !notesPanel.open && notesPanel.wantOpen && !state.dictSidebarOpen) toggleNotesPanel(true, true);
+    else if (ok && notesPanel.open && notesPanel.tab === 'notes') renderNotesPanel();
+    else if (ok && !notesPanel.open && notesPanel.wantOpen && state.currentFile && !state.dictSidebarOpen) toggleNotesPanel(true, true);
+  }
+
+  function syncSidePanelCounts(noteN) {
+    const set = (id, v) => { const el = $(id); if (el) el.textContent = v ? String(v) : ''; };
+    set('spCountNotes', noteN);
+    set('spCountBookmarks', (state.bookmarks || []).length);
+    set('spCountRecent', (state.recentFiles || []).length);
+  }
+
+  // 書籤與歷程的內容（篩選、繼續閱讀、列表、清除）只有一份 DOM：寬螢幕搬進側欄，窄螢幕搬回抽屜。
+  // 元素連同事件一起搬，renderLibrary() 不必知道自己在哪裡。
+  let libraryBodyNodes = null;
+  let libraryBodyInPanel = false;
+  function placeLibraryBody(inPanel) {
+    const drawer = $('libraryDrawer');
+    const pane = $('notesPanelLib');
+    if (!drawer || !pane || inPanel === libraryBodyInPanel) return;
+    if (!libraryBodyNodes) {
+      libraryBodyNodes = [drawer.querySelector('.library-tools'), $('libraryResumeBtn'), $('librarySyncStatus'), $('libraryList'), drawer.querySelector('.library-foot')].filter(Boolean);
+    }
+    if (inPanel && isLibraryDrawerOpen()) closeLibrary(false);
+    const host = inPanel ? pane : drawer;
+    for (const el of libraryBodyNodes) host.appendChild(el);
+    const list = $('libraryList');
+    if (list) {
+      if (inPanel) list.removeAttribute('role');
+      else list.setAttribute('role', 'tabpanel');
+    }
+    libraryBodyInPanel = inPanel;
+  }
+
+  /** 切換側欄分頁；focusTab：鍵盤操作時把焦點留在分頁上。 */
+  function setSidePanelTab(tab, focusTab) {
+    if (!SIDE_TABS.includes(tab)) return;
+    notesPanel.tab = tab;
+    try { localStorage.setItem('mdw-side-tab-v1', tab); } catch (_) { /* 私密模式 */ }
+    if (tab !== 'notes' && libraryUi.tab !== tab) { libraryUi.tab = tab; saveLibraryPrefs(); }
+    renderSidePanel();
+    if (focusTab) {
+      const t = $(tab === 'notes' ? 'spTabNotes' : tab === 'bookmarks' ? 'spTabBookmarks' : 'spTabRecent');
+      if (t) t.focus();
+    }
+  }
+
+  function renderSidePanel() {
+    const tab = notesPanel.tab;
+    for (const [id, t] of [['spTabNotes', 'notes'], ['spTabBookmarks', 'bookmarks'], ['spTabRecent', 'recent']]) {
+      const el = $(id);
+      if (!el) continue;
+      el.setAttribute('aria-selected', tab === t ? 'true' : 'false');
+      el.tabIndex = tab === t ? 0 : -1;
+    }
+    const notesPane = $('notesPanelNotes');
+    const libPane = $('notesPanelLib');
+    if (notesPane) notesPane.hidden = tab !== 'notes';
+    if (libPane) {
+      libPane.hidden = tab === 'notes';
+      libPane.setAttribute('aria-labelledby', tab === 'recent' ? 'spTabRecent' : 'spTabBookmarks');
+    }
+    if (!notesPanel.open) return;
+    if (tab === 'notes') { notesPanel.key = ''; renderNotesPanel(); }
+    else {
+      if (libraryUi.tab !== tab) libraryUi.tab = tab;
+      renderLibrary();
+    }
+  }
+
+  /** 從別處（選單、「查看找不到原處的劃線」）直接打開側欄某一頁。 */
+  function openSidePanel(tab) {
+    if (tab) setSidePanelTab(tab);
+    toggleNotesPanel(true);
   }
 
   /** auto：版面或換篇自動開關，不改讀者的偏好。 */
@@ -11834,7 +11978,7 @@
     const panel = $('notesPanel');
     if (!panel) return;
     const want = typeof force === 'boolean' ? force : !notesPanel.open;
-    const open = want && !!state.currentFile && notesPanelAllowed();
+    const open = want && notesPanelAllowed();
     notesPanel.open = open;
     panel.classList.toggle('collapsed', !open);
     panel.setAttribute('aria-hidden', open ? 'false' : 'true');
@@ -11847,8 +11991,7 @@
         left.classList.add('collapsed');
         state.sidebarCollapsed = true;
       }
-      notesPanel.key = '';
-      renderNotesPanel();
+      renderSidePanel();
     }
     if (!auto) {
       notesPanel.wantOpen = open;
@@ -11874,7 +12017,7 @@
 
   function renderNotesPanel() {
     const panel = $('notesPanel');
-    if (!panel || !notesPanel.open) return;
+    if (!panel || !notesPanel.open || notesPanel.tab !== 'notes') return;
     const fp = state.currentFile;
     const all = fp ? highlightsOf(fp) : [];
     const q = notesPanel.q.trim().toLowerCase();
@@ -11885,6 +12028,10 @@
     if (key === notesPanel.key) { syncNotesPanelHere(); return; }
     notesPanel.key = key;
     const box = $('notesPanelList');
+    if (!fp) {
+      box.innerHTML = '<div class="np-empty">開啟一篇經文後，這裡會列出本篇的劃線與筆記。<br>書籤與閱讀歷程在上方分頁。</div>';
+      return;
+    }
     if (!all.length) {
       box.innerHTML = '<div class="np-empty">這一篇還沒有劃線。<br>選字後點色點即可劃線，點已劃線處可寫筆記。</div>';
       return;
@@ -11966,7 +12113,30 @@
     const btn = $('notesPanelBtn');
     if (!panel || !btn || !HL) return;
     btn.addEventListener('click', () => toggleNotesPanel());
-    $('notesPanelClose').addEventListener('click', () => toggleNotesPanel(false));
+    $('notesPanelClose').addEventListener('click', () => { toggleNotesPanel(false); btn.focus({ preventScroll: true }); });
+    // 分頁：點選或左右方向鍵切換（WAI-ARIA tabs）
+    $$('[data-sp-tab]', panel).forEach(t => {
+      t.addEventListener('click', () => setSidePanelTab(t.getAttribute('data-sp-tab')));
+      t.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        e.preventDefault();
+        const i = SIDE_TABS.indexOf(notesPanel.tab);
+        const j = e.key === 'Home' ? 0 : e.key === 'End' ? SIDE_TABS.length - 1
+          : (i + (e.key === 'ArrowRight' ? 1 : SIDE_TABS.length - 1)) % SIDE_TABS.length;
+        setSidePanelTab(SIDE_TABS[j], true);
+      });
+    });
+    // Alt N：開關側欄（輸入框裡不攔）
+    document.addEventListener('keydown', (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyN') return;
+      if (btn.hidden || isTtsTypingTarget(e.target)) return;
+      e.preventDefault();
+      toggleNotesPanel();
+      if (notesPanel.open) {
+        const t = panel.querySelector('[role="tab"][aria-selected="true"]');
+        if (t) t.focus({ preventScroll: true });
+      } else btn.focus({ preventScroll: true });
+    });
     const input = $('notesPanelSearch');
     input.addEventListener('input', () => { notesPanel.q = input.value; renderNotesPanel(); });
     const only = $('notesPanelOnly');
@@ -14778,7 +14948,7 @@
       </div>` : ''}
       ${d.items.length ? shown.map(c => {
         const items = d.items.filter(i => i.cat === c.id);
-        return `<section class="listen-cat" aria-labelledby="listenCat-${escHtml(c.id)}"><h2 id="listenCat-${escHtml(c.id)}">${escHtml(c.name)}${c.note ? `<small>${escHtml(c.note)}</small>` : ''}</h2>
+        return `<section class="listen-cat" aria-labelledby="listenCat-${escHtml(c.id)}"><h2 id="listenCat-${escHtml(c.id)}"><span class="listen-cat-name">${escHtml(c.name)}</span>${c.note ? `<small>${escHtml(c.note)}</small>` : ''}</h2>
           <ul class="listen-list">${items.map(i => listenItemHtml(i, all)).join('')}</ul></section>`;
       }).join('') : '<p class="listen-empty">目錄還是空的。管理員可以在後台「聽經目錄」加入經典。</p>'}
     </div>`;
@@ -16490,8 +16660,9 @@
       const exitFocusMode = ({ restoreFocus = false } = {}) => {
         if (!document.body.classList.contains('focus-mode')) return;
         document.body.classList.remove('focus-mode');
+        // 專注模式鈕在選單裡（收起時看不到），焦點回到選單鈕
         if (restoreFocus && document.activeElement === $('focusModeExit')) {
-          try { focusModeBtn.focus({ preventScroll: true }); } catch (_) {}
+          try { ($('userMenuBtn') || focusModeBtn).focus({ preventScroll: true }); } catch (_) {}
         }
       };
       // 手機寬度隱藏按鈕（見 style.css）。若在桌機進入專注模式後視窗縮到手機寬度
@@ -16501,10 +16672,20 @@
         if (focusModeNarrowMq.matches) exitFocusMode();
       };
       focusModeNarrowMq.addEventListener('change', exitFocusModeIfNarrow);
-      focusModeBtn.addEventListener('click', () => {
+      const enterFocusMode = () => {
         if (focusModeNarrowMq.matches) return;
+        closeUserMenu();
         document.body.classList.add('focus-mode');
         focusModeBtn.blur();
+      };
+      focusModeBtn.addEventListener('click', (e) => { e.preventDefault(); enterFocusMode(); });
+      // Alt Z：進入／離開專注模式（輸入框裡不攔）
+      document.addEventListener('keydown', (e) => {
+        if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyZ') return;
+        if (focusModeNarrowMq.matches || isTtsTypingTarget(e.target)) return;
+        e.preventDefault();
+        if (document.body.classList.contains('focus-mode')) exitFocusMode();
+        else enterFocusMode();
       });
       // 右上角的 pill 是真正的 <button>：滑鼠點、觸控點、Enter／空白鍵都能離開
       const focusModeExit = $('focusModeExit');
@@ -22930,9 +23111,14 @@
     storage.setJson(STORAGE_KEYS.LIBRARY_PREFS, { tab: libraryUi.tab, sort: libraryUi.sort, collapsed: libraryUi.collapsed, hlOpen: libraryUi.hlOpen });
   }
 
-  function isLibraryOpen() {
+  function isLibraryDrawerOpen() {
     const d = $('libraryDrawer');
     return !!d && d.classList.contains('open');
+  }
+
+  /** 書籤或歷程正顯示在畫面上（抽屜，或寬螢幕側欄的書籤／歷程分頁）。 */
+  function isLibraryOpen() {
+    return isLibraryDrawerOpen() || (libraryBodyInPanel && notesPanel.open && notesPanel.tab !== 'notes');
   }
 
   function updateLibraryCount() {
@@ -23008,6 +23194,8 @@
     const isBm = libraryUi.tab === 'bookmarks';
     $('libraryCountBookmarks').textContent = bookmarks.length;
     $('libraryCountRecent').textContent = recent.length;
+    if ($('spCountBookmarks')) $('spCountBookmarks').textContent = bookmarks.length || '';
+    if ($('spCountRecent')) $('spCountRecent').textContent = recent.length || '';
     for (const [id, on] of [['libraryTabBookmarks', isBm], ['libraryTabRecent', !isBm]]) {
       const t = $(id);
       t.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -23118,6 +23306,12 @@
   }
 
   function openLibrary(tab) {
+    // 寬螢幕：書籤與歷程在右側欄
+    if (libraryBodyInPanel && notesPanelAllowed()) {
+      openSidePanel(tab || libraryUi.tab || 'bookmarks');
+      if (!isMobileBrowser()) setTimeout(() => { const f = $('libraryFilter'); if (f) f.focus({ preventScroll: true }); }, 30);
+      return;
+    }
     const drawer = $('libraryDrawer');
     const scrim = $('libraryScrim');
     if (!drawer) return;

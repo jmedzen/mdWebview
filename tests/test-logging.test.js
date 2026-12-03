@@ -595,22 +595,33 @@ describe('F13 — 持久化日誌寫入失敗不得遞迴自我記錄', () => {
     const stderrWrites = [];
     const origStderrWrite = process.stderr.write;
 
-    // 讓每一次 appendFile 都非同步失敗，模擬 LOG_DIR 被刪除／無權限。
-    fs.appendFile = (file, data, cb) => {
+    // 只算這次探針和它的失敗回報造成的寫入。整套一起跑時，前面測試（例如上面的登入端對端）
+    // 排隊中的日誌批次可能剛好在這 250ms 內才輪到 appendFile，過去會被算進來，讓次數變成 2
+    // 而偶發失敗。無關的批次照常交給真正的 appendFile；探針與任何提到這個模擬錯誤的寫入才計數並失敗。
+    const PROBE = 'regression probe F13';
+    const related = (data) => /regression probe F13|ENOENT|simulated|persistent log/.test(String(data));
+    fs.appendFile = (file, data, ...rest) => {
+      const cb = rest[rest.length - 1];
+      if (!related(data)) return origAppend.call(fs, file, data, ...rest);
       appendCalls++;
       if (typeof cb === 'function') {
         setImmediate(() => cb(Object.assign(new Error('ENOENT: simulated'), { code: 'ENOENT' })));
       }
       return undefined;
     };
-    process.stderr.write = (chunk, ...rest) => { stderrWrites.push(String(chunk)); return true; };
+    process.stderr.write = (chunk, ...rest) => {
+      const text = String(chunk);
+      if (!related(text)) return origStderrWrite.call(process.stderr, chunk, ...rest);
+      stderrWrites.push(text);
+      return true;
+    };
 
     try {
       analytics.appendToPersistentLog({
         timestamp: new Date().toISOString(),
         level: 'ERROR',
         tag: 'LogPruner',
-        message: 'regression probe',
+        message: PROBE,
         ip: '127.0.0.1'
       });
       // 留給可能的遞迴足夠時間展開；若修正失效，這裡會暴增到成千上萬次。
