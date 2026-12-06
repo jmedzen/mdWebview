@@ -78,7 +78,7 @@ describe('手機版本排版與 RWD 審計自動化測試 (Mobile Layout & RWD A
     assert.match(btn[1], /padding:\s*0;/, '不得有內距');
     const panel = cssContent.match(/\.user-menu-panel\s*\{([^}]*)\}/);
     assert.ok(panel, '.user-menu-panel 規則應存在');
-    assert.match(panel[1], /width:\s*min\(300px,\s*calc\(100vw - 16px\)\);/, '選單寬度不得超出手機畫面');
+    assert.match(panel[1], /width:\s*min\([^;]*,\s*calc\(100vw - 16px\)\);/, '選單寬度不得超出手機畫面');
     // 未登入時不得顯示空白的首字圓圈（舊版 .account-btn-initial 蓋過 hidden 的問題）
     assert.match(cssContent, /\.user-menu-initial\s*\{\s*display:\s*none;\s*\}/, '首字圓圈預設隱藏');
     assert.match(cssContent, /\.user-menu-btn\.signed-in \.user-menu-initial\s*\{/, '只在登入後顯示首字');

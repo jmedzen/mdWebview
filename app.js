@@ -19181,6 +19181,7 @@
       if (!res.ok) return;
       const data = await res.json();
       renderHardwareDashboard(data);
+      loadLoadStats(!hwLoad.lastChartAt);
     } catch (err) {
       console.error('Failed to load hardware stats:', err);
       showToast('❌ 硬體狀態載入失敗', 'error');
@@ -19435,6 +19436,155 @@
     }
   }
 
+  // ── 網站需求熱度（/api/admin/load）──────────────────────────
+  // 每分鐘請求數、尖峰、回應時間 p50/p95、錯誤率、同時處理中、CPU、主執行緒延遲、朗讀排隊。
+  // 硬體頁每次自動更新都刷新上方數字；圖表最多 30 秒重畫一次，免得游標提示一直被洗掉。
+  const hwLoad = { range: '1d', lastChartAt: 0, busy: false, bound: false };
+  const LOAD_CAT_NAMES = [
+    ['page', '頁面', 'accent'], ['read', '閱讀經文', 'cyan'], ['search', '搜尋／辭典', 'violet'],
+    ['tts', '朗讀', 'success'], ['share', '分享圖', 'amber'], ['static', '靜態檔', 'muted']
+  ];
+
+  function fmtMs(ms) {
+    const n = Number(ms) || 0;
+    if (n >= 5000) return '> 5 秒';
+    return n >= 1000 ? `${(n / 1000).toFixed(1)} 秒` : `${n} ms`;
+  }
+
+  /** 熱度判讀：先看撐不撐得住（延遲、錯誤、CPU），再看忙不忙。 */
+  function loadVerdict(live) {
+    const p95 = Number(live.p95Ms5m) || 0;
+    const lag = Number(live.lagMs) || 0;
+    const cpu = Number(live.cpuPct) || 0;
+    const err = Number(live.errorRatePct5m) || 0;
+    if (p95 >= 2500 || lag >= 200 || cpu >= 85 || err >= 2) return ['danger', '吃緊'];
+    if (p95 >= 1000 || lag >= 100 || cpu >= 60 || err >= 0.5) return ['warning', '忙碌'];
+    if (Math.max(Number(live.rpmLastMinute) || 0, Number(live.rpmCurrent) || 0) < 5) return ['idle', '清閒'];
+    return ['ok', '順暢'];
+  }
+
+  function loadPointLabel(key, range) {
+    if (range === '1h') {
+      const d = new Date(Number(key));
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+    return shareSlotLabel(key);
+  }
+
+  function renderLoadLive(live) {
+    const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+    set('hwLoadRpm', `${(live.rpmLastMinute || 0).toLocaleString()} 次`);
+    set('hwLoadRpmNote', `這一分鐘已 ${(live.rpmCurrent || 0).toLocaleString()} 次`);
+    set('hwLoadPeak1h', `${(live.peakRpm1h || 0).toLocaleString()} 次/分`);
+    set('hwLoadPeak24h', `24 小時尖峰 ${(live.peakRpm24h || 0).toLocaleString()} 次/分`);
+    set('hwLoadInflight', `${live.inflight || 0}`);
+    set('hwLoadP95', live.requests5m ? fmtMs(live.p95Ms5m) : '--');
+    set('hwLoadP50', live.requests5m ? `中位數 ${fmtMs(live.p50Ms5m)}，最近 5 分鐘` : '最近 5 分鐘沒有請求');
+    set('hwLoadErr', live.requests5m ? `${Number(live.errorRatePct5m || 0).toFixed(1)}%` : '--');
+    set('hwLoadCpu', live.cpuPct === null || live.cpuPct === undefined ? '--' : `${live.cpuPct}%`);
+    set('hwLoadLag', live.lagMs === null || live.lagMs === undefined ? '主執行緒延遲：一分鐘後才有' : `主執行緒延遲 ${live.lagMs} ms`);
+    set('hwLoadTts', live.ttsQueue === null || live.ttsQueue === undefined ? '--' : `${live.ttsQueue}`);
+    const v = $('hwLoadVerdict');
+    if (v) {
+      const [cls, text] = loadVerdict(live);
+      v.hidden = false;
+      v.className = `load-verdict is-${cls}`;
+      v.textContent = text;
+      v.title = '依最近 5 分鐘回應時間、錯誤率、CPU 與主執行緒延遲判讀';
+    }
+  }
+
+  function renderLoadCharts(data) {
+    const range = data.range;
+    const pts = Array.isArray(data.points) ? data.points : [];
+    const labels = pts.map(p => (range === '1h' ? loadPointLabel(p.key, range) : String(p.key)));
+    const axisLabels = pts.map(p => loadPointLabel(p.key, range));
+    const zeroText = '這段期間還沒有請求紀錄';
+    const title = $('hwLoadChartTitle');
+    if (title) title.textContent = range === '1h' ? '每分鐘請求數' : (range === '1d' ? '每小時：平均與尖峰每分鐘請求數' : '每天：平均與尖峰每分鐘請求數');
+    const since = data.live && data.live.trackingSince ? new Date(data.live.trackingSince) : null;
+    const emptyText = since ? `從 ${since.toLocaleString()} 開始記錄` : zeroText;
+    const extra = (i) => {
+      const p = pts[i];
+      if (!p) return [];
+      const rows = [['請求總數', p.requests.toLocaleString()]];
+      if (p.bots) rows.push(['其中爬蟲', p.bots.toLocaleString()]);
+      rows.push(['同時處理中最多', String(p.inflightMax)]);
+      if (p.errors5xx) rows.push(['伺服器錯誤', `${p.errors5xx}（${p.errorRatePct}%）`]);
+      if (p.rateLimited) rows.push(['限速擋下', String(p.rateLimited)]);
+      if (p.cpuMaxPct) rows.push(['CPU 最高', `${p.cpuMaxPct}%`]);
+      if (p.lagMaxMs) rows.push(['主執行緒延遲最高', `${p.lagMaxMs} ms`]);
+      if (p.ttsQueueMax) rows.push(['朗讀排隊最多', String(p.ttsQueueMax)]);
+      return rows;
+    };
+    const rpmSeries = range === '1h'
+      ? [{ name: '每分鐘請求', tone: 'accent', type: 'bar', values: pts.map(p => p.requests) }]
+      : [
+          { name: '尖峰（最忙的一分鐘）', tone: 'amber', values: pts.map(p => p.peakRpm) },
+          { name: '平均每分鐘', tone: 'accent', area: true, values: pts.map(p => p.avgRpm) }
+        ];
+    renderInteractiveChart($('hwLoadChart'), {
+      ariaLabel: '每分鐘請求數', labels, axisLabels, zeroText, emptyText, height: 220,
+      series: rpmSeries, tooltipExtra: extra
+    });
+    renderInteractiveChart($('hwLoadMixChart'), {
+      ariaLabel: '請求類別', labels, axisLabels, zeroText, emptyText, height: 200, stacked: true,
+      series: LOAD_CAT_NAMES.map(([k, name, tone]) => ({
+        name, tone, type: 'bar', values: pts.map(p => (p.categories && p.categories[k]) || 0)
+      }))
+    });
+    renderInteractiveChart($('hwLoadLatencyChart'), {
+      ariaLabel: '回應時間', labels, axisLabels, zeroText, emptyText, height: 200,
+      series: [
+        { name: 'p95（最慢的 5%）', tone: 'amber', area: true, values: pts.map(p => (p.requests ? p.p95Ms : 0)) },
+        { name: '中位數', tone: 'cyan', dashed: true, values: pts.map(p => (p.requests ? p.p50Ms : 0)) }
+      ],
+      tooltipExtra: (i) => {
+        const p = pts[i];
+        return p && p.requests ? [['平均', `${p.avgMs} ms`], ['伺服器錯誤率', `${p.errorRatePct}%`]] : [];
+      }
+    });
+  }
+
+  async function loadLoadStats(force) {
+    if (hwLoad.busy) return;
+    hwLoad.busy = true;
+    try {
+      const res = await fetch(`/api/admin/load?range=${encodeURIComponent(hwLoad.range)}&tz=${encodeURIComponent(getEffectiveTimezone())}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.range !== hwLoad.range) return;
+      renderLoadLive(data.live || {});
+      const now = Date.now();
+      if (force || now - hwLoad.lastChartAt > 30000) {
+        hwLoad.lastChartAt = now;
+        renderLoadCharts(data);
+      }
+    } catch (err) {
+      console.error('Failed to load request-rate stats:', err);
+    } finally {
+      hwLoad.busy = false;
+    }
+  }
+
+  function setupHardwareLoadCard() {
+    const nav = $('hwLoadRangeNav');
+    if (!nav || hwLoad.bound) return;
+    hwLoad.bound = true;
+    nav.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-range]');
+      if (!btn || btn.dataset.range === hwLoad.range) return;
+      hwLoad.range = btn.dataset.range;
+      nav.querySelectorAll('[data-range]').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      hwLoad.busy = false;
+      loadLoadStats(true);
+    });
+  }
+
   function setupHardwareIndexRebuild() {
     const rebuildBtn = $('hwRebuildIndexBtn');
     if (!rebuildBtn || rebuildBtn.dataset.bound) return;
@@ -19606,9 +19756,10 @@
     setupHardwareIndexRebuild();
     setupHardwareDictIndexRebuild();
     setupHardwareClearCache();
+    setupHardwareLoadCard();
 
     if (refreshBtn) {
-      refreshBtn.onclick = () => loadHardwareStats();
+      refreshBtn.onclick = () => { hwLoad.lastChartAt = 0; loadHardwareStats(); };
     }
 
     if (select) {
