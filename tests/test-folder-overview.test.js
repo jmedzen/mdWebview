@@ -4,7 +4,7 @@
  *   2. 檔名拆編號與經名
  *   3. 預覽摘要：譯者優先、卷數、標題行號含 frontmatter
  *   4. 資料夾短碼 /D<14 碼> 反查
- *   5. 前端契約：app.js 的 folderIndexName／folderParseName 與 lib 逐字相同；檔案樹 🗂️ 總覽鈕
+ *   5. 前端契約：app.js 的 folderIndexName／folderParseName 與 lib 逐字相同；檔案樹 SVG 總覽鈕
  *   6. 伺服器：/D 轉址、/?dir= 的 og 標籤、/api/file-brief 擋路徑穿越
  */
 const { test, describe, after } = require('node:test');
@@ -104,15 +104,16 @@ describe('前端契約', () => {
   test('folderParseName 與 parseName 逐字相同', () => {
     assert.equal(fnSrc(APP, 'folderParseName'), fnSrc(LIB, 'parseName'));
   });
-  test('檔案樹資料夾列是 🗂️ 總覽鈕（保留 title／aria-label），不是檔案數', () => {
-    assert.match(APP, /class="tree-overview-btn"[^>]*title="總覽"[^>]*aria-label="打開「\$\{escHtml\(node\.name\)\}」資料夾總覽"><span class="tree-overview-emoji" aria-hidden="true">🗂️<\/span><\/button>/);
+  test('檔案樹資料夾列是 SVG 總覽鈕（保留 title／aria-label），不是檔案數或 emoji', () => {
+    assert.match(APP, /class="tree-overview-btn"[^>]*title="總覽"[^>]*aria-label="打開「\$\{escHtml\(node\.name\)\}」資料夾總覽"><svg class="tree-overview-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor"[^>]*aria-hidden="true" focusable="false">[^`]*?<\/svg><\/button>/);
+    assert.doesNotMatch(APP, /tree-overview-emoji|🗂️<\/span>/, 'emoji 已換成 SVG');
     assert.doesNotMatch(APP, />總覽 ›<\/button>/, '舊的「總覽 ›」文字不應再出現');
     // 點擊範圍：::after 往外擴，觸控約 44px
     const CSS = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
     assert.match(CSS, /\.tree-overview-btn::after \{ content: ""; position: absolute; inset: -12px -6px; \}/);
     assert.doesNotMatch(APP, /class="tree-file-count"/);
   });
-  test('🗂️ 總覽鈕平常跟側欄分頁同配色（淡字透明底），滑過／聚焦才是強調色底', () => {
+  test('總覽鈕平常跟側欄分頁同配色（淡字透明底），滑過／聚焦才是強調色底', () => {
     const CSS = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
     const rest = CSS.match(/\n\.tree-overview-btn \{([^}]*)\}/);
     assert.ok(rest, '找不到 .tree-overview-btn 規則');
