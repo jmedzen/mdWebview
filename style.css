@@ -16175,3 +16175,16 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .mm-note[hidden] { display: none; }
 .mm-note::before { content: '✎ '; color: var(--hl-r); }
 .mm-vert .mm-note-n { writing-mode: horizontal-tb; }
+
+/* 手機、直向平板：書籤抽屜第一個分頁「本篇筆記」（內容由 app.js placeNotesBody 從右側欄搬來） */
+.library-notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.library-drawer.is-notes > .library-tools,
+.library-drawer.is-notes > .library-resume,
+.library-drawer.is-notes > .library-sync-status,
+.library-drawer.is-notes > .library-list,
+.library-drawer.is-notes > .library-foot { display: none !important; }
+.library-notes .np-tools { padding: 10px 12px; }
+.library-notes .np-sub { padding: 6px 14px 0; }
+.library-notes .np-body { padding: 10px 12px 24px; }
+.library-tab small:empty { display: none; }
+@media (max-width: 380px) { .library-drawer .library-tab { padding-left: 10px; padding-right: 10px; } }
