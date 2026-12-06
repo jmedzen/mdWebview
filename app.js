@@ -172,13 +172,17 @@
   const DESKTOP_WIDTH_PRESETS = [
     { id: 'cpl32', chars: 32, label: '窄', legacy: '680px' },
     { id: 'cpl40', chars: 40, label: '標準', legacy: '800px' },
-    { id: 'cpl50', chars: 50, label: '寬', legacy: '1000px' },
-    { id: 'cpl64', chars: 64, label: '特寬', legacy: '1000px' },
+    { id: 'cpl48', chars: 48, label: '寬', legacy: '1000px' },
+    { id: 'cpl58', chars: 58, label: '特寬', legacy: '1000px' },
     { id: 'full', chars: 0, label: '全寬', legacy: '100%' }
   ];
   const DESKTOP_WIDTH_DEFAULT = 'cpl40';
   // 舊版桌面 px 段位 → 新段位（依原本的窄/中/寬順序對應）
-  const LEGACY_DESKTOP_WIDTH_MAP = { '680px': 'cpl32', '800px': 'cpl40', '1000px': 'cpl50', '100%': 'full' };
+  // 2026-12：寬 50→48、特寬 64→58 字，已存的舊段位 id 對應到新段位
+  const LEGACY_DESKTOP_WIDTH_MAP = {
+    '680px': 'cpl32', '800px': 'cpl40', '1000px': 'cpl48', '100%': 'full',
+    cpl50: 'cpl48', cpl64: 'cpl58'
+  };
 
   /**
    * 將任何桌面寬度值（新段位 id、舊版 px / 百分比）正規化為段位 id。
@@ -369,7 +373,7 @@
    * @property {string}       hlStyle           - 劃線樣式 ('line' 底線｜'fill' 整字高亮)
    * @property {string}       lineHeight        - 行高倍數字串 ('1.6'|'1.8'|'2.0')
    * @property {string}       maxWidth          - 閱讀區最大寬度：手機為 CSS 百分比 ('85%'…'100%')；
-   *                                               桌面為每行字數段位 id ('cpl32'|'cpl40'|'cpl50'|'cpl64'|'full')
+   *                                               桌面為每行字數段位 id ('cpl32'|'cpl40'|'cpl48'|'cpl58'|'full')
    * @property {boolean}      autoReadProgress  - 是否自動記錄與恢復閱讀進度
    * @property {boolean}      autoS2T           - 搜尋時是否簡繁字形一併比對（預設 false；瀏覽器語言為
    *   簡體中文且使用者從未設定過時，首次造訪會自動開啟並寫入 localStorage）
@@ -10028,7 +10032,7 @@
     if (desc) {
       desc.textContent = isMobile
         ? '控制閱讀內文最佳寬度'
-        : '以每行字數計算，調整字級時字數不變：窄 32、標準 40、寬 50、特寬 64 字';
+        : '以每行字數計算，調整字級時字數不變：窄 32、標準 40、寬 48、特寬 58 字';
     }
 
     $$('.segment-btn', group).forEach(btn => {
