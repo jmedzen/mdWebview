@@ -123,7 +123,7 @@ describe('空狀態與查無結果', () => {
     const fn = extractFn('searchStartHtml');
     assert.match(fn, /最近搜尋/);
     assert.match(fn, /data-state-act="search-term"/);
-    assert.match(APP, /rememberSearchQuery\(query\);\n\s*renderSearchResults\(data\);/);
+    assert.match(APP, /rememberSearchQuery\(query\);\n\s*if \(toPage\) openSearchView\(data, \{ folder: scopeVal \}\);\n\s*else renderSearchResults\(data\);/);
   });
   test('全文搜尋查無結果給下一步（寬鬆、全部資料夾、經名、辭典、搜短一點）', () => {
     const fn = extractFn('searchNoResultsHtml');
