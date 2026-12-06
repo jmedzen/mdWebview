@@ -248,42 +248,43 @@ body {
 
 /* ── Theme 4: 禪風 Zen ─────────────────────────────────────── */
 [data-theme="zen"] {
-  --bg-primary: #f5f0e8;
-  --bg-secondary: #ece5d8;
-  --bg-tertiary: #e0d6c4;
-  --bg-elevated: #d4c9b6;
-  --text-primary: #3a3226;
-  --text-secondary: #5a4e3e;
-  --text-muted: #8a7e6e;
-  --accent: #7a6548;
-  --accent-dim: rgba(122, 101, 72, 0.1);
-  --accent-hover: #5c4a32;
-  --border: #d4c9b6;
-  --border-subtle: #e0d6c4;
-  --sidebar-bg: rgba(236, 229, 216, 0.94);
+  /* 2026-12-06 B 版：字加深、紙提亮減黃、線淡一階、連結墨青＋h3 苔綠（報告 /mnt/project-files/zen-theme/） */
+  --bg-primary: #f7f3ec;
+  --bg-secondary: #efe9de;
+  --bg-tertiary: #e4dccd;
+  --bg-elevated: #d8cebc;
+  --text-primary: #2a241b;
+  --text-secondary: #4a4033;
+  --text-muted: #6e6354;
+  --accent: #6e5638;
+  --accent-dim: rgba(110, 86, 56, 0.1);
+  --accent-hover: #4e3a24;
+  --border: #e4dccd;
+  --border-subtle: #ece6db;
+  --sidebar-bg: rgba(239, 233, 222, 0.94);
   --sidebar-blur: 16px;
   --hover-bg: rgba(139, 115, 85, 0.1);
   --active-bg: rgba(139, 115, 85, 0.12);
-  --scrollbar-track: #ece5d8;
-  --scrollbar-thumb: #d4c9b6;
-  --scrollbar-thumb-hover: #c4b8a4;
+  --scrollbar-track: #efe9de;
+  --scrollbar-thumb: #d8cebc;
+  --scrollbar-thumb-hover: #6e6354;
   --search-highlight: rgba(163, 130, 82, 0.25);
   --search-active: rgba(163, 130, 82, 0.5);
-  --heading-color: #5c4a32;
-  --h2-color: #6d5a42;
-  --h3-color: #7a6548;
+  --heading-color: #4e3a24;
+  --h2-color: #5e4a33;
+  --h3-color: #5f6a3c;
   --bold-color: #8c531b;
-  --link-color: #6d5a42;
+  --link-color: #2f6070;
   --code-bg: rgba(224, 214, 196, 0.6);
-  --blockquote-border: #7a6548;
-  --blockquote-bg: rgba(122, 101, 72, 0.05);
+  --blockquote-border: #6e5638;
+  --blockquote-bg: rgba(110, 86, 56, 0.05);
   --table-header-bg: rgba(212, 201, 182, 0.5);
-  --table-stripe: rgba(236, 229, 216, 0.5);
+  --table-stripe: rgba(239, 233, 222, 0.5);
   --shadow-color: rgba(90, 78, 62, 0.1);
-  --header-bg: #ece5d8;
-  --input-bg: #e0d6c4;
-  --badge-bg: #d4c9b6;
-  --loading-bg: rgba(245, 240, 232, 0.85);
+  --header-bg: #efe9de;
+  --input-bg: #ece6db;
+  --badge-bg: #e4dccd;
+  --loading-bg: rgba(247, 243, 236, 0.85);
   /* 成功／錯誤訊息：文字一律用 --text-primary，這兩色只上在邊框、圖示與短字 */
   --success: #3d6b26;
   --success-bg: rgba(76, 122, 52, 0.12);
@@ -11970,7 +11971,7 @@ html[data-display-script="hans"] {
 .user-menu-theme[data-value="moon"] .swatch { background: linear-gradient(135deg, #f2f5fa 50%, #3a55a0 50%); }
 .user-menu-theme[data-value="bamboo"] .swatch { background: linear-gradient(135deg, #f2f4ec 50%, #4a6a2c 50%); }
 .user-menu-theme[data-value="solarized"] .swatch { background: linear-gradient(135deg, #1a1f1a 50%, #b6ca7e 50%); }
-.user-menu-theme[data-value="zen"] .swatch { background: linear-gradient(135deg, #f5f0e8 50%, #7a6548 50%); }
+.user-menu-theme[data-value="zen"] .swatch { background: linear-gradient(135deg, #f7f3ec 50%, #6e5638 50%); }
 .user-menu-theme[data-value="gruvbox"] .swatch { background: linear-gradient(135deg, #282828 50%, #fe8019 50%); }
 @media (hover: hover) {
   .user-menu-theme:hover .swatch {
@@ -14258,7 +14259,7 @@ body.has-kepan #markdownBody { padding-bottom: 88px; }
   --tts-accent-text: #7a5236;
   --tts-accent-bg: rgba(122, 82, 54, 0.14);
   --tts-padded-bg: rgba(122, 82, 54, 0.07);
-  --tts-on-accent: #f5f0e8;
+  --tts-on-accent: #f7f3ec;
 }
 [data-theme="obsidian-light"] { /* 霧灰・黛藍 */
   --tts-accent: #3b5b84;
