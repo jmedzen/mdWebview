@@ -309,30 +309,34 @@ describe('數據分析所有圖表共用同一套畫風與互動', () => {
   });
 });
 
-describe('朗讀統計 — 每單位時間收聽時間圖', () => {
-  const LISTEN_SRC = extractFunction(APP_JS, 'renderTtsListenChart');
+describe('朗讀統計 — 次數、人數與收聽時間合成一張圖', () => {
+  const TREND_SRC = extractFunction(APP_JS, 'renderTtsAnalyticsTrend');
   const TREND_TTS_SRC = extractFunction(APP_JS, 'ttsAnalyticsTrend');
   const LOAD_SRC = extractFunction(APP_JS, 'loadTtsAnalytics');
 
-  test('收聽時間圖外框跟著朗讀趨勢圖，載入後畫出', () => {
-    assert.match(TREND_TTS_SRC, /id="analyticsTtsListenChart"/);
-    assert.match(TREND_TTS_SRC, /每小時）收聽時間/);
-    assert.match(TREND_TTS_SRC, /'每日收聽時間'/);
-    assert.match(LOAD_SRC, /renderTtsListenChart\(d\)/);
+  test('只剩一張圖，標題含收聽時間', () => {
+    assert.doesNotMatch(APP_JS, /analyticsTtsListenChart|renderTtsListenChart/);
+    assert.equal((TREND_TTS_SRC.match(/class="analytics-share-chart"/g) || []).length, 1);
+    assert.match(TREND_TTS_SRC, /每小時）朗讀次數、收聽人數與收聽時間/);
+    assert.match(TREND_TTS_SRC, /'每日朗讀次數、收聽人數與收聽時間'/);
+    assert.match(LOAD_SRC, /renderTtsAnalyticsTrend\(d\)/);
     assert.match(LOAD_SRC, /平均每小時收聽時間/);
     assert.match(LOAD_SRC, /平均每日收聽時間/);
   });
 
-  test('用 listenMs 畫長條，3 小時以上換成小時，提示框顯示可讀時長', () => {
-    assert.match(LISTEN_SRC, /r\.listenMs/);
-    assert.match(LISTEN_SRC, /3 \* 3600000/);
-    assert.match(LISTEN_SRC, /type: 'bar'/);
-    assert.match(LISTEN_SRC, /format: \(v\) => fmtTtsListen\(v \* div\)/);
-    assert.match(LISTEN_SRC, /yFormat:/);
+  test('收聽時間用右軸，3 小時以上換成小時，提示框顯示可讀時長', () => {
+    assert.match(TREND_SRC, /r\.listenMs/);
+    assert.match(TREND_SRC, /axis: 'right'/);
+    assert.match(TREND_SRC, /3 \* 3600000/);
+    assert.match(TREND_SRC, /format: \(v\) => fmtListen\(v \* div\)/);
+    assert.match(TREND_SRC, /y2Format:/);
   });
 
-  test('共用圖表支援 series.format 與 opts.yFormat', () => {
+  test('共用圖表支援 series.format、opts.yFormat 與右軸', () => {
     assert.match(CHART_SRC, /typeof s\.format === 'function'/);
     assert.match(CHART_SRC, /typeof opts\.yFormat === 'function'/);
+    assert.match(CHART_SRC, /typeof opts\.y2Format === 'function'/);
+    assert.match(CHART_SRC, /ichart-axis-right/);
+    assert.match(cssRuleBlock('.trend-axis-label.ichart-axis-right'), /fill:\s*currentColor/);
   });
 });
