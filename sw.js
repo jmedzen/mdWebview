@@ -353,17 +353,25 @@ async function ttsRangeResponse(cached, rangeHeader) {
 async function handleTtsAudio(event, req, url) {
   const key = url.pathname; // 不含查詢字串與 Range：一個 sha 一筆
   const rangeHeader = req.headers.get('range');
-  let cache = null;
+  // ?r=：管理員剛重新生成這一句（同一個 sha 換了新檔）。不用快取裡的舊檔，向伺服器重抓並蓋掉兩份快取
+  const fresh = url.searchParams.has('r');
+  let cache = null; let offlineHas = false;
   try {
     cache = await caches.open(TTS_CACHE);
     // 先找「下載以離線收聽」的快取（mdwebview-tts-offline-v1，不會被自動清理），再找一般播放留下的
-    const cached = (await caches.open(TTS_OFFLINE_CACHE).then(c => c.match(key)).catch(() => null)) || await cache.match(key);
+    const offline = await caches.open(TTS_OFFLINE_CACHE).then(c => c.match(key)).catch(() => null);
+    offlineHas = !!offline;
+    const cached = fresh ? null : (offline || await cache.match(key));
     if (cached) return ttsRangeResponse(cached, rangeHeader);
   } catch (_) { /* Cache Storage 不可用：直接走網路 */ }
   // 快取沒有：向伺服器要完整的檔（不帶 Range），存起來再依原請求回應
   try {
-    const full = await fetch(key, { credentials: 'same-origin' });
+    const full = await fetch(key, fresh ? { credentials: 'same-origin', cache: 'reload' } : { credentials: 'same-origin' });
     if (full.status !== 200 || !/^audio\//i.test(full.headers.get('Content-Type') || '')) return full;
+    if (fresh && offlineHas) {
+      const off = full.clone();
+      event.waitUntil(caches.open(TTS_OFFLINE_CACHE).then(c => c.put(key, off)).catch(() => {}));
+    }
     if (cache) {
       const copy = full.clone();
       // 清理要列出所有鍵，幾千筆時不便宜：大約每 50 次寫入才做一次

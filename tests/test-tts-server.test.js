@@ -935,6 +935,88 @@ fs.writeFileSync(get('--write-media'), b);
     });
   });
 
+  describe('管理員重新生成這一句（/api/admin/tts/regen）', () => {
+    let admin; let reader;
+    before(() => { admin = session('tok-regen-admin', 'admin'); reader = session('tok-regen-user', 'user'); });
+    const regen = (body, h) => post('/api/admin/tts/regen', Object.assign({ path: P, voice: 'v1' }, body), h);
+
+    test('只有管理員可以用：未登入、一般讀者都回 401，也不會送到 audio.cpp', async () => {
+      assert.equal((await regen({ i: 2 })).status, 401);
+      assert.equal((await regen({ i: 2 }, reader)).status, 401);
+      assert.equal(fake.speech.length, 0);
+    });
+
+    test('換一個隨機 seed 重新生成，同一個 sha 換成新檔；釘選保留；網址帶 ?r= 避開瀏覽器快取', async () => {
+      const first = await speak([2]);
+      const sha = first.json.items[0].sha;
+      store.addFlags([sha], store.FLAG_PIN);
+      const old = store.get(sha);
+      fs.writeFileSync(old.file, Buffer.concat([fs.readFileSync(old.file).subarray(0, 44), Buffer.alloc(16)])); // 標記舊檔，好認出被換掉
+      const r = await regen({ i: 2 }, admin);
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.equal(r.json.sha, sha, '同一句、同一音色：快取鍵不變，讀者之後聽到的就是新版');
+      assert.match(r.json.url, new RegExp(`^/api/tts/audio/${sha}\\?r=[0-9a-f]+$`));
+      assert.equal(r.json.replaced, true); assert.equal(r.json.pinned, true);
+      assert.equal(fake.speech.length, 2);
+      assert.notEqual(fake.speech[1].seed, 1234, '重新生成要換 seed，否則 drama3 會念出一模一樣的版本');
+      assert.equal(fake.speech[1].input, fake.speech[0].input);
+      const now = store.get(sha);
+      assert.ok(now.flags & store.FLAG_PIN, '釘選的句子重新生成後仍是釘選');
+      assert.ok(fs.statSync(now.file).size > 100, '舊檔已換成新生成的檔');
+      const audio = await request(r.json.url);
+      assert.equal(audio.status, 200);
+      assert.equal(audio.body.length, fs.statSync(now.file).size);
+      const again = await speak([2]);
+      assert.equal(again.json.items[0].state, 'ready');
+      assert.equal(fake.speech.length, 2, '之後照常命中快取，不再生成');
+    });
+
+    test('快取裡還沒有的句子也能直接生成', async () => {
+      const r = await regen({ i: 3 }, admin);
+      assert.equal(r.status, 200);
+      assert.equal(r.json.replaced, false);
+      assert.ok(store.get(r.json.sha));
+    });
+
+    test('audio.cpp 失敗或連不上：回清楚的錯誤，原本的音檔不動', async () => {
+      const sha = (await speak([2])).json.items[0].sha;
+      const size = fs.statSync(store.get(sha).file).size;
+      fake.mode = '500';
+      const r = await regen({ i: 2 }, admin);
+      assert.equal(r.status, 502);
+      assert.match(r.json.error, /原本的音檔沒有動/);
+      assert.ok(store.get(sha) && fs.statSync(store.get(sha).file).size === size);
+      fake.mode = 'ok';
+      assert.equal((await regen({ i: 2 }, admin)).status, 200, '剛失敗過也能馬上再試（不受 30 秒失敗記憶擋）');
+      config.settings.tts = Object.assign(baseSettings(), { baseUrl: 'http://127.0.0.1:1' });
+      const down = await regen({ i: 2 }, admin);
+      assert.equal(down.status, 503);
+      assert.equal(down.json.code, 'TTS_UNAVAILABLE');
+      assert.ok(store.get(sha));
+    });
+
+    test('這一句正在生成時回 409；不朗讀、超出範圍、缺參數回 400', async () => {
+      fake.delayMs = 300;
+      const pending = speak([5]);
+      await new Promise((r) => setTimeout(r, 60));
+      const busy = await regen({ i: 5 }, admin);
+      assert.equal(busy.status, 409); assert.equal(busy.json.code, 'IN_PROGRESS');
+      await pending;
+      fake.delayMs = 0;
+      assert.equal((await regen({ i: 4 }, admin)).status, 400);
+      assert.equal((await regen({ i: 999 }, admin)).status, 400);
+      assert.equal((await regen({ path: undefined, i: 2 }, admin)).status, 400);
+      assert.equal((await regen({ i: 2, voice: 'nope' }, admin)).status, 400);
+    });
+
+    test('未開放的音色（後台預先生成中）管理員也能重新生成', async () => {
+      config.settings.tts.voices.push({ id: 'v8', voice: 'demo_1_man', name: '未開放二', tags: [], rate: 1, enabled: false });
+      const r = await regen({ i: 2, voice: 'v8' }, admin);
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.equal(fake.speech.at(-1).voice, 'demo_1_man');
+    });
+  });
+
   describe('後台 API', () => {
     let admin;
     before(() => { admin = session('tok-admin-1', 'admin'); });

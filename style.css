@@ -15097,6 +15097,14 @@ body.tts-chant-open { overflow: hidden; }
 }
 .tts-report-btn::after { content: ''; position: absolute; inset: -8px -4px; }
 .tts-report-btn:hover, .tts-report-btn[aria-expanded="true"] { color: var(--tts-accent-text); background: var(--tts-accent-bg); }
+/* 管理員「重新生成」：跟「念錯了」同款低調樣式，靠右排在它前面；生成中轉圈、不能再按 */
+.tts-regen-btn { margin-left: auto; }
+.tts-regen-btn[hidden] { display: none; }
+.tts-regen-btn + .tts-report-btn { margin-left: 0; }
+.tts-regen-btn:disabled { cursor: progress; opacity: 0.75; }
+.tts-regen-btn[aria-busy="true"] svg { animation: tts-regen-spin 1s linear infinite; }
+@keyframes tts-regen-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tts-regen-btn[aria-busy="true"] svg { animation: none; } }
 .tts-report-form { display: flex; gap: 8px; flex: 1 1 100%; }
 .tts-report-form[hidden] { display: none; }
 .tts-report-form input { flex: 1; min-width: 0; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-primary); color: var(--text-primary); font: inherit; }
