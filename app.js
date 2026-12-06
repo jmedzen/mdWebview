@@ -12210,7 +12210,7 @@
     notesPanel.raf = requestAnimationFrame(() => {
       notesPanel.raf = 0;
       syncNotesPanelBtn();
-      if (notesPanel.open) renderNotesPanel();
+      if (notesPaneShown()) renderNotesPanel();
       document.dispatchEvent(new CustomEvent('mdw:notes-changed', { detail: { file: state.currentFile } }));
     });
   }
@@ -12220,16 +12220,17 @@
     // 寬螢幕一律有側欄鈕（書籤、歷程不必開著經文）；本篇筆記分頁沒開經文時顯示提示
     const ok = !!HL && notesPanelAllowed();
     placeLibraryBody(ok);
+    placeNotesBody(!!HL && !ok);
     // 書籤與歷程在寬螢幕改由側欄進入，選單不重複列；手機、直向平板仍從選單開抽屜
     const libBtn = $('userMenuLibraryBtn');
     if (libBtn) libBtn.hidden = ok;
-    const n = ok && state.currentFile ? highlightsOf(state.currentFile).filter(hasNote).length : 0;
+    const n = HL && state.currentFile ? highlightsOf(state.currentFile).filter(hasNote).length : 0;
     if (btn) {
       btn.hidden = !ok;
       btn.classList.toggle('active', ok && notesPanel.open);
       btn.setAttribute('aria-expanded', ok && notesPanel.open ? 'true' : 'false');
       const badge = btn.querySelector('.notes-btn-count');
-      if (badge) { badge.textContent = n ? String(n > 99 ? '99+' : n) : ''; badge.hidden = !n; }
+      if (badge) { badge.textContent = ok && n ? String(n > 99 ? '99+' : n) : ''; badge.hidden = !(ok && n); }
     }
     syncSidePanelCounts(n);
     if (!ok && notesPanel.open) toggleNotesPanel(false, true);
@@ -12240,6 +12241,7 @@
   function syncSidePanelCounts(noteN) {
     const set = (id, v) => { const el = $(id); if (el) el.textContent = v ? String(v) : ''; };
     set('spCountNotes', noteN);
+    set('libraryCountNotes', noteN);
     set('spCountBookmarks', (state.bookmarks || []).length);
     set('spCountRecent', (state.recentFiles || []).length);
   }
@@ -12264,6 +12266,30 @@
       else list.setAttribute('role', 'tabpanel');
     }
     libraryBodyInPanel = inPanel;
+  }
+
+  // 手機、直向平板沒有右側欄：本篇筆記（搜尋、只看筆記、卡片列表）搬進書籤抽屜，當第一個分頁。
+  // 同樣只有一份 DOM，連同事件一起搬；寬螢幕搬回側欄。
+  let notesBodyNodes = null;
+  let notesBodyInDrawer = false;
+  function placeNotesBody(inDrawer) {
+    const pane = $('libraryNotesPane');
+    const home = $('notesPanelNotes');
+    const tab = $('libraryTabNotes');
+    if (!pane || !home || inDrawer === notesBodyInDrawer) return;
+    if (!notesBodyNodes) notesBodyNodes = Array.from(home.children);
+    const host = inDrawer ? pane : home;
+    for (const el of notesBodyNodes) host.appendChild(el);
+    if (tab) tab.hidden = !inDrawer;
+    notesBodyInDrawer = inDrawer;
+    notesPanel.key = '';
+    if (isLibraryDrawerOpen()) renderLibrary();
+  }
+
+  /** 本篇筆記列表此刻看得到（寬螢幕側欄的筆記分頁，或手機抽屜的筆記分頁）。 */
+  function notesPaneShown() {
+    if (notesBodyInDrawer) return isLibraryDrawerOpen() && libraryUi.tab === 'notes';
+    return notesPanel.open && notesPanel.tab === 'notes';
   }
 
   /** 切換側欄分頁；focusTab：鍵盤操作時把焦點留在分頁上。 */
@@ -12350,9 +12376,10 @@
       + '</li>';
   }
 
-  function renderNotesPanel() {
+  /** force：手機抽屜剛要打開（還沒加上 .open）時也要先畫好。 */
+  function renderNotesPanel(force) {
     const panel = $('notesPanel');
-    if (!panel || !notesPanel.open || notesPanel.tab !== 'notes') return;
+    if (!panel || (!force && !notesPaneShown())) return;
     const fp = state.currentFile;
     const all = fp ? highlightsOf(fp) : [];
     const q = notesPanel.q.trim().toLowerCase();
@@ -12386,7 +12413,7 @@
 
   /** 捲動經文時：目前讀到的那一處（畫面上方三分之一處以上最後一處）亮起，必要時把卡片捲進側欄。 */
   function syncNotesPanelHere() {
-    if (!notesPanel.open) return;
+    if (!notesPanel.open && !notesBodyInDrawer) return;
     const box = $('notesPanelList');
     if (!box) return;
     const mark = window.innerHeight / 3;
@@ -12483,9 +12510,12 @@
     });
     $('notesPanelList').addEventListener('click', (e) => {
       const ed = e.target.closest('[data-np-edit]');
-      if (ed) { notesPanelGo(ed.getAttribute('data-np-edit'), true); return; }
-      const go = e.target.closest('[data-np-go]');
-      if (go) notesPanelGo(go.getAttribute('data-np-go'), false);
+      const go = !ed && e.target.closest('[data-np-go]');
+      if (!ed && !go) return;
+      // 手機抽屜是滿版的：先收起來，才看得到跳到的經文、打開的筆記框
+      if (notesBodyInDrawer && isLibraryDrawerOpen()) closeLibrary(false);
+      if (ed) notesPanelGo(ed.getAttribute('data-np-edit'), true);
+      else notesPanelGo(go.getAttribute('data-np-go'), false);
     });
     panel.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !e.defaultPrevented && !(noteUi.el && !noteUi.el.hidden)) { e.preventDefault(); toggleNotesPanel(false); btn.focus(); }
@@ -23716,7 +23746,8 @@
   const libraryUi = (() => {
     const saved = storage.getJson(STORAGE_KEYS.LIBRARY_PREFS, null) || {};
     return {
-      tab: saved.tab === 'recent' ? 'recent' : 'bookmarks',
+      // 手機抽屜的本篇筆記排第一；第一次打開（沒存過分頁）就從筆記開始
+      tab: saved.tab === 'recent' || saved.tab === 'bookmarks' ? saved.tab : 'notes',
       sort: saved.sort === 'name' ? 'name' : 'new',
       collapsed: (saved.collapsed && typeof saved.collapsed === 'object') ? saved.collapsed : {},
       // 書籤下的劃重點清單哪些是展開的（以檔案路徑為 key）
@@ -23737,7 +23768,7 @@
 
   /** 書籤或歷程正顯示在畫面上（抽屜，或寬螢幕側欄的書籤／歷程分頁）。 */
   function isLibraryOpen() {
-    return isLibraryDrawerOpen() || (libraryBodyInPanel && notesPanel.open && notesPanel.tab !== 'notes');
+    return (isLibraryDrawerOpen() && !(notesBodyInDrawer && libraryUi.tab === 'notes')) || (libraryBodyInPanel && notesPanel.open && notesPanel.tab !== 'notes');
   }
 
   function updateLibraryCount() {
@@ -23810,15 +23841,27 @@
     renderSyncStatus();
     const bookmarks = state.bookmarks || [];
     const recent = state.recentFiles || [];
-    const isBm = libraryUi.tab === 'bookmarks';
+    // 本篇筆記分頁只在手機抽屜裡有（寬螢幕由側欄自己的分頁管）
+    const isNotes = notesBodyInDrawer && libraryUi.tab === 'notes';
+    const isBm = !isNotes && libraryUi.tab !== 'recent';
     $('libraryCountBookmarks').textContent = bookmarks.length;
     $('libraryCountRecent').textContent = recent.length;
     if ($('spCountBookmarks')) $('spCountBookmarks').textContent = bookmarks.length || '';
     if ($('spCountRecent')) $('spCountRecent').textContent = recent.length || '';
-    for (const [id, on] of [['libraryTabBookmarks', isBm], ['libraryTabRecent', !isBm]]) {
+    for (const [id, on] of [['libraryTabNotes', isNotes], ['libraryTabBookmarks', isBm], ['libraryTabRecent', !isNotes && !isBm]]) {
       const t = $(id);
+      if (!t) continue;
       t.setAttribute('aria-selected', on ? 'true' : 'false');
       t.tabIndex = on ? 0 : -1;
+    }
+    const drawerEl = $('libraryDrawer');
+    if (drawerEl) drawerEl.classList.toggle('is-notes', isNotes);
+    const notesPane = $('libraryNotesPane');
+    if (notesPane) notesPane.hidden = !isNotes;
+    if (isNotes) {
+      notesPanel.key = '';
+      renderNotesPanel(true);
+      return;
     }
     listEl.setAttribute('aria-labelledby', isBm ? 'libraryTabBookmarks' : 'libraryTabRecent');
 
@@ -23935,16 +23978,21 @@
     const scrim = $('libraryScrim');
     if (!drawer) return;
     if (tab) libraryUi.tab = tab;
+    // 記住的是本篇筆記，但沒開經文（首頁）：這次先看書籤，不改掉記住的分頁
+    else if (libraryUi.tab === 'notes' && (!notesBodyInDrawer || !state.currentFile)) libraryUi.tab = 'bookmarks';
     if (libraryCloseTimer) { clearTimeout(libraryCloseTimer); libraryCloseTimer = null; }
-    renderLibrary();
     drawer.hidden = false;
     scrim.hidden = false;
+    renderLibrary();
     requestAnimationFrame(() => {
       drawer.classList.add('open');
       scrim.classList.add('open');
+      // 本篇筆記：讀到的那一處亮起並捲進畫面
+      if (libraryUi.tab === 'notes') { notesPanel.here = null; syncNotesPanelHere(); }
     });
     // 觸控裝置不自動聚焦篩選框，免得一打開就跳出鍵盤
-    const target = isMobileBrowser() ? $(libraryUi.tab === 'bookmarks' ? 'libraryTabBookmarks' : 'libraryTabRecent') : $('libraryFilter');
+    const tabId = { notes: 'libraryTabNotes', bookmarks: 'libraryTabBookmarks', recent: 'libraryTabRecent' }[libraryUi.tab] || 'libraryTabBookmarks';
+    const target = isMobileBrowser() || libraryUi.tab === 'notes' ? $(tabId) : $('libraryFilter');
     setTimeout(() => target && target.focus({ preventScroll: true }), 30);
   }
 
@@ -23977,10 +24025,14 @@
     $$('.library-tab', drawer).forEach(t => {
       t.addEventListener('click', () => setLibraryTab(t.getAttribute('data-tab')));
       t.addEventListener('keydown', (e) => {
-        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
         e.preventDefault();
-        setLibraryTab(libraryUi.tab === 'bookmarks' ? 'recent' : 'bookmarks');
-        $(libraryUi.tab === 'bookmarks' ? 'libraryTabBookmarks' : 'libraryTabRecent').focus();
+        const tabs = Array.from(drawer.querySelectorAll('.library-tab')).filter(el => !el.hidden);
+        const i = Math.max(0, tabs.findIndex(el => el.getAttribute('aria-selected') === 'true'));
+        const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+          : (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+        setLibraryTab(tabs[j].getAttribute('data-tab'));
+        tabs[j].focus();
       });
     });
     $('libraryFilter').addEventListener('input', (e) => {
