@@ -11793,7 +11793,7 @@ html[data-display-script="hans"] {
   top: calc(100% + 10px);
   right: -6px;
   z-index: 950;
-  width: min(300px, calc(100vw - 16px));
+  width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
   max-height: calc(100vh - 70px);
   max-height: calc(100dvh - 70px);
   overflow-y: auto;
@@ -11804,7 +11804,7 @@ html[data-display-script="hans"] {
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: var(--elev-3);
-  font-size: calc(14px * var(--ui-font-scale, 1));
+  font-size: calc(16px * var(--ui-font-scale, 1));
   user-select: none;
 }
 .user-menu-panel[hidden],
@@ -11814,21 +11814,21 @@ html[data-display-script="hans"] {
 .user-menu-status {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 12px;
+  padding: 12px 16px;
 }
 .user-menu-avatar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--bg-primary);
   font-weight: 700;
-  font-size: 16px;
+  font-size: 18px;
 }
 .user-menu-avatar.signed-out {
   background: var(--bg-tertiary);
@@ -11854,12 +11854,12 @@ html[data-display-script="hans"] {
   border-radius: 8px;
   background: var(--accent-dim);
   color: var(--accent);
-  font-size: calc(12px * var(--ui-font-scale, 1));
+  font-size: calc(14px * var(--ui-font-scale, 1));
   font-weight: 600;
 }
 .user-menu-sub {
   color: var(--text-secondary);
-  font-size: calc(12px * var(--ui-font-scale, 1));
+  font-size: calc(14px * var(--ui-font-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -11867,11 +11867,12 @@ html[data-display-script="hans"] {
 .user-menu-auth {
   display: flex;
   gap: 8px;
-  padding: 0 14px 12px;
+  padding: 0 16px 14px;
 }
 .user-menu-auth-btn {
   flex: 1;
-  padding: 7px 0;
+  min-height: 44px;
+  padding: 8px 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: transparent;
@@ -11898,7 +11899,7 @@ html[data-display-script="hans"] {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 10px 16px;
 }
 .user-menu-label {
   color: var(--text-primary);
@@ -11910,7 +11911,8 @@ html[data-display-script="hans"] {
   overflow: hidden;
 }
 .user-menu-seg-btn {
-  padding: 4px 12px;
+  min-height: 40px;
+  padding: 6px 16px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -11933,17 +11935,17 @@ html[data-display-script="hans"] {
 /* 色票下方寫主題名稱（UX 第 10 項），不必一個個試；整顆（色票＋名稱）都能點 */
 .user-menu-themes {
   display: grid;
-  grid-template-columns: repeat(4, 52px);
-  gap: 4px 4px;
+  grid-template-columns: repeat(4, 60px);
+  gap: 6px 4px;
 }
 .user-menu-theme {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 2px;
-  width: 52px;
-  min-height: 44px;
+  gap: 3px;
+  width: 60px;
+  min-height: 54px;
   padding: 2px 0;
   border: 0;
   border-radius: 8px;
@@ -11953,14 +11955,14 @@ html[data-display-script="hans"] {
 }
 .user-menu-theme .swatch {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: 1px solid rgba(127, 127, 127, 0.45);
   box-shadow: 0 0 0 2px transparent;
 }
 .user-menu-theme-name {
-  font-size: 12px;
+  font-size: calc(14px * var(--ui-font-scale, 1));
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -11988,9 +11990,10 @@ html[data-display-script="hans"] {
 .user-menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 9px 14px;
+  min-height: 48px;
+  padding: 10px 16px;
   border: none;
   background: transparent;
   color: var(--text-primary);
@@ -12001,16 +12004,16 @@ html[data-display-script="hans"] {
 .user-menu-item small {
   margin-left: auto;
   color: var(--text-secondary);
-  font-size: calc(12px * var(--ui-font-scale, 1));
+  font-size: calc(14px * var(--ui-font-scale, 1));
 }
 .user-menu-item-icon {
-  width: 18px;
+  width: 22px;
   text-align: center;
   display: inline-flex;
   justify-content: center;
   color: var(--text-muted);
 }
-.user-menu-item-icon .user-menu-svg { display: block; }
+.user-menu-item-icon .user-menu-svg { display: block; width: 20px; height: 20px; }
 /* 偏好設定分頁的線條圖示（UX 第 7 批，取代表情符號） */
 .settings-tab-btn { display: inline-flex; align-items: center; gap: 6px; }
 .settings-tab-svg { flex-shrink: 0; opacity: 0.85; }
@@ -12056,9 +12059,9 @@ html[data-display-script="hans"] {
   gap: 8px;
 }
 .user-menu-font-btn {
-  min-width: 34px;
-  height: 28px;
-  padding: 0 6px;
+  min-width: 48px;
+  height: 40px;
+  padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: transparent;
@@ -12074,7 +12077,7 @@ html[data-display-script="hans"] {
   }
 }
 .user-menu-font-size {
-  min-width: 22px;
+  min-width: 28px;
   text-align: center;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -12082,7 +12085,7 @@ html[data-display-script="hans"] {
 .user-menu-count {
   margin-left: auto;
   color: var(--accent);
-  font-size: calc(12px * var(--ui-font-scale, 1));
+  font-size: calc(14px * var(--ui-font-scale, 1));
   font-weight: 600;
 }
 
@@ -14815,17 +14818,17 @@ body.tts-chant-open { overflow: hidden; }
 
 /* §27c 朗讀選單（右上角喇叭）：浮在按鈕下方的紙卡；每項 ≥ 44px，標題＋副標 */
 .tts-menu {
-  position: fixed; z-index: 1100; width: min(300px, calc(100vw - 16px));
+  position: fixed; z-index: 1100; width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
   max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain;
   padding: 6px; border-radius: 14px;
   background: var(--bg-secondary); color: var(--text-primary);
   border: 1px solid var(--border); box-shadow: 0 12px 32px var(--shadow-color), 0 2px 6px var(--shadow-color);
-  font-size: 0.9rem;
+  font-size: calc(17px * var(--ui-font-scale, 1));
 }
 .tts-menu[hidden] { display: none; }
 .tts-menu-item {
-  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px;
-  width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 9px;
+  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  width: 100%; min-height: 52px; padding: 8px 14px; border: 0; border-radius: 10px;
   background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .tts-menu-item[hidden] { display: none; }
@@ -14836,7 +14839,7 @@ body.tts-chant-open { overflow: hidden; }
 .tts-menu-item:hover, .tts-menu-item:focus-visible { background: var(--tts-accent-bg); outline: none; }
 .tts-menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--tts-accent); }
 .tts-menu-title { font-weight: 600; }
-.tts-menu-sub { font-size: max(12px, 0.82em); color: var(--text-muted); }
+.tts-menu-sub { font-size: max(12px, 0.85em); color: var(--text-muted); }
 .tts-menu-sep { height: 1px; margin: 6px 8px; background: var(--border-subtle); }
 .tts-menu-check { padding-right: 52px; }
 .tts-menu-tick {
@@ -14849,12 +14852,12 @@ body.tts-chant-open { overflow: hidden; }
 }
 .tts-menu-check[aria-checked="true"] .tts-menu-tick { background: var(--tts-accent); }
 .tts-menu-check[aria-checked="true"] .tts-menu-tick::after { transform: translateX(14px); }
-.tts-menu-group { padding: 6px 12px 8px; }
+.tts-menu-group { padding: 8px 14px 10px; }
 .tts-menu-label { display: block; margin-bottom: 6px; font-weight: 600; }
 .tts-menu-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .tts-menu-chip {
   align-items: center; min-height: 44px; padding: 4px 0; border: 1px solid var(--border); border-radius: 999px;
-  font-size: 0.86em; text-align: center; font-variant-numeric: tabular-nums;
+  font-size: 0.9em; text-align: center; font-variant-numeric: tabular-nums;
 }
 .tts-menu-chip[aria-checked="true"] { border-color: var(--tts-accent); background: var(--tts-accent-bg); color: var(--tts-accent-text); font-weight: 600; }
 #ttsStartBtn[aria-expanded="true"] { color: var(--tts-accent-text); background: var(--tts-accent-bg); }
