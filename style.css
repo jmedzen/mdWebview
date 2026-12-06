@@ -248,42 +248,43 @@ body {
 
 /* ── Theme 4: 禪風 Zen ─────────────────────────────────────── */
 [data-theme="zen"] {
-  --bg-primary: #f5f0e8;
-  --bg-secondary: #ece5d8;
-  --bg-tertiary: #e0d6c4;
-  --bg-elevated: #d4c9b6;
-  --text-primary: #3a3226;
-  --text-secondary: #5a4e3e;
-  --text-muted: #8a7e6e;
-  --accent: #7a6548;
-  --accent-dim: rgba(122, 101, 72, 0.1);
-  --accent-hover: #5c4a32;
-  --border: #d4c9b6;
-  --border-subtle: #e0d6c4;
-  --sidebar-bg: rgba(236, 229, 216, 0.94);
+  /* 2026-12-06 B 版：字加深、紙提亮減黃、線淡一階、連結墨青＋h3 苔綠（報告 /mnt/project-files/zen-theme/） */
+  --bg-primary: #f7f3ec;
+  --bg-secondary: #efe9de;
+  --bg-tertiary: #e4dccd;
+  --bg-elevated: #d8cebc;
+  --text-primary: #2a241b;
+  --text-secondary: #4a4033;
+  --text-muted: #6e6354;
+  --accent: #6e5638;
+  --accent-dim: rgba(110, 86, 56, 0.1);
+  --accent-hover: #4e3a24;
+  --border: #e4dccd;
+  --border-subtle: #ece6db;
+  --sidebar-bg: rgba(239, 233, 222, 0.94);
   --sidebar-blur: 16px;
   --hover-bg: rgba(139, 115, 85, 0.1);
   --active-bg: rgba(139, 115, 85, 0.12);
-  --scrollbar-track: #ece5d8;
-  --scrollbar-thumb: #d4c9b6;
-  --scrollbar-thumb-hover: #c4b8a4;
+  --scrollbar-track: #efe9de;
+  --scrollbar-thumb: #d8cebc;
+  --scrollbar-thumb-hover: #6e6354;
   --search-highlight: rgba(163, 130, 82, 0.25);
   --search-active: rgba(163, 130, 82, 0.5);
-  --heading-color: #5c4a32;
-  --h2-color: #6d5a42;
-  --h3-color: #7a6548;
+  --heading-color: #4e3a24;
+  --h2-color: #5e4a33;
+  --h3-color: #5f6a3c;
   --bold-color: #8c531b;
-  --link-color: #6d5a42;
+  --link-color: #2f6070;
   --code-bg: rgba(224, 214, 196, 0.6);
-  --blockquote-border: #7a6548;
-  --blockquote-bg: rgba(122, 101, 72, 0.05);
+  --blockquote-border: #6e5638;
+  --blockquote-bg: rgba(110, 86, 56, 0.05);
   --table-header-bg: rgba(212, 201, 182, 0.5);
-  --table-stripe: rgba(236, 229, 216, 0.5);
+  --table-stripe: rgba(239, 233, 222, 0.5);
   --shadow-color: rgba(90, 78, 62, 0.1);
-  --header-bg: #ece5d8;
-  --input-bg: #e0d6c4;
-  --badge-bg: #d4c9b6;
-  --loading-bg: rgba(245, 240, 232, 0.85);
+  --header-bg: #efe9de;
+  --input-bg: #ece6db;
+  --badge-bg: #e4dccd;
+  --loading-bg: rgba(247, 243, 236, 0.85);
   /* 成功／錯誤訊息：文字一律用 --text-primary，這兩色只上在邊框、圖示與短字 */
   --success: #3d6b26;
   --success-bg: rgba(76, 122, 52, 0.12);
@@ -4296,6 +4297,76 @@ body.tts-active .reader-footer { padding-bottom: calc(var(--tts-bar-h) + 24px); 
   .content-skeleton i { animation: none; }
 }
 
+/* ── 畫面狀態卡（10 種畫面狀態檢查，2026-12；app.js stateCardHtml）──
+   錯誤、離線、查無結果：圖示＋標題＋一句說明＋可以直接按的下一步。 */
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  margin: 48px auto;
+  padding: 24px 20px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.state-card.compact { margin: 16px auto; padding: 16px 12px; gap: 8px; }
+.state-card-icon { font-size: 36px; line-height: 1; }
+.state-card.compact .state-card-icon { font-size: 26px; }
+.state-card-title { font-size: 1.1em; font-weight: 600; color: var(--text-primary); }
+.state-card.compact .state-card-title { font-size: var(--sidebar-font-size); }
+.state-card-body { margin: 0; font-size: 0.95em; line-height: 1.7; }
+.state-card.compact .state-card-body { font-size: var(--sidebar-small-font-size, 13px); }
+.state-card-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.state-card-btn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease-std), border-color 0.15s var(--ease-std);
+}
+.state-card-btn:hover { background: var(--hover-bg); }
+.state-card-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg-primary); }
+.state-card-btn.primary:hover { filter: brightness(1.08); }
+.state-card-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.state-card-note { font-size: 12px; color: var(--text-muted); }
+@media (pointer: coarse) { .state-card-btn { min-height: 44px; } }
+
+/* 網路慢：8 秒還沒好，轉圈旁說明並給按鈕（遮罩本身要能點） */
+.content-loading-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.content-loading-actions[hidden] { display: none; }
+.content-loading.is-very-slow .content-loading-text { color: var(--text-secondary); }
+.content-loading.is-slow.is-very-slow .content-loading-actions { align-self: center; }
+.search-loading { flex-wrap: wrap; }
+
+/* 搜尋：還沒輸入時的說明、最近搜尋與「搜短一點」小膠囊 */
+.search-start-tip { font-size: var(--sidebar-small-font-size, 13px); opacity: 0.85; }
+.search-suggest { padding: 4px 12px 16px; }
+.search-suggest-head { font-size: var(--sidebar-small-font-size, 13px); color: var(--text-muted); margin-bottom: 8px; text-align: center; }
+.search-suggest-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.search-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--sidebar-font-size);
+  cursor: pointer;
+}
+.search-chip:hover { background: var(--hover-bg); }
+.search-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .search-chip { min-height: 44px; } }
+.dict-noresult { flex-wrap: wrap; }
+.dict-noresult-tip { font-size: 0.9em; color: var(--text-muted); }
+.dict-noresult .state-card-actions { width: 100%; }
+
 /* ── §18 Spinner ────────────────────────────────────────────── */
 .spinner {
   width: 18px;
@@ -6407,6 +6478,21 @@ img.markdown-img:hover {
   color: var(--text-muted);
   line-height: 1.4;
 }
+
+/* 欄位下方的即時錯誤（app.js setFieldError）：紅字＋欄位紅框，就在出錯的那一格 */
+.field-error {
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  line-height: 1.5;
+}
+.field-error::before { content: '⚠ '; }
+.modal-form input[aria-invalid="true"] {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.account-consent:has(.field-error) { flex-wrap: wrap; }
+.account-consent .field-error { flex-basis: 100%; }
 
 .form-error,
 .form-success {
@@ -11885,7 +11971,7 @@ html[data-display-script="hans"] {
 .user-menu-theme[data-value="moon"] .swatch { background: linear-gradient(135deg, #f2f5fa 50%, #3a55a0 50%); }
 .user-menu-theme[data-value="bamboo"] .swatch { background: linear-gradient(135deg, #f2f4ec 50%, #4a6a2c 50%); }
 .user-menu-theme[data-value="solarized"] .swatch { background: linear-gradient(135deg, #1a1f1a 50%, #b6ca7e 50%); }
-.user-menu-theme[data-value="zen"] .swatch { background: linear-gradient(135deg, #f5f0e8 50%, #7a6548 50%); }
+.user-menu-theme[data-value="zen"] .swatch { background: linear-gradient(135deg, #f7f3ec 50%, #6e5638 50%); }
 .user-menu-theme[data-value="gruvbox"] .swatch { background: linear-gradient(135deg, #282828 50%, #fe8019 50%); }
 @media (hover: hover) {
   .user-menu-theme:hover .swatch {
@@ -13305,7 +13391,8 @@ a.small-btn {
 }
 /* 重新驗證與條款同意可能從後台面板內叫出，要疊在所有面板之上 */
 #reauthOverlay,
-#consentOverlay {
+#consentOverlay,
+#accountAuthOverlay {
   z-index: 1100;
 }
 
@@ -14172,7 +14259,7 @@ body.has-kepan #markdownBody { padding-bottom: 88px; }
   --tts-accent-text: #7a5236;
   --tts-accent-bg: rgba(122, 82, 54, 0.14);
   --tts-padded-bg: rgba(122, 82, 54, 0.07);
-  --tts-on-accent: #f5f0e8;
+  --tts-on-accent: #f7f3ec;
 }
 [data-theme="obsidian-light"] { /* 霧灰・黛藍 */
   --tts-accent: #3b5b84;
@@ -14338,6 +14425,16 @@ body.tts-enabled .markdown-body .tts-head-btn:focus-visible {
 .tts-chip:hover { border-color: var(--tts-accent); color: var(--text-primary); }
 .tts-chip-accent { border-color: var(--tts-accent); color: var(--tts-accent-text); background: var(--tts-accent-bg); }
 .tts-chip[hidden] { display: none; }
+.tts-chip-next { max-width: 14em; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 30px; } /* 經名太長截斷，完整名稱在 title／aria-label */
+/* 讀誦圓滿、有下一步時：語速與音色先收起（這時用不到），把位置讓給「接著聽」與「聽經目錄」；手機再收起標題文字 */
+.tts-bar.is-done-next #ttsRateBtn, .tts-bar.is-done-next #ttsVoiceBtn { display: none; }
+@media (max-width: 480px) {
+  .tts-bar.is-done-next .tts-info,
+  .tts-bar.is-done-next #ttsPrevBtn,
+  .tts-bar.is-done-next #ttsNextBtn { display: none; }
+  .tts-bar.is-done-next .tts-mini { gap: 6px; }
+  .tts-chip-next { max-width: 11em; }
+}
 .tts-chip::after { content: ''; position: absolute; inset: -6px -2px; } /* 外觀 32px，點擊範圍 44px */
 .tts-chip + .tts-chip { margin-left: 2px; } /* 膠囊之間 6px */
 .tts-chip + .tts-btn { margin-left: 4px; } /* 膠囊與展開鍵之間 8px */
