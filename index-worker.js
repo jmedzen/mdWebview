@@ -28,7 +28,7 @@
 
 const { parentPort } = require('worker_threads');
 const fs = require('fs');
-const { extractBigramsFromText, scanText } = require('./lib/text');
+const { extractBigramsFromText, scanText, headingIndex, sectionLabel } = require('./lib/text');
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 
@@ -220,7 +220,11 @@ parentPort.on('message', async (msg) => {
             const { bytesRead } = await fh.read(slice, 0, end - offset, offset);
             slice = slice.subarray(0, bytesRead);
           }
-          const ms = scanText(slice.toString('utf-8'), terms, maxProximityDist, ignorePunct, !!variants, !!ctx);
+          const sliceText = slice.toString('utf-8');
+          const ms = scanText(sliceText, terms, maxProximityDist, ignorePunct, !!variants, !!ctx);
+          // 結果頁（ctx）另給這一處所在的品／卷（sec）；只有一段的檔案從頭算，第一個標題是經名不算
+          const heads = (ctx && ms.length) ? headingIndex(sliceText) : null;
+          const fromStart = offset === 0;
           for (const m of ms) {
             const idx = seen++;
             if (idx < skip) continue;
@@ -233,6 +237,7 @@ parentPort.on('message', async (msg) => {
               line: u.lineStart + m.line - 1,
               snippet: m.snippet,
               ...(m.ctx !== undefined ? { ctx: m.ctx, ctxAt: m.ctxAt } : {}),
+              ...(heads ? { sec: sectionLabel(heads, m.line, fromStart) } : {}),
             });
           }
         }

@@ -3981,7 +3981,7 @@ async function handleSearch(req, res, query) {
         (result) => {
           for (const m of result.matches) {
             if (results.length >= MAX_RESULTS) { stoppedEarly = true; break; }
-            results.push({ file: m.file, fileName: m.fileName, headword: m.headword, entryIndex: m.entryIndex, line: m.line, snippet: m.snippet, ctx: m.ctx, ctxAt: m.ctxAt });
+            results.push({ file: m.file, fileName: m.fileName, headword: m.headword, entryIndex: m.entryIndex, line: m.line, snippet: m.snippet, ctx: m.ctx, ctxAt: m.ctxAt, sec: m.sec || undefined });
           }
         },
         concurrency,
