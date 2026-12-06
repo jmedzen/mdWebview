@@ -9459,7 +9459,7 @@
     'obsidian-dark': '#0f1522',
     'obsidian-light': '#eeeeec',
     'solarized': '#141814',
-    'zen': '#ece5d8',
+    'zen': '#efe9de',
     'gruvbox': '#1d2021',
     'paper': '#f3efe6',
     'moon': '#e7ecf4',
