@@ -5169,6 +5169,9 @@
    * @param {string} [searchMode]     - 高亮模式（'loose'/'strict'），預設沿用上次搜尋
    * @returns {Promise<void>}
    */
+  // 跳行後的穩定期（毫秒），見 scrollToLineVirtual 的 settle()。
+  const VIRTUAL_JUMP_SETTLE_MS = 3000;
+
   async function scrollToLineVirtual(lineNum, highlightQuery, searchMode) {
     clearLineKeywordHighlights();
     if (!lineNum) return;
@@ -5183,26 +5186,66 @@
     // the OLD position (or a half-built geometry), and its remount would tear
     // the target chunk down again — clicking a far heading then landed in the
     // wrong section. The lock is released when the alignment loop settles.
-    const lock = {};
+    //
+    // A jump ends (and its lock is dropped) when it settles, when a newer jump
+    // starts, or as soon as the reader scrolls / taps / presses a key — the
+    // reader's own movement always wins over any re-alignment below.
+    if (v._jumpLock && v._jumpLock.cleanup) v._jumpLock.cleanup();
+    const seq = (v._jumpSeq || 0) + 1;
+    v._jumpSeq = seq;
+    const lock = { seq, userMoved: false, cleanup: null };
     v._jumpLock = lock;
-    const release = () => {
+    const contentEl = $('content');
+    const onUserMove = () => { lock.userMoved = true; release(); };
+    const USER_MOVE_EVENTS = ['wheel', 'touchstart', 'mousedown'];
+    USER_MOVE_EVENTS.forEach(ev => contentEl.addEventListener(ev, onUserMove, { passive: true }));
+    window.addEventListener('keydown', onUserMove, true);
+    let settleCleanup = null;
+    lock.cleanup = () => {
+      USER_MOVE_EVENTS.forEach(ev => contentEl.removeEventListener(ev, onUserMove));
+      window.removeEventListener('keydown', onUserMove, true);
+      if (settleCleanup) { settleCleanup(); settleCleanup = null; }
+    };
+    function release() {
       if (v._jumpLock !== lock) return;
+      lock.cleanup();
       v._jumpLock = null;
       if (state.virtual !== v) return;
       updateVirtualScrollSpy(lineNum);
       updateEntryNav();
-    };
+    }
+    // Still the jump the reader asked for: no newer jump, same document, and the
+    // reader hasn't moved on their own since.
+    const stillWanted = () => v._jumpSeq === seq && !lock.userMoved && state.virtual === v;
 
     // Safety net: never leave the scroll handler locked out (e.g. a chunk fetch
-    // that hangs).
-    setTimeout(() => { if (v._jumpLock === lock) release(); }, 4000);
+    // that hangs). This only unlocks scrolling — it must NOT cancel the jump.
+    // On a cold server the first render of a deep chunk can take longer than
+    // this, and the jump used to be dropped silently: the first click on a
+    // search result then stayed on the wrong part of the file, while the second
+    // click (chunk now cached) landed fine.
+    const safetyTimer = setTimeout(() => { if (v._jumpLock === lock) release(); }, 4000);
 
     // Mount a contiguous window around the target, then position by the target
     // element's *actual* rect. Spacers keep the layout stable, so this lands
     // exactly on the requested line (large-file jumps were previously drifting
     // because chunks mounted above the target shifted the document mid-scroll).
     await setMountedWindow(ci, 1);
-    if (v._jumpLock !== lock) return; // superseded by a newer jump
+    clearTimeout(safetyTimer);
+    if (!stillWanted()) { release(); return; } // superseded, file switched or reader moved
+    if (v._jumpLock !== lock) {
+      // The safety net unlocked scrolling while the chunks were still loading.
+      // Nobody has moved since, so finish the jump: take the lock back and make
+      // sure the target's chunk is still mounted.
+      if (v._jumpLock && v._jumpLock.cleanup) v._jumpLock.cleanup();
+      v._jumpLock = lock;
+      USER_MOVE_EVENTS.forEach(ev => contentEl.addEventListener(ev, onUserMove, { passive: true }));
+      window.addEventListener('keydown', onUserMove, true);
+      if (!v.chunks.has(ci)) {
+        await setMountedWindow(ci, 1);
+        if (!stillWanted()) { release(); return; }
+      }
+    }
 
     let target = document.getElementById('L' + lineNum);
     if (!target) target = anchorAtOrBefore(lineNum);
@@ -5254,17 +5297,52 @@
     const releaseAfterScroll = () => {
       v._lineJumpRaf = requestAnimationFrame(() => { v._lineJumpRaf = null; release(); });
     };
+    // 跳完之後的「穩定期」：版面在定位後才改變高度時，把目標行拉回原位。
+    // 第一次開大檔時最常見：科判系列要等 /api/kepan 回來才改繪標題（標題變高）並
+    // 顯示黏性地標列，網頁字型（Noto Serif TC 分塊）與圖片也會晚到；這些都發生在
+    // 上面的修正迴圈結束之後，目標行就被推到畫面外（第二次點同一筆時這些都已就緒，
+    // 所以第二次總是對的）。穩定期內監看內文與地標列的尺寸、字型載入完成，任何變化
+    // 都重新對齊；讀者一捲動／點按／按鍵就立即結束（見 onUserMove）。
+    const settle = () => {
+      if (v._jumpLock !== lock || typeof ResizeObserver !== 'function') return releaseAfterScroll();
+      const c = $('content');
+      const body = $('markdownBody');
+      let raf = 0;
+      const realign = () => {
+        raf = 0;
+        if (v._jumpLock !== lock) return;
+        if (state.virtual !== v || state._openToken !== jumpToken || !scrollTarget.isConnected) return release();
+        const d = (scrollTarget.getBoundingClientRect().top - c.getBoundingClientRect().top) - wantTop(c, scrollTarget);
+        if (Math.abs(d) <= 2) return;
+        const next = Math.max(0, c.scrollTop + d);
+        if (next !== c.scrollTop) c.scrollTop = next;
+      };
+      // ResizeObserver 在版面計算後、繪製前回呼：直接對齊，讀者看不到跳動。
+      const ro = new ResizeObserver(() => realign());
+      if (body) ro.observe(body);
+      const bar = document.getElementById('kepanBar');
+      if (bar) ro.observe(bar);
+      const onFonts = () => { if (!raf) raf = requestAnimationFrame(realign); };
+      if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', onFonts);
+      const timer = setTimeout(() => releaseAfterScroll(), VIRTUAL_JUMP_SETTLE_MS);
+      settleCleanup = () => {
+        ro.disconnect();
+        clearTimeout(timer);
+        if (raf) cancelAnimationFrame(raf);
+        if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener('loadingdone', onFonts);
+      };
+    };
     const alignJump = (attempt) => {
       if (v._jumpLock !== lock) return;
-      if (state.virtual !== v || state._openToken !== jumpToken) { v._jumpLock = null; return; }
+      if (state.virtual !== v || state._openToken !== jumpToken) return release();
       const c = $('content');
       if (!scrollTarget.isConnected || !c) return release();
       const d = (scrollTarget.getBoundingClientRect().top - c.getBoundingClientRect().top) - wantTop(c, scrollTarget);
       const abs = Math.abs(d);
-      if (abs <= 2 || abs >= lastAbs || attempt >= 3) return releaseAfterScroll();
+      if (abs <= 2 || abs >= lastAbs || attempt >= 3) return settle();
       lastAbs = abs;
       const next = Math.max(0, c.scrollTop + d);
-      if (next === c.scrollTop) return releaseAfterScroll(); // 已達捲動邊界，視為終止
+      if (next === c.scrollTop) return settle(); // 已達捲動邊界，視為終止
       c.scrollTop = next;
       // 獨立欄位：不可重用 v._scrollRaf（那是 setupVirtualScroll 的節流閘門）。
       v._lineJumpRaf = requestAnimationFrame(() => { v._lineJumpRaf = null; alignJump(attempt + 1); });
@@ -5669,6 +5747,8 @@
     if (v._scrollRaf) { cancelAnimationFrame(v._scrollRaf); v._scrollRaf = null; }
     // 取消仍在排隊的「行跳轉事後修正」影格，避免它對已卸載的文件繼續捲動。
     if (v._lineJumpRaf) { cancelAnimationFrame(v._lineJumpRaf); v._lineJumpRaf = null; }
+    if (v._jumpLock && v._jumpLock.cleanup) v._jumpLock.cleanup();
+    v._jumpLock = null;
     const tocList = $('tocList');
     if (v._tocScrollHandler && tocList) tocList.removeEventListener('scroll', v._tocScrollHandler);
     if (v._tocRaf) { cancelAnimationFrame(v._tocRaf); v._tocRaf = null; }
