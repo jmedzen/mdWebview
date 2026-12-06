@@ -16175,3 +16175,81 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .mm-note[hidden] { display: none; }
 .mm-note::before { content: '✎ '; color: var(--hl-r); }
 .mm-vert .mm-note-n { writing-mode: horizontal-tb; }
+
+/* ── 後台：網站需求熱度（硬體監控頁最上方） ── */
+.load-card {
+  margin-bottom: 10px;
+  gap: 12px;
+}
+.load-card-header {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.load-card-header .card-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.load-range-nav {
+  margin-left: auto;
+}
+.load-range-nav .analytics-range-btn {
+  min-height: 32px;
+}
+.load-verdict {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  background: var(--bg-primary);
+}
+.load-verdict.is-ok { color: var(--success, #2e9e5b); border-color: currentColor; }
+.load-verdict.is-warning { color: #b7791f; border-color: currentColor; }
+.load-verdict.is-danger { color: var(--danger, #d64545); border-color: currentColor; }
+.load-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.load-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+.load-kpi-val {
+  font-size: calc(20px * var(--ui-font-scale, 1));
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.load-kpi-note {
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  color: var(--text-muted);
+}
+.load-chart-block {
+  min-width: 0;
+}
+.load-chart-title {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.load-chart-block .analytics-chart-wrapper.load-chart {
+  margin-top: 6px;
+  min-height: 200px;
+  padding: 10px 12px;
+}
+.load-hint {
+  margin: 0;
+}
+@media (max-width: 768px) {
+  .load-range-nav { margin-left: 0; width: 100%; }
+  .load-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

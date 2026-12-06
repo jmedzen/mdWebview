@@ -1823,6 +1823,43 @@
           </div>
         </div>
 
+        <!-- 網站需求熱度：每分鐘請求量、尖峰、回應時間、錯誤率（/api/admin/load） -->
+        <section class="hardware-card load-card" id="hwLoadCard" aria-labelledby="hwLoadTitle">
+          <div class="hardware-card-header load-card-header">
+            <span class="card-icon" aria-hidden="true">📈</span>
+            <h3 class="card-title" id="hwLoadTitle">網站需求熱度</h3>
+            <span class="load-verdict" id="hwLoadVerdict" role="status" hidden></span>
+            <div class="analytics-range-nav load-range-nav" id="hwLoadRangeNav" role="group" aria-label="期間">
+              <button type="button" class="analytics-range-btn" data-range="1h" aria-pressed="false">1 小時</button>
+              <button type="button" class="analytics-range-btn active" data-range="1d" aria-pressed="true">1 天</button>
+              <button type="button" class="analytics-range-btn" data-range="7d" aria-pressed="false">7 天</button>
+              <button type="button" class="analytics-range-btn" data-range="30d" aria-pressed="false">30 天</button>
+            </div>
+          </div>
+          <div class="load-kpis">
+            <div class="load-kpi"><span class="sub-label">上一分鐘請求</span><span class="load-kpi-val" id="hwLoadRpm">--</span><span class="load-kpi-note" id="hwLoadRpmNote"></span></div>
+            <div class="load-kpi"><span class="sub-label">1 小時尖峰</span><span class="load-kpi-val" id="hwLoadPeak1h">--</span><span class="load-kpi-note" id="hwLoadPeak24h"></span></div>
+            <div class="load-kpi"><span class="sub-label">同時處理中</span><span class="load-kpi-val" id="hwLoadInflight">--</span><span class="load-kpi-note">個請求</span></div>
+            <div class="load-kpi"><span class="sub-label">回應時間 p95</span><span class="load-kpi-val" id="hwLoadP95">--</span><span class="load-kpi-note" id="hwLoadP50">最近 5 分鐘</span></div>
+            <div class="load-kpi"><span class="sub-label">伺服器錯誤率</span><span class="load-kpi-val" id="hwLoadErr">--</span><span class="load-kpi-note">5xx，最近 5 分鐘</span></div>
+            <div class="load-kpi"><span class="sub-label">本程式 CPU</span><span class="load-kpi-val" id="hwLoadCpu">--</span><span class="load-kpi-note" id="hwLoadLag">主執行緒延遲 --</span></div>
+            <div class="load-kpi"><span class="sub-label">朗讀生成排隊</span><span class="load-kpi-val" id="hwLoadTts">--</span><span class="load-kpi-note">句（含生成中）</span></div>
+          </div>
+          <div class="load-chart-block">
+            <div class="load-chart-title" id="hwLoadChartTitle">每分鐘請求數</div>
+            <div class="analytics-chart-wrapper load-chart" id="hwLoadChart"></div>
+          </div>
+          <div class="load-chart-block">
+            <div class="load-chart-title">請求類別</div>
+            <div class="analytics-chart-wrapper load-chart" id="hwLoadMixChart"></div>
+          </div>
+          <div class="load-chart-block">
+            <div class="load-chart-title">回應時間（毫秒）</div>
+            <div class="analytics-chart-wrapper load-chart" id="hwLoadLatencyChart"></div>
+          </div>
+          <p class="form-hint load-hint" id="hwLoadHint">需求熱度看「每分鐘請求」和「尖峰」；伺服器撐不撐得住看「回應時間 p95」「主執行緒延遲」「CPU」。只記次數，不記 IP、網址或帳號。</p>
+        </section>
+
         <div class="hardware-dashboard-grid">
           <!-- Card 1: CPU & Load -->
           <div class="hardware-card">
