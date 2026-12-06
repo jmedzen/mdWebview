@@ -258,7 +258,7 @@ describe('PWA 與 Service Worker (sw.js) 離線快取測試', () => {
 
     // app.js 應註冊 sw.js 並監聽離線狀態
     assert.ok(
-      appJs.includes("navigator.serviceWorker.register('/sw.js')"),
+      appJs.includes("navigator.serviceWorker.register('/sw.js'"),
       'app.js 應註冊 /sw.js'
     );
     assert.ok(
