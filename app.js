@@ -1549,9 +1549,14 @@
   }
 
   function stickyTopInset(containerEl) {
-    const bar = document.getElementById('kepanBar');
-    if (!bar || bar.hidden || !containerEl || !containerEl.contains(bar)) return 0;
-    return bar.getBoundingClientRect().height || 0;
+    if (!containerEl) return 0;
+    let h = 0;
+    // 科判列、結果頁逐處導覽條（#srpNav）都黏在 #content 頂端
+    for (const id of ['kepanBar', 'srpNav']) {
+      const bar = document.getElementById(id);
+      if (bar && !bar.hidden && containerEl.contains(bar)) h += bar.getBoundingClientRect().height || 0;
+    }
+    return h;
   }
 
   // 最近一次「跳到某行」的目標。跳轉後黏性列才換內容（例如從搜尋跳進科判系列，
@@ -2435,6 +2440,8 @@
 
     closeListenView();
     closeFolderView();
+    closeSearchView();
+    srpHideNav();
     const welcome = $('welcomeScreen');
     const wrapper = $('contentWrapper');
     const loading = $('contentLoading');
@@ -6051,6 +6058,9 @@
   }
 
   async function openFile(filePath, scrollToLineNum, highlightQuery, searchMode) {
+    // 結果頁的逐處導覽條只跟著「從結果頁打開」的那部經；改開別的就收起
+    if (!srp.navOpening) { srp.nav = null; srpHideNav(); }
+    if (srp.visible) closeSearchView();
     if (state._openFileAbort) {
       state._openFileAbort.abort();
       state._openFileAbort = null;
@@ -6118,6 +6128,7 @@
 
     closeListenView();
     closeFolderView();
+    closeSearchView();
     beginContentLoading();
 
     // Close page search and reset heading O(1) map for new file
@@ -7835,15 +7846,14 @@
     const q = (query || '').trim();
     if (!q) return;
 
-    // 展開側邊欄（行動版另需處理辭典側欄與遮罩）
+    // 桌機展開側欄（結果頁開著時側欄是結果目錄）；手機不開抽屜，結果直接在主畫面，辭典側欄也收起
+    const narrow = isMobileBrowser() || window.innerWidth <= 768;
     const sidebar = $('sidebar');
-    if (sidebar && sidebar.classList.contains('collapsed')) {
+    if (!narrow && sidebar && sidebar.classList.contains('collapsed')) {
       sidebar.classList.remove('collapsed');
       state.sidebarCollapsed = false;
     }
-    if (isMobileBrowser() || window.innerWidth <= 768) {
-      if (state.dictSidebarOpen) toggleDictSidebar(false);
-    }
+    if (narrow && state.dictSidebarOpen) toggleDictSidebar(false);
     updateSidebarBackdrop();
 
     // 切到搜尋分頁
@@ -7859,8 +7869,14 @@
     // 填入原文並執行；簡繁字組比對由伺服器處理，輸入框內容保持不變。
     const searchInput = $('globalSearchInput');
     if (searchInput) searchInput.value = q;
-    performGlobalSearch(q);
+    const sel = $('searchFolderSelect');
+    if (sel && sel.value === '__CURRENT_FILE__') { sel.value = ''; syncSearchThisPageBtn(); }
 
+    // 上一頁回到同一個搜尋：直接回結果頁（捲動位置、展開都保留），不重新搜尋
+    if (srp.data && srp.data.query === q && (!sel || sel.value === srp.folder)) {
+      openSearchView(srp.data, { restore: true });
+      return;
+    }
     // 同步網址，讓右鍵搜尋的結果也能直接分享或加書籤；已是同一組參數時
     // 不重複推入歷史，避免返回鍵要按兩次才離開。
     // 注意：window.location.search 不含 pathname，故比對時不可混入 "/"。
@@ -7868,9 +7884,14 @@
     if (safeDecodeURIComponent(window.location.search) !== safeDecodeURIComponent(desired)) {
       history.pushState(null, '', window.location.pathname + desired);
     }
+    performGlobalSearch(q, { page: true });
   }
 
-  async function performGlobalSearch(query) {
+  /**
+   * 全文搜尋。opts.page＝true：結果在主閱讀區的結果頁顯示（側欄改成結果目錄）；
+   * 沒指定時，結果頁開著就沿用結果頁（換範圍、換比對方式會重搜）。「只搜本頁」永遠只在側欄。
+   */
+  async function performGlobalSearch(query, opts = {}) {
     if (!query || query.trim().length === 0) {
       if (searchAbortController) {
         searchAbortController.abort();
@@ -7895,6 +7916,9 @@
       }
       folder = state.currentFile;
     }
+    const scopeVal = $('searchFolderSelect') ? $('searchFolderSelect').value : '';
+    const toPage = scopeVal !== '__CURRENT_FILE__' && (opts.page === true || (opts.page !== false && srp.visible));
+    if (toPage) srpShowLoading(query);
 
     if (searchAbortController) searchAbortController.abort();
     searchAbortController = new AbortController();
@@ -7917,10 +7941,12 @@
       const data = await res.json();
       clearTimeout(slowTimer);
       rememberSearchQuery(query);
-      renderSearchResults(data);
+      if (toPage) openSearchView(data, { folder: scopeVal });
+      else renderSearchResults(data);
     } catch (err) {
       clearTimeout(slowTimer);
       if (err.name === 'AbortError') return;
+      if (toPage && srp.visible) srpShowError(err, query);
       $('searchResults').innerHTML = loadErrorHtml(err, { what: '搜尋', retryAct: 'retry-search', retryArg: query, compact: true });
       if (classifyLoadError(err) !== 'offline') showToast('搜尋失敗：' + err.message, 'error');
     }
@@ -7982,6 +8008,7 @@
     const container = $('searchResults');
     state.lastSearchData = data;
     state.searchRenderLimit = SEARCH_RENDER_BATCH;
+    if (srp.visible && srp.data === data) { srpResort(); return; }
 
     if (data.mode === 'loose' && Array.isArray(data.terms) && data.terms.length === 0) {
       container.innerHTML = '<div class="panel-placeholder"><span class="placeholder-icon">🔍</span><span>查詢只包含標點符號</span></div>';
@@ -8005,6 +8032,7 @@
     const prevScrollTop = container.scrollTop;
     const inThisPage = $('searchFolderSelect') && $('searchFolderSelect').value === '__CURRENT_FILE__';
     const parts = [`<div class="search-status">${inThisPage ? '本頁' : ''}找到 ${data.total} 個結果${data.capped ? '（已達上限）' : ''}</div>`];
+    if (!inThisPage) parts.push(`<button type="button" class="search-open-page" data-srp-open>${SRP_ICON.expand}<span>在主畫面看全部結果</span></button>`);
     parts.push(myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : '')));
     // 第一次畫出結果時念出筆數（「顯示更多」不重念）
     if (data !== state._a11yAnnouncedSearch) {
@@ -8109,6 +8137,552 @@
       $$('.search-result-file-chevron', $('searchResults')).forEach(el => el.classList.remove('collapsed'));
       updateCollapseBtnUI(btn, true);
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // §8b 全文搜尋結果頁（主閱讀區；2026-12-06 使用者選 A「經卷式」）
+  //
+  // 側欄搜尋框按 Enter／搜尋鈕、網址 ?search=、右鍵「搜尋」都打開這一頁；側欄「只搜本頁」仍只列在側欄。
+  // 版面：搜尋框＋筆數 → 資料夾篩選（附處數）→ 依經分組，每部先列 3 處（手機 2 處），
+  // 「顯示這部其餘 N 處」就地展開；一次畫 20 部，捲到底自動再載入。
+  // 結果頁開著時，側欄搜尋分頁改成「結果目錄」（每部經＋處數），點了主畫面捲到那一部。
+  // 點一處打開經文，頁頂出現「第 N／M 處 ↑ ↓ 回結果」細條（#srpNav）；
+  // 返回鍵或「回結果」回到結果頁，不重新搜尋，捲動位置與展開狀態都保留。
+  // 鍵盤：↑↓ 或 j k 換一處、Enter 打開、n p 下／上一部、Esc 回剛才讀的經文。
+  // ═══════════════════════════════════════════════════════════
+  const SRP_GROUP_BATCH = 20;
+  const SRP_ICON = {
+    expand: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
+    up: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>',
+    close: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  };
+  const srp = {
+    visible: false, data: null, folder: '', groups: [], rendered: 0, expanded: new Set(),
+    scrollTop: 0, io: null, spy: null, returnTo: null, nav: null, navOpening: false,
+  };
+
+  /** 依搜尋結果做出「片段 → 標亮 HTML」的函式（寬鬆比對與一般比對兩種）。 */
+  function searchHiliter(data) {
+    const rawQuery = (data && data.query) || '';
+    const isLoose = data && data.mode === 'loose';
+    const terms = (isLoose && Array.isArray(data.terms) && data.terms.length > 0)
+      ? data.terms
+      : rawQuery.trim().split(/\s+/).filter(Boolean);
+    const variants = !!(data && data.variants);
+    if (isLoose) return (snip) => highlightLooseSnippet(snip, terms, variants);
+    const src = terms.filter(Boolean).map(t => termRegexSource(t, variants));
+    const re = src.length ? new RegExp(`(${src.join('|')})`, 'gi') : null;
+    return (snip) => highlightSearchTerm(snip, re);
+  }
+
+  function srpHitsPerGroup() { return isNarrowView() ? 2 : 3; }
+
+  /** 依檔案分組（保留伺服器的相關度順序），再套用側欄同一個排序設定。 */
+  function srpGroupResults(data) {
+    const map = new Map();
+    for (const r of (data && data.results) || []) {
+      let g = map.get(r.file);
+      if (!g) { g = { file: r.file, fileName: r.fileName, items: [] }; map.set(r.file, g); }
+      g.items.push(r);
+    }
+    const groups = Array.from(map.values());
+    const byName = (a, b) => a.fileName.localeCompare(b.fileName, 'zh-TW', { numeric: true });
+    if (state.searchSort === 'file-asc') groups.sort(byName);
+    else if (state.searchSort === 'file-desc') groups.sort((a, b) => byName(b, a));
+    else if (state.searchSort === 'count-desc') groups.sort((a, b) => b.items.length - a.items.length);
+    return groups;
+  }
+
+  /** 範圍（下拉選單的值）→ 顯示用文字。 */
+  function srpScopeLabel(folder) {
+    if (!folder) return '全部資料夾';
+    if (folder === '__FILENAME_ONLY__') return '只比對經名';
+    return folder.split('/').map(folderDisplayName).join(' › ');
+  }
+
+  /** 資料夾篩選：目前範圍底下一層各有幾處（只算這次列出的結果）。 */
+  function srpFolderChips(data, folder) {
+    if (folder === '__FILENAME_ONLY__') return [];
+    const base = folder ? folder.replace(/\/+$/, '') + '/' : '';
+    const counts = new Map();
+    for (const r of data.results) {
+      if (base && !r.file.startsWith(base)) continue;
+      const rest = r.file.slice(base.length);
+      const i = rest.indexOf('/');
+      if (i < 0) continue; // 直接放在這一層的經，不另成一類
+      const seg = base + rest.slice(0, i);
+      counts.set(seg, (counts.get(seg) || 0) + 1);
+    }
+    const sel = $('searchFolderSelect');
+    const has = (v) => !sel || Array.from(sel.options).some(o => o.value === v);
+    return Array.from(counts.entries()).filter(([p]) => has(p)).sort((a, b) => b[1] - a[1]);
+  }
+
+  function srpSetHeaderPill(q) {
+    const pill = $('headerActiveFile');
+    if (!pill) return;
+    pill.innerHTML = `<span class="active-file-icon">🔍</span><span class="active-file-title">${escHtml(q)}</span>`;
+    pill.title = `全文搜尋：${q}`;
+  }
+
+  function srpPushUrl(q) {
+    const desired = `?search=${encodeURIComponent(q)}`;
+    if (safeDecodeURIComponent(window.location.search) !== safeDecodeURIComponent(desired)) {
+      history.pushState(null, '', window.location.pathname + desired);
+    }
+  }
+
+  /**
+   * 打開（或回到）結果頁。opts.restore＝true：同一份結果，保留捲動位置與展開狀態。
+   * @param {Object} data /api/search 的回應
+   * @param {{folder?:string, restore?:boolean}} [opts]
+   */
+  function openSearchView(data, opts = {}) {
+    const root = $('searchView');
+    if (!root || !data) return;
+    if (!srp.visible) srp.returnTo = state.currentFile || null;
+    const restore = !!opts.restore && srp.data === data;
+    goHome(false); // 收起經文、首頁之外的其他頁（會呼叫 closeSearchView）
+    const welcome = $('welcomeScreen');
+    if (welcome) welcome.style.display = 'none';
+    root.hidden = false;
+    srp.visible = true;
+    document.body.classList.add('search-view-open');
+    if (!restore) {
+      srp.data = data;
+      srp.folder = opts.folder !== undefined ? opts.folder : ($('searchFolderSelect') ? $('searchFolderSelect').value : '');
+      srp.groups = srpGroupResults(data);
+      srp.expanded = new Set();
+      srp.rendered = 0;
+      srp.scrollTop = 0;
+    }
+    state.lastSearchData = data;
+    const q = data.query || '';
+    document.title = `搜尋「${q}」— ${state.siteName}`;
+    srpSetHeaderPill(q);
+    srpPushUrl(q);
+    closeMobileSidebars();
+    renderSearchView();
+    srpRenderSidebarToc();
+    const content = $('content');
+    if (content) content.scrollTop = restore ? srp.scrollTop : 0;
+    if (restore && srp.lastFocus) {
+      const el = root.querySelector(`.srp-hit[data-file="${CSS.escape(srp.lastFocus.file)}"][data-line="${srp.lastFocus.line}"]`);
+      if (el) el.focus({ preventScroll: true });
+    } else {
+      const h = $('srpTitle'); if (h) h.focus({ preventScroll: true });
+    }
+    if (!restore) {
+      a11yAnnounce(data.results.length
+        ? `找到 ${data.total} 處，在 ${srp.groups.length} 部經${data.capped ? '，已達上限' : ''}`
+        : '沒有找到結果');
+    }
+  }
+
+  function closeSearchView() {
+    const wasVisible = srp.visible;
+    const root = $('searchView');
+    if (root) { root.hidden = true; root.innerHTML = ''; }
+    srp.visible = false;
+    document.body.classList.remove('search-view-open');
+    if (srp.io) { srp.io.disconnect(); srp.io = null; }
+    if (srp.spy) { srp.spy.disconnect(); srp.spy = null; }
+    // 側欄換回一般結果清單（閱讀時照舊可以一筆一筆點）
+    if (wasVisible && state.lastSearchData && state.lastSearchData.results && state.lastSearchData.results.length) {
+      state.searchRenderLimit = SEARCH_RENDER_BATCH;
+      renderSearchResultsPortion($('searchResults'), state.lastSearchData);
+    }
+  }
+
+  /** 結果頁正在重搜（換範圍、換比對方式）時，清單處先顯示「搜尋中」。 */
+  function srpShowLoading(q) {
+    const list = srp.visible && $('srpList');
+    if (!list) return;
+    const input = $('srpInput'); if (input && document.activeElement !== input) input.value = q;
+    list.innerHTML = '<div class="search-loading" role="status"><div class="spinner"></div><span>搜尋中…</span></div>';
+    const more = $('srpMore'); if (more) more.innerHTML = '';
+  }
+
+  function srpShowError(err, q) {
+    const list = $('srpList');
+    if (list) list.innerHTML = loadErrorHtml(err, { what: '搜尋', retryAct: 'retry-search', retryArg: q, compact: true });
+  }
+
+  function renderSearchView() {
+    const root = $('searchView');
+    const d = srp.data;
+    if (!root || !d) return;
+    const q = d.query || '';
+    const total = d.results.length;
+    const scope = srpScopeLabel(srp.folder);
+    const chips = srpFolderChips(d, srp.folder);
+    const plus = d.capped ? '+' : '';
+    let stat;
+    if (!total) stat = `${escHtml(scope)}`;
+    else stat = `找到 ${total.toLocaleString()} 處，在 ${srp.groups.length.toLocaleString()} 部經 · ${escHtml(scope)}`;
+    const capNote = d.capped
+      ? `<p class="srp-cap" role="note">已達上限，只列出前 ${total.toLocaleString()} 處。${chips.length ? '點下方資料夾可縮小範圍，看到該資料夾的全部結果。' : '換一個資料夾或多打幾個字可以縮小範圍。'}</p>` : '';
+    const sortOpts = [['relevance', '依相關度'], ['file-asc', '依經名'], ['count-desc', '處數多的在前']]
+      .map(([v, l]) => `<option value="${v}"${state.searchSort === v ? ' selected' : ''}>${l}</option>`).join('');
+    let chipHtml = '';
+    if (chips.length || srp.folder) {
+      const parent = srp.folder && srp.folder !== '__FILENAME_ONLY__' ? srp.folder.split('/').slice(0, -1).join('/') : '';
+      const btns = [];
+      btns.push(`<button type="button" class="srp-chip${!srp.folder ? ' on' : ''}" data-srp-folder=""${!srp.folder ? ' aria-pressed="true"' : ' aria-pressed="false"'}>全部</button>`);
+      if (srp.folder && parent) btns.push(`<button type="button" class="srp-chip" data-srp-folder="${escHtml(parent)}" aria-pressed="false">‹ ${escHtml(folderDisplayName(parent.split('/').pop()))}</button>`);
+      if (srp.folder) btns.push(`<button type="button" class="srp-chip on" data-srp-folder="${escHtml(srp.folder)}" aria-pressed="true">${escHtml(srp.folder === '__FILENAME_ONLY__' ? '只比對經名' : folderDisplayName(srp.folder.split('/').pop()))}</button>`);
+      for (const [p, n] of chips) {
+        btns.push(`<button type="button" class="srp-chip" data-srp-folder="${escHtml(p)}" aria-pressed="false">${escHtml(folderDisplayName(p.split('/').pop()))}<span class="srp-chip-n">${n.toLocaleString()}${plus}</span></button>`);
+      }
+      chipHtml = `<div class="srp-chips" role="group" aria-label="依資料夾篩選">${btns.join('')}</div>`;
+    }
+    root.innerHTML = `<div class="srp-page">
+      <header class="srp-head">
+        <h1 class="srp-title" id="srpTitle" tabindex="-1">搜尋「${escHtml(q)}」</h1>
+        <button type="button" class="srp-icon-btn" data-srp-close aria-label="關閉結果頁" title="關閉結果頁（Esc）">${SRP_ICON.close}</button>
+      </header>
+      <form class="srp-form" id="srpForm" role="search">
+        <input type="search" id="srpInput" class="srp-input" value="${escHtml(q)}" enterkeyhint="search" autocomplete="off" aria-label="搜尋經藏">
+        <button type="submit" class="srp-go">搜尋</button>
+      </form>
+      <div class="srp-tools">
+        <span class="srp-stat" id="srpStat">${stat}</span>
+        <span class="srp-tools-r">
+          <button type="button" class="srp-tool" data-srp-mode aria-label="比對方式：${d.mode === 'loose' ? '寬鬆，忽略標點與空白' : '嚴格，標點也要相同'}，按一下切換">${d.mode === 'loose' ? '寬鬆比對' : '嚴格比對'}</button>
+          <select class="srp-tool srp-sort" id="srpSort" aria-label="排序">${sortOpts}</select>
+        </span>
+      </div>
+      ${capNote}
+      ${chipHtml}
+      ${myNotesSearchHtml(q)}
+      <div class="srp-list" id="srpList"></div>
+      <div class="srp-more-sentinel" id="srpMore" aria-live="off"></div>
+    </div>`;
+    const list = $('srpList');
+    if (!total) {
+      list.innerHTML = searchNoResultsHtml(d);
+      return;
+    }
+    const want = Math.max(SRP_GROUP_BATCH, srp.rendered);
+    srp.rendered = 0;
+    srpRenderMore(want);
+  }
+
+  function srpGroupHtml(g, idx, hil) {
+    const k = srp.expanded.has(g.file) ? g.items.length : srpHitsPerGroup();
+    const dir = g.file.includes('/') ? g.file.slice(0, g.file.lastIndexOf('/')).split('/').map(folderDisplayName).join(' › ') : '';
+    const hits = g.items.slice(0, k).map((it, i) => {
+      const head = it.headword ? ` · ${escHtml(it.headword)}` : '';
+      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta">第 ${escHtml(it.line)} 行${head}</span><span class="srp-tx">${hil(srpTrimSnippet(it.snippet))}</span></button>`;
+    }).join('');
+    const rest = g.items.length - k;
+    return `<section class="srp-group" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
+      <header class="srp-gh"><h2 class="srp-gt" id="srpG${idx}">${escHtml(g.fileName)}</h2>${dir ? `<span class="srp-gp">${escHtml(dir)}</span>` : ''}<span class="srp-gc">${g.items.length.toLocaleString()} 處</span></header>
+      ${hits}
+      ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示《${escHtml(g.fileName)}》其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()} 處 ▾</button>` : ''}
+    </section>`;
+  }
+
+  /**
+   * 片段只顯示兩行：關鍵字前面太長時從前面截掉，讓關鍵字落在看得到的地方
+   * （手機前面留約 14 字、桌機約 36 字）。
+   */
+  function srpTrimSnippet(raw) {
+    const text = String(raw || '');
+    const d = srp.data || {};
+    const terms = (Array.isArray(d.terms) && d.terms.length ? d.terms : String(d.query || '').split(/\s+/)).filter(Boolean);
+    if (!terms.length) return text;
+    let at = -1;
+    for (const t of terms) {
+      let i = text.indexOf(t);
+      if (i < 0) { const c = Array.from(t)[0]; i = c ? text.indexOf(c) : -1; }
+      if (i >= 0 && (at < 0 || i < at)) at = i;
+    }
+    const keep = isNarrowView() ? 14 : 36;
+    if (at <= keep) return text;
+    return '…' + text.slice(at - keep).replace(/^…/, '');
+  }
+
+  /** 把分組畫到第 upto 部（一次加一批，不重畫已畫好的）。 */
+  function srpRenderMore(upto) {
+    const list = $('srpList');
+    if (!list || !srp.data) return;
+    const end = Math.min(srp.groups.length, upto);
+    if (end > srp.rendered) {
+      const hil = searchHiliter(srp.data);
+      const html = [];
+      for (let i = srp.rendered; i < end; i++) html.push(srpGroupHtml(srp.groups[i], i, hil));
+      list.insertAdjacentHTML('beforeend', html.join(''));
+      srp.rendered = end;
+    }
+    const more = $('srpMore');
+    if (more) {
+      more.textContent = srp.rendered < srp.groups.length
+        ? `已顯示 ${srp.rendered.toLocaleString()}／${srp.groups.length.toLocaleString()} 部，往下捲會再載入`
+        : (srp.groups.length > SRP_GROUP_BATCH ? `已列出全部 ${srp.groups.length.toLocaleString()} 部` : '');
+    }
+    srpWatch();
+  }
+
+  /** 捲到底自動載入下一批；同時讓側欄結果目錄跟著亮起目前這一部。 */
+  function srpWatch() {
+    const content = $('content');
+    if (!('IntersectionObserver' in window) || !content) return;
+    if (!srp.io) {
+      srp.io = new IntersectionObserver((entries) => {
+        if (entries.some(e => e.isIntersecting) && srp.visible && srp.rendered < srp.groups.length) srpRenderMore(srp.rendered + SRP_GROUP_BATCH);
+      }, { root: content, rootMargin: '0px 0px 800px 0px' });
+      const s = $('srpMore'); if (s) srp.io.observe(s);
+    }
+    if (!srp.spy) {
+      srp.spy = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) srpMarkToc(Number(e.target.getAttribute('data-g')));
+      }, { root: content, rootMargin: '0px 0px -70% 0px' });
+    }
+    $$('#srpList .srp-group:not([data-spy])').forEach(el => { el.setAttribute('data-spy', '1'); srp.spy.observe(el); });
+  }
+
+  function srpMarkToc(i) {
+    const box = $('searchResults'); if (!box) return;
+    const prev = box.querySelector('.srp-toc-item.on');
+    const cur = box.querySelector(`.srp-toc-item[data-srp-jump="${i}"]`);
+    if (prev === cur) return;
+    if (prev) { prev.classList.remove('on'); prev.removeAttribute('aria-current'); }
+    if (cur) {
+      cur.classList.add('on'); cur.setAttribute('aria-current', 'true');
+      const r = cur.getBoundingClientRect(), br = box.getBoundingClientRect();
+      if (r.top < br.top || r.bottom > br.bottom) cur.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  /** 側欄搜尋分頁：結果頁開著時改成「結果目錄」。 */
+  function srpRenderSidebarToc() {
+    const box = $('searchResults');
+    if (!box || !srp.data) return;
+    const d = srp.data;
+    if (!d.results.length) { box.innerHTML = '<div class="search-status">沒有找到結果</div>'; return; }
+    const LIMIT = 400;
+    const items = srp.groups.slice(0, LIMIT).map((g, i) =>
+      `<button type="button" class="srp-toc-item" data-srp-jump="${i}"><span class="srp-toc-t">${escHtml(g.fileName)}</span><span class="srp-toc-n">${g.items.length.toLocaleString()}</span></button>`).join('');
+    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()} 處${d.capped ? '（已達上限）' : ''}</div>
+      <p class="srp-toc-tip">點經名，主畫面捲到那一部</p>
+      <div class="srp-toc" role="list">${items}</div>
+      ${srp.groups.length > LIMIT ? `<p class="srp-toc-tip">其餘 ${(srp.groups.length - LIMIT).toLocaleString()} 部請在主畫面往下捲</p>` : ''}`;
+  }
+
+  function srpJumpToGroup(i) {
+    if (!(i >= 0 && i < srp.groups.length)) return;
+    if (i >= srp.rendered) srpRenderMore(Math.ceil((i + 1) / SRP_GROUP_BATCH) * SRP_GROUP_BATCH);
+    const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+    if (!sec) return;
+    closeMobileSidebars();
+    sec.scrollIntoView({ block: 'start', behavior: smoothBehavior() });
+    const hit = sec.querySelector('.srp-hit');
+    if (hit) hit.focus({ preventScroll: true });
+    srpMarkToc(i);
+  }
+
+  function srpExpandGroup(i) {
+    const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+    const g = srp.groups[i];
+    if (!sec || !g) return;
+    const k = srpHitsPerGroup();
+    srp.expanded.add(g.file);
+    sec.outerHTML = srpGroupHtml(g, i, searchHiliter(srp.data));
+    const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+    if (fresh) {
+      if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); }
+      const next = fresh.querySelectorAll('.srp-hit')[k];
+      if (next) next.focus({ preventScroll: true });
+    }
+    a11yAnnounce(`已展開《${g.fileName}》全部 ${g.items.length} 處`);
+  }
+
+  /** 從結果頁打開一處：記下位置（回來時還原），並在經文頁頂顯示逐處導覽。 */
+  function srpOpenHit(file, line) {
+    const content = $('content');
+    srp.scrollTop = content ? content.scrollTop : 0;
+    srp.lastFocus = { file, line: Number(line) };
+    const g = srp.groups.find(x => x.file === file);
+    const lines = g ? g.items.map(it => Number(it.line)) : [Number(line)];
+    srp.nav = { file, lines, idx: Math.max(0, lines.indexOf(Number(line))), query: srp.data.query || '', mode: srp.data.mode || state.searchMode || 'loose' };
+    srpNavOpen(Number(line));
+  }
+
+  async function srpNavOpen(line) {
+    const nav = srp.nav; if (!nav) return;
+    srp.navOpening = true;
+    try {
+      if (state.currentFile === nav.file && !srp.visible) {
+        if (state.virtual && state.virtual.filePath === nav.file) await scrollToLineVirtual(line, nav.query, nav.mode);
+        else scrollToLine(line, nav.query, nav.mode);
+        history.replaceState(null, '', window.location.pathname + fileShareQuery(nav.file, line));
+      } else {
+        await openFile(nav.file, line, nav.query, nav.mode);
+      }
+    } finally {
+      srp.navOpening = false;
+    }
+    if (state.currentFile === nav.file) srpRenderNav();
+  }
+
+  function srpRenderNav() {
+    const bar = $('srpNav'); const nav = srp.nav;
+    if (!bar || !nav) return;
+    const n = nav.lines.length;
+    bar.innerHTML = `<span class="srp-nav-q">「${escHtml(nav.query)}」</span>
+      <span class="srp-nav-pos" aria-live="polite">第 ${nav.idx + 1}／${n} 處</span>
+      <button type="button" class="srp-nav-btn" data-srp-nav="-1" aria-label="上一處"${nav.idx <= 0 ? ' disabled' : ''}>${SRP_ICON.up}</button>
+      <button type="button" class="srp-nav-btn" data-srp-nav="1" aria-label="下一處"${nav.idx >= n - 1 ? ' disabled' : ''}>${SRP_ICON.down}</button>
+      <button type="button" class="srp-nav-back" data-srp-back>回結果</button>
+      <button type="button" class="srp-nav-btn" data-srp-nav-close aria-label="關閉這條導覽">${SRP_ICON.close}</button>`;
+    bar.hidden = false;
+    document.body.classList.add('srp-nav-on');
+  }
+
+  function srpHideNav() {
+    const bar = $('srpNav');
+    if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+    document.body.classList.remove('srp-nav-on');
+  }
+
+  /** 回到結果頁（不重新搜尋）。 */
+  function srpBackToResults() {
+    if (!srp.data) return;
+    const sel = $('searchFolderSelect');
+    if (sel && sel.value !== srp.folder) { sel.value = srp.folder; syncSearchThisPageBtn(); }
+    const input = $('globalSearchInput'); if (input) input.value = srp.data.query || '';
+    openSearchView(srp.data, { restore: true });
+  }
+
+  /** Esc：回剛才讀的經文；沒有就回首頁。 */
+  function srpEscape() {
+    const back = srp.returnTo;
+    if (back) openFile(back);
+    else goHome();
+  }
+
+  function srpRunSearch(q, folder) {
+    q = String(q || '').trim();
+    if (!q) return;
+    const input = $('globalSearchInput'); if (input) input.value = q;
+    const sel = $('searchFolderSelect');
+    if (sel && folder !== undefined) {
+      sel.value = folder;
+      if (sel.value !== folder) sel.value = '';
+      state.searchScopeBeforeThisPage = '';
+      syncSearchThisPageBtn();
+    }
+    if (sel && sel.value === '__CURRENT_FILE__') { sel.value = ''; syncSearchThisPageBtn(); }
+    srpPushUrl(q);
+    performGlobalSearch(q, { page: true });
+  }
+
+  function setupSearchView() {
+    const root = $('searchView');
+    if (root) {
+      root.addEventListener('click', (e) => {
+        const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-folder],[data-srp-close],[data-srp-mode]');
+        if (!t) return;
+        if (t.classList.contains('srp-hit')) { srpOpenHit(t.getAttribute('data-file'), t.getAttribute('data-line')); return; }
+        if (t.hasAttribute('data-srp-expand')) { srpExpandGroup(Number(t.getAttribute('data-srp-expand'))); return; }
+        if (t.hasAttribute('data-srp-folder')) { srpRunSearch(srp.data && srp.data.query, t.getAttribute('data-srp-folder')); return; }
+        if (t.hasAttribute('data-srp-close')) { srpEscape(); return; }
+        if (t.hasAttribute('data-srp-mode')) { setSearchMode(state.searchMode === 'loose' ? 'strict' : 'loose'); }
+      });
+      root.addEventListener('submit', (e) => {
+        if (e.target.id !== 'srpForm') return;
+        e.preventDefault();
+        srpRunSearch($('srpInput') && $('srpInput').value);
+      });
+      root.addEventListener('change', (e) => {
+        if (e.target.id !== 'srpSort') return;
+        const sort = e.target.value;
+        state.searchSort = sort;
+        const dd = $('searchSortDropdown');
+        if (dd) {
+          $$('.sort-option', dd).forEach(o => o.classList.toggle('active', o.getAttribute('data-sort') === sort));
+          const labels = { 'relevance': '相關性', 'file-asc': '檔名↑', 'file-desc': '檔名↓', 'count-desc': '命中↓' };
+          if ($('searchSortLabel')) $('searchSortLabel').textContent = labels[sort] || '相關性';
+        }
+        srpResort();
+      });
+      root.addEventListener('keydown', (e) => {
+        const tag = (e.target.tagName || '').toLowerCase();
+        const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
+        if (e.key === 'Escape') {
+          if (typing && e.target.value && tag === 'input') return;
+          e.preventDefault(); e.stopPropagation(); srpEscape(); return;
+        }
+        if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+        const hits = Array.from(root.querySelectorAll('.srp-hit'));
+        const at = hits.indexOf(document.activeElement);
+        const k = e.key;
+        if (k === 'ArrowDown' || k === 'j' || k === 'ArrowUp' || k === 'k') {
+          if (!hits.length) return;
+          e.preventDefault();
+          const dir = (k === 'ArrowDown' || k === 'j') ? 1 : -1;
+          let next = at < 0 ? 0 : at + dir;
+          if (next >= hits.length && srp.rendered < srp.groups.length) {
+            srpRenderMore(srp.rendered + SRP_GROUP_BATCH);
+            const more = Array.from(root.querySelectorAll('.srp-hit'));
+            if (more[next]) { more[next].focus(); more[next].scrollIntoView({ block: 'nearest' }); }
+            return;
+          }
+          next = Math.max(0, Math.min(hits.length - 1, next));
+          hits[next].focus();
+          hits[next].scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        if (k === 'n' || k === 'p') {
+          e.preventDefault();
+          const curSec = document.activeElement && document.activeElement.closest && document.activeElement.closest('.srp-group');
+          const cur = curSec ? Number(curSec.getAttribute('data-g')) : -1;
+          srpJumpToGroup(Math.max(0, cur + (k === 'n' ? 1 : -1)));
+        }
+      });
+    }
+    const box = $('searchResults');
+    if (box) {
+      box.addEventListener('click', (e) => {
+        const j = e.target.closest && e.target.closest('[data-srp-jump]');
+        if (j) { srpJumpToGroup(Number(j.getAttribute('data-srp-jump'))); return; }
+        const o = e.target.closest && e.target.closest('[data-srp-open]');
+        if (o && state.lastSearchData) {
+          const sel = $('searchFolderSelect');
+          if (srp.data === state.lastSearchData) { srpBackToResults(); return; }
+          openSearchView(state.lastSearchData, { folder: sel ? sel.value : '' });
+        }
+      });
+    }
+    const bar = $('srpNav');
+    if (bar) {
+      bar.addEventListener('click', (e) => {
+        const t = e.target.closest && e.target.closest('[data-srp-nav],[data-srp-back],[data-srp-nav-close]');
+        if (!t || !srp.nav) return;
+        if (t.hasAttribute('data-srp-back')) { srpBackToResults(); return; }
+        if (t.hasAttribute('data-srp-nav-close')) { srp.nav = null; srpHideNav(); return; }
+        const step = Number(t.getAttribute('data-srp-nav'));
+        const n = srp.nav.idx + step;
+        if (n < 0 || n >= srp.nav.lines.length) return;
+        srp.nav.idx = n;
+        srp.lastFocus = { file: srp.nav.file, line: srp.nav.lines[n] };
+        srpNavOpen(srp.nav.lines[n]);
+      });
+    }
+  }
+
+  /** 換排序：重新分組、重畫（保留展開狀態）。 */
+  function srpResort() {
+    if (!srp.visible || !srp.data) return;
+    srp.groups = srpGroupResults(srp.data);
+    srp.rendered = 0;
+    if (srp.io) { srp.io.disconnect(); srp.io = null; }
+    if (srp.spy) { srp.spy.disconnect(); srp.spy = null; }
+    renderSearchView();
+    srpRenderSidebarToc();
+    const content = $('content'); if (content) content.scrollTop = 0;
   }
 
   function highlightSearchTerm(text, compiledRegexOrQuery, variants) {
@@ -17386,18 +17960,26 @@
       searchInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          performGlobalSearch(searchInput.value);
+          searchFromSidebar();
         }
       });
     }
 
     if (searchBtn) {
       searchBtn.addEventListener('click', () => {
-        if (searchInput) {
-          performGlobalSearch(searchInput.value);
-        }
+        if (searchInput) searchFromSidebar();
       });
     }
+
+    // 側欄搜尋框按 Enter／搜尋鈕：結果在主畫面的結果頁；「只搜本頁」照舊列在側欄
+    function searchFromSidebar() {
+      const q = (searchInput.value || '').trim();
+      const sel = $('searchFolderSelect');
+      if (!q || (sel && sel.value === '__CURRENT_FILE__')) { performGlobalSearch(searchInput.value); return; }
+      srpPushUrl(q);
+      performGlobalSearch(q, { page: true });
+    }
+    setupSearchView();
 
     // ── Search results container click event delegation (bound ONCE) ──
     const searchResultsContainer = $('searchResults');
@@ -27248,7 +27830,7 @@
     const body = $('markdownBody');
     if (body) {
       let intentAt = 0;
-      const OPEN_SOURCES = '#fileTree .tree-file, #searchResults .search-result-item, .wikilink, #welcomeScreen, #libraryDrawer';
+      const OPEN_SOURCES = '#fileTree .tree-file, #searchResults .search-result-item, #searchView .srp-hit, .wikilink, #welcomeScreen, #libraryDrawer';
       const markIntent = (e) => {
         if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
         if (e.target.closest && e.target.closest(OPEN_SOURCES)) intentAt = Date.now();
