@@ -108,6 +108,11 @@ const ssrGuard = require('./lib/ssr-guard');
 const shareStats = require('./lib/share-stats');
 const tts = require('./lib/tts');
 const listenCatalog = require('./lib/listen-catalog');
+const { createLoadMetrics } = require('./lib/load-metrics');
+const { analyticsWindow } = require('./lib/time-buckets');
+// 網站需求熱度：每分鐘／每小時請求計數（不含個人資料），後台 /api/admin/load
+const loadMetrics = createLoadMetrics({ filePath: process.env.LOAD_METRICS_PATH || path.join(LOG_DIR, 'load-metrics.json') });
+loadMetrics.setTtsProbe(() => tts.queueStats());
 tts.init({ resolveMdPath, listenCatalogFiles: () => listenCatalog.catalogJobEntries() }); // resolveMdPath 是下方的函式宣告（已提升）
 listenCatalog.init({ loadDoc: tts.loadDoc, docSignature: tts.docSignature, ensureDocCacheCapacity: tts.ensureDocCacheCapacity, coverage: tts.coverage, readerEnabled: () => tts.getSettings().enabled === true });
 
@@ -5944,6 +5949,7 @@ const PUBLIC_STATUS_SETTINGS = Object.freeze([
 // ── §20 HTTP Server & Main Request Router ────────────────────
 const server = http.createServer((req, res) => {
   const reqStart = Date.now();
+  res.once('close', loadMetrics.begin());
   res.reqHeadersAcceptEncoding = req.headers['accept-encoding'] || '';
 
   let parsed;
@@ -5970,6 +5976,10 @@ const server = http.createServer((req, res) => {
 
     httpMetrics.totalRequests++;
     httpMetrics.totalResponseTimeMs += duration;
+    if (!res._loadRecorded) {
+      res._loadRecorded = true;
+      loadMetrics.record({ pathname, method: req.method, status: res.statusCode, durationMs: duration, bot: isCrawlerRequest(req, null) });
+    }
     httpMetrics.recentRequestTimes.push(now);
     if (httpMetrics.recentRequestTimes.length > MAX_RECENT_REQUEST_TIMES) {
       httpMetrics.recentRequestTimes.splice(0, httpMetrics.recentRequestTimes.length - MAX_RECENT_REQUEST_TIMES);
@@ -6585,6 +6595,13 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/admin/hardware' && req.method === 'GET') {
     return handleHardwareStats(req, res);
   }
+  // 網站需求熱度（請求量、尖峰、延遲、錯誤率、負載）
+  if (pathname === '/api/admin/load' && req.method === 'GET') {
+    if (!requireAdmin(req, res, sendJSON)) return;
+    const range = ['1h', '1d', '7d', '30d'].includes(query.range) ? query.range : '1d';
+    const win = range === '1h' ? null : analyticsWindow(range, query.tz);
+    return sendJSON(res, 200, loadMetrics.snapshot(range, win));
+  }
 
   // Admin rebuild index API
   if (pathname === '/api/admin/rebuild-index' && req.method === 'POST') {
@@ -6714,7 +6731,7 @@ function setupGracefulShutdown() {
       // before a later flush would have run.
       flushAllSectionIndexSaves()
         .catch(err => Logger.error('Boot', 'Error flushing section-index caches during shutdown', err))
-        .then(() => Promise.all([terminateWorkerPools(), shareCardServer.shutdown()]))
+        .then(() => Promise.all([terminateWorkerPools(), shareCardServer.shutdown(), loadMetrics.save().catch(() => {})]))
         .catch(err => Logger.error('Boot', 'Error terminating worker pools during shutdown', err))
         .finally(() => {
           try { accountsDb.close(); } catch (err) { Logger.error('Boot', 'Error closing account database during shutdown', err); }
@@ -6835,6 +6852,7 @@ if (require.main === module) {
     console.log(`MDWEBVIEW_READY port=${actualPort}`);
     announceSetupTokenIfNeeded();
     tts.start(); // 朗讀：audio.cpp 健康檢查與每日維護
+    loadMetrics.start(); // 網站需求熱度：每分鐘收格、每 10 分鐘寫檔
 
     // Eagerly build Bigram Inverted Index & Sitemap in background on boot.
     // The search index is required in every mode; the sitemap only exists to be
@@ -6861,6 +6879,7 @@ if (require.main === module) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     server,
+    loadMetrics,
     config,
     workerPool,
     indexWorkerPool,

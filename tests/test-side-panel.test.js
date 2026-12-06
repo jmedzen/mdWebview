@@ -4,7 +4,8 @@
  * 2026-12 右上角整合：
  *   - 專注模式從右上角移進使用者選單（Alt Z 也能進入）。
  *   - 本篇筆記、書籤、歷程同一個右側欄、同一顆按鈕（三個分頁）；辭典仍是獨立按鈕，和側欄共用位置。
- *   - 寬螢幕的選單不再列「書籤與歷程」；手機（≤768）不變：選單照舊打開書籤抽屜。
+ *   - 寬螢幕的選單不再列「書籤與歷程」；手機（≤768）選單照舊打開書籤抽屜，
+ *     抽屜第一個分頁是本篇筆記（2026-12-06），內容由右側欄搬過來。
  *
  * 靜態檢查一定跑；真瀏覽器（Playwright）只在本機裝得起來時跑，否則略過。
  */
@@ -38,6 +39,15 @@ describe('右上角整合：靜態檢查', () => {
     assert.doesNotMatch(aside, /辭典/);
     // 辭典仍是獨立按鈕
     assert.match(HTML, /id="dictToggleBtn"/);
+  });
+
+  test('手機抽屜：本篇筆記分頁排第一，內容和右側欄共用同一份 DOM', () => {
+    const drawer = HTML.slice(HTML.indexOf('id="libraryDrawer"'), HTML.indexOf('</aside>', HTML.indexOf('id="libraryDrawer"')));
+    const tabs = drawer.match(/data-tab="(\w+)"/g);
+    assert.deepEqual(tabs, ['data-tab="notes"', 'data-tab="bookmarks"', 'data-tab="recent"']);
+    assert.match(drawer, /id="libraryNotesPane"/);
+    assert.match(APP_JS, /function placeNotesBody\(inDrawer\)/);
+    assert.match(APP_JS, /placeNotesBody\(!!HL && !ok\)/);
   });
 
   test('Alt N 開關側欄、Alt Z 專注模式，輸入框裡不攔', () => {
@@ -178,10 +188,22 @@ describe('右上角整合：瀏覽器實測', () => {
     } finally { await ctx.close(); }
   });
 
-  test('手機不變：沒有側欄鈕，選單打開書籤抽屜，列表在抽屜裡', { skip }, async (t) => {
+  test('手機：沒有側欄鈕，選單打開抽屜；本篇筆記是第一個分頁，記住上次的分頁', { skip }, async (t) => {
     if (!browser) { t.skip('無法啟動 Chromium'); return; }
     const ctx = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const now = Date.now();
+    const hl = [{ id: 'hp1', filePath: FILE, line: 1, off: 0, q: '不存在的引文甲乙丙', pre: '', suf: '', c: 'r', ts: now, n: '手機筆記', nAt: now }];
+    await ctx.addInitScript((h) => { try { if (!localStorage.getItem('mdWebview-user-highlights')) localStorage.setItem('mdWebview-user-highlights', JSON.stringify(h)); } catch (_) {} }, hl);
     const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => { if (!/sandboxed/.test(e.message)) errs.push(e.message); });
+    const openDrawer = async () => {
+      await page.tap('#userMenuBtn');
+      await page.tap('#userMenuLibraryBtn');
+      await page.waitForSelector('#libraryDrawer.open');
+      await page.waitForTimeout(250);
+    };
+    const drawerTab = () => page.$eval('#libraryDrawer [role="tab"][aria-selected="true"]', el => el.dataset.tab);
     try {
       await page.goto(url(), { waitUntil: 'networkidle' });
       await page.waitForTimeout(300);
@@ -189,10 +211,60 @@ describe('右上角整合：瀏覽器實測', () => {
       await page.tap('#userMenuBtn');
       assert.equal(await page.isVisible('#focusModeBtn'), false);
       assert.equal(await page.isVisible('#userMenuLibraryBtn'), true);
-      await page.tap('#userMenuLibraryBtn');
-      await page.waitForSelector('#libraryDrawer.open');
+      await page.keyboard.press('Escape');
+      await openDrawer();
+      // 分頁順序：本篇筆記、書籤、歷程；第一次打開就在本篇筆記
+      const order = await page.$$eval('#libraryDrawer .library-tab', els => els.filter(e => !e.hidden).map(e => e.dataset.tab));
+      assert.deepEqual(order, ['notes', 'bookmarks', 'recent']);
+      assert.equal(await drawerTab(), 'notes');
+      assert.equal(await page.$eval('#notesPanelList', el => !!el.closest('#libraryNotesPane')), true);
+      assert.equal(await page.isVisible('#notesPanelSearch'), true);
+      assert.equal(await page.isVisible('#libraryFilter'), false);
+      assert.equal(await page.textContent('#libraryCountNotes'), '1');
+      assert.equal(await page.locator('#libraryNotesPane .np-card[data-np-id="hp1"]').count(), 1);
+      // 換到書籤：列表在抽屜裡，筆記內容藏起來
+      await page.tap('#libraryTabBookmarks');
+      assert.equal(await drawerTab(), 'bookmarks');
+      assert.equal(await page.isVisible('#libraryFilter'), true);
+      assert.equal(await page.isVisible('#libraryNotesPane'), false);
       assert.equal(await page.$eval('#libraryList', el => !!el.closest('#libraryDrawer')), true);
       assert.equal(await page.$eval('#libraryList', el => el.getAttribute('role')), 'tabpanel');
+      // 關掉再開：記住書籤分頁
+      await page.tap('#libraryCloseBtn');
+      await page.waitForTimeout(300);
+      await openDrawer();
+      assert.equal(await drawerTab(), 'bookmarks');
+      // 方向鍵：從書籤往左回到本篇筆記
+      await page.focus('#libraryTabBookmarks');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await drawerTab(), 'notes');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'libraryTabNotes');
+      // 點筆記卡片的「編輯筆記」：抽屜收起來，筆記框打開
+      await page.tap('#libraryNotesPane [data-np-edit="hp1"]');
+      await page.waitForTimeout(400);
+      assert.equal(await page.$eval('#libraryDrawer', el => el.classList.contains('open')), false);
+      assert.equal(await page.isVisible('.hl-note-editor'), true);
+      // 轉成寬螢幕：筆記內容搬回右側欄，抽屜的筆記分頁藏起來
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.waitForTimeout(400);
+      assert.equal(await page.$eval('#notesPanelList', el => !!el.closest('#notesPanelNotes')), true);
+      assert.equal(await page.$eval('#libraryTabNotes', el => el.hidden), true);
+      assert.deepEqual(errs, []);
+    } finally { await ctx.close(); }
+  });
+
+  test('手機首頁（沒開經文）：記住的是本篇筆記時，這次先開書籤', { skip }, async (t) => {
+    if (!browser) { t.skip('無法啟動 Chromium'); return; }
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(300);
+      await page.tap('#userMenuBtn');
+      await page.tap('#userMenuLibraryBtn');
+      await page.waitForSelector('#libraryDrawer.open');
+      assert.equal(await page.$eval('#libraryDrawer [role="tab"][aria-selected="true"]', el => el.dataset.tab), 'bookmarks');
+      assert.equal(await page.isVisible('#libraryTabNotes'), true);
     } finally { await ctx.close(); }
   });
 });
