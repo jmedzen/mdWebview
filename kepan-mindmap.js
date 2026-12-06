@@ -260,25 +260,62 @@
   }
 
   /**
-   * 節點的顏色（--mm-c0…5 其中之一）：每一層都分色（2026-12-02 使用者要求；原本只有根下第一層分色，
-   * 一整支往下全同色，像法華經只有一支就整張一個顏色）。
-   * 規則：根的子科依序 0、1、2…；更深的科＝父科的顏色＋自己在兄弟中的序號（第一個子科沿用父色，看得出一路下來，
-   * 兄弟之間各不同色），六色循環。配色本身已過 AA（淺色深字、深色淺字兩組）。
+   * 節點的顏色（--mm-c0…5 其中之一，高彩度用）。
+   * 2026-12-02：每一層都分色，更深的科＝父色＋兄弟序號（第一個子科沿用父色，看得出一路下來），六色循環。
+   * 2026-12-06 修正（使用者回報）：同一層「前一科的最後一個子科」和「下一科的第一個子科」常常同色
+   * （例：父科有兩個子科時，最後一個是父色＋1，剛好等於下一個父科的顏色）。
+   * 現在同一層由前到後一起排：每個子科照「父色＋序號」取色，若和同一層緊鄰的前一科同色就往後跳一色，
+   * 所以同一層相鄰兩科一定不同色、兄弟之間（六個以內）各不相同，第一個子科仍盡量沿用父色。
+   * 同一層的「相鄰」以整棵樹（聚焦的根以下）為準，展開／收起不會讓顏色跳動。
+   * 整棵算一次 O(N)，依 (N, rootId) 快取。配色本身已過 AA（淺色深字、深色淺字兩組）。
    * @param {{p:number,k:number[]}[]} N
    * @param {number} rootId - 目前聚焦的根
    * @param {number} id
    * @returns {number} 0–5
    */
-  function colorIndex(N, rootId, id) {
-    const chain = [];
-    for (let x = id; x !== rootId && x >= 0 && N[x]; x = N[x].p) chain.push(x);
-    let c = 0;
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const x = chain[i], par = N[x].p, k = par >= 0 && N[par] ? N[par].k.indexOf(x) : 0;
-      c = (c + Math.max(0, k)) % 6;
+  const colorCache = new WeakMap();
+  function colorTable(N, rootId) {
+    let byRoot = colorCache.get(N);
+    if (!byRoot) colorCache.set(N, byRoot = new Map());
+    let t = byRoot.get(rootId);
+    if (t) return t;
+    t = new Int8Array(N.length).fill(-1);
+    t[rootId] = 0;
+    let level = [rootId], first = true;
+    while (level.length) {
+      const next = [];
+      let prev = -1;
+      for (const par of level) {
+        const ks = (N[par] && N[par].k) || [];
+        let c = first ? 0 : t[par];
+        for (let j = 0; j < ks.length; j++) {
+          if (c === prev) c = (c + 1) % 6;
+          t[ks[j]] = c; prev = c; next.push(ks[j]);
+          c = (c + 1) % 6;
+        }
+      }
+      level = next; first = false;
     }
-    return c;
+    if (byRoot.size > 8) byRoot.clear();
+    byRoot.set(rootId, t);
+    return t;
   }
+  function colorIndex(N, rootId, id) {
+    const c = colorTable(N, rootId)[id];
+    return c >= 0 ? c : 0;
+  }
+
+  /** 中彩度：每一層一個顏色（聚焦的根下第一層 0、第二層 1…，六色循環） */
+  function levelColor(N, rootId, id) {
+    let d = 0;
+    for (let x = id; x !== rootId && x >= 0 && N[x]; x = N[x].p) d++;
+    return Math.max(0, d - 1) % 6;
+  }
+
+  /** 彩度三段：高（每科分色）→ 中（每層一色）→ 低（不分色，單一中性色）→ 高 */
+  const TONES = ['hi', 'mid', 'lo'];
+  const TONE_LABEL = { hi: '高彩度', mid: '中彩度', lo: '低彩度' };
+  function nextTone(t) { return TONES[(TONES.indexOf(t) + 1) % TONES.length]; }
 
   /**
    * 劃線筆記掛到科上（第二期）：每則筆記屬於「該檔行號不大於筆記行號的最後一科」（同 speakNodeAt），
@@ -313,7 +350,7 @@
   }
 
   const api = {
-    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep, colorIndex, TAP2_MS, TAP2_PX, isEmptyDoubleTap, tapZoom,
+    MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep, colorIndex, levelColor, nextTone, TONES, TAP2_MS, TAP2_PX, isEmptyDoubleTap, tapZoom,
     isUnder, isOpen, visibleIds, layout, speakRange, speakNodeAt, descCount, initialRoot, mindmapShareUrl,
     outlineNodes, hereFromLine, noteNodes,
   };
@@ -365,7 +402,7 @@
     src: 'kepan', N: null, payload: null, dir: '',
     rootId: 0, levels: 3, open: new Set(), closed: new Set(), path: new Set(), hitPath: new Set(),
     sel: 0, selText: '', selId: 0, selMode: false, selPinUntil: 0, autoFit: false, hits: [], hitIdx: -1, trace: null, folded: new Set(),
-    vert: true, sutra: true, explain: false, outline: false, kbd: false,
+    vert: true, sutra: true, tone: 'hi', explain: false, outline: false, kbd: false,
     scale: 1, tx: 0, ty: 0, w: 0, h: 0,
     els: new Map(), pos: new Map(), desc: null,
     texts: new Map(), pending: new Set(), xtexts: new Map(), xpending: new Set(), nextLine: new Map(),
@@ -378,6 +415,7 @@
   function loadPrefs() {
     const p = readPrefs();
     M.vert = p.hz !== true;
+    M.tone = TONES.includes(p.tone) ? p.tone : 'hi';
     M.sutra = M.src === 'outline' ? p.otext !== false : p.sutra !== false;
     M.explain = M.src === 'outline' ? p.oexp === true : p.exp === true;
   }
@@ -385,6 +423,7 @@
     const p = readPrefs();
     delete p.vert;
     if (M.vert) delete p.hz; else p.hz = true;
+    if (M.tone === 'hi') delete p.tone; else p.tone = M.tone;
     if (M.src === 'outline') { p.otext = M.sutra; p.oexp = M.explain; } else { p.sutra = M.sutra; p.exp = M.explain; }
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (_) { /* 不記也能用 */ }
   }
@@ -490,6 +529,7 @@
         <button type="button" class="mm-btn mm-fold-phone" id="mmHere" title="回到目前閱讀的科">目前位置</button>
         <button type="button" class="mm-btn mm-fold-phone" id="mmFit" title="縮放到整張圖">全圖</button>
         <button type="button" class="mm-btn mm-fold-phone" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
+        <button type="button" class="mm-btn mm-fold-phone" id="mmTone" data-tone="hi" title="彩度：高（每科分色）、中（每層一色）、低（不分色），按一下換下一種"><span class="mm-tone-ic" aria-hidden="true"><i></i><i></i><i></i></span><span class="mm-tone-t">高彩度</span></button>
         <button type="button" class="mm-btn mm-fold-phone" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
         <button type="button" class="mm-btn mm-fold-phone" id="mmExplain" aria-pressed="false" title="在末端科下顯示該科的解釋（講記內文，到下一科為止）">解釋</button>
         <button type="button" class="mm-btn mm-fold-phone" id="mmReset" title="回到預設檢視：層數、展開、縮放（這部書記住的檢視會清掉）">重設</button>
@@ -497,7 +537,7 @@
         <span class="mm-grp mm-tts" id="mmTts" role="group" aria-label="朗讀" hidden>
           <span class="mm-tts-lbl" id="mmTtsLbl" aria-live="polite"></span><button type="button" class="mm-btn" id="mmTtsPlay">暫停</button><button type="button" class="mm-btn" id="mmTtsStop" aria-label="停止朗讀">停止</button>
         </span>
-        <button type="button" class="mm-btn mm-only-phone" id="mmMoreBtn" aria-expanded="false" aria-label="更多功能：目前位置、全圖、直排、經文、解釋、重設、列表、說明" title="更多功能">⋯</button>
+        <button type="button" class="mm-btn mm-only-phone" id="mmMoreBtn" aria-expanded="false" aria-label="更多功能：目前位置、全圖、直排、彩度、經文、解釋、重設、列表、說明" title="更多功能">⋯</button>
         <span class="mm-sp"></span>
         <button type="button" class="mm-btn mm-help-btn mm-fold-phone" id="mmHelpBtn" aria-expanded="false" aria-controls="mmIntro" title="怎麼用心智圖" aria-label="怎麼用心智圖">?</button>
         <button type="button" class="mm-btn mm-close" id="mmClose" aria-label="關閉心智圖" title="關閉（Esc）">✕</button>
@@ -570,6 +610,7 @@
     document.documentElement.classList.add('mm-open');
     $('mmSearch').value = '';
     $('mmVert').setAttribute('aria-pressed', M.vert);
+    toneBtn();
     $('mmSutra').setAttribute('aria-pressed', M.sutra);
     $('mmExplain').setAttribute('aria-pressed', M.explain);
     M.el.classList.toggle('mm-vert', M.vert);
@@ -604,8 +645,16 @@
   function st() { return { rootId: M.rootId, levels: M.levels, open: M.open, closed: M.closed, path: M.path, hitPath: M.hitPath }; }
   const openFn = id => isOpen(M.N, id, st());
   function colorOf(id) {
-    if (id === M.rootId) return 'var(--accent)';
-    return `var(--mm-c${colorIndex(M.N, M.rootId, id)})`;
+    if (id === M.rootId) return M.tone === 'lo' ? 'var(--mm-mono)' : 'var(--accent)';
+    if (M.tone === 'lo') return 'var(--mm-mono)';
+    return `var(--mm-c${M.tone === 'mid' ? levelColor(M.N, M.rootId, id) : colorIndex(M.N, M.rootId, id)})`;
+  }
+  function toneBtn() {
+    const b = $('mmTone');
+    b.dataset.tone = M.tone;
+    b.querySelector('.mm-tone-t').textContent = TONE_LABEL[M.tone];
+    b.title = `彩度：${TONE_LABEL[M.tone]}（高＝每科分色、中＝每層一色、低＝不分色），按一下換成${TONE_LABEL[nextTone(M.tone)]}`;
+    b.setAttribute('aria-label', `彩度：${TONE_LABEL[M.tone]}，按一下換成${TONE_LABEL[nextTone(M.tone)]}`);
   }
   function label(n) { return M.src === 'outline' ? n.t : K().shortTitle(n.t, n.k.length); }
 
@@ -1361,6 +1410,12 @@
       M.el.classList.toggle('mm-vert', M.vert);
       render();
       if (M.sel) center(M.sel);
+    });
+    $('mmTone').addEventListener('click', () => {
+      M.tone = nextTone(M.tone); savePrefs();
+      toneBtn();
+      render(true);
+      toast(TONE_LABEL[M.tone]);
     });
     $('mmSutra').addEventListener('click', () => {
       M.sutra = !M.sutra; savePrefs();
