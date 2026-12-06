@@ -686,6 +686,7 @@ body,
   align-items: center;
   justify-content: center;
   min-width: 32px;
+  display: inline-flex; align-items: center; justify-content: center; min-height: 24px;
   height: 28px;
   border: none;
   background: transparent;
@@ -11402,6 +11403,8 @@ body.modal-open {
 .ichart-tone-amber { color: #e0a63c; }
 .ichart-tone-violet { color: #9b7ad8; }
 .ichart-tone-muted { color: var(--text-muted); }
+/* 右側第二條 Y 軸刻度字跟著該數列顏色，一眼看出哪條線對右軸 */
+.trend-axis-label.ichart-axis-right { fill: currentColor; }
 
 linearGradient[class*="ichart-tone-"] .trend-grad-0,
 linearGradient[class*="ichart-tone-"] .trend-grad-1,
@@ -15337,7 +15340,8 @@ html.kb-open .admin-palette-box {
 /* ═══════════════════════════════════════════════════════════
    資料夾總覽（/?dir=，app.js §17e，2026-12-02 版本 5：清單＋右側預覽）
    ═══════════════════════════════════════════════════════════ */
-/* 檔案樹：資料夾右邊的 🗂️ 總覽鈕（2026-12-06 由「總覽 ›」文字改為 emoji，使用者選定）取代原本的檔案數膠囊；
+/* 檔案樹：資料夾右邊的總覽鈕（2026-12-06 由「總覽 ›」文字改為 🗂️ emoji，同日再改成 SVG「資料夾＋清單」線條圖示，
+   currentColor 跟主題走）取代原本的檔案數膠囊；
    看得到的小，點得到的範圍往外擴（::after，觸控約 44px 高）。title／aria-label 保留「總覽」。
    平常透明底，不搶經名；滑過／鍵盤聚焦才換成強調色底。 */
 .tree-overview-btn {
@@ -15349,7 +15353,7 @@ html.kb-open .admin-palette-box {
 /* 禪意（zen）的 --text-muted 在側欄底上只有 3.2:1，小字不到 AA 4.5:1，改用次要字色 */
 [data-theme="zen"] .tree-overview-btn { color: var(--text-secondary); }
 .tree-overview-btn::after { content: ""; position: absolute; inset: -12px -6px; }
-.tree-overview-emoji { display: inline-block; font-size: 1.15em; line-height: 1; vertical-align: -0.05em; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.tree-overview-icon { display: block; width: 17px; height: 17px; }
 .tree-overview-btn:hover,
 .tree-overview-btn:focus-visible { background: var(--accent); color: var(--bg-primary); }
 .tree-overview-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -16331,7 +16335,15 @@ select.srp-tool { padding-right: 8px; }
 .srp-hit:hover { background: var(--hover-bg); }
 .srp-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--active-bg); }
 .srp-meta { display: block; font-size: 12px; color: var(--text-muted); }
-.srp-tx { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--cjk-serif, serif); font-size: calc(var(--content-font-size, 16px) * 0.95); line-height: 1.75; overflow-wrap: anywhere; }
+/* 片段預設六行（原本兩行的三倍）；被截掉的（.clip）底部淡出。
+   桌機滑鼠停上去約 0.15 秒後平滑展開成整段（--srp-full 由 srpPrepExpand 量好），移開再收回。
+   觸控裝置沒有滑鼠停留，就只看六行。 */
+.srp-tx { display: block; max-height: calc(1.75em * 6); overflow: hidden; font-family: var(--cjk-serif, serif); font-size: calc(var(--content-font-size, 16px) * 0.95); line-height: 1.75; overflow-wrap: anywhere; transition: max-height .35s cubic-bezier(.2, .7, .2, 1); }
+.srp-tx.clip { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75em), transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .srp-hit:hover .srp-tx.clip, .srp-hit:focus-visible .srp-tx.clip { max-height: var(--srp-full, calc(1.75em * 16)); -webkit-mask-image: none; mask-image: none; transition-delay: .15s; }
+}
+@media (prefers-reduced-motion: reduce) { .srp-tx { transition: none; } }
 .srp-tx mark { background: var(--search-highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
 .srp-expand { min-height: 36px; padding: 0 2px; font-size: 14px; color: var(--link-color, var(--accent)); background: none; border: 0; cursor: pointer; font-family: inherit; }
 .srp-expand:hover { text-decoration: underline; text-underline-offset: 3px; }

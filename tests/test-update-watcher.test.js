@@ -82,18 +82,22 @@ function makeWatcher(o = {}) {
   const setInterval = (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; };
   const DateShim = { now: () => nowMs };
 
+  const store = new Map();
+  const sessionStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
   const factory = new Function(
-    'window', 'document', 'navigator', 'fetch', 'setInterval', 'Date',
+    'window', 'document', 'navigator', 'fetch', 'setInterval', 'Date', 'sessionStorage',
     `${sectionSource()}
     return { checkForNewVersion, announceNewVersion, initUpdateWatcher, loadedAssetVersion,
              reloadForNewVersion, dismissUpdateBanner,
-             UPDATE_CHECK_MIN_GAP_MS, UPDATE_CHECK_INTERVAL_MS };`
+             UPDATE_CHECK_MIN_GAP_MS, UPDATE_CHECK_INTERVAL_MS, UPDATE_AUTO_RELOAD_AFTER_HIDDEN_MS };`
   );
-  const api = factory(window, document, navigator, fetch, setInterval, DateShim);
+  const api = factory(window, document, navigator, fetch, setInterval, DateShim, sessionStorage);
+  // 預設模擬「已經開著一陣子」的頁面；剛開啟的幾秒內發現新版會直接重新載入（另有測試）
+  if (!o.fresh) nowMs += 60 * 1000;
 
   const banners = () => actionsHost.children.concat(body.children).filter(c => c.className === 'update-banner');
   return {
-    api, body, document, window, navigator, fetchCalls, intervals, docListeners, winListeners, banners,
+    api, body, document, window, navigator, fetchCalls, intervals, docListeners, winListeners, banners, sessionStorage,
     reloads: () => reloads,
     advance(ms) { nowMs += ms; },
   };
@@ -223,6 +227,56 @@ describe('新版本偵測：initUpdateWatcher 的觸發時機', () => {
     await new Promise(r => setImmediate(r));
     assert.equal(w.fetchCalls.length, 1);
     assert.equal(w.banners().length, 1);
+  });
+
+  test('PWA 在背景待超過 30 秒再回到前景、有新版、沒在忙 → 直接重新載入（不出橫幅）', async () => {
+    const w = makeWatcher({ assetVersion: '1.0.0-aaaaaaaaaa', fetchImpl: newVersionFetch });
+    w.api.initUpdateWatcher();
+    const [onVisibility] = w.docListeners.visibilitychange;
+    w.document.visibilityState = 'hidden'; onVisibility();
+    w.advance(w.api.UPDATE_AUTO_RELOAD_AFTER_HIDDEN_MS + 1000);
+    w.document.visibilityState = 'visible'; onVisibility();
+    await new Promise(r => setImmediate(r));
+    assert.equal(w.fetchCalls.length, 1);
+    assert.equal(w.reloads(), 1);
+    assert.equal(w.banners().length, 0);
+  });
+
+  test('回到前景但正在輸入 → 只出橫幅；之後退到背景時才自動重新載入', async () => {
+    const w = makeWatcher({ assetVersion: '1.0.0-aaaaaaaaaa', fetchImpl: newVersionFetch });
+    w.api.initUpdateWatcher();
+    const [onVisibility] = w.docListeners.visibilitychange;
+    w.document.activeElement = { tagName: 'INPUT' };
+    w.document.visibilityState = 'hidden'; onVisibility();
+    w.advance(5 * 60 * 1000);
+    w.document.visibilityState = 'visible'; onVisibility();
+    await new Promise(r => setImmediate(r));
+    assert.equal(w.reloads(), 0);
+    assert.equal(w.banners().length, 1);
+    w.document.activeElement = null;
+    w.document.visibilityState = 'hidden'; onVisibility();
+    await new Promise(r => setImmediate(r));
+    assert.equal(w.reloads(), 1, '退到背景時換成新版，回來就是新的');
+  });
+
+  test('同一個新版只自動重新載入一次（防止快取擋住時無限刷新）', async () => {
+    const w = makeWatcher({ assetVersion: '1.0.0-aaaaaaaaaa', fetchImpl: newVersionFetch });
+    w.sessionStorage.setItem('mdWebview-auto-reload-for', '1.0.0-bbbbbbbbbb');
+    w.api.initUpdateWatcher();
+    const [onVisibility] = w.docListeners.visibilitychange;
+    w.document.visibilityState = 'hidden'; onVisibility();
+    w.advance(5 * 60 * 1000);
+    w.document.visibilityState = 'visible'; onVisibility();
+    await new Promise(r => setImmediate(r));
+    assert.equal(w.reloads(), 0);
+    assert.equal(w.banners().length, 1, '改成顯示橫幅');
+  });
+
+  test('剛開啟幾秒內發現新版（新 SW 剛裝好）→ 直接重新載入', async () => {
+    const w = makeWatcher({ assetVersion: '1.0.0-aaaaaaaaaa', fetchImpl: newVersionFetch, fresh: true });
+    assert.equal(await w.api.checkForNewVersion(true), true);
+    assert.equal(w.reloads(), 1);
+    assert.equal(w.banners().length, 0);
   });
 
   test('網路恢復（online）立即檢查，不受最短間隔限制', async () => {

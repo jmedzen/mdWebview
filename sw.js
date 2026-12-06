@@ -167,6 +167,12 @@ async function precacheAsset(cache, url) {
   }
 }
 
+// 安裝時不呼叫 skipWaiting()。
+// 以前裝好就立刻 skipWaiting：新版常是在頁面「正在載入」時被抓到並安裝（頁面一載入就 reg.update()），
+// 這時搶著換手，Chromium 實測約一半機率卡住——新版停在「等待中」永遠不啟用，而且之後任何開啟本站
+// 的導覽都在等它啟用，整頁白屏轉圈（Playwright 重現：v1 載入 → 改檔 → 重新整理 → 再開一次就卡）。
+// 改由頁面在「載入完成、閒置」時才送 SKIP_WAITING（app.js §16.4），6/6 次都正常換手。
+// 第一次安裝沒有舊版，本來就會直接啟用，不受影響。
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
@@ -175,8 +181,7 @@ self.addEventListener('install', event => {
           VERSIONED_SHELL_ASSETS.map(url => precacheAsset(cache, url))
         );
       })
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
+      .catch(() => {})
   );
 });
 

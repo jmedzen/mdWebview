@@ -936,18 +936,21 @@
       // Service Worker 從未註冊，離線閱讀形同無效（實測：load 於 2468ms 觸發，
       // 監聽器 2575ms 才掛上）。因此若文件已載入完成就直接註冊，否則才等 load。
       const registerSw = () => {
-        navigator.serviceWorker.register('/sw.js')
+        // updateViaCache:'none'：檢查新版時 sw.js 一律問伺服器，不讓 HTTP 快取擋住（iOS 尤其需要）。
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
           .then(reg => {
+            _swRegistration = reg;
             try { reg.update(); } catch (_) {}
+            // 上次已裝好、還在等待的新版：這頁載完就請它接手
+            if (reg.waiting && navigator.serviceWorker.controller) activateWaitingWorker(reg);
             reg.addEventListener('updatefound', () => {
               const newWorker = reg.installing;
               if (newWorker) {
                 newWorker.addEventListener('statechange', () => {
                   if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                    try { newWorker.postMessage({ action: 'SKIP_WAITING' }); } catch (_) {}
-                    // 過去只閃一個 5 秒的 toast，沒看到就不知道有新版；改為常駐橫幅＋按鈕。
-                    // 不能直接顯示：重新整理後頁面本來就是新的，只是舊 SW 還在控制頁面、
-                    // 新 SW 剛裝好，這時顯示會變成「剛更新完又叫你更新」。
+                    // 不在這裡立刻 SKIP_WAITING：頁面可能還在載入，此時換手會卡住（見 sw.js install）。
+                    activateWaitingWorker(reg);
+                    // 新 SW 裝好不代表這頁是舊的（重新整理後頁面本來就是新的，只是舊 SW 還在控制），
                     // 所以改問伺服器，與「此頁載入時的指紋」比對後才決定。
                     checkForNewVersion(true);
                   }
@@ -992,6 +995,61 @@
 
   /** 兩次檢查之間至少相隔多久（切換分頁很頻繁，不能每次都打 API）。 */
   const UPDATE_CHECK_MIN_GAP_MS = 60 * 1000;
+  /** 回到前景時，若在背景待過這麼久，視為「重新打開 App」：有新版就直接重新載入（閒置時）。 */
+  const UPDATE_AUTO_RELOAD_AFTER_HIDDEN_MS = 30 * 1000;
+  /** 剛開啟的這段時間內發現新版，也直接重新載入（使用者還沒開始讀）。 */
+  const UPDATE_AUTO_RELOAD_FRESH_MS = 8 * 1000;
+
+  let _swRegistration = null;
+  let _swUpdateLastAt = 0;
+  let _hiddenAt = 0;
+  let _resumedAt = Date.now();
+  /** 發現新版但使用者正忙（朗讀中、正在輸入）：記下那一版，等 App 下次退到背景時再重新載入。 */
+  let _reloadWhenHidden = false;
+  let _reloading = false;
+
+  /**
+   * 請「已裝好、在等待」的新版 Service Worker 接手。等頁面載入完成、主執行緒閒下來才送，
+   * 不在頁面載入中途換手（會卡住，見 sw.js install 的說明）。
+   */
+  function activateWaitingWorker(reg) {
+    const send = () => {
+      const w = reg && reg.waiting;
+      if (!w) return;
+      try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+    };
+    const idle = () => {
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(send, { timeout: 3000 });
+      else setTimeout(send, 500);
+    };
+    if (document.readyState === 'complete') setTimeout(idle, 300);
+    else window.addEventListener('load', () => setTimeout(idle, 300), { once: true });
+  }
+
+  /** 叫瀏覽器去伺服器看 sw.js 有沒有變（iOS PWA 回到前景時不會自己檢查）。 */
+  function checkServiceWorkerUpdate(force = false) {
+    const reg = _swRegistration;
+    if (!reg || typeof reg.update !== 'function') return;
+    const now = Date.now();
+    if (!force && now - _swUpdateLastAt < UPDATE_CHECK_MIN_GAP_MS) return;
+    _swUpdateLastAt = now;
+    try { const p = reg.update(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+  }
+
+  /**
+   * 現在重新載入會不會打斷使用者：朗讀中（含背景播放）、正在輸入（搜尋框、筆記）、正在選字。
+   * 讀經本身不算——重新載入會回到同一篇同一行（見 reloadForNewVersion）。
+   */
+  function updateReloadWouldInterrupt() {
+    try { if (typeof ttsRt !== 'undefined' && ttsRt && ttsRt.active && !ttsRt.ended) return true; } catch (_) {}
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''))) return true;
+    try {
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed && String(sel).trim()) return true;
+    } catch (_) {}
+    return false;
+  }
   /** 分頁一直停在前景時的輪詢間隔。 */
   const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -1006,10 +1064,62 @@
     return cfg.assetVersion ? String(cfg.assetVersion) : '';
   }
 
-  function reloadForNewVersion() {
+  /** 重新載入後要回到的網址：正在讀的經文帶上目前畫面最上面那一行，回來時停在同一處。 */
+  function reloadTargetUrl() {
+    try {
+      const u = new URL(window.location.href);
+      const file = u.searchParams.get('file');
+      const content = $('content');
+      if (file && content && state.currentFile && typeof topVisibleLine === 'function') {
+        const line = topVisibleLine(content);
+        if (line && line > 1) u.searchParams.set('line', String(line));
+      }
+      return u.toString();
+    } catch (_) {
+      return window.location.href;
+    }
+  }
+
+  async function reloadForNewVersion() {
+    if (_reloading) return;
+    _reloading = true;
     // 導覽請求由 sw.js 走 network-first、index.html 為 no-cache，
     // 重新載入會拿到新的 HTML 與新的 ?v= 資源網址。
-    window.location.reload();
+    // 若新版 SW 已裝好在等待，先請它接手（最多等 2 秒），離線時才會用到新版的快取。
+    try {
+      const reg = _swRegistration;
+      if (reg && reg.waiting && navigator.serviceWorker && navigator.serviceWorker.controller) {
+        await new Promise(resolve => {
+          const t = setTimeout(resolve, 2000);
+          navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); resolve(); }, { once: true });
+          try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (_) { clearTimeout(t); resolve(); }
+        });
+      }
+    } catch (_) {}
+    const target = reloadTargetUrl();
+    if (target === window.location.href) window.location.reload();
+    else window.location.replace(target);
+  }
+
+  /**
+   * 發現伺服器上有新版時怎麼做：
+   *   - App 剛從背景回來（或剛打開）、使用者沒在朗讀或輸入 → 直接重新載入，停在同一行；
+   *   - 使用者正在讀、正在朗讀或輸入 → 顯示橫幅讓他決定，並在 App 下次退到背景時自動重新載入。
+   * @param {string} serverVersion
+   * @param {boolean} resumed 這次檢查是不是「回到前景／剛開啟」觸發的
+   */
+  function handleNewVersion(serverVersion, resumed) {
+    // 防重新載入迴圈：同一個新版只自動重新載入一次。若載入後仍不是新版（中間有快取擋著、斷線退回舊殼），
+    // 就改成顯示橫幅，不再自己一直刷新。
+    let tried = '';
+    try { tried = sessionStorage.getItem('mdWebview-auto-reload-for') || ''; } catch (_) {}
+    if (resumed && tried !== serverVersion && !updateReloadWouldInterrupt()) {
+      try { sessionStorage.setItem('mdWebview-auto-reload-for', serverVersion); } catch (_) {}
+      reloadForNewVersion();
+      return;
+    }
+    _reloadWhenHidden = tried !== serverVersion ? serverVersion : false;
+    announceNewVersion(serverVersion);
   }
 
   function dismissUpdateBanner() {
@@ -1069,9 +1179,11 @@
    * @param {boolean} [force=false] 略過最短間隔（網路剛恢復時）
    * @returns {Promise<boolean>} 是否發現新版本
    */
-  async function checkForNewVersion(force = false) {
+  async function checkForNewVersion(force = false, resumed = false) {
     const loaded = loadedAssetVersion();
     if (!loaded) return false;
+    // 剛開啟的幾秒內（例如新版 SW 剛裝好時觸發的檢查）也算「還沒開始讀」
+    if (Date.now() - _resumedAt < UPDATE_AUTO_RELOAD_FRESH_MS) resumed = true;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const now = Date.now();
     if (!force && now - _updateLastCheckAt < UPDATE_CHECK_MIN_GAP_MS) return false;
@@ -1081,7 +1193,7 @@
       if (!res.ok) return false;
       const data = await res.json();
       if (data && typeof data.assetVersion === 'string' && data.assetVersion && data.assetVersion !== loaded) {
-        announceNewVersion(data.assetVersion);
+        handleNewVersion(data.assetVersion, resumed);
         return true;
       }
     } catch (_) { /* 離線或暫時性錯誤：下次再問 */ }
@@ -1090,14 +1202,32 @@
 
   function initUpdateWatcher() {
     if (!loadedAssetVersion()) return;
+    // 手機／iPad 的 PWA 很少真的被關掉：按 Home 鍵只是退到背景，再點圖示是「回到前景」，
+    // 不會重新載入頁面，瀏覽器也不會去檢查 sw.js。所以回到前景時自己問：
+    // 在背景待過一陣子（視同重新打開 App）就強制檢查，有新版且沒在朗讀／輸入就直接重新載入。
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') checkForNewVersion(false);
+      if (document.visibilityState === 'hidden') {
+        _hiddenAt = Date.now();
+        // 先前發現新版但使用者正忙：趁退到背景時換新，回來就是新版（朗讀中不換，背景播放要繼續）
+        if (_reloadWhenHidden && !updateReloadWouldInterrupt()) {
+          try { sessionStorage.setItem('mdWebview-auto-reload-for', _reloadWhenHidden); } catch (_) {}
+          reloadForNewVersion();
+        }
+        return;
+      }
+      const away = _hiddenAt ? Date.now() - _hiddenAt : 0;
+      const resumed = away >= UPDATE_AUTO_RELOAD_AFTER_HIDDEN_MS;
+      if (resumed) _resumedAt = Date.now();
+      checkServiceWorkerUpdate(resumed);
+      checkForNewVersion(resumed, resumed);
     });
-    window.addEventListener('online', () => { checkForNewVersion(true); });
+    window.addEventListener('online', () => { checkServiceWorkerUpdate(true); checkForNewVersion(true); });
     // 從上一頁／背景還原（bfcache）時頁面不會重新載入，程式碼還是舊的。
-    window.addEventListener('pageshow', (e) => { if (e && e.persisted) checkForNewVersion(true); });
+    window.addEventListener('pageshow', (e) => {
+      if (e && e.persisted) { _resumedAt = Date.now(); checkServiceWorkerUpdate(true); checkForNewVersion(true, true); }
+    });
     setInterval(() => {
-      if (document.visibilityState === 'visible') checkForNewVersion(false);
+      if (document.visibilityState === 'visible') { checkServiceWorkerUpdate(false); checkForNewVersion(false); }
     }, UPDATE_CHECK_INTERVAL_MS);
   }
 
@@ -4391,7 +4521,7 @@
             <span class="tree-chevron${expClass}">›</span>
             <span class="tree-icon">${iconChar}</span>
             <span class="tree-name">${escHtml(node.name)}</span>
-            <button type="button" class="tree-overview-btn" tabindex="-1" data-count="${countFiles(node)}" title="總覽" aria-label="打開「${escHtml(node.name)}」資料夾總覽"><span class="tree-overview-emoji" aria-hidden="true">🗂️</span></button>
+            <button type="button" class="tree-overview-btn" tabindex="-1" data-count="${countFiles(node)}" title="總覽" aria-label="打開「${escHtml(node.name)}」資料夾總覽"><svg class="tree-overview-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.1l1.4 1.5h6a1 1 0 0 1 1 1v6.75a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><path d="M5 8h6M5 10.75h4"/></svg></button>
           </div>
           <div class="tree-children${expClass}"></div>
         `;
@@ -4401,7 +4531,7 @@
         }
 
         const row = item.querySelector('.tree-item-row');
-        // 🗂️ 總覽鈕：打開資料夾總覽（不展開／收合這一列）
+        // 總覽鈕（SVG 資料夾＋清單圖示）：打開資料夾總覽（不展開／收合這一列）
         row.querySelector('.tree-overview-btn').addEventListener('click', (e) => {
           e.stopPropagation();
           openFolderView(node.path);
@@ -8374,7 +8504,7 @@
     const dir = g.file.includes('/') ? g.file.slice(0, g.file.lastIndexOf('/')).split('/').map(folderDisplayName).join(' › ') : '';
     const hits = g.items.slice(0, k).map((it, i) => {
       const head = it.headword ? ` · ${escHtml(it.headword)}` : '';
-      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta">第 ${escHtml(it.line)} 行${head}</span><span class="srp-tx">${hil(srpTrimSnippet(it.snippet))}</span></button>`;
+      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta">第 ${escHtml(it.line)} 行${head}</span><span class="srp-tx">${hil(srpTrimSnippet(it.ctx || it.snippet, it.ctx ? it.ctxAt : undefined))}</span></button>`;
     }).join('');
     const rest = g.items.length - k;
     return `<section class="srp-group" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
@@ -8385,11 +8515,16 @@
   }
 
   /**
-   * 片段只顯示兩行：關鍵字前面太長時從前面截掉，讓關鍵字落在看得到的地方
-   * （手機前面留約 14 字、桌機約 36 字）。
+   * 片段預設顯示六行（伺服器給的 ctx：命中前 120、後 400 字；hitAt＝這一處在 ctx 的起點）：前面太長時從前面截掉，
+   * 讓關鍵字落在看得到的地方（手機前面留約 42 字、桌機約 108 字）。
+   * 桌機滑鼠停在一處上時，片段平滑展開到整段 ctx（見 srpMarkClip、style.css .srp-tx）。
    */
-  function srpTrimSnippet(raw) {
+  function srpTrimSnippet(raw, hitAt) {
     const text = String(raw || '');
+    const keep = isNarrowView() ? 42 : 108;
+    if (Number.isInteger(hitAt) && hitAt >= 0 && hitAt <= text.length) {
+      return hitAt <= keep ? text : '…' + text.slice(hitAt - keep).replace(/^…/, '');
+    }
     const d = srp.data || {};
     const terms = (Array.isArray(d.terms) && d.terms.length ? d.terms : String(d.query || '').split(/\s+/)).filter(Boolean);
     if (!terms.length) return text;
@@ -8399,9 +8534,27 @@
       if (i < 0) { const c = Array.from(t)[0]; i = c ? text.indexOf(c) : -1; }
       if (i >= 0 && (at < 0 || i < at)) at = i;
     }
-    const keep = isNarrowView() ? 14 : 36;
     if (at <= keep) return text;
     return '…' + text.slice(at - keep).replace(/^…/, '');
+  }
+
+  /** 標出被截掉下文的片段（.clip：底部淡出，桌機滑鼠停上去可展開）。 */
+  function srpMarkClip(scope) {
+    if (!scope) return;
+    const els = Array.from(scope.querySelectorAll('.srp-tx:not([data-ck])'));
+    // 先一次量完再一次改，避免逐個量、改造成反覆重排；還沒顯示（高度 0）的留到下次
+    const st = els.map(el => (el.clientHeight ? el.scrollHeight > el.clientHeight + 2 : null));
+    els.forEach((el, i) => {
+      if (st[i] === null) return;
+      el.setAttribute('data-ck', '1');
+      el.classList.toggle('clip', st[i]);
+    });
+  }
+
+  /** 滑鼠停上去：把展開高度設成這段實際高度，max-height 才能平滑過渡。 */
+  function srpPrepExpand(hit) {
+    const tx = hit && hit.querySelector('.srp-tx.clip');
+    if (tx) tx.style.setProperty('--srp-full', tx.scrollHeight + 'px');
   }
 
   /** 把分組畫到第 upto 部（一次加一批，不重畫已畫好的）。 */
@@ -8415,6 +8568,7 @@
       for (let i = srp.rendered; i < end; i++) html.push(srpGroupHtml(srp.groups[i], i, hil));
       list.insertAdjacentHTML('beforeend', html.join(''));
       srp.rendered = end;
+      srpMarkClip(list);
     }
     const more = $('srpMore');
     if (more) {
@@ -8492,6 +8646,7 @@
     sec.outerHTML = srpGroupHtml(g, i, searchHiliter(srp.data));
     const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
     if (fresh) {
+      srpMarkClip(fresh);
       if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); }
       const next = fresh.querySelectorAll('.srp-hit')[k];
       if (next) next.focus({ preventScroll: true });
@@ -8582,6 +8737,27 @@
   function setupSearchView() {
     const root = $('searchView');
     if (root) {
+      // 桌機滑鼠停在一處上（或用鍵盤移到上面）：先量好整段高度，CSS 再平滑展開
+      root.addEventListener('pointerover', (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        const hit = e.target.closest && e.target.closest('.srp-hit');
+        if (hit && !hit.contains(e.relatedTarget)) srpPrepExpand(hit);
+      });
+      root.addEventListener('focusin', (e) => {
+        if (e.target.classList && e.target.classList.contains('srp-hit')) srpPrepExpand(e.target);
+      });
+      // 視窗寬度或字級改了，哪幾段被截掉也會變：重新量
+      let clipTimer = 0;
+      window.addEventListener('resize', () => {
+        clearTimeout(clipTimer);
+        clipTimer = setTimeout(() => {
+          if (!srp.visible) return;
+          const list = $('srpList');
+          if (!list) return;
+          list.querySelectorAll('.srp-tx[data-ck]').forEach(el => { el.removeAttribute('data-ck'); el.classList.remove('clip'); });
+          srpMarkClip(list);
+        }, 200);
+      });
       root.addEventListener('click', (e) => {
         const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-folder],[data-srp-close],[data-srp-mode]');
         if (!t) return;
@@ -15385,7 +15561,7 @@
   // 版面（2026-12-02 使用者選的版本 5）：左邊經目清單＋篩選，右邊預覽（譯者、卷數、前幾個標題、開頭一段，
   // 來自 /api/file-brief），按「開始閱讀」或「朗讀」；手機（≤768px）點經目從下方滑出預覽。
   // 有子資料夾的先列子資料夾卡片。資料夾裡有手作總目錄（folderIndexName）時，入口直接打開那份總目錄。
-  // 入口：檔案樹每個資料夾右邊的 🗂️ 總覽鈕（取代原本的檔案數）、經文上方路徑列的資料夾名、首頁「瀏覽全部經目」。
+  // 入口：檔案樹每個資料夾右邊的總覽鈕（SVG 圖示）（取代原本的檔案數）、經文上方路徑列的資料夾名、首頁「瀏覽全部經目」。
   // 分享整個資料夾：短連結 /D<14 碼>（與 /F 同一套雜湊，lib/folder-overview.js），
   // 連結預覽圖與目錄卡片由伺服器畫（/api/folder-card.jpg），另有純文字目錄。
   // 無障礙：經目是 listbox（上下鍵移動、Enter 開啟），篩選結果與預覽用 #a11yLive 播報一次。
@@ -19658,8 +19834,10 @@
    *     顯示垂直游標線、聚焦點，提示框放在游標線側邊
    *   - 長條（可堆疊）用同一套格線、游標與提示框，聚焦那一格會亮起底帶
    *
-   * series = [{ name, values, type: 'line'|'bar', tone, dashed, area, format }]
+   * series = [{ name, values, type: 'line'|'bar', tone, dashed, area, format, axis }]
    *   format(v)：提示框顯示的數值文字（例如分鐘換成「1 小時 5 分」）；opts.yFormat(v) 換 Y 軸刻度文字
+   *   axis: 'right'：改用右側第二條 Y 軸（單位不同的數據畫在同一張圖，例如次數＋收聽時間）；
+   *     右軸刻度與左軸格線對齊，刻度字跟著該數列的顏色，opts.y2Format(v) 換右軸刻度文字
    *   tone：accent | cyan | success | amber | violet | muted
    *   （顏色全走 CSS class；accent/success/muted 跟著主題變數）
    * 依容器實際寬度決定 viewBox 寬，字級在手機上不會被縮成看不見；
@@ -19697,7 +19875,8 @@
     wrapper._ichartW = Math.round(wrapper.clientWidth);
     const height = opts.height || 220;
     const narrow = width < 480;
-    const padding = { top: 26, right: narrow ? 10 : 18, bottom: 34, left: narrow ? 38 : 48 };
+    const hasRight = (opts.series || []).some(s => s && s.axis === 'right');
+    const padding = { top: 26, right: hasRight ? (narrow ? 40 : 50) : (narrow ? 10 : 18), bottom: 34, left: narrow ? 38 : 48 };
     const chartW = Math.max(1, width - padding.left - padding.right);
     const chartH = Math.max(1, height - padding.top - padding.bottom);
     const baseY = padding.top + chartH;
@@ -19705,19 +19884,29 @@
     const series = (opts.series || []).map((s, si) => ({
       ...s,
       type: s.type === 'bar' ? 'bar' : 'line',
+      axis: s.axis === 'right' ? 'right' : 'left',
       tone: ICHART_TONES.includes(s.tone) ? s.tone : ICHART_TONES[si % ICHART_TONES.length],
       values: labels.map((_, i) => Math.max(0, Number(s.values && s.values[i]) || 0))
     }));
     const bars = series.filter(s => s.type === 'bar');
     const lines = series.filter(s => s.type === 'line');
     const stacked = !!opts.stacked && bars.length > 1;
+    const rightSeries = series.filter(s => s.axis === 'right');
 
     let rawMax = 0;
+    let rawMax2 = 0;
     for (let i = 0; i < count; i++) {
-      if (stacked) rawMax = Math.max(rawMax, bars.reduce((t, s) => t + s.values[i], 0));
-      for (const s of series) if (!(stacked && s.type === 'bar')) rawMax = Math.max(rawMax, s.values[i]);
+      if (stacked) rawMax = Math.max(rawMax, bars.filter(s => s.axis !== 'right').reduce((t, s) => t + s.values[i], 0));
+      for (const s of series) {
+        if (s.axis === 'right') rawMax2 = Math.max(rawMax2, s.values[i]);
+        else if (!(stacked && s.type === 'bar')) rawMax = Math.max(rawMax, s.values[i]);
+      }
     }
     const { max: maxY, step: yStep } = computeNiceScale(Math.max(1, rawMax), 4);
+    // 右軸：格數跟左軸一樣，刻度才會落在同一條格線上
+    const tickN = Math.max(1, Math.round(maxY / yStep));
+    const yStep2 = rightSeries.length ? computeNiceScale(Math.max(1, rawMax2), tickN).step : 1;
+    const maxY2 = yStep2 * tickN;
 
     // 有長條時每格置中；純折線則頭尾貼齊繪圖區（與原趨勢圖相同）
     const slot = chartW / count;
@@ -19725,15 +19914,25 @@
       ? (i) => padding.left + slot * (i + 0.5)
       : (i) => padding.left + (count === 1 ? chartW / 2 : (i / (count - 1)) * chartW);
     const getY = (v) => padding.top + chartH - (Math.min(Number(v) || 0, maxY) / maxY) * chartH;
+    const getY2 = (v) => padding.top + chartH - (Math.min(Number(v) || 0, maxY2) / maxY2) * chartH;
+    const yOf = (s, v) => (s.axis === 'right' ? getY2(v) : getY(v));
 
-    // Y 軸格線與刻度
+    // Y 軸格線與刻度（有右軸時，右側同一條格線再標右軸刻度）
     let grid = '';
-    for (let v = 0; v <= maxY + 1e-9; v += yStep) {
+    const rightTone = rightSeries.length ? rightSeries[0].tone : '';
+    for (let k = 0; k <= tickN; k++) {
+      const v = k * yStep;
       const y = getY(v).toFixed(1);
       grid += `<line class="trend-grid-line" x1="${padding.left}" y1="${y}" ` +
               `x2="${(padding.left + chartW).toFixed(1)}" y2="${y}" />`;
       grid += `<text class="trend-axis-label" x="${padding.left - 8}" y="${(Number(y) + 3.5).toFixed(1)}" ` +
               `text-anchor="end">${escHtml(typeof opts.yFormat === 'function' ? opts.yFormat(v) : Math.round(v).toLocaleString())}</text>`;
+      if (rightSeries.length) {
+        const v2 = k * yStep2;
+        grid += `<text class="trend-axis-label ichart-axis-right ichart-tone-${rightTone}" x="${(padding.left + chartW + 8).toFixed(1)}" ` +
+                `y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="start">` +
+                `${escHtml(typeof opts.y2Format === 'function' ? opts.y2Format(v2) : Math.round(v2).toLocaleString())}</text>`;
+      }
     }
 
     // X 軸標籤：依實際寬度決定間隔，避免擁擠
@@ -19769,8 +19968,8 @@
           if (v <= 0) return;
           const w = stacked ? groupW : groupW / bars.length;
           const x0 = getX(i) - groupW / 2 + (stacked ? 0 : bi * w);
-          const y1 = getY(stacked ? acc + v : v);
-          const y0 = getY(stacked ? acc : 0);
+          const y1 = s.axis === 'right' ? getY2(v) : getY(stacked ? acc + v : v);
+          const y0 = s.axis === 'right' ? getY2(0) : getY(stacked ? acc : 0);
           acc += v;
           barMarks += `<rect class="ichart-bar ichart-tone-${s.tone}" data-i="${i}" ` +
                       `x="${(x0 + 0.5).toFixed(1)}" y="${y1.toFixed(1)}" ` +
@@ -19782,7 +19981,7 @@
     // 折線：第一條（或標 area 的）畫漸層面積與柔光，其餘只畫線
     const areaSeries = lines.find(s => s.area) || (bars.length ? null : lines[0]);
     lines.forEach((s) => {
-      const pts = s.values.map((v, i) => ({ x: getX(i), y: getY(v) }));
+      const pts = s.values.map((v, i) => ({ x: getX(i), y: yOf(s, v) }));
       const d = monotonePath(pts);
       if (s === areaSeries && count > 1) {
         const gid = `${uid}-grad`;
@@ -19887,7 +20086,7 @@
         const el = focusEls[li];
         if (!el) return;
         el.setAttribute('cx', x.toFixed(1));
-        el.setAttribute('cy', getY(s.values[idx]).toFixed(1));
+        el.setAttribute('cy', yOf(s, s.values[idx]).toFixed(1));
         el.style.opacity = '1';
       });
       if (barEls.length) {
@@ -20882,49 +21081,14 @@
     if (!rows.length) return '';
     const since = hourly && d.since ? `<p class="field-hint tts-analytics-since">按小時的紀錄從 ${escHtml(new Date(d.since).toLocaleString())} 開始，之前的時段顯示為 0。</p>` : '';
     return `<div class="analytics-share-chart-box tts-analytics-trend">
-      <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）朗讀次數與收聽人數' : '每日朗讀次數與收聽人數'}</div>
-      <div class="analytics-share-chart" id="analyticsTtsTrendChart"></div>${since}</div>
-    <div class="analytics-share-chart-box tts-analytics-trend tts-analytics-listen">
-      <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）收聽時間' : '每日收聽時間'}</div>
-      <div class="analytics-share-chart" id="analyticsTtsListenChart"></div>
-      <p class="field-hint tts-analytics-since">讀者實際播放出聲的時間（暫停、等待生成的時間不算），每格加總所有收聽者。</p></div>`;
+      <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）朗讀次數、收聽人數與收聽時間' : '每日朗讀次數、收聽人數與收聽時間'}</div>
+      <div class="analytics-share-chart" id="analyticsTtsTrendChart"></div>
+      <p class="field-hint tts-analytics-since">收聽時間看右側刻度：讀者實際播放出聲的時間（暫停、等待生成的時間不算），每格加總所有收聽者。</p>${since}</div>`;
   }
 
   /** 收聽時間顯示：不到 1 分用秒，否則「1 小時 5 分」。 */
   function fmtTtsListen(ms) {
     return (ms || 0) < 60000 ? `${Math.round((ms || 0) / 1000)} 秒` : fmtTtsDuration(ms);
-  }
-
-  /**
-   * 每單位時間（每小時／每天）的收聽時間：單一長條。
-   * 單位依最大的一格決定：都在 3 小時內用分鐘，否則用小時，Y 軸不會混用兩種單位。
-   */
-  function renderTtsListenChart(d) {
-    const el = $('analyticsTtsListenChart');
-    if (!el) return;
-    const hourly = Array.isArray(d.hourly);
-    const rows = hourly ? d.hourly : (d.daily || []);
-    const ms = rows.map(r => Math.max(0, Number(r.listenMs) || 0));
-    const inHours = Math.max(0, ...ms) >= 3 * 3600000;
-    const div = inHours ? 3600000 : 60000;
-    const unit = inHours ? '小時' : '分鐘';
-    const round1 = (v) => Math.round(v * 10) / 10;
-    renderInteractiveChart(el, {
-      ariaLabel: hourly ? '最近 24 小時每小時收聽時間' : '每日收聽時間',
-      labels: rows.map(r => hourly ? `${r.day} ${r.hour}` : r.day),
-      axisLabels: rows.map(r => hourly ? `${String(r.hour).slice(0, 2)}時` : shareSlotLabel(r.day)),
-      zeroText: '這段期間還沒有收聽紀錄', emptyText: '這段期間還沒有收聽紀錄', height: 190,
-      yFormat: (v) => `${round1(v).toLocaleString()}${inHours ? '時' : '分'}`,
-      series: [
-        { name: `收聽時間（${unit}）`, tone: 'success', type: 'bar', values: ms.map(m => m / div), format: (v) => fmtTtsListen(v * div) }
-      ],
-      tooltipExtra: (i) => {
-        const r = rows[i] || {};
-        const out = [['播放句數', (r.sentences || 0).toLocaleString()]];
-        if (r.listeners && r.listenMs) out.push([hourly ? '每位（當天首次）平均' : '每位平均', fmtTtsListen(r.listenMs / r.listeners)]);
-        return out;
-      }
-    });
   }
 
   function renderTtsAnalyticsTrend(d) {
@@ -20933,20 +21097,30 @@
     const hourly = Array.isArray(d.hourly);
     const rows = hourly ? d.hourly : (d.daily || []);
     const fmtListen = fmtTtsListen;
+    // 收聽時間畫在右軸（單位與次數不同）。單位依最大的一格決定：
+    // 都在 3 小時內用分鐘，否則用小時，右軸不會混用兩種單位。
+    const ms = rows.map(r => Math.max(0, Number(r.listenMs) || 0));
+    const inHours = Math.max(0, ...ms) >= 3 * 3600000;
+    const div = inHours ? 3600000 : 60000;
+    const round1 = (v) => Math.round(v * 10) / 10;
     renderInteractiveChart(el, {
-      ariaLabel: hourly ? '最近 24 小時每小時朗讀次數與收聽人數' : '每日朗讀次數與收聽人數',
+      ariaLabel: hourly ? '最近 24 小時每小時朗讀次數、收聽人數與收聽時間' : '每日朗讀次數、收聽人數與收聽時間',
       labels: rows.map(r => hourly ? `${r.day} ${r.hour}` : r.day),
       axisLabels: rows.map(r => hourly ? `${String(r.hour).slice(0, 2)}時` : shareSlotLabel(r.day)),
-      zeroText: '這段期間還沒有朗讀紀錄', emptyText: '這段期間還沒有朗讀紀錄', height: 210,
+      zeroText: '這段期間還沒有朗讀紀錄', emptyText: '這段期間還沒有朗讀紀錄', height: 240,
+      y2Format: (v) => `${round1(v).toLocaleString()}${inHours ? '時' : '分'}`,
       series: [
         { name: '朗讀次數', tone: 'accent', type: 'bar', values: rows.map(r => r.starts) },
-        { name: hourly ? '收聽人數（當天首次）' : '收聽人數', tone: 'cyan', values: rows.map(r => r.listeners) }
+        { name: hourly ? '收聽人數（當天首次）' : '收聽人數', tone: 'cyan', values: rows.map(r => r.listeners) },
+        { name: `收聽時間（右軸・${inHours ? '小時' : '分鐘'}）`, tone: 'success', axis: 'right', dashed: true,
+          values: ms.map(m => m / div), format: (v) => fmtListen(v * div) }
       ],
       // 提示框多列幾項明細：播放句數、收聽時間、快取命中、新生成與失敗
       tooltipExtra: (i) => {
         const r = rows[i] || {};
         const look = (r.hits || 0) + (r.misses || 0);
-        const out = [['播放句數', (r.sentences || 0).toLocaleString()], ['收聽時間', fmtListen(r.listenMs)]];
+        const out = [['播放句數', (r.sentences || 0).toLocaleString()]];
+        if (r.listeners && r.listenMs) out.push([hourly ? '每位（當天首次）平均收聽' : '每位平均收聽', fmtListen(r.listenMs / r.listeners)]);
         if (look) out.push(['快取命中', `${Math.round((r.hits || 0) / look * 100)}%（${(r.hits || 0).toLocaleString()}／${look.toLocaleString()}）`]);
         if (r.generated) out.push(['新生成', `${r.generated.toLocaleString()} 句・平均 ${((r.genMs || 0) / r.generated / 1000).toFixed(1)} 秒`]);
         if (r.failed) out.push(['生成失敗', `${r.failed.toLocaleString()} 句`]);
@@ -20998,7 +21172,6 @@
       </div>
       ${ttsAnalyticsTable('熱門朗讀文件 Top 20', docs, '次')}`;
     renderTtsAnalyticsTrend(d);
-    renderTtsListenChart(d);
   }
 
   async function loadAdminAnalytics() {
