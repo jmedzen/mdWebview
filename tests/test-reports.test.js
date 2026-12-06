@@ -379,6 +379,8 @@ describe('report TTS section', () => {
     assert.equal(tt.buckets.length, 24);
     assert.equal(tt.buckets[1].starts, 1, '01:00 local hour');
     assert.equal(tt.buckets[9].starts, 2);
+    assert.equal(tt.buckets[9].listenMs, 600000, 'listening time per hour');
+    assert.equal(tt.buckets[8].listenMs, 0);
     assert.deepEqual(tt.voices.map(v => [v.name, v.n, v.sentences]), [['米陸', 2, 40], ['芙蓉', 1, 0]]);
     assert.deepEqual(tt.docs[1], { key: '經藏/金剛經.md', name: '金剛經', n: 1, path: '經藏/金剛經.md', prev: 1 });
     assert.equal(tt.modes[0].name, '從這裡讀到結尾');
@@ -397,6 +399,13 @@ describe('report TTS section', () => {
       assert.ok(out.charts.some(c => c.id === 'tts'), `${kind} TTS chart`);
       assert.ok(out.html.includes('src="cid:report-tts"'));
       assert.match(out.text, kind === 'weekly' ? /朗讀：4 次/ : /朗讀：3 次（前一天 1）/);
+      // 每單位時間（每小時／每天）的收聽時間圖與平均
+      const lc = out.charts.find(c => c.id === 'ttsListen');
+      assert.ok(lc, `${kind} listening-time chart`);
+      assert.match(lc.title, kind === 'weekly' ? /每日收聽時間（分鐘）/ : /每小時收聽時間（分鐘/);
+      assert.ok(out.html.includes('src="cid:report-ttsListen"'));
+      assert.match(out.html, kind === 'weekly' ? /平均每日收聽 1 分/ : /平均每小時收聽 25 秒/);
+      assert.match(out.text, kind === 'weekly' ? /10 分（平均每日 1 分）/ : /10 分（平均每小時 25 秒）/);
     }
   });
 
