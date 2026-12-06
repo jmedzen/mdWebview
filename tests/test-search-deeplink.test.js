@@ -157,7 +157,11 @@ function runActivateSearchPanel(query, opts = {}) {
     isMobileBrowser: () => !!opts.mobile,
     toggleDictSidebar: (v) => calls.dictToggled.push(v),
     updateSidebarBackdrop: () => { calls.backdrop = (calls.backdrop || 0) + 1; },
-    performGlobalSearch: (q) => calls.search.push(q),
+    performGlobalSearch: (q, o) => { calls.search.push(q); calls.searchOpts = (calls.searchOpts || []).concat([o]); },
+    // 結果頁（§8b）：沙箱裡沒有上一次的結果，永遠走「重新搜尋」
+    srp: { data: null, folder: '' },
+    openSearchView: () => { calls.restored = (calls.restored || 0) + 1; },
+    syncSearchThisPageBtn: () => {},
     history: { pushState: (_a, _b, url) => calls.pushedUrls.push(url) }
   };
   vm.createContext(sandbox);
@@ -194,6 +198,18 @@ describe('全庫搜尋深層連結 1：activateSearchPanel 面板開啟行為', 
     const r = runActivateSearchPanel('   ', { sidebarCollapsed: true });
     assert.deepEqual(r.calls.search, [], '空字串不應執行搜尋');
     assert.ok(r.sidebarEl.classList.contains('collapsed'), '空字串不應展開側欄');
+  });
+
+  test('結果在主畫面的結果頁顯示（page: true）', () => {
+    const r = runActivateSearchPanel('般若', { sidebarCollapsed: true });
+    assert.equal(r.calls.searchOpts.length, 1);
+    assert.equal(r.calls.searchOpts[0].page, true);
+  });
+
+  test('手機不打開側欄抽屜（結果直接在主畫面）', () => {
+    const r = runActivateSearchPanel('般若', { sidebarCollapsed: true, mobile: true });
+    assert.ok(r.sidebarEl.classList.contains('collapsed'), '手機側欄應保持收合');
+    assert.deepEqual(r.calls.search, ['般若']);
   });
 
   test('行動版應同時收合辭典側欄，避免雙側欄疊在一起', () => {
