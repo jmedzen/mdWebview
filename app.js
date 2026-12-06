@@ -19834,8 +19834,10 @@
    *     顯示垂直游標線、聚焦點，提示框放在游標線側邊
    *   - 長條（可堆疊）用同一套格線、游標與提示框，聚焦那一格會亮起底帶
    *
-   * series = [{ name, values, type: 'line'|'bar', tone, dashed, area, format }]
+   * series = [{ name, values, type: 'line'|'bar', tone, dashed, area, format, axis }]
    *   format(v)：提示框顯示的數值文字（例如分鐘換成「1 小時 5 分」）；opts.yFormat(v) 換 Y 軸刻度文字
+   *   axis: 'right'：改用右側第二條 Y 軸（單位不同的數據畫在同一張圖，例如次數＋收聽時間）；
+   *     右軸刻度與左軸格線對齊，刻度字跟著該數列的顏色，opts.y2Format(v) 換右軸刻度文字
    *   tone：accent | cyan | success | amber | violet | muted
    *   （顏色全走 CSS class；accent/success/muted 跟著主題變數）
    * 依容器實際寬度決定 viewBox 寬，字級在手機上不會被縮成看不見；
@@ -19873,7 +19875,8 @@
     wrapper._ichartW = Math.round(wrapper.clientWidth);
     const height = opts.height || 220;
     const narrow = width < 480;
-    const padding = { top: 26, right: narrow ? 10 : 18, bottom: 34, left: narrow ? 38 : 48 };
+    const hasRight = (opts.series || []).some(s => s && s.axis === 'right');
+    const padding = { top: 26, right: hasRight ? (narrow ? 40 : 50) : (narrow ? 10 : 18), bottom: 34, left: narrow ? 38 : 48 };
     const chartW = Math.max(1, width - padding.left - padding.right);
     const chartH = Math.max(1, height - padding.top - padding.bottom);
     const baseY = padding.top + chartH;
@@ -19881,19 +19884,29 @@
     const series = (opts.series || []).map((s, si) => ({
       ...s,
       type: s.type === 'bar' ? 'bar' : 'line',
+      axis: s.axis === 'right' ? 'right' : 'left',
       tone: ICHART_TONES.includes(s.tone) ? s.tone : ICHART_TONES[si % ICHART_TONES.length],
       values: labels.map((_, i) => Math.max(0, Number(s.values && s.values[i]) || 0))
     }));
     const bars = series.filter(s => s.type === 'bar');
     const lines = series.filter(s => s.type === 'line');
     const stacked = !!opts.stacked && bars.length > 1;
+    const rightSeries = series.filter(s => s.axis === 'right');
 
     let rawMax = 0;
+    let rawMax2 = 0;
     for (let i = 0; i < count; i++) {
-      if (stacked) rawMax = Math.max(rawMax, bars.reduce((t, s) => t + s.values[i], 0));
-      for (const s of series) if (!(stacked && s.type === 'bar')) rawMax = Math.max(rawMax, s.values[i]);
+      if (stacked) rawMax = Math.max(rawMax, bars.filter(s => s.axis !== 'right').reduce((t, s) => t + s.values[i], 0));
+      for (const s of series) {
+        if (s.axis === 'right') rawMax2 = Math.max(rawMax2, s.values[i]);
+        else if (!(stacked && s.type === 'bar')) rawMax = Math.max(rawMax, s.values[i]);
+      }
     }
     const { max: maxY, step: yStep } = computeNiceScale(Math.max(1, rawMax), 4);
+    // 右軸：格數跟左軸一樣，刻度才會落在同一條格線上
+    const tickN = Math.max(1, Math.round(maxY / yStep));
+    const yStep2 = rightSeries.length ? computeNiceScale(Math.max(1, rawMax2), tickN).step : 1;
+    const maxY2 = yStep2 * tickN;
 
     // 有長條時每格置中；純折線則頭尾貼齊繪圖區（與原趨勢圖相同）
     const slot = chartW / count;
@@ -19901,15 +19914,25 @@
       ? (i) => padding.left + slot * (i + 0.5)
       : (i) => padding.left + (count === 1 ? chartW / 2 : (i / (count - 1)) * chartW);
     const getY = (v) => padding.top + chartH - (Math.min(Number(v) || 0, maxY) / maxY) * chartH;
+    const getY2 = (v) => padding.top + chartH - (Math.min(Number(v) || 0, maxY2) / maxY2) * chartH;
+    const yOf = (s, v) => (s.axis === 'right' ? getY2(v) : getY(v));
 
-    // Y 軸格線與刻度
+    // Y 軸格線與刻度（有右軸時，右側同一條格線再標右軸刻度）
     let grid = '';
-    for (let v = 0; v <= maxY + 1e-9; v += yStep) {
+    const rightTone = rightSeries.length ? rightSeries[0].tone : '';
+    for (let k = 0; k <= tickN; k++) {
+      const v = k * yStep;
       const y = getY(v).toFixed(1);
       grid += `<line class="trend-grid-line" x1="${padding.left}" y1="${y}" ` +
               `x2="${(padding.left + chartW).toFixed(1)}" y2="${y}" />`;
       grid += `<text class="trend-axis-label" x="${padding.left - 8}" y="${(Number(y) + 3.5).toFixed(1)}" ` +
               `text-anchor="end">${escHtml(typeof opts.yFormat === 'function' ? opts.yFormat(v) : Math.round(v).toLocaleString())}</text>`;
+      if (rightSeries.length) {
+        const v2 = k * yStep2;
+        grid += `<text class="trend-axis-label ichart-axis-right ichart-tone-${rightTone}" x="${(padding.left + chartW + 8).toFixed(1)}" ` +
+                `y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="start">` +
+                `${escHtml(typeof opts.y2Format === 'function' ? opts.y2Format(v2) : Math.round(v2).toLocaleString())}</text>`;
+      }
     }
 
     // X 軸標籤：依實際寬度決定間隔，避免擁擠
@@ -19945,8 +19968,8 @@
           if (v <= 0) return;
           const w = stacked ? groupW : groupW / bars.length;
           const x0 = getX(i) - groupW / 2 + (stacked ? 0 : bi * w);
-          const y1 = getY(stacked ? acc + v : v);
-          const y0 = getY(stacked ? acc : 0);
+          const y1 = s.axis === 'right' ? getY2(v) : getY(stacked ? acc + v : v);
+          const y0 = s.axis === 'right' ? getY2(0) : getY(stacked ? acc : 0);
           acc += v;
           barMarks += `<rect class="ichart-bar ichart-tone-${s.tone}" data-i="${i}" ` +
                       `x="${(x0 + 0.5).toFixed(1)}" y="${y1.toFixed(1)}" ` +
@@ -19958,7 +19981,7 @@
     // 折線：第一條（或標 area 的）畫漸層面積與柔光，其餘只畫線
     const areaSeries = lines.find(s => s.area) || (bars.length ? null : lines[0]);
     lines.forEach((s) => {
-      const pts = s.values.map((v, i) => ({ x: getX(i), y: getY(v) }));
+      const pts = s.values.map((v, i) => ({ x: getX(i), y: yOf(s, v) }));
       const d = monotonePath(pts);
       if (s === areaSeries && count > 1) {
         const gid = `${uid}-grad`;
@@ -20063,7 +20086,7 @@
         const el = focusEls[li];
         if (!el) return;
         el.setAttribute('cx', x.toFixed(1));
-        el.setAttribute('cy', getY(s.values[idx]).toFixed(1));
+        el.setAttribute('cy', yOf(s, s.values[idx]).toFixed(1));
         el.style.opacity = '1';
       });
       if (barEls.length) {
@@ -21058,49 +21081,14 @@
     if (!rows.length) return '';
     const since = hourly && d.since ? `<p class="field-hint tts-analytics-since">按小時的紀錄從 ${escHtml(new Date(d.since).toLocaleString())} 開始，之前的時段顯示為 0。</p>` : '';
     return `<div class="analytics-share-chart-box tts-analytics-trend">
-      <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）朗讀次數與收聽人數' : '每日朗讀次數與收聽人數'}</div>
-      <div class="analytics-share-chart" id="analyticsTtsTrendChart"></div>${since}</div>
-    <div class="analytics-share-chart-box tts-analytics-trend tts-analytics-listen">
-      <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）收聽時間' : '每日收聽時間'}</div>
-      <div class="analytics-share-chart" id="analyticsTtsListenChart"></div>
-      <p class="field-hint tts-analytics-since">讀者實際播放出聲的時間（暫停、等待生成的時間不算），每格加總所有收聽者。</p></div>`;
+      <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）朗讀次數、收聽人數與收聽時間' : '每日朗讀次數、收聽人數與收聽時間'}</div>
+      <div class="analytics-share-chart" id="analyticsTtsTrendChart"></div>
+      <p class="field-hint tts-analytics-since">收聽時間看右側刻度：讀者實際播放出聲的時間（暫停、等待生成的時間不算），每格加總所有收聽者。</p>${since}</div>`;
   }
 
   /** 收聽時間顯示：不到 1 分用秒，否則「1 小時 5 分」。 */
   function fmtTtsListen(ms) {
     return (ms || 0) < 60000 ? `${Math.round((ms || 0) / 1000)} 秒` : fmtTtsDuration(ms);
-  }
-
-  /**
-   * 每單位時間（每小時／每天）的收聽時間：單一長條。
-   * 單位依最大的一格決定：都在 3 小時內用分鐘，否則用小時，Y 軸不會混用兩種單位。
-   */
-  function renderTtsListenChart(d) {
-    const el = $('analyticsTtsListenChart');
-    if (!el) return;
-    const hourly = Array.isArray(d.hourly);
-    const rows = hourly ? d.hourly : (d.daily || []);
-    const ms = rows.map(r => Math.max(0, Number(r.listenMs) || 0));
-    const inHours = Math.max(0, ...ms) >= 3 * 3600000;
-    const div = inHours ? 3600000 : 60000;
-    const unit = inHours ? '小時' : '分鐘';
-    const round1 = (v) => Math.round(v * 10) / 10;
-    renderInteractiveChart(el, {
-      ariaLabel: hourly ? '最近 24 小時每小時收聽時間' : '每日收聽時間',
-      labels: rows.map(r => hourly ? `${r.day} ${r.hour}` : r.day),
-      axisLabels: rows.map(r => hourly ? `${String(r.hour).slice(0, 2)}時` : shareSlotLabel(r.day)),
-      zeroText: '這段期間還沒有收聽紀錄', emptyText: '這段期間還沒有收聽紀錄', height: 190,
-      yFormat: (v) => `${round1(v).toLocaleString()}${inHours ? '時' : '分'}`,
-      series: [
-        { name: `收聽時間（${unit}）`, tone: 'success', type: 'bar', values: ms.map(m => m / div), format: (v) => fmtTtsListen(v * div) }
-      ],
-      tooltipExtra: (i) => {
-        const r = rows[i] || {};
-        const out = [['播放句數', (r.sentences || 0).toLocaleString()]];
-        if (r.listeners && r.listenMs) out.push([hourly ? '每位（當天首次）平均' : '每位平均', fmtTtsListen(r.listenMs / r.listeners)]);
-        return out;
-      }
-    });
   }
 
   function renderTtsAnalyticsTrend(d) {
@@ -21109,20 +21097,30 @@
     const hourly = Array.isArray(d.hourly);
     const rows = hourly ? d.hourly : (d.daily || []);
     const fmtListen = fmtTtsListen;
+    // 收聽時間畫在右軸（單位與次數不同）。單位依最大的一格決定：
+    // 都在 3 小時內用分鐘，否則用小時，右軸不會混用兩種單位。
+    const ms = rows.map(r => Math.max(0, Number(r.listenMs) || 0));
+    const inHours = Math.max(0, ...ms) >= 3 * 3600000;
+    const div = inHours ? 3600000 : 60000;
+    const round1 = (v) => Math.round(v * 10) / 10;
     renderInteractiveChart(el, {
-      ariaLabel: hourly ? '最近 24 小時每小時朗讀次數與收聽人數' : '每日朗讀次數與收聽人數',
+      ariaLabel: hourly ? '最近 24 小時每小時朗讀次數、收聽人數與收聽時間' : '每日朗讀次數、收聽人數與收聽時間',
       labels: rows.map(r => hourly ? `${r.day} ${r.hour}` : r.day),
       axisLabels: rows.map(r => hourly ? `${String(r.hour).slice(0, 2)}時` : shareSlotLabel(r.day)),
-      zeroText: '這段期間還沒有朗讀紀錄', emptyText: '這段期間還沒有朗讀紀錄', height: 210,
+      zeroText: '這段期間還沒有朗讀紀錄', emptyText: '這段期間還沒有朗讀紀錄', height: 240,
+      y2Format: (v) => `${round1(v).toLocaleString()}${inHours ? '時' : '分'}`,
       series: [
         { name: '朗讀次數', tone: 'accent', type: 'bar', values: rows.map(r => r.starts) },
-        { name: hourly ? '收聽人數（當天首次）' : '收聽人數', tone: 'cyan', values: rows.map(r => r.listeners) }
+        { name: hourly ? '收聽人數（當天首次）' : '收聽人數', tone: 'cyan', values: rows.map(r => r.listeners) },
+        { name: `收聽時間（右軸・${inHours ? '小時' : '分鐘'}）`, tone: 'success', axis: 'right', dashed: true,
+          values: ms.map(m => m / div), format: (v) => fmtListen(v * div) }
       ],
       // 提示框多列幾項明細：播放句數、收聽時間、快取命中、新生成與失敗
       tooltipExtra: (i) => {
         const r = rows[i] || {};
         const look = (r.hits || 0) + (r.misses || 0);
-        const out = [['播放句數', (r.sentences || 0).toLocaleString()], ['收聽時間', fmtListen(r.listenMs)]];
+        const out = [['播放句數', (r.sentences || 0).toLocaleString()]];
+        if (r.listeners && r.listenMs) out.push([hourly ? '每位（當天首次）平均收聽' : '每位平均收聽', fmtListen(r.listenMs / r.listeners)]);
         if (look) out.push(['快取命中', `${Math.round((r.hits || 0) / look * 100)}%（${(r.hits || 0).toLocaleString()}／${look.toLocaleString()}）`]);
         if (r.generated) out.push(['新生成', `${r.generated.toLocaleString()} 句・平均 ${((r.genMs || 0) / r.generated / 1000).toFixed(1)} 秒`]);
         if (r.failed) out.push(['生成失敗', `${r.failed.toLocaleString()} 句`]);
@@ -21174,7 +21172,6 @@
       </div>
       ${ttsAnalyticsTable('熱門朗讀文件 Top 20', docs, '次')}`;
     renderTtsAnalyticsTrend(d);
-    renderTtsListenChart(d);
   }
 
   async function loadAdminAnalytics() {

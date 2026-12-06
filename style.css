@@ -11402,6 +11402,8 @@ body.modal-open {
 .ichart-tone-amber { color: #e0a63c; }
 .ichart-tone-violet { color: #9b7ad8; }
 .ichart-tone-muted { color: var(--text-muted); }
+/* 右側第二條 Y 軸刻度字跟著該數列顏色，一眼看出哪條線對右軸 */
+.trend-axis-label.ichart-axis-right { fill: currentColor; }
 
 linearGradient[class*="ichart-tone-"] .trend-grad-0,
 linearGradient[class*="ichart-tone-"] .trend-grad-1,
