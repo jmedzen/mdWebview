@@ -23,9 +23,9 @@ function loadWidthHelpers() {
 describe('桌面閱讀寬度：每行字數段位', () => {
   const h = loadWidthHelpers();
 
-  test('五個段位：窄 32、標準 40（預設）、寬 50、特寬 64、全寬', () => {
+  test('五個段位：窄 32、標準 40（預設）、寬 48、特寬 58、全寬', () => {
     assert.deepEqual(h.DESKTOP_WIDTH_PRESETS.map(p => [p.id, p.chars, p.label]), [
-      ['cpl32', 32, '窄'], ['cpl40', 40, '標準'], ['cpl50', 50, '寬'], ['cpl64', 64, '特寬'], ['full', 0, '全寬']
+      ['cpl32', 32, '窄'], ['cpl40', 40, '標準'], ['cpl48', 48, '寬'], ['cpl58', 58, '特寬'], ['full', 0, '全寬']
     ]);
     assert.equal(h.DESKTOP_WIDTH_DEFAULT, 'cpl40');
   });
@@ -33,13 +33,18 @@ describe('桌面閱讀寬度：每行字數段位', () => {
   test('舊版 px／百分比值轉成最接近的段位', () => {
     assert.equal(h.normalizeDesktopMaxWidth('680px'), 'cpl32');
     assert.equal(h.normalizeDesktopMaxWidth('800px'), 'cpl40');
-    assert.equal(h.normalizeDesktopMaxWidth('1000px'), 'cpl50');
+    assert.equal(h.normalizeDesktopMaxWidth('1000px'), 'cpl48');
     assert.equal(h.normalizeDesktopMaxWidth('100%'), 'full');
-    assert.equal(h.normalizeDesktopMaxWidth('1200px'), 'cpl64');
+    assert.equal(h.normalizeDesktopMaxWidth('1200px'), 'cpl58');
     assert.equal(h.normalizeDesktopMaxWidth('95%'), 'cpl40');
     assert.equal(h.normalizeDesktopMaxWidth(null), 'cpl40');
     assert.equal(h.normalizeDesktopMaxWidth('garbage'), 'cpl40');
-    assert.equal(h.normalizeDesktopMaxWidth('cpl64'), 'cpl64');
+    assert.equal(h.normalizeDesktopMaxWidth('cpl58'), 'cpl58');
+  });
+
+  test('舊段位寬 50、特寬 64 轉成新的寬 48、特寬 58', () => {
+    assert.equal(h.normalizeDesktopMaxWidth('cpl50'), 'cpl48');
+    assert.equal(h.normalizeDesktopMaxWidth('cpl64'), 'cpl58');
   });
 
   test('寬度隨字級：字數 × --content-font-size + 96px', () => {
@@ -58,7 +63,7 @@ describe('桌面閱讀寬度：每行字數段位', () => {
   });
 
   test('index.html 靜態按鈕與 CSS 預設值為新段位', () => {
-    for (const id of ['cpl32', 'cpl40', 'cpl50', 'cpl64', 'full']) {
+    for (const id of ['cpl32', 'cpl40', 'cpl48', 'cpl58', 'full']) {
       assert.ok(indexHtml.includes(`data-value="${id}"`), `缺少 ${id} 按鈕`);
     }
     assert.match(styleCss, /--content-max-width: calc\(var\(--content-font-size, 16px\) \* 40 \+ 96px\);/);
