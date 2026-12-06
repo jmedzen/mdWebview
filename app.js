@@ -8374,7 +8374,7 @@
     const dir = g.file.includes('/') ? g.file.slice(0, g.file.lastIndexOf('/')).split('/').map(folderDisplayName).join(' › ') : '';
     const hits = g.items.slice(0, k).map((it, i) => {
       const head = it.headword ? ` · ${escHtml(it.headword)}` : '';
-      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta">第 ${escHtml(it.line)} 行${head}</span><span class="srp-tx">${hil(srpTrimSnippet(it.snippet))}</span></button>`;
+      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta">第 ${escHtml(it.line)} 行${head}</span><span class="srp-tx">${hil(srpTrimSnippet(it.ctx || it.snippet, it.ctx ? it.ctxAt : undefined))}</span></button>`;
     }).join('');
     const rest = g.items.length - k;
     return `<section class="srp-group" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
@@ -8385,11 +8385,16 @@
   }
 
   /**
-   * 片段只顯示兩行：關鍵字前面太長時從前面截掉，讓關鍵字落在看得到的地方
-   * （手機前面留約 14 字、桌機約 36 字）。
+   * 片段預設顯示六行（伺服器給的 ctx：命中前 120、後 400 字；hitAt＝這一處在 ctx 的起點）：前面太長時從前面截掉，
+   * 讓關鍵字落在看得到的地方（手機前面留約 42 字、桌機約 108 字）。
+   * 桌機滑鼠停在一處上時，片段平滑展開到整段 ctx（見 srpMarkClip、style.css .srp-tx）。
    */
-  function srpTrimSnippet(raw) {
+  function srpTrimSnippet(raw, hitAt) {
     const text = String(raw || '');
+    const keep = isNarrowView() ? 42 : 108;
+    if (Number.isInteger(hitAt) && hitAt >= 0 && hitAt <= text.length) {
+      return hitAt <= keep ? text : '…' + text.slice(hitAt - keep).replace(/^…/, '');
+    }
     const d = srp.data || {};
     const terms = (Array.isArray(d.terms) && d.terms.length ? d.terms : String(d.query || '').split(/\s+/)).filter(Boolean);
     if (!terms.length) return text;
@@ -8399,9 +8404,27 @@
       if (i < 0) { const c = Array.from(t)[0]; i = c ? text.indexOf(c) : -1; }
       if (i >= 0 && (at < 0 || i < at)) at = i;
     }
-    const keep = isNarrowView() ? 14 : 36;
     if (at <= keep) return text;
     return '…' + text.slice(at - keep).replace(/^…/, '');
+  }
+
+  /** 標出被截掉下文的片段（.clip：底部淡出，桌機滑鼠停上去可展開）。 */
+  function srpMarkClip(scope) {
+    if (!scope) return;
+    const els = Array.from(scope.querySelectorAll('.srp-tx:not([data-ck])'));
+    // 先一次量完再一次改，避免逐個量、改造成反覆重排；還沒顯示（高度 0）的留到下次
+    const st = els.map(el => (el.clientHeight ? el.scrollHeight > el.clientHeight + 2 : null));
+    els.forEach((el, i) => {
+      if (st[i] === null) return;
+      el.setAttribute('data-ck', '1');
+      el.classList.toggle('clip', st[i]);
+    });
+  }
+
+  /** 滑鼠停上去：把展開高度設成這段實際高度，max-height 才能平滑過渡。 */
+  function srpPrepExpand(hit) {
+    const tx = hit && hit.querySelector('.srp-tx.clip');
+    if (tx) tx.style.setProperty('--srp-full', tx.scrollHeight + 'px');
   }
 
   /** 把分組畫到第 upto 部（一次加一批，不重畫已畫好的）。 */
@@ -8415,6 +8438,7 @@
       for (let i = srp.rendered; i < end; i++) html.push(srpGroupHtml(srp.groups[i], i, hil));
       list.insertAdjacentHTML('beforeend', html.join(''));
       srp.rendered = end;
+      srpMarkClip(list);
     }
     const more = $('srpMore');
     if (more) {
@@ -8492,6 +8516,7 @@
     sec.outerHTML = srpGroupHtml(g, i, searchHiliter(srp.data));
     const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
     if (fresh) {
+      srpMarkClip(fresh);
       if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); }
       const next = fresh.querySelectorAll('.srp-hit')[k];
       if (next) next.focus({ preventScroll: true });
@@ -8582,6 +8607,27 @@
   function setupSearchView() {
     const root = $('searchView');
     if (root) {
+      // 桌機滑鼠停在一處上（或用鍵盤移到上面）：先量好整段高度，CSS 再平滑展開
+      root.addEventListener('pointerover', (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        const hit = e.target.closest && e.target.closest('.srp-hit');
+        if (hit && !hit.contains(e.relatedTarget)) srpPrepExpand(hit);
+      });
+      root.addEventListener('focusin', (e) => {
+        if (e.target.classList && e.target.classList.contains('srp-hit')) srpPrepExpand(e.target);
+      });
+      // 視窗寬度或字級改了，哪幾段被截掉也會變：重新量
+      let clipTimer = 0;
+      window.addEventListener('resize', () => {
+        clearTimeout(clipTimer);
+        clipTimer = setTimeout(() => {
+          if (!srp.visible) return;
+          const list = $('srpList');
+          if (!list) return;
+          list.querySelectorAll('.srp-tx[data-ck]').forEach(el => { el.removeAttribute('data-ck'); el.classList.remove('clip'); });
+          srpMarkClip(list);
+        }, 200);
+      });
       root.addEventListener('click', (e) => {
         const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-folder],[data-srp-close],[data-srp-mode]');
         if (!t) return;
