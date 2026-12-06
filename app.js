@@ -105,6 +105,8 @@
     TTS_PREFS: 'mdWebview-tts-prefs',
     // 下載以離線收聽的經文：{ '<音色>|<路徑>': { shas, bytes, at } }
     TTS_OFFLINE: 'mdWebview-tts-offline',
+    // 最後一次拿到的朗讀狀態（音色清單）：斷網開機時朗讀鈕才不會整個消失
+    TTS_STATUS_LAST: 'mdWebview-tts-status-last',
     TTS_RESUME: 'mdWebview-tts-resume',          // 朗讀：每篇上次聽到哪一句（「從上次位置繼續」）
     LISTEN_PROGRESS: 'mdWebview-listen-progress', // 聽經目錄：每部經上次聽到哪裡、聽完哪些品
     LISTEN_PREFS: 'mdWebview-listen-prefs'       // 聽經目錄：點一品後讀到經末或只讀這品
@@ -2125,7 +2127,9 @@
       }
     } catch (err) {
       console.error('Error checking admin status:', err);
-      showToast('❌ 後台狀態載入失敗', 'error');
+      // 斷網開機（離線閱讀）是正常用法：不跳紅色「載入失敗」，網路狀態另有離線提示
+      const kind = classifyLoadError(err);
+      if (kind !== 'offline' && kind !== 'network') showToast('❌ 後台狀態載入失敗', 'error');
     }
   }
 
@@ -12701,10 +12705,20 @@
   }
 
   async function ttsApi(url, body, signal) {
-    const res = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : (signal ? { signal } : undefined));
+    let res;
+    try {
+      res = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : (signal ? { signal } : undefined));
+    } catch (err) {
+      // 斷網（或伺服器連不上）：「下載整篇」過的經，斷句與選取範圍改由存在手機裡的資料回答
+      if (!(err && err.name === 'AbortError')) { const off = await ttsOfflineApi(url, body); if (off) return off; }
+      throw err;
+    }
     let data = null;
     try { data = await res.json(); } catch (_) {}
-    if (!res.ok) throw Object.assign(new Error((data && data.error) || `HTTP ${res.status}`), { status: res.status, data });
+    if (!res.ok) {
+      if (data && data.offline) { const off = await ttsOfflineApi(url, body); if (off) return off; }
+      throw Object.assign(new Error((data && data.error) || `HTTP ${res.status}`), { status: res.status, data });
+    }
     return data;
   }
 
@@ -12736,8 +12750,18 @@
 
   async function refreshTtsStatus(force) {
     if (!force && ttsRt.status && Date.now() - ttsRt.statusAt < 60000) return ttsRt.status;
-    try { ttsRt.status = await ttsApi('/api/tts/status'); tidyTtsVoiceNames(ttsRt.status.voices); }
-    catch (_) { ttsRt.status = ttsRt.status || { enabled: false, available: false, voices: [] }; }
+    try {
+      ttsRt.status = await ttsApi('/api/tts/status');
+      if (ttsRt.status && ttsRt.status.offline === undefined) storage.setJson(STORAGE_KEYS.TTS_STATUS_LAST, ttsRt.status);
+      tidyTtsVoiceNames(ttsRt.status.voices);
+    } catch (_) {
+      // 連不上：沿用這一頁已有的，或上次存的（只當作「朗讀開放、有這些音色」；服務本身算不可用，只能播已下載的）
+      if (!ttsRt.status) {
+        const last = storage.getJson(STORAGE_KEYS.TTS_STATUS_LAST, null);
+        if (last && last.enabled && Array.isArray(last.voices)) { ttsRt.status = Object.assign({}, last, { available: false, offline: true }); tidyTtsVoiceNames(ttsRt.status.voices); }
+      }
+      ttsRt.status = ttsRt.status || { enabled: false, available: false, voices: [] };
+    }
     ttsRt.statusAt = Date.now();
     document.body.classList.toggle('tts-enabled', !!(ttsRt.status.enabled && ttsVoices().length));
     renderTtsVoiceOptions();
@@ -14312,19 +14336,99 @@
   }
 
   // ── 離線下載整篇 ──
+  //
+  // 「下載整篇」存的不只是音檔：斷網後要聽，還需要經文本身（/api/render，大檔是 section-index＋各段）、
+  // 科判，以及朗讀的斷句（/api/tts/doc）。以前只存音檔，結果手機下載完、關掉網路，
+  // 一開經就是「目前沒有網路」，朗讀鈕也不見了（朗讀狀態、斷句都要連網）。
+  // 現在全部存進同一個不自動清理的快取（TTS_OFFLINE_CACHE）；Service Worker 斷網時從這裡回答經文，
+  // 斷句與選取範圍則由 ttsOfflineApi 用存下來的斷句表照伺服器的規則算出來。
   function ttsOfflineMap() { return storage.getJson(STORAGE_KEYS.TTS_OFFLINE, {}) || {}; }
   function ttsOfflineKey(path, voiceId) { return `${voiceId}|${path}`; }
+  /** 與 sw.js 的 offlineKey 同一套規則：路徑＋排序過的查詢參數（去掉只給前端捲動用的 line）。 */
+  function offlineCacheKey(href) {
+    const u = new URL(href, location.origin);
+    u.searchParams.delete('line');
+    u.searchParams.sort();
+    const q = u.searchParams.toString();
+    return u.pathname + (q ? `?${q}` : '');
+  }
+  /** 斷句表存在快取裡的鍵（不是真的 API，只是快取裡的名字）。 */
+  function ttsOfflineDocKey(path, voiceId) { return offlineCacheKey(`/offline/tts-doc?path=${encodeURIComponent(path)}&voice=${encodeURIComponent(voiceId || '')}`); }
 
-  /** 這一篇在目前音色下的全部句子（逐章、逐批向伺服器要）。 */
-  async function ttsAllSentences(path, token) {
+  /** 讀出某篇下載時存的斷句表；這個音色沒下載過就用同一篇其他已下載的音色。 */
+  async function ttsOfflineManifest(path, voiceId) {
+    if (!path || !window.caches) return null;
+    const map = ttsOfflineMap();
+    const voices = [voiceId, ...Object.keys(map).filter(k => k.endsWith(`|${path}`)).map(k => k.slice(0, k.indexOf('|')))];
+    if (!ttsRt.offlineDocs) ttsRt.offlineDocs = new Map();
+    for (const v of voices) {
+      if (!v || !map[ttsOfflineKey(path, v)]) continue;
+      const key = ttsOfflineDocKey(path, v);
+      if (ttsRt.offlineDocs.has(key)) return ttsRt.offlineDocs.get(key);
+      try {
+        const res = await (await caches.open(TTS_OFFLINE_CACHE)).match(key);
+        if (!res) continue;
+        const m = await res.json();
+        if (m && Array.isArray(m.chapters)) { ttsRt.offlineDocs.set(key, m); return m; }
+      } catch (_) { /* 快取讀不到：當作沒下載 */ }
+    }
+    return null;
+  }
+
+  /** 斷網時代替 /api/tts/doc 與 /api/tts/resolve（規則與 lib/tts.js handleDoc／handleResolve 相同，只是一次給整章）。 */
+  async function ttsOfflineApi(url, body) {
+    try {
+      const u = new URL(url, location.origin);
+      if (u.pathname === '/api/tts/doc' && !body) {
+        const m = await ttsOfflineManifest(u.searchParams.get('path'), u.searchParams.get('voice'));
+        return m ? ttsOfflineDocSlice(m, u.searchParams) : null;
+      }
+      if (u.pathname === '/api/tts/resolve' && body && body.start && body.end) {
+        const m = await ttsOfflineManifest(body.path, body.voice);
+        if (!m) return null;
+        const a = Number(body.start.line) || 1; const b = Number(body.end.line) || a;
+        const all = [].concat(...m.chapters.map((c, i) => m.sentences[i] || []));
+        const picked = all.filter(x => (x.endLine || x.line) >= a && x.line <= b).map(x => Object.assign({}, x));
+        if (!picked.length) return { empty: true, sentences: [] };
+        const lastI = picked[picked.length - 1].i;
+        return { sentences: picked, selFrom: picked[0].i, selTo: lastI, from: picked[0].i, to: lastI + 1, truncatedAt: null, flags: {}, offline: true };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function ttsOfflineDocSlice(m, q) {
+    const chs = m.chapters || [];
+    const base = { path: m.path, title: m.title, layer: m.layer, guessed: m.guessed, total: m.total, voice: m.voice, offline: true };
+    const clamp = (v, lo, hi) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo; };
+    let ci = -1;
+    if (q.has('chapter')) ci = clamp(q.get('chapter'), 0, Math.max(0, chs.length - 1));
+    else if (q.has('line')) {
+      const line = clamp(q.get('line'), 1, 1e9);
+      ci = 0;
+      for (let k = 0; k < chs.length; k++) if (chs[k].line <= line) ci = k; else break;
+    }
+    if (ci < 0 || !chs.length) return Object.assign(base, { chapters: chs.map(c => Object.assign({}, c)) });
+    const c = chs[ci];
+    const offset = clamp(q.get('offset') || 0, 0, Math.max(0, c.to - c.from - 1));
+    const from = c.from + offset;
+    const sentences = (m.sentences[ci] || []).filter(x => x.i >= from).map(x => Object.assign({}, x));
+    return Object.assign(base, { chapter: Object.assign({}, c, { i: ci, count: chs.length }), from, to: c.to, more: false, sentences });
+  }
+
+  /** 這一篇在目前音色下的全部句子（逐章、逐批向伺服器要）。manifest 有給就順便記下斷句表（離線用）。 */
+  async function ttsAllSentences(path, token, manifest) {
     const out = [];
     const first = await ttsApi(ttsDocUrl(path, ''));
     const count = (first.chapters || []).length;
+    if (manifest) Object.assign(manifest, { v: 1, path: first.path, title: first.title, layer: first.layer, guessed: first.guessed, total: first.total, voice: first.voice, chapters: first.chapters || [], sentences: [] });
     for (let c = 0; c < count; c++) {
       let offset = 0;
+      if (manifest) manifest.sentences[c] = [];
       for (;;) {
         if (token !== ttsRt.offlineToken) return null;
         const d = await ttsApi(ttsDocUrl(path, `&chapter=${c}&offset=${offset}`));
+        if (manifest) manifest.sentences[c].push(...d.sentences); // 同一批物件：之後生成好的 sha 也會記進去
         for (const s of d.sentences) if (s.kind !== 'skip' && s.sha) out.push(s);
         if (!d.more) break;
         offset = d.to - d.chapter.from;
@@ -14333,17 +14437,59 @@
     return out;
   }
 
+  /** API 每秒限 30 次：整篇下載一下子送出幾十個請求，撞到 429 就等一下再試。 */
+  async function fetchRetry429(url) {
+    let res = null;
+    for (let n = 0; n < 4; n++) {
+      res = await fetch(url);
+      if (res.status !== 429) break;
+      await new Promise(r => setTimeout(r, 1100 + n * 600));
+    }
+    return res;
+  }
+
+  /**
+   * 把這一篇離線要用的其他東西存進離線快取：斷句表、經文（小檔 /api/render；大檔 section-index＋每一段）、科判。
+   * 回傳存了哪些鍵（移除時用）。經文存不到就丟錯（不能算下載完成）。
+   */
+  async function ttsSaveOfflineDoc(path, voiceId, manifest, cache) {
+    const keys = [];
+    const mk = ttsOfflineDocKey(path, voiceId);
+    await cache.put(mk, new Response(JSON.stringify(manifest), { headers: { 'Content-Type': 'application/json; charset=utf-8' } }));
+    keys.push(mk);
+    if (ttsRt.offlineDocs) ttsRt.offlineDocs.delete(mk);
+    const enc = encodeURIComponent(path);
+    const save = async (href, optional) => {
+      const res = await fetchRetry429(href);
+      if (!res || !res.ok) { if (optional) return null; throw new Error(`經文存檔失敗（HTTP ${res ? res.status : '—'}）`); }
+      const key = offlineCacheKey(href);
+      await cache.put(key, res.clone());
+      keys.push(key);
+      return res;
+    };
+    if (isVirtualizedFile(path)) {
+      const si = await (await save(`/api/section-index?path=${enc}`)).json();
+      for (const c of (si && si.chunks) || []) await save(`/api/render-chunk?path=${enc}&from=${c.from}&to=${c.to}`);
+    } else {
+      await save(`/api/render?path=${enc}`);
+    }
+    await save(`/api/kepan?path=${enc}`, true).catch(() => null); // 科判沒有也不影響閱讀
+    return keys;
+  }
+
   function renderTtsOffline(msg) {
     const box = $('ttsOffline'); if (!box) return;
     const path = ttsRt.path || state.currentFile; const v = ttsVoice();
     const rec = path && v ? ttsOfflineMap()[ttsOfflineKey(path, v.id)] : null;
     const busy = !!ttsRt.offlineBusy;
-    $('ttsOfflineBtn').hidden = busy || !!rec;
+    // 舊版的下載只存了音檔、沒存經文與斷句，斷網後還是打不開：顯示「下載」讓使用者補存（已存的音檔不會重抓）
+    const partial = !!rec && !Array.isArray(rec.docKeys);
+    $('ttsOfflineBtn').hidden = busy || (!!rec && !partial);
     $('ttsOfflineCancel').hidden = !busy;
     $('ttsOfflineRemove').hidden = busy || !rec;
     if (msg !== undefined) ttsRt.offlineMsg = msg;
     else if (!busy) ttsRt.offlineMsg = '';
-    $('ttsOfflineInfo').textContent = ttsRt.offlineMsg || (rec ? `已下載 ${fmtTtsSize(rec.bytes)}・${rec.shas.length} 句，離線可聽` : '下載整篇（目前音色），沒有網路也能聽');
+    $('ttsOfflineInfo').textContent = ttsRt.offlineMsg || (partial ? '之前只下載了音檔，按「下載」補存經文，斷網才打得開' : rec ? `已下載 ${fmtTtsSize(rec.bytes)}・${rec.shas.length} 句，離線可聽` : '下載整篇（目前音色），沒有網路也能聽');
   }
 
   function fmtTtsSize(bytes) { return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
@@ -14358,7 +14504,8 @@
     ttsRt.offlineCtl = new AbortController();
     ttsRt.offlineBusy = true; renderTtsOffline('正在整理這一篇的句子…');
     try {
-      const all = await ttsAllSentences(path, token);
+      const manifest = {};
+      const all = await ttsAllSentences(path, token, manifest);
       if (!all) return;
       if (!all.length) { renderTtsOffline('這一篇沒有可朗讀的文字。'); return; }
       const est = all.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR) * TTS_BYTES_PER_MS, 0);
@@ -14385,13 +14532,7 @@
           const url = `/api/tts/audio/${s.sha}`;
           try {
             if (!(await cache.match(url))) {
-              // API 每秒限 30 次：整篇下載一下子送出幾十個請求，撞到 429 就等一下再試
-              let res = null;
-              for (let n = 0; n < 4; n++) {
-                res = await fetch(url);
-                if (res.status !== 429) break;
-                await new Promise(r => setTimeout(r, 1100 + n * 600));
-              }
+              const res = await fetchRetry429(url);
               if (res && res.ok) { bytes += Number(res.headers.get('content-length')) || 0; await cache.put(url, res); } else failed++;
             }
             else bytes += Number((await cache.match(url)).headers.get('content-length')) || 0;
@@ -14400,8 +14541,17 @@
         }
         renderTtsOffline(`已下載 ${done}／${all.length} 句（${fmtTtsSize(bytes)}）…`);
       }
+      // 經文、科判、斷句表：斷網後要打開這一篇、照斷句朗讀都靠它們
+      let docKeys = null;
+      if (!failed) {
+        renderTtsOffline('正在存經文…');
+        try { docKeys = await ttsSaveOfflineDoc(path, v.id, manifest, cache); } catch (err) { failed++; log.warn('離線存經文失敗', err); }
+        // 經過 Service Worker 再要一次朗讀狀態與聽經目錄，讓它們的「最後一份」存進離線快取
+        for (const u of ['/api/tts/status', '/api/listen/catalog', '/api/tree', '/api/tts/silence.wav']) await fetchRetry429(u).catch(() => null);
+        if (token !== ttsRt.offlineToken) return;
+      }
       const map = ttsOfflineMap();
-      map[ttsOfflineKey(path, v.id)] = { shas: all.filter(s => s.cached).map(s => s.sha), bytes, at: Date.now() };
+      map[ttsOfflineKey(path, v.id)] = { shas: all.filter(s => s.cached).map(s => s.sha), bytes, at: Date.now(), docKeys: docKeys || [] };
       storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
       if (failed) { delete map[ttsOfflineKey(path, v.id)]; storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map); }
       ttsRt.offlineBusy = false;
@@ -14442,7 +14592,13 @@
     delete map[key];
     storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
     const keep = new Set(); for (const r of Object.values(map)) for (const s of r.shas || []) keep.add(s);
-    try { const cache = await caches.open(TTS_OFFLINE_CACHE); for (const s of rec.shas) if (!keep.has(s)) await cache.delete(`/api/tts/audio/${s}`); } catch (_) {}
+    const keepDoc = new Set(); for (const r of Object.values(map)) for (const k of r.docKeys || []) keepDoc.add(k); // 同一篇別的音色還要用經文
+    try {
+      const cache = await caches.open(TTS_OFFLINE_CACHE);
+      for (const s of rec.shas) if (!keep.has(s)) await cache.delete(`/api/tts/audio/${s}`);
+      for (const k of rec.docKeys || []) if (!keepDoc.has(k)) await cache.delete(k);
+    } catch (_) {}
+    if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
     renderTtsOffline(); showToast('已移除這一篇的離線檔', 'success');
   }
 

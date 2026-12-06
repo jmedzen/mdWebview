@@ -2294,7 +2294,10 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 - **誦經模式**（B 方案，`#ttsChant`）：全螢幕大字跟讀，目前句放大置中（換句時淡入，`prefers-reduced-motion` 時不動），前後句淡化並 `aria-hidden`；按鈕播放 76px、上下句 56px、離開 44px 以上；底部是經名、第 N／M 句、音色、睡眠計時。`role="dialog" aria-modal="true"`，開啟時 `.app` 與播放列設 `inert`、焦點移到播放鍵、Tab 留在對話框內；Esc 或「離開」關閉並把焦點還給開啟前的元素（被藏起時退回播放鍵），畫面捲回朗讀位置。
 - **睡眠計時**：15／30／60 分或「讀完本節」（下一個標題前停）。前景用計時器準時停（讓這一句讀完）；背景時計時器會被凍結，所以每換一句也檢查一次時間。剩餘時間顯示在播放列與誦經模式。不存檔，每次朗讀重設。
 - **接續下一篇**（偏好 `continueNext`，預設關）：整篇讀完（沒有更多章節、不是選取朗讀或朗讀本節）就開目錄樹中同一資料夾的下一篇，從頭讀。目前沒有依科判的前後科跨篇。
-- **離線下載整篇**：面板的「下載整篇以離線收聽」逐章取得目前音色下的所有句子，先估算大小並確認；還沒生成的句子以 `prefetch` 優先序生成（受訪客與限額規則限制），再把音檔存進 `mdwebview-tts-offline-v1`（與一般播放留下的 `mdwebview-tts-v1` 分開，SW 不自動清理、先從這裡找）。紀錄存在 `STORAGE_KEYS.TTS_OFFLINE`（`'<音色>|<路徑>'` → `{ shas, bytes, at }`），「移除離線檔」只刪沒有被其他下載用到的音檔。
+- **離線下載整篇**：面板的「下載整篇以離線收聽」逐章取得目前音色下的所有句子，先估算大小並確認；還沒生成的句子以 `prefetch` 優先序生成（受訪客與限額規則限制），再把音檔存進 `mdwebview-tts-offline-v1`（與一般播放留下的 `mdwebview-tts-v1` 分開，SW 不自動清理、先從這裡找）。紀錄存在 `STORAGE_KEYS.TTS_OFFLINE`（`'<音色>|<路徑>'` → `{ shas, bytes, at, docKeys }`），「移除離線檔」只刪沒有被其他下載用到的音檔與經文。
+  - 斷網後要能打開、能照斷句念（2026-12 修正；以前只存音檔，斷網一開經就是「目前沒有網路」、朗讀鈕消失）：下載時同一個快取也存 **斷句表**（`/offline/tts-doc?path=&voice=`，`ttsAllSentences` 收集的整篇 `/api/tts/doc` 結果）、**經文**（小檔 `/api/render`，大檔 `/api/section-index`＋每一段 `/api/render-chunk`）、**科判**（`/api/kepan`）。鍵一律是 `offlineCacheKey()`／sw.js `offlineKey()`：路徑＋排序過的參數、去掉 `line`。
+  - SW：經文類（`CONTENT_PATHS`）網路與一般快取都沒有時，再找這個下載快取。`/api/tree`、`/api/tts/status`、`/api/tts/silence.wav`、`/api/listen/catalog`、`/api/listen/ready`、`/api/suggest-list`（`STATE_PATHS`）走 network-first，最後一份存在不綁版本的 `mdwebview-state-v1`（升版不清）。
+  - 前端：`ttsApi` 斷網時把 `/api/tts/doc`、`/api/tts/resolve` 交給 `ttsOfflineApi`，用斷句表照 `handleDoc`／`handleResolve` 的規則回答（一次給整章）；`/api/tts/status` 連不上時沿用 `STORAGE_KEYS.TTS_STATUS_LAST`。舊版的下載（沒有 `docKeys`）在面板上會請使用者再按一次「下載」補存經文（音檔不重抓）。
 
 ### 24.14 無障礙（第六階段）
 
