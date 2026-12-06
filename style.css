@@ -15476,6 +15476,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
   position: fixed; inset: 0; z-index: 10003; display: flex; flex-direction: column;
   background: var(--bg-primary); color: var(--text-primary);
   font-family: var(--cjk-serif), "Noto Serif CJK TC", "Songti TC", serif;
+  /* 低彩度：不分色，全部用這一個中性色（跟著主題） */
+  --mm-mono: var(--text-secondary);
 }
 .mm[hidden] { display: none; }
 .mm button, .mm input { font: inherit; color: inherit; }
@@ -15496,6 +15498,14 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-btn:hover { background: var(--bg-tertiary); }
 .mm-btn:disabled { opacity: .45; cursor: default; }
 .mm-btn[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+/* 彩度鈕：桌機只畫三個色點（工具列放得下），手機收在 ⋯ 裡再加字。高＝三色、中＝同一色、低＝中性灰 */
+.mm-tone-ic { display: inline-flex; gap: 3px; }
+.mm-tone-ic i { width: 8px; height: 8px; border-radius: 50%; background: var(--mm-mono); }
+#mmTone[data-tone="hi"] .mm-tone-ic i:nth-child(1) { background: var(--mm-c0); }
+#mmTone[data-tone="hi"] .mm-tone-ic i:nth-child(2) { background: var(--mm-c1); }
+#mmTone[data-tone="hi"] .mm-tone-ic i:nth-child(3) { background: var(--mm-c2); }
+#mmTone[data-tone="mid"] .mm-tone-ic i { background: var(--mm-c1); }
+.mm-tone-t { display: none; }
 .mm-btn[hidden] { display: none; }
 .mm-btn:focus-visible, .mm-node:focus-visible, .mm-tog:focus-visible, .mm-fold:focus-visible,
 .mm-crumb button:focus-visible, .mm-search:focus-visible, .mm-outline a:focus-visible, .mm-outline button:focus-visible {
@@ -15732,6 +15742,7 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
   .mm-zoom { right: calc(8px + env(safe-area-inset-right, 0px)); }
   /* 手機（2026-12-02）：次要按鈕收進 ⋯，展開時工具列換行顯示；縮圖會蓋住樹上的科，手機不顯示 */
   .mm-bar:not(.is-more) .mm-fold-phone { display: none; }
+  .mm-tone-t { display: inline; }
   .mm-bar:not(.is-more) .mm-search { flex: 1 1 4em; width: auto; min-width: 4em; }
   .mm-bar.is-more { flex-wrap: wrap; overflow-x: visible; }
   .mm-bar.is-more .mm-close { position: static; box-shadow: none; }
