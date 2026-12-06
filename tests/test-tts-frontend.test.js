@@ -163,7 +163,7 @@ describe('朗讀播放器的無障礙語意', () => {
     // 鍵盤：↑↓／Home／End／Esc；Esc 把焦點還給按鈕
     const setup = ttsSection.slice(ttsSection.indexOf('function setupTtsStartMenu'), ttsSection.indexOf('function ttsHeadingLine'));
     for (const k of ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape']) assert.ok(setup.includes(`'${k}'`), k);
-    assert.match(css, /\.tts-menu-item \{[^}]*min-height: 44px;/);
+    assert.match(css, /\.tts-menu-item \{[^}]*min-height: 52px;/);
     assert.match(css, /\.tts-menu-chip \{[^}]*min-height: 44px;/);
   });
 
