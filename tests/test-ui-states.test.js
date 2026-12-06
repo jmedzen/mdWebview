@@ -196,3 +196,37 @@ describe('表單即時檢查', () => {
     assert.match(fn, /aria-describedby/);
   });
 });
+
+describe('成功狀態：讀誦圓滿後的下一步', () => {
+  function nextCtx(data) {
+    const ctx = { listenRt: { data } };
+    vm.createContext(ctx);
+    vm.runInContext(`${extractFn('listenNextAfter')}\nthis.listenNextAfter = listenNextAfter;`, ctx);
+    return ctx.listenNextAfter;
+  }
+  const data = {
+    categories: [{ id: 'a' }, { id: 'b' }],
+    items: [
+      { id: 'x', cat: 'b', name: '阿彌陀經', parts: [] },
+      { id: 'p', cat: 'a', name: '法華經', parts: [{ t: '序品' }, { t: '方便品' }] },
+      { id: 'q', cat: 'a', name: '心經', parts: [] },
+    ],
+  };
+  test('只聽一品：接下一品（仍只讀那一品）', () => {
+    const r = nextCtx(data)({ id: 'p', part: 0, only: true });
+    assert.equal(r.item.id, 'p'); assert.equal(r.part, 1); assert.equal(r.only, true);
+    assert.match(r.label, /下一品：方便品/);
+  });
+  test('整部聽完：依分類順序接下一部，跨分類也接得上', () => {
+    const f = nextCtx(data);
+    assert.equal(f({ id: 'p', part: 1, only: false }).item.id, 'q');
+    assert.equal(f({ id: 'q', part: -1, only: false }).item.id, 'x');
+    assert.equal(f({ id: 'x', part: -1, only: false }).last, true, '最後一部只給回聽經目錄');
+  });
+  test('播放列接線：按鈕不自動播放，按了才 listenPlay', () => {
+    assert.match(HTML, /id="ttsListenNextBtn" hidden/);
+    assert.match(HTML, /id="ttsListenCatBtn" hidden/);
+    assert.match(APP, /ttsRt\.afterListen = listenNextAfter\(ttsRt\.listen\);/);
+    assert.match(APP, /on\('ttsListenNextBtn', 'click'[\s\S]{0,200}listenPlay\(nx\.item, nx\.part/);
+  });
+});

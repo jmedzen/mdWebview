@@ -12724,6 +12724,7 @@
     ttsRt.stopLine = 0; // 聽經目錄：讀到這一行（不含）就停；0＝不限
     ttsRt.skipLines = null; // 聽經目錄：中間不讀的行號區間
     ttsRt.listen = ttsRt.nextListen || null; ttsRt.nextListen = null; // 聽經目錄的經與品（播放列標題、收聽進度）
+    ttsRt.afterListen = null; // 讀誦圓滿後的「接著聽」（listenNextAfter）
     if (ttsRt.listen) ttsRt.title = ttsRt.listen.name;
     return ttsRt.token;
   }
@@ -13180,7 +13181,13 @@
 
   function ttsFinish(msg, why) {
     if (ttsRt.playing) { ttsFlushListen(); ttsTrack('end', { key: why || 'finished' }); }
-    if (ttsRt.listen && !why && !msg) { listenOnFinish(); msg = `${ttsRt.listen.name}${ttsRt.listen.only ? ` ${ttsRt.listen.partTitle || ''}` : ''}讀誦圓滿`; }
+    if (ttsRt.listen && !why && !msg) {
+      listenOnFinish();
+      msg = `${ttsRt.listen.name}${ttsRt.listen.only ? ` ${ttsRt.listen.partTitle || ''}` : ''}讀誦圓滿`;
+      // 成功之後指出下一步：接著聽下一品／下一部、回聽經目錄（不自動播放，10 種畫面狀態第 10 項）
+      ttsRt.afterListen = listenNextAfter(ttsRt.listen);
+      if (ttsRt.afterListen) msg += `。可以接著聽${ttsRt.afterListen.label}`;
+    }
     // 整篇讀完（不是選取、本節、睡眠計時）才清掉「上次位置」
     if (!why && !msg && ttsRt.path && ttsRt.endIndex < 0 && ttsRt.stopLevel === null && !ttsRt.stopLine) ttsClearResume(ttsRt.path);
     ttsRt.playing = false; ttsRt.waiting = false; ttsRt.ended = true;
@@ -13836,6 +13843,15 @@
     const needLogin = !!ttsRt.error && ttsRt.error.kind === 'login';
     retry.hidden = !ttsRt.error || needLogin; skipBtn.hidden = !ttsRt.error || ttsRt.error.kind !== 'failed';
     $('ttsLoginBtn').hidden = !needLogin;
+    // 讀誦圓滿：接著聽下一品／下一部、回聽經目錄
+    const nx = !ttsRt.playing && ttsRt.ended ? ttsRt.afterListen : null;
+    const nextBtn = $('ttsListenNextBtn'); const catBtn = $('ttsListenCatBtn');
+    if (nextBtn) {
+      nextBtn.hidden = !nx || !!nx.last;
+      if (nx && !nx.last) { nextBtn.textContent = `接著聽${nx.label.replace(/^下一(品|部)：/, '')}`; nextBtn.setAttribute('aria-label', `接著聽${nx.label}`); nextBtn.title = nx.label; }
+    }
+    if (catBtn) catBtn.hidden = !nx;
+    bar.classList.toggle('is-done-next', !!nx);
     const rate = ttsRate(); const v = ttsVoice();
     const rateBtn = $('ttsRateBtn');
     rateBtn.textContent = `${rate} 倍`; rateBtn.setAttribute('aria-label', `語速 ${rate} 倍，按一下調整`);
@@ -14342,6 +14358,12 @@
     on('ttsBackBtn', 'click', () => ttsBackToPosition());
     on('ttsRetryBtn', 'click', () => { ttsUnlock(); ttsRt.playing = true; ttsRt.failStreak = 0; const it = ttsRt.items[ttsRt.pos]; if (it) { it.retried = false; it.autoTries = 0; } ttsPlayAt(ttsRt.pos); });
     on('ttsLoginBtn', 'click', () => { ttsUnlock(); openAccountAuth('login', { afterLogin: 'tts' }); });
+    on('ttsListenNextBtn', 'click', () => {
+      const nx = ttsRt.afterListen; if (!nx || nx.last) return;
+      ttsRt.afterListen = null;
+      listenPlay(nx.item, nx.part, nx.only ? { only: true } : {});
+    });
+    on('ttsListenCatBtn', 'click', () => { ttsRt.afterListen = null; renderTtsBar(); openListenView(); });
     on('ttsSkipBtn', 'click', () => { ttsUnlock(); ttsRt.playing = true; ttsStep(1); });
     on('ttsExpandBtn', 'click', () => setTtsPanelOpen($('ttsPanel').hidden));
     setupTtsQuickEntry();
@@ -15313,6 +15335,22 @@
     const whole = !L.only && (!item.parts.length || done.length >= item.parts.length || L.part === item.parts.length - 1);
     listenSaveProgress(item.id, whole ? { part: -1, line: 0, pct: 0, done: [], finished: true, times: (p.times || 0) + 1 } : { done });
     if (listenRt.visible) renderListenView();
+  }
+
+  /**
+   * 讀誦圓滿後的下一步：只聽一品時是同一部的下一品（同樣只讀那一品），否則是目錄上的下一部（依分類順序）。
+   * 回傳 { item, part, only, label }；已是最後一部回傳 { last: true, label: '' }（仍可回聽經目錄）。
+   */
+  function listenNextAfter(L) {
+    const d = listenRt.data; if (!d || !L) return null;
+    const item = d.items.find(x => x.id === L.id); if (!item) return null;
+    if (L.only && L.part >= 0 && L.part + 1 < item.parts.length) {
+      return { item, part: L.part + 1, only: true, label: `下一品：${item.parts[L.part + 1].t}` };
+    }
+    const order = d.categories.flatMap(c => d.items.filter(i => i.cat === c.id));
+    const at = order.findIndex(x => x.id === item.id);
+    const next = at >= 0 ? order[at + 1] : null;
+    return next ? { item: next, part: -1, only: false, label: `下一部：${next.name}` } : { last: true, label: '' };
   }
 
   /**

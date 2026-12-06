@@ -14424,6 +14424,16 @@ body.tts-enabled .markdown-body .tts-head-btn:focus-visible {
 .tts-chip:hover { border-color: var(--tts-accent); color: var(--text-primary); }
 .tts-chip-accent { border-color: var(--tts-accent); color: var(--tts-accent-text); background: var(--tts-accent-bg); }
 .tts-chip[hidden] { display: none; }
+.tts-chip-next { max-width: 14em; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 30px; } /* 經名太長截斷，完整名稱在 title／aria-label */
+/* 讀誦圓滿、有下一步時：語速與音色先收起（這時用不到），把位置讓給「接著聽」與「聽經目錄」；手機再收起標題文字 */
+.tts-bar.is-done-next #ttsRateBtn, .tts-bar.is-done-next #ttsVoiceBtn { display: none; }
+@media (max-width: 480px) {
+  .tts-bar.is-done-next .tts-info,
+  .tts-bar.is-done-next #ttsPrevBtn,
+  .tts-bar.is-done-next #ttsNextBtn { display: none; }
+  .tts-bar.is-done-next .tts-mini { gap: 6px; }
+  .tts-chip-next { max-width: 11em; }
+}
 .tts-chip::after { content: ''; position: absolute; inset: -6px -2px; } /* 外觀 32px，點擊範圍 44px */
 .tts-chip + .tts-chip { margin-left: 2px; } /* 膠囊之間 6px */
 .tts-chip + .tts-btn { margin-left: 4px; } /* 膠囊與展開鍵之間 8px */
