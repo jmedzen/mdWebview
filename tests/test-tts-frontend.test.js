@@ -249,7 +249,10 @@ describe('第六階段：無障礙打磨', () => {
 describe('離線下載的限流重試', () => {
   test('整篇下載撞到 429 時等一下再試，不直接算失敗', () => {
     const dl = ttsSection.slice(ttsSection.indexOf('async function ttsDownloadOffline'), ttsSection.indexOf('async function ttsEnsureFor'));
-    assert.match(dl, /if \(res\.status !== 429\) break;/);
+    // 重試迴圈抽成 fetchRetry429（經文、科判也用）；下載音檔必須走它
+    assert.match(dl, /await fetchRetry429\(url\)/);
+    const helper = ttsSection.slice(ttsSection.indexOf('async function fetchRetry429'));
+    assert.match(helper, /if \(res\.status !== 429\) break;/);
   });
 });
 
