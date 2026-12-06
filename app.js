@@ -13043,10 +13043,11 @@
   }
 
   // ── 播放 ──
-  function ttsSetSrc(sha) {
+  function ttsSetSrc(sha, bust) {
     const a = ensureTtsAudio();
     a.dataset.ttsSha = sha;
-    a.src = `/api/tts/audio/${sha}`;
+    // bust：管理員剛重新生成這一句，網址帶 ?r= 讓瀏覽器與 Service Worker 不用舊的快取
+    a.src = `/api/tts/audio/${sha}${bust ? `?r=${encodeURIComponent(bust)}` : ''}`;
     a.playbackRate = ttsRate();
     try { a.preservesPitch = true; a.webkitPreservesPitch = true; } catch (_) {}
     const p = a.play();
@@ -13975,6 +13976,13 @@
       pos.textContent = n ? `第 ${n}${open && remain ? '' : `／${m}${open ? '+' : ''}`} 句${remain ? `・${remain}` : ''}${ttsRt.sleep ? `　${ttsSleepText()}` : ''}` : '';
     }
     $('ttsProgressFill').style.width = m ? `${Math.round(n / m * 100)}%` : '0%';
+    const regenBtn = $('ttsRegenBtn');
+    if (regenBtn) {
+      regenBtn.hidden = !ttsCanRegen(it);
+      const busy = !!ttsRt.regenBusy;
+      regenBtn.disabled = busy; regenBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
+      regenBtn.querySelector('span').textContent = busy ? '生成中…' : '重新生成';
+    }
     const retry = $('ttsRetryBtn'); const skipBtn = $('ttsSkipBtn');
     const needLogin = !!ttsRt.error && ttsRt.error.kind === 'login';
     retry.hidden = !ttsRt.error || needLogin; skipBtn.hidden = !ttsRt.error || ttsRt.error.kind !== 'failed';
@@ -14107,6 +14115,56 @@
     const hint = $('ttsHint'); if (!hint) return;
     if (seen) storage.set(TTS_HINT_KEY, '1');
     if (!hint.hidden) { hint.hidden = true; clearTimeout(ttsRt.hintTimer); storage.set(TTS_HINT_KEY, '1'); }
+  }
+
+  // ── 管理員「重新生成這一句」：換一個 seed 再生成，換掉快取裡這句的音檔並立刻播新版 ──
+  function ttsCanRegen(it) {
+    return !!(state.isAdmin || state.isSingleUser) && !!it && !!ttsRt.path && ttsPlayable(it) && (Number.isInteger(it.i) || typeof it.id === 'string');
+  }
+  /**
+   * 把瀏覽器裡這句的舊音檔從一般播放快取拿掉（舊版 Service Worker 不認得 ?r= 也不會再播舊檔）。
+   * 離線下載那份不刪：新版 Service Worker 看到 ?r= 會用新檔蓋掉，離線時仍有得聽。
+   */
+  async function ttsForgetCachedAudio(sha) {
+    if (!('caches' in window)) return;
+    await caches.open('mdwebview-tts-v1').then(c => c.delete(`/api/tts/audio/${sha}`)).catch(() => {});
+  }
+  async function ttsRegenCurrent() {
+    if (ttsRt.regenBusy) return;
+    const k = ttsRt.pos; const it = ttsRt.items[k];
+    if (!ttsCanRegen(it)) return;
+    const token = ttsRt.token; const v = ttsVoice();
+    // 先停在這一句：不然等生成的這段時間已經讀到下一句，新版就沒機會馬上聽
+    ttsRt.playing = false; clearTimeout(ttsRt.gapTimer); clearTimeout(ttsRt.retryTimer);
+    try { if (ttsRt.audio) ttsRt.audio.pause(); } catch (_) {}
+    ttsRt.waiting = false;
+    ttsRt.regenBusy = true; renderTtsBar(); updateTtsMediaSession();
+    ttsAnnounce('重新生成這一句…');
+    try {
+      const body = { path: ttsRt.path, voice: v && v.id };
+      if (typeof it.id === 'string') body.id = it.id; else body.i = it.i;
+      const r = await ttsAdminApi('/api/admin/tts/regen', { method: 'POST', body });
+      if (!r.ok) {
+        const msg = r.status === 401 ? '管理員登入已過期，請重新登入' : ((r.data && r.data.error) || `無法重新生成（HTTP ${r.status}）`);
+        showToast(`${msg}。按播放鍵繼續`, 'error', 6000); ttsAnnounce(msg);
+        return;
+      }
+      const d = r.data;
+      it.cached = true; it.sha = d.sha; it.ms = d.ms; it.warmed = false; it.retried = false;
+      await ttsForgetCachedAudio(d.sha);
+      if (token !== ttsRt.token || ttsRt.pos !== k) { showToast('已重新生成那一句', 'success'); return; }
+      const bust = (String(d.url || '').match(/[?&]r=([0-9a-f]+)/) || [])[1] || String(Date.now());
+      clearTimeout(ttsRt.retryTimer); clearTimeout(ttsRt.slowTimer);
+      ttsRt.error = null; ttsRt.waiting = false; ttsRt.slowWait = false; ttsRt.retryNote = ''; ttsRt.ended = false;
+      ttsRt.playing = true;
+      ttsSetSrc(d.sha, bust);
+      showToast(d.pinned ? '已重新生成並播放新版（釘選保留）' : '已重新生成並播放新版', 'success', 3500);
+      ttsAnnounce('已重新生成，播放新版');
+    } catch (err) {
+      showToast(`無法重新生成：${err.message || err}`, 'error');
+    } finally {
+      ttsRt.regenBusy = false; renderTtsBar();
+    }
   }
 
   // ── 讀者回報「這句念錯了」：只送這篇的第幾句，文字由伺服器從原檔取 ──
@@ -14504,6 +14562,8 @@
     on('ttsExpandBtn', 'click', () => setTtsPanelOpen($('ttsPanel').hidden));
     setupTtsQuickEntry();
     setupTtsReport();
+    const regenBtn = $('ttsRegenBtn');
+    if (regenBtn) regenBtn.addEventListener('click', () => ttsRegenCurrent());
     localizeTtsShortcutLabels();
     setupTtsPhase5();
     on('ttsRateBtn', 'click', () => { setTtsPanelOpen(true); $('ttsRate').focus(); });
