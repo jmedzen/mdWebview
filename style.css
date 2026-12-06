@@ -1290,6 +1290,10 @@ body,
   flex-shrink: 0;
 }
 .search-this-page-btn:hover { color: var(--accent); border-color: var(--accent); }
+/* 開著：範圍是本頁，結果列在側欄。底色用強調色，字用 --bg-primary（強調色底的字一律如此） */
+.search-this-page-btn.is-on { background: var(--accent); border-color: var(--accent); color: var(--bg-primary); }
+.search-this-page-btn.is-on::before { content: '✓ '; }
+.search-this-page-btn.is-on:hover { color: var(--bg-primary); opacity: .9; }
 .search-this-page-btn[hidden] { display: none; }
 @media (pointer: coarse) { .search-this-page-btn { min-height: 44px; } }
 

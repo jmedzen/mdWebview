@@ -491,6 +491,7 @@
     fileTreeFilter: '',
     tocFilter: '',
     searchSort: 'relevance',
+    searchScopeBeforeThisPage: '', // 「只搜本頁」打開前的搜尋範圍，關掉時還原
     searchMode: (() => {
       const saved = storage.get(STORAGE_KEYS.SEARCH_MODE);
       if (saved === 'loose' || saved === 'strict') return saved;
@@ -4647,8 +4648,28 @@
       indicator.title = `當前${isDict ? '辭典' : '經論'}: ${displayPath}`;
     }
     syncActivePillRole(indicator, !!filePath);
-    const thisPageBtn = $('searchThisPageBtn');
-    if (thisPageBtn) thisPageBtn.hidden = !filePath;
+    // 回到首頁（沒有開著經文）時，「只搜本頁」自動關掉，範圍回到原本的。
+    const sel = $('searchFolderSelect');
+    if (!filePath && sel && sel.value === '__CURRENT_FILE__') {
+      sel.value = state.searchScopeBeforeThisPage || '';
+      state.searchScopeBeforeThisPage = '';
+    }
+    syncSearchThisPageBtn(!!filePath);
+  }
+
+  /** 「只搜本頁」藥丸：只在開著經文時顯示；範圍是本頁時呈按下狀態，搜尋框提示也跟著改。 */
+  function syncSearchThisPageBtn(hasFile = !!state.currentFile) {
+    const btn = $('searchThisPageBtn');
+    const sel = $('searchFolderSelect');
+    const on = !!(sel && sel.value === '__CURRENT_FILE__');
+    if (btn) {
+      btn.hidden = !hasFile;
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.classList.toggle('is-on', on);
+      btn.title = on ? '正在只搜本頁，點一下改回原本的搜尋範圍' : '只在目前這部經裡搜尋，結果列在下方';
+    }
+    const input = $('globalSearchInput');
+    if (input) input.placeholder = on ? '搜尋本頁…' : '搜尋所有檔案…';
   }
 
   /** 展開某個樹節點列的所有上層資料夾，讓它在檔案樹中可見。 */
@@ -7978,7 +7999,8 @@
     // Preserve scroll position across "顯示更多" (innerHTML resets scrollTop; the
     // items above the viewport are identical, so restoring keeps the user in place).
     const prevScrollTop = container.scrollTop;
-    const parts = [`<div class="search-status">找到 ${data.total} 個結果${data.capped ? '（已達上限）' : ''}</div>`];
+    const inThisPage = $('searchFolderSelect') && $('searchFolderSelect').value === '__CURRENT_FILE__';
+    const parts = [`<div class="search-status">${inThisPage ? '本頁' : ''}找到 ${data.total} 個結果${data.capped ? '（已達上限）' : ''}</div>`];
     parts.push(myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : '')));
     // 第一次畫出結果時念出筆數（「顯示更多」不重念）
     if (data !== state._a11yAnnouncedSearch) {
@@ -17239,16 +17261,33 @@
       dismissHeaderSearchFor(ctl);
     }, true);
 
-    // 「只搜本頁」：把全文搜尋框的字帶到頁內搜尋（手機先收起抽屜）。只在開著經文時顯示。
+    // 「只搜本頁」藥丸：開／關切換。開著時搜尋範圍＝目前這部經，結果就列在側欄
+    // （跟全庫搜尋一樣的清單，點一筆跳到該行）；手機抽屜也不收起。關掉回到原本範圍。
     $('searchThisPageBtn')?.addEventListener('click', () => {
-      const q = ($('globalSearchInput')?.value || '').trim();
-      if (isNarrowView()) closeMobileSidebars();
-      openPageSearch();
-      if (q) {
-        const input = $('pageSearchInput');
-        input.value = q;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+      const sel = $('searchFolderSelect');
+      if (!sel) return;
+      const on = sel.value !== '__CURRENT_FILE__';
+      if (on) {
+        state.searchScopeBeforeThisPage = sel.value;
+        sel.value = '__CURRENT_FILE__';
+      } else {
+        sel.value = state.searchScopeBeforeThisPage || '';
+        state.searchScopeBeforeThisPage = '';
       }
+      syncSearchThisPageBtn();
+      const input = $('globalSearchInput');
+      const q = (input?.value || '').trim();
+      if (q) performGlobalSearch(q);
+      else {
+        $('searchResults').innerHTML = searchStartHtml();
+        input?.focus();
+      }
+    });
+    $('searchFolderSelect')?.addEventListener('change', () => {
+      if ($('searchFolderSelect').value !== '__CURRENT_FILE__') state.searchScopeBeforeThisPage = '';
+      syncSearchThisPageBtn();
+      const q = ($('globalSearchInput')?.value || '').trim();
+      if (q) performGlobalSearch(q);
     });
 
     // 手機：點標題膠囊（經名）直接打開本頁大綱，少按一次 ☰ → 大綱。
