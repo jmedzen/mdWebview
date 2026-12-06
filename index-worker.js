@@ -18,7 +18,8 @@
  *       one running counter, and only indices in [skip, skip+maxPerFile) are emitted, so
  *       `maxPerFile` is the page SIZE rather than a hard ceiling — the same file is simply
  *       re-scanned with a larger `skip` for the next page. Absent or invalid `skip` means 0.
- *       → { ok, result:{ matches:[{file,fileName,entryIndex,headword,line,snippet}], truncated } }
+ *       `ctx` (optional) also returns each match's long context (`ctx`, and `ctxAt` = where this hit starts in it; for the results page).
+ *       → { ok, result:{ matches:[{file,fileName,entryIndex,headword,line,snippet,ctx?,ctxAt?}], truncated } }
  *       `line` is absolute (`u.lineStart + m.line - 1`). `truncated` is true iff at least
  *       one further match exists beyond the emitted window, in which case the scan
  *       early-exits; it is false when the window reached end of file (or `skip` was absent).
@@ -168,7 +169,7 @@ parentPort.on('message', async (msg) => {
       }
       parentPort.postMessage({ jobId: msg.jobId, ok: true, result: { results } });
     } else if (msg.type === 'search-scan') {
-      const { fullPath, units, terms, maxProximityDist, maxPerFile, ignorePunct, variants } = msg;
+      const { fullPath, units, terms, maxProximityDist, maxPerFile, ignorePunct, variants, ctx } = msg;
       const cap = typeof maxPerFile === 'number' ? maxPerFile : Infinity;
       // Cursor pagination. Matches are numbered in document order across all units;
       // `skip` counts the matches already delivered by earlier pages. Matches with
@@ -219,7 +220,7 @@ parentPort.on('message', async (msg) => {
             const { bytesRead } = await fh.read(slice, 0, end - offset, offset);
             slice = slice.subarray(0, bytesRead);
           }
-          const ms = scanText(slice.toString('utf-8'), terms, maxProximityDist, ignorePunct, !!variants);
+          const ms = scanText(slice.toString('utf-8'), terms, maxProximityDist, ignorePunct, !!variants, !!ctx);
           for (const m of ms) {
             const idx = seen++;
             if (idx < skip) continue;
@@ -231,6 +232,7 @@ parentPort.on('message', async (msg) => {
               headword: u.headword,
               line: u.lineStart + m.line - 1,
               snippet: m.snippet,
+              ...(m.ctx !== undefined ? { ctx: m.ctx, ctxAt: m.ctxAt } : {}),
             });
           }
         }

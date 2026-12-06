@@ -3977,11 +3977,11 @@ async function handleSearch(req, res, query) {
 
       // 結果滿 MAX_RESULTS 就不再派新檔案（過去會把所有候選檔掃完，「如來」要讀 5,233 個檔、1.1 GB）
       await runIndexWorkerPool(scanTasks,
-        (task) => ({ type: 'search-scan', payload: { fullPath: task.fullPath, units: task.units, terms, maxProximityDist, maxPerFile: MAX_FILE_MATCHES, ignorePunct: mode === 'loose', variants } }),
+        (task) => ({ type: 'search-scan', payload: { fullPath: task.fullPath, units: task.units, terms, maxProximityDist, maxPerFile: MAX_FILE_MATCHES, ignorePunct: mode === 'loose', variants, ctx: !isSingleFile } }),
         (result) => {
           for (const m of result.matches) {
             if (results.length >= MAX_RESULTS) { stoppedEarly = true; break; }
-            results.push({ file: m.file, fileName: m.fileName, headword: m.headword, entryIndex: m.entryIndex, line: m.line, snippet: m.snippet });
+            results.push({ file: m.file, fileName: m.fileName, headword: m.headword, entryIndex: m.entryIndex, line: m.line, snippet: m.snippet, ctx: m.ctx, ctxAt: m.ctxAt });
           }
         },
         concurrency,
