@@ -327,7 +327,8 @@ describe('Toast 訊息/型別一致性 (app.js 來源契約)', () => {
 
   test('T6：新增的失敗回饋 Toast（openFile / 搜尋 / 目錄 / 推薦設定 / 辭典）', () => {
     const src = toastCallSites();
-    assert.match(src, /showToast\('經文載入失敗：' \+ err\.message, 'error'\)/);
+    // 經文載入失敗改在閱讀區顯示錯誤卡（原因＋再試一次／回首頁），不再另跳內容相同的 toast（10 種畫面狀態，2026-12）
+    assert.match(src, /showFileLoadError\(filePath, err\)/);
     assert.match(src, /showToast\('搜尋失敗：' \+ err\.message, 'error'\)/);
     assert.match(src, /showToast\('檔案目錄載入失敗，請重新整理', 'error'\)/);
     assert.match(src, /showToast\('推薦閱讀設定儲存失敗：' \+ err\.message, 'error'\)/);

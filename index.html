@@ -327,9 +327,10 @@
           </div>
           <button type="button" id="searchThisPageBtn" class="search-this-page-btn" hidden>只搜本頁</button>
           <div class="search-results" id="searchResults">
-            <div class="panel-placeholder">
+            <div class="panel-placeholder search-start">
               <span class="panel-placeholder-icon">🔍</span>
-              <span>輸入關鍵詞開始搜尋</span>
+              <span>輸入經名或經文裡的字句，搜尋整個經藏</span>
+              <span class="search-start-tip">預設會忽略標點與空白，打幾個關鍵字即可</span>
             </div>
           </div>
         </div>
@@ -533,7 +534,12 @@
         <div class="content-loading" id="contentLoading" style="display:none">
           <div class="content-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div class="spinner large"></div>
-          <span>載入中…</span>
+          <span class="content-loading-text" role="status">載入中…</span>
+          <!-- 網路慢（8 秒還沒好）才出現：說明還在等，並可重試或回首頁（app.js setContentLoadingSlow） -->
+          <div class="content-loading-actions" hidden>
+            <button type="button" class="state-card-btn primary" data-state-act="retry-file">重新載入</button>
+            <button type="button" class="state-card-btn" data-state-act="home">回首頁</button>
+          </div>
         </div>
       </main>
 

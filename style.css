@@ -4296,6 +4296,76 @@ body.tts-active .reader-footer { padding-bottom: calc(var(--tts-bar-h) + 24px); 
   .content-skeleton i { animation: none; }
 }
 
+/* ── 畫面狀態卡（10 種畫面狀態檢查，2026-12；app.js stateCardHtml）──
+   錯誤、離線、查無結果：圖示＋標題＋一句說明＋可以直接按的下一步。 */
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  margin: 48px auto;
+  padding: 24px 20px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.state-card.compact { margin: 16px auto; padding: 16px 12px; gap: 8px; }
+.state-card-icon { font-size: 36px; line-height: 1; }
+.state-card.compact .state-card-icon { font-size: 26px; }
+.state-card-title { font-size: 1.1em; font-weight: 600; color: var(--text-primary); }
+.state-card.compact .state-card-title { font-size: var(--sidebar-font-size); }
+.state-card-body { margin: 0; font-size: 0.95em; line-height: 1.7; }
+.state-card.compact .state-card-body { font-size: var(--sidebar-small-font-size, 13px); }
+.state-card-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.state-card-btn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease-std), border-color 0.15s var(--ease-std);
+}
+.state-card-btn:hover { background: var(--hover-bg); }
+.state-card-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg-primary); }
+.state-card-btn.primary:hover { filter: brightness(1.08); }
+.state-card-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.state-card-note { font-size: 12px; color: var(--text-muted); }
+@media (pointer: coarse) { .state-card-btn { min-height: 44px; } }
+
+/* 網路慢：8 秒還沒好，轉圈旁說明並給按鈕（遮罩本身要能點） */
+.content-loading-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.content-loading-actions[hidden] { display: none; }
+.content-loading.is-very-slow .content-loading-text { color: var(--text-secondary); }
+.content-loading.is-slow.is-very-slow .content-loading-actions { align-self: center; }
+.search-loading { flex-wrap: wrap; }
+
+/* 搜尋：還沒輸入時的說明、最近搜尋與「搜短一點」小膠囊 */
+.search-start-tip { font-size: var(--sidebar-small-font-size, 13px); opacity: 0.85; }
+.search-suggest { padding: 4px 12px 16px; }
+.search-suggest-head { font-size: var(--sidebar-small-font-size, 13px); color: var(--text-muted); margin-bottom: 8px; text-align: center; }
+.search-suggest-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.search-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--sidebar-font-size);
+  cursor: pointer;
+}
+.search-chip:hover { background: var(--hover-bg); }
+.search-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .search-chip { min-height: 44px; } }
+.dict-noresult { flex-wrap: wrap; }
+.dict-noresult-tip { font-size: 0.9em; color: var(--text-muted); }
+.dict-noresult .state-card-actions { width: 100%; }
+
 /* ── §18 Spinner ────────────────────────────────────────────── */
 .spinner {
   width: 18px;
@@ -6407,6 +6477,21 @@ img.markdown-img:hover {
   color: var(--text-muted);
   line-height: 1.4;
 }
+
+/* 欄位下方的即時錯誤（app.js setFieldError）：紅字＋欄位紅框，就在出錯的那一格 */
+.field-error {
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  line-height: 1.5;
+}
+.field-error::before { content: '⚠ '; }
+.modal-form input[aria-invalid="true"] {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.account-consent:has(.field-error) { flex-wrap: wrap; }
+.account-consent .field-error { flex-basis: 100%; }
 
 .form-error,
 .form-success {
@@ -13305,7 +13390,8 @@ a.small-btn {
 }
 /* 重新驗證與條款同意可能從後台面板內叫出，要疊在所有面板之上 */
 #reauthOverlay,
-#consentOverlay {
+#consentOverlay,
+#accountAuthOverlay {
   z-index: 1100;
 }
 

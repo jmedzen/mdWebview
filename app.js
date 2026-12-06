@@ -2176,14 +2176,27 @@
   // 遮罩不加模糊。慢的時候（超過 1 秒、畫面又是空的）顯示幾行灰色骨架。
   // 新內容到了以 150 毫秒淡入。
   const LOADING_DELAY_MS = 150;
+  // 網路慢：骨架之後再等一段還沒好，就改說「網路較慢」並給「重新載入／回首頁」，不讓人對著不動的轉圈
+  const SLOW_NETWORK_MS = 8000;
   const SKELETON_DELAY_MS = 1000;
-  const contentLoadingRt = { showTimer: 0, skeletonTimer: 0 };
+  const contentLoadingRt = { showTimer: 0, skeletonTimer: 0, slowTimer: 0 };
 
   function clearContentLoadingTimers() {
     clearTimeout(contentLoadingRt.showTimer);
     clearTimeout(contentLoadingRt.skeletonTimer);
+    clearTimeout(contentLoadingRt.slowTimer);
     contentLoadingRt.showTimer = 0;
     contentLoadingRt.skeletonTimer = 0;
+    contentLoadingRt.slowTimer = 0;
+  }
+
+  /** 載入遮罩的文字：一般「載入中…」，網路慢時換成說明＋按鈕。 */
+  function setContentLoadingSlow(loading, on) {
+    loading.classList.toggle('is-very-slow', on);
+    const txt = loading.querySelector('.content-loading-text');
+    if (txt) txt.textContent = on ? '網路較慢，還在載入…' : '載入中…';
+    const acts = loading.querySelector('.content-loading-actions');
+    if (acts) acts.hidden = !on;
   }
 
   function beginContentLoading() {
@@ -2206,7 +2219,12 @@
     loading.style.display = 'none';
     loading.classList.toggle('over-stale', keepOld);
     loading.classList.remove('is-slow');
+    setContentLoadingSlow(loading, false);
     contentLoadingRt.showTimer = setTimeout(() => { loading.style.display = 'flex'; }, LOADING_DELAY_MS);
+    contentLoadingRt.slowTimer = setTimeout(() => {
+      setContentLoadingSlow(loading, true);
+      a11yAnnounce('網路較慢，還在載入');
+    }, SLOW_NETWORK_MS);
     if (!keepOld) {
       contentLoadingRt.skeletonTimer = setTimeout(() => loading.classList.add('is-slow'), SKELETON_DELAY_MS);
     }
@@ -2217,7 +2235,7 @@
     const loading = $('contentLoading');
     const wrapper = $('contentWrapper');
     clearContentLoadingTimers();
-    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); }
+    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); setContentLoadingSlow(loading, false); }
     if (!wrapper) return;
     wrapper.classList.remove('is-stale');
     wrapper.removeAttribute('aria-busy');
@@ -2232,8 +2250,150 @@
     clearContentLoadingTimers();
     const loading = $('contentLoading');
     const wrapper = $('contentWrapper');
-    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); }
+    if (loading) { loading.style.display = 'none'; loading.classList.remove('is-slow', 'over-stale'); setContentLoadingSlow(loading, false); }
     if (wrapper) { wrapper.classList.remove('is-stale', 'is-entering'); wrapper.removeAttribute('aria-busy'); }
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // §4.6 畫面狀態卡：錯誤、離線、網路慢（10 種畫面狀態檢查，2026-12）
+  // ═══════════════════════════════════════════════════════════
+  //
+  // 以前載入失敗只有一行「載入失敗: File not found」（英文、沒說怎麼辦），離線開沒存過的經
+  // 也寫 File not found。這裡統一：先分出是哪一種失敗，再說人話＋給下一步的按鈕。
+  // 按鈕用 data-state-act，由 document 上一個委派處理（setupStateCards）。
+
+  /** 由失敗的回應做出帶 status／offline 的錯誤（Service Worker 離線時回 503 + {offline:true}）。 */
+  async function httpError(res, fallback) {
+    let data = null;
+    try { data = await res.clone().json(); } catch (_) { /* 不是 JSON */ }
+    const err = new Error((data && data.error) || fallback || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.offline = !!(data && data.offline);
+    err.code = (data && data.code) || '';
+    return err;
+  }
+
+  /** 失敗的種類：offline／network／missing／login／forbidden／busy／server／unknown */
+  function classifyLoadError(err) {
+    if (err && err.offline) return 'offline';
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'offline';
+    const st = err && err.status;
+    if (st === 404) return 'missing';
+    if (st === 401) return 'login';
+    if (st === 403) return 'forbidden';
+    if (st === 429) return 'busy';
+    if (st >= 500) return 'server';
+    if (err && (err.name === 'TypeError' || /Failed to fetch|NetworkError|Load failed/i.test(err.message || ''))) return 'network';
+    return 'unknown';
+  }
+
+  const LOAD_ERROR_TEXT = {
+    offline: { icon: '📶', title: '目前沒有網路', body: '這一篇還沒存到這台裝置，連上網路後再試一次。讀過的經文離線也能看。' },
+    network: { icon: '📶', title: '連不上伺服器', body: '可能是網路不穩，或網站正在更新。請稍等一下再試。' },
+    missing: { icon: '📄', title: '找不到這一篇', body: '經文可能已改名或移到別的資料夾。可以用經名搜尋看看。' },
+    login: { icon: '🔒', title: '需要登入', body: '這個內容要登入後才能看。' },
+    forbidden: { icon: '🔒', title: '沒有權限', body: '這個帳號不能看這個內容。' },
+    busy: { icon: '⏳', title: '同時讀取的人太多', body: '請等幾秒再試一次。' },
+    server: { icon: '🛠️', title: '網站暫時出了問題', body: '不是你的操作造成的。請稍等一下再試；一直不行請告訴管理員。' },
+    unknown: { icon: '⚠️', title: '載入失敗', body: '請再試一次。' },
+  };
+
+  /**
+   * 狀態卡 HTML：圖示、標題、說明、按鈕（{ act, label, primary, arg }）、小字。
+   * role=alert 讓讀屏念出來；compact 用在側欄。
+   */
+  function stateCardHtml({ icon = '', title = '', body = '', actions = [], note = '', compact = false, role = 'alert' }) {
+    const btns = actions.map(a => `<button type="button" class="state-card-btn${a.primary ? ' primary' : ''}" data-state-act="${escHtml(a.act)}"${a.arg != null ? ` data-state-arg="${escHtml(a.arg)}"` : ''}>${escHtml(a.label)}</button>`).join('');
+    return `<div class="state-card${compact ? ' compact' : ''}" role="${role}">`
+      + (icon ? `<div class="state-card-icon" aria-hidden="true">${icon}</div>` : '')
+      + (title ? `<div class="state-card-title">${escHtml(title)}</div>` : '')
+      + (body ? `<p class="state-card-body">${body}</p>` : '')
+      + (btns ? `<div class="state-card-actions">${btns}</div>` : '')
+      + (note ? `<div class="state-card-note">${escHtml(note)}</div>` : '')
+      + '</div>';
+  }
+
+  /** 錯誤卡：依失敗種類換說法；retryAct 是「再試一次」要做的事。 */
+  function loadErrorHtml(err, { what = '', retryAct = '', retryArg = null, extra = [], compact = false } = {}) {
+    const kind = classifyLoadError(err);
+    const t = LOAD_ERROR_TEXT[kind] || LOAD_ERROR_TEXT.unknown;
+    const actions = [];
+    // 找不到（404）再試也一樣：不給「再試一次」，改由下一個按鈕（例如用經名搜尋）當主要動作
+    if (retryAct && kind !== 'missing') actions.push({ act: retryAct, arg: retryArg, label: '再試一次', primary: true });
+    const more = extra.filter(a => !a.only || a.only.includes(kind)).map(a => Object.assign({}, a));
+    if (!actions.length && more.length) more[0].primary = true;
+    actions.push(...more);
+    const code = err && err.status ? `錯誤代碼 ${err.status}` : '';
+    return stateCardHtml({ icon: t.icon, title: what ? `${what}：${t.title}` : t.title, body: escHtml(t.body), actions, note: code, compact });
+  }
+
+  /** 經文開不起來：在閱讀區顯示錯誤卡（不再加一個重複的 toast），並收起卷終頁尾。 */
+  function showFileLoadError(filePath, err) {
+    const body = $('markdownBody');
+    const name = String(filePath || '').replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
+    const extra = [
+      { act: 'find-name', arg: name, label: '用經名搜尋', only: ['missing'] },
+      { act: 'home', label: '回首頁' },
+    ];
+    if (body) body.innerHTML = loadErrorHtml(err, { retryAct: 'retry-file', retryArg: filePath, extra });
+    const footer = $('readerFooter');
+    if (footer) { footer.hidden = true; footer.innerHTML = ''; }
+    const wrapper = $('contentWrapper');
+    if (wrapper) wrapper.classList.remove('has-reader-footer');
+    a11yAnnounce(`${name}：${(LOAD_ERROR_TEXT[classifyLoadError(err)] || LOAD_ERROR_TEXT.unknown).title}`);
+  }
+
+
+  function setupStateCards() {
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('[data-state-act]');
+      if (!b) return;
+      const act = b.getAttribute('data-state-act');
+      const arg = b.getAttribute('data-state-arg') || '';
+      switch (act) {
+        case 'retry-file': if (arg || state.currentFile) openFile(arg || state.currentFile); break;
+        case 'home': goHome(); break;
+        case 'find-name': {
+          const sel = $('searchFolderSelect');
+          if (sel) sel.value = '__FILENAME_ONLY__';
+          const input = $('globalSearchInput');
+          if (input) input.value = arg;
+          openSidebarTab('search');
+          performGlobalSearch(arg);
+          break;
+        }
+        case 'retry-tree': loadTree(); break;
+        case 'retry-search': {
+          const q = ($('globalSearchInput') && $('globalSearchInput').value.trim()) || arg;
+          if (q) performGlobalSearch(q);
+          break;
+        }
+        case 'retry-listen': listenLoad(true).then(() => { if (listenRt.visible) renderListenView(); }); renderListenView(); break;
+        case 'search-loose': setSearchMode('loose'); break;
+        case 'search-all-folders': { const sel = $('searchFolderSelect'); if (sel) sel.value = ''; performGlobalSearch(arg); break; }
+        case 'search-term': { const input = $('globalSearchInput'); if (input) input.value = arg; performGlobalSearch(arg); break; }
+        case 'search-term-open': {
+          const input = $('globalSearchInput'); if (input) input.value = arg;
+          const sel = $('searchFolderSelect'); if (sel && sel.value === '__FILENAME_ONLY__') sel.value = '';
+          if (isNarrowView() && state.dictSidebarOpen) toggleDictSidebar(false);
+          openSidebarTab('search'); performGlobalSearch(arg); break;
+        }
+        case 'search-dict': { if (!state.dictSidebarOpen) toggleDictSidebar(true); lookupDictWord(arg); break; }
+        case 'dict-mode': { const tab = document.querySelector(`#dictTabs .dict-tab[data-mode="${CSS.escape(arg)}"]`); if (tab) tab.click(); break; }
+        case 'login': openAccountAuth('login'); break;
+        default: break;
+      }
+    });
+    // 連線恢復：畫面上還掛著「沒有網路」的卡就自動重試一次
+    window.addEventListener('online', () => {
+      const card = document.querySelector('#markdownBody .state-card [data-state-act="retry-file"]');
+      if (card && state.currentFile) openFile(state.currentFile);
+      if (listenRt.visible && !listenRt.data) listenLoad(true).then(() => { if (listenRt.visible) renderListenView(); });
+      if (document.querySelector('#fileTree .state-card')) loadTree();
+    });
+    // 搜尋分頁一開始就列出最近搜尋（index.html 的靜態提示沒有這一段）
+    const sr = $('searchResults');
+    if (sr && sr.querySelector('.search-start')) sr.innerHTML = searchStartHtml();
   }
 
   function goHome(clearUrl = true) {
@@ -4067,7 +4227,7 @@
     const container = $('fileTree');
     try {
       const res = await fetch('/api/tree');
-      if (!res.ok) throw new Error('Failed to load tree');
+      if (!res.ok) throw await httpError(res, '目錄讀取失敗');
       state.treeData = await res.json();
       buildWikilinkIndex(state.treeData);
       buildFileSizeMap(state.treeData);
@@ -4076,7 +4236,7 @@
       reconcileMovedLibraryFiles();
       refreshReaderFooter();
     } catch (err) {
-      container.innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">⚠️</span><span>載入失敗: ${escHtml(err.message)}</span></div>`;
+      container.innerHTML = loadErrorHtml(err, { what: '經目', retryAct: 'retry-tree', compact: true });
       showToast('檔案目錄載入失敗，請重新整理', 'error');
     }
   }
@@ -5866,6 +6026,12 @@
       } catch (err) {
         if (token !== state._openToken) return;
         if (err && (err.name === 'AbortError' || err.code === 20)) return;
+        // 斷網／連不上：全文模式一樣會失敗，直接說清楚，不再先跳「大檔快速模式不可用」
+        if (['offline', 'network'].includes(classifyLoadError(err))) {
+          endContentLoading();
+          showFileLoadError(filePath, err);
+          return;
+        }
         console.warn('[Virtual] open failed, falling back to full render:', err);
         showToast('ℹ️ 大檔快速模式不可用，已改以全文模式開啟', 'info', 3000);
       }
@@ -5931,7 +6097,7 @@
           return openFile(filePath, scrollToLineNum, highlightQuery, searchMode);
         }
       }
-      if (!res.ok) throw new Error('File not found');
+      if (!res.ok) throw await httpError(res, '找不到這一篇');
 
       // res.text() is much faster than res.json() for large HTML payloads
       const [html, metaB64, etag] = await Promise.all([
@@ -5996,8 +6162,8 @@
       headingTextMap.clear();
       cachedLineAnchors = [];
       endContentLoading();
-      $('markdownBody').innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">⚠️</span><span>載入失敗: ${escHtml(err.message)}</span></div>`;
-      showToast('經文載入失敗：' + err.message, 'error');
+      // 錯誤卡就在閱讀區正中間（說原因＋再試一次／回首頁），不再另跳一個內容相同的 toast
+      showFileLoadError(filePath, err);
     }
   }
 
@@ -7602,7 +7768,7 @@
         searchAbortController = null;
       }
       state.lastSearchData = null;
-      $('searchResults').innerHTML = '<div class="panel-placeholder"><span class="placeholder-icon">🔍</span><span>輸入關鍵詞開始搜尋</span></div>';
+      $('searchResults').innerHTML = searchStartHtml();
       return;
     }
 
@@ -7624,20 +7790,83 @@
     if (searchAbortController) searchAbortController.abort();
     searchAbortController = new AbortController();
 
-    $('searchResults').innerHTML = '<div class="search-loading"><div class="spinner"></div><span>搜尋中…</span></div>';
+    $('searchResults').innerHTML = '<div class="search-loading" role="status"><div class="spinner"></div><span>搜尋中…</span></div>';
+    // 網路慢：超過 SLOW_NETWORK_MS 還沒回來，改說「網路較慢」並可重試，不讓轉圈一直空轉
+    const slowCtrl = searchAbortController;
+    const slowTimer = setTimeout(() => {
+      if (searchAbortController !== slowCtrl) return;
+      const box = $('searchResults');
+      const ld = box && box.querySelector('.search-loading');
+      if (ld) ld.innerHTML = '<div class="spinner"></div><span>網路較慢，還在搜尋…</span><button type="button" class="state-card-btn" data-state-act="retry-search">重新搜尋</button>';
+    }, SLOW_NETWORK_MS);
 
     try {
       const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&folder=${encodeURIComponent(folder)}&variants=${variantsParam()}&mode=${state.searchMode}`, {
         signal: searchAbortController.signal,
       });
-      if (!res.ok) throw new Error('Search failed');
+      if (!res.ok) throw await httpError(res, '搜尋失敗');
       const data = await res.json();
+      clearTimeout(slowTimer);
+      rememberSearchQuery(query);
       renderSearchResults(data);
     } catch (err) {
+      clearTimeout(slowTimer);
       if (err.name === 'AbortError') return;
-      $('searchResults').innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">⚠️</span><span>搜尋失敗: ${escHtml(err.message)}</span></div>`;
-      showToast('搜尋失敗：' + err.message, 'error');
+      $('searchResults').innerHTML = loadErrorHtml(err, { what: '搜尋', retryAct: 'retry-search', retryArg: query, compact: true });
+      if (classifyLoadError(err) !== 'offline') showToast('搜尋失敗：' + err.message, 'error');
     }
+  }
+
+  // ── 搜尋的空狀態與查無結果（10 種畫面狀態：1 空狀態、6 查無結果） ──
+  const SEARCH_RECENT_KEY = 'mdWebview-search-recent';
+
+  /** 記下最近搜尋過、有結果的字（只存在這台裝置，最多 8 筆）。 */
+  function rememberSearchQuery(q) {
+    q = String(q || '').trim();
+    if (!q || q.length > 40) return;
+    const list = (storage.getJson(SEARCH_RECENT_KEY) || []).filter(x => typeof x === 'string' && x !== q);
+    list.unshift(q);
+    storage.setJson(SEARCH_RECENT_KEY, list.slice(0, 8));
+  }
+
+  /** 還沒輸入時：說能搜什麼，並列出最近搜尋過的字（點了直接再搜）。 */
+  function searchStartHtml() {
+    const recent = (storage.getJson(SEARCH_RECENT_KEY) || []).filter(x => typeof x === 'string').slice(0, 8);
+    let html = '<div class="panel-placeholder search-start"><span class="placeholder-icon">🔍</span>'
+      + '<span>輸入經名或經文裡的字句，搜尋整個經藏</span>'
+      + '<span class="search-start-tip">預設會忽略標點與空白，打幾個關鍵字即可</span></div>';
+    if (recent.length) {
+      html += '<div class="search-suggest" role="group" aria-label="最近搜尋"><div class="search-suggest-head">最近搜尋</div><div class="search-suggest-chips">'
+        + recent.map(q => `<button type="button" class="search-chip" data-state-act="search-term" data-state-arg="${escHtml(q)}">${escHtml(q)}</button>`).join('')
+        + '</div></div>';
+    }
+    return html;
+  }
+
+  /** 查無結果：說可能的原因，並給可以直接按的下一步（不留死路）。 */
+  function searchNoResultsHtml(data) {
+    const q = String((data && data.query) || ($('globalSearchInput') ? $('globalSearchInput').value : '') || '').trim();
+    const folder = $('searchFolderSelect') ? $('searchFolderSelect').value : '';
+    const acts = [];
+    if (state.searchMode === 'strict') acts.push({ act: 'search-loose', label: '改用寬鬆比對（忽略標點、空白）', primary: true });
+    if (folder && folder !== '__FILENAME_ONLY__') acts.push({ act: 'search-all-folders', arg: q, label: '改搜所有資料夾', primary: !acts.length });
+    if (folder === '__FILENAME_ONLY__') acts.push({ act: 'search-all-folders', arg: q, label: '改搜經文內容', primary: !acts.length });
+    else if (q) acts.push({ act: 'find-name', arg: q, label: '只比對經名' });
+    if (state.dictionaryEnabled && q && q.length <= 12) acts.push({ act: 'search-dict', arg: q, label: `在辭典查「${q.length > 8 ? q.slice(0, 8) + '…' : q}」` });
+    // 打了好幾個字：多半是其中某幾個字不同版本寫法不一樣，建議搜短一點
+    const terms = q.split(/\s+/).filter(Boolean);
+    const shorter = terms.length > 1 ? terms.slice(0, 3) : (q.length >= 5 ? [q.slice(0, Math.ceil(q.length / 2)), q.slice(Math.floor(q.length / 2))] : []);
+    let html = stateCardHtml({
+      icon: '🔍', title: `沒有找到「${q.length > 16 ? q.slice(0, 16) + '…' : q}」`, role: 'status', compact: true,
+      body: '可能是用字不同（例如異體字、譯名不同），或範圍太小。可以試試：',
+      actions: acts,
+    });
+    if (shorter.length) {
+      html += '<div class="search-suggest" role="group" aria-label="搜短一點"><div class="search-suggest-head">搜短一點</div><div class="search-suggest-chips">'
+        + shorter.map(t => `<button type="button" class="search-chip" data-state-act="search-term" data-state-arg="${escHtml(t)}">${escHtml(t)}</button>`).join('')
+        + '</div></div>';
+    }
+    return html;
   }
 
   function renderSearchResults(data) {
@@ -7652,7 +7881,7 @@
 
     if (data.results.length === 0) {
       container.innerHTML = myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : ''))
-        + '<div class="panel-placeholder"><span class="placeholder-icon">🔍</span><span>沒有找到結果</span></div>';
+        + searchNoResultsHtml(data);
       a11yAnnounce('沒有找到結果');
       return;
     }
@@ -7946,6 +8175,22 @@
     warn: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/></svg>',
   };
   /** 空狀態／錯誤提示：圖示＋一行字（text 已是安全的 HTML） */
+  /** 辭典查無結果：建議換比對方式（詞條→模糊→全文），或到經藏全文搜尋。 */
+  function dictNoResultsHtml(q) {
+    const mode = state.dictMode;
+    const qq = String(q || '').trim();
+    const short = qq.length > 8 ? qq.slice(0, 8) + '…' : qq;
+    const acts = [];
+    if (mode === 'prefix') acts.push({ act: 'dict-mode', arg: 'fuzzy', label: '改用模糊比對', primary: true });
+    if (mode !== 'fulltext') acts.push({ act: 'dict-mode', arg: 'fulltext', label: '搜釋義全文', primary: !acts.length });
+    if (mode === 'fulltext') acts.push({ act: 'dict-mode', arg: 'fuzzy', label: '改用模糊比對詞條', primary: true });
+    if (qq) acts.push({ act: 'search-term-open', arg: qq, label: '在經藏中搜尋' });
+    const tip = mode === 'prefix' ? '「詞條」只比對開頭相同的詞條。' : mode === 'fuzzy' ? '模糊比對也沒有相近的詞條。' : '釋義內文也沒有這幾個字。';
+    return `<div class="dict-placeholder dict-noresult" role="status"><span class="dict-ph-ic" aria-hidden="true">${DICT_ICONS.search}</span>`
+      + `<span>沒有找到「${escHtml(short)}」</span><span class="dict-noresult-tip">${tip}可以試試：</span>`
+      + `<span class="state-card-actions">${acts.map(a => `<button type="button" class="state-card-btn${a.primary ? ' primary' : ''}" data-state-act="${a.act}" data-state-arg="${escHtml(a.arg)}">${escHtml(a.label)}</button>`).join('')}</span></div>`;
+  }
+
   function dictPlaceholder(kind, text) {
     return `<div class="dict-placeholder"${kind === 'warn' ? ' role="alert"' : ''}><span class="dict-ph-ic" aria-hidden="true">${DICT_ICONS[kind] || ''}</span><span>${text}</span></div>`;
   }
@@ -8442,7 +8687,7 @@
   function renderDictHeadwordResults(matched, q) {
     const results = $('dictResults');
     if (matched.length === 0) {
-      results.innerHTML = dictPlaceholder('search', '沒有找到結果');
+      results.innerHTML = dictNoResultsHtml(q);
       return;
     }
     const files = state.dictIndex.files || [];
@@ -8567,7 +8812,7 @@
     const results = $('dictResults');
     const list = data.results || [];
     if (list.length === 0) {
-      results.innerHTML = dictPlaceholder('search', '沒有找到結果');
+      results.innerHTML = dictNoResultsHtml(q);
       return;
     }
     const groups = new Map();
@@ -14181,6 +14426,7 @@
     });
     refreshTtsStatus(true).then(() => ttsScheduleRepaint());
     setupListen();
+    setupStateCards();
     setupFolderView();
   }
 
@@ -14821,7 +15067,9 @@
     if (!el) return;
     if (readerFooterRt.manual && readerFooterRt.manual.path !== filePath) readerFooterRt.manual = null;
     readerFooterRt.path = filePath;
-    const model = readerFooterModel(filePath);
+    // 經文沒載入成功（閱讀區是錯誤卡）就不顯示「卷終」，免得看起來像讀完了
+    const failed = !!document.querySelector('#markdownBody > .state-card');
+    const model = failed ? null : readerFooterModel(filePath);
     if (!model) {
       el.hidden = true;
       el.innerHTML = '';
@@ -14963,7 +15211,7 @@
   // 播報一次，播放時不搶 VoiceOver 的話。
   // ═══════════════════════════════════════════════════════════
   const LISTEN_CHARS_PER_SEC = 4.2; // 估算長度用（實際依音色與語速而定，畫面上一律標「約」）
-  const listenRt = { data: null, at: 0, loading: null, filter: 'all', open: new Set(), visible: false, lastSave: 0, ready: null, readyKey: '' };
+  const listenRt = { data: null, error: null, at: 0, loading: null, filter: 'all', open: new Set(), visible: false, lastSave: 0, ready: null, readyKey: '' };
 
   /**
    * 不能生成新音檔（訪客）時，向伺服器問每部經已生成幾成，在目錄上標「可直接聽」或「登入後可聽」。
@@ -15020,9 +15268,9 @@
     if (!force && listenRt.data && Date.now() - listenRt.at < 5 * 60 * 1000) return listenRt.data;
     if (listenRt.loading) return listenRt.loading;
     listenRt.loading = fetch('/api/listen/catalog', { credentials: 'same-origin' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => { if (d && Array.isArray(d.items)) { listenRt.data = d; listenRt.at = Date.now(); } return listenRt.data; })
-      .catch(() => listenRt.data)
+      .then(async r => { if (!r.ok) throw await httpError(r, '聽經目錄讀取失敗'); return r.json(); })
+      .then(d => { if (d && Array.isArray(d.items)) { listenRt.data = d; listenRt.at = Date.now(); listenRt.error = null; } return listenRt.data; })
+      .catch(err => { listenRt.error = err; return listenRt.data; })
       .finally(() => { listenRt.loading = null; });
     return listenRt.loading;
   }
@@ -15157,7 +15405,13 @@
   function renderListenView() {
     const root = $('listenView'); if (!root) return;
     const d = listenRt.data;
-    if (!d) { root.innerHTML = '<div class="listen-page"><p class="listen-empty">讀取中…</p></div>'; return; }
+    if (!d) {
+      // 讀不到就說原因＋再試一次，不再永遠停在「讀取中…」（離線時以前就是這樣）
+      root.innerHTML = listenRt.error && !listenRt.loading
+        ? `<div class="listen-page">${loadErrorHtml(listenRt.error, { what: '聽經目錄', retryAct: 'retry-listen', extra: [{ act: 'home', label: '回首頁' }] })}</div>`
+        : '<div class="listen-page"><div class="search-loading" role="status"><div class="spinner"></div><span>讀取聽經目錄…</span></div></div>';
+      return;
+    }
     const all = listenProgressAll();
     const cats = d.categories;
     if (listenRt.filter !== 'all' && !cats.some(c => c.id === listenRt.filter)) listenRt.filter = 'all';
@@ -16736,7 +16990,7 @@
             searchAbortController = null;
           }
           state.lastSearchData = null;
-          $('searchResults').innerHTML = '<div class="panel-placeholder"><span class="placeholder-icon">🔍</span><span>輸入關鍵詞開始搜尋</span></div>';
+          $('searchResults').innerHTML = searchStartHtml();
         }
       });
       searchInput.addEventListener('keydown', (e) => {
@@ -23730,6 +23984,7 @@
     setupAccountEvents();
     await refreshAccountMe();
     if (authAction) await handleAuthLink(authAction, authParams);
+    else explainAdminHashDenied();
   }
 
   function updateLegalLinks() {
@@ -23741,6 +23996,79 @@
     if ($('welcomeTermsLink')) $('welcomeTermsLink').hidden = !legal.terms;
     if ($('accountLegalLinks')) $('accountLegalLinks').hidden = !any;
   }
+
+  // ── 沒有權限、登入過期（10 種畫面狀態：7、8） ──
+  //
+  // 以前：訪客打開 /#admin/… 什麼都不發生；後台存檔時登入剛好過期，只在表單下方出現英文「Unauthorized」；
+  // 書籤同步遇到過期就默默改成「只存本機」。現在：說清楚原因、給回去的路，而且不丟掉手上的東西
+  // （後台表單原封不動留著，登入框疊在上面；書籤筆記本來就先存本機，重新登入後自動同步）。
+
+  /** 網址帶 #admin 但不是管理員：訪客請他登入（登入後直接進後台），一般帳號說明沒有權限。 */
+  function explainAdminHashDenied() {
+    if (state.isSingleUser || state.isAdmin || adminPageFromHash() === null) return;
+    history.replaceState(history.state, '', window.location.pathname + window.location.search);
+    if (state.account.user) {
+      showToast('後台只有管理員能進入，這個帳號沒有管理權限', 'warning', 5000);
+    } else {
+      openAccountAuth('login', { afterLogin: 'admin', desc: '後台只有管理員能進入。請用管理員帳號登入，登入後會直接打開後台；不是管理員可以按右上角 ✕ 回到經文。' });
+    }
+  }
+
+  const sessionRt = { handling: false, lastAt: 0 };
+
+  /** 管理端或帳號端回 401：問伺服器現在是誰，分出「登入過期」與「沒有權限」。 */
+  async function onApiUnauthorized() {
+    if (state.isSingleUser || sessionRt.handling) return;
+    if (!state.account.user && !state.isAdmin) return; // 本來就沒登入：不是「過期」
+    if (Date.now() - sessionRt.lastAt < 4000) return;
+    sessionRt.handling = true;
+    try {
+      const r = await accountApi('/api/me');
+      const user = r.ok ? r.data.user : undefined;
+      if (user === undefined) return; // 連不上：交給各自的錯誤訊息
+      sessionRt.lastAt = Date.now();
+      const adminOpen = ($('adminSettingsOverlay') || {}).style && $('adminSettingsOverlay').style.display === 'flex';
+      if (user) {
+        // 還登入著，只是不是管理員（例如在別處被降級）
+        setAccountUser(user);
+        if (user.role !== 'admin') {
+          state.isAdmin = false;
+          showToast('這個帳號已經沒有管理權限，後台的變更無法儲存', 'warning', 6000);
+        }
+        return;
+      }
+      // 登入過期：先不要把人踢出後台，表單內容都還在；登入框疊在上面
+      state.account.user = null;
+      updateUserMenu();
+      if (adminOpen) {
+        openAccountAuth('login', { afterLogin: 'resume', desc: '登入已過期（閒置太久，或在別處登出了）。後台裡填的內容都還在，重新登入後再按一次「儲存」即可。' });
+      } else {
+        showToast('登入已過期。書籤與筆記先存在這台裝置，重新登入後會自動同步。', 'warning', 8000, { action: { label: '重新登入', onClick: () => openAccountAuth('login') } });
+      }
+    } finally {
+      sessionRt.handling = false;
+    }
+  }
+
+  /** 看住所有 /api/admin/… 與 /api/me/… 的回應：401 就交給 onApiUnauthorized。 */
+  (function watchApiUnauthorized() {
+    if (typeof window.fetch !== 'function' || window.fetch.__mdwWatched) return;
+    const orig = window.fetch.bind(window);
+    const watched = function (input, init) {
+      return orig(input, init).then((res) => {
+        try {
+          if (res && res.status === 401) {
+            const url = typeof input === 'string' ? input : (input && input.url) || '';
+            const p = url.replace(/^https?:\/\/[^/]+/, '');
+            if (/^\/api\/(admin\/|me[/?]|me$)/.test(p)) onApiUnauthorized();
+          }
+        } catch (_) { /* 不影響原本的請求 */ }
+        return res;
+      });
+    };
+    watched.__mdwWatched = true;
+    window.fetch = watched;
+  })();
 
   async function refreshAccountMe() {
     if (state.isSingleUser) return null;
@@ -23840,6 +24168,7 @@
   function openAccountAuth(view = 'login', opts = {}) {
     authUi.afterLogin = opts.afterLogin || '';
     setAuthView(view);
+    if (opts.desc) $('accountAuthDesc').textContent = opts.desc;
     openOverlay('accountAuthOverlay');
     const first = view === 'reset' ? $('accountPassword') : $('accountEmail');
     if (first) setTimeout(() => first.focus(), 50);
@@ -23874,6 +24203,7 @@
       reset: '請設定新的密碼。更新後，其他裝置都會登出。'
     };
     $('accountAuthDesc').textContent = descs[view];
+    clearAuthFieldErrors();
 
     const legal = cfg.legal || {};
     const consentRow = $('accountConsentRow');
@@ -24006,12 +24336,96 @@
     setTimeout(() => $('accountAuthDoneOk').focus(), 30);
   }
 
+  // ── 表單即時檢查（10 種畫面狀態：9）：錯在哪一格，就在那一格下面說 ──
+  // 以前登入／註冊只在送出後於表單最下方出現一句伺服器訊息（例如「請輸入帳號與密碼」），看不出是哪一格。
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  /** 在欄位下方顯示（msg 為空則清除）錯誤；設 aria-invalid 與 aria-describedby 讓讀屏念出來。 */
+  function setFieldError(input, msg) {
+    if (!input) return;
+    const host = input.closest('.form-group, .account-consent') || input.parentElement;
+    const id = `${input.id}-err`;
+    let el = document.getElementById(id);
+    if (!msg) {
+      input.removeAttribute('aria-invalid');
+      if (el) el.remove();
+      return;
+    }
+    input.setAttribute('aria-invalid', 'true');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = id;
+      el.className = 'field-error';
+      el.setAttribute('role', 'alert');
+      host.appendChild(el);
+    }
+    el.textContent = msg;
+    input.setAttribute('aria-describedby', id);
+  }
+
+  /** 檢查一個欄位，回傳錯誤訊息（'' 表示沒問題）。onlyIfFilled：離開欄位時，空的先不唸。 */
+  function authFieldProblem(input, view, onlyIfFilled) {
+    if (!input || input.closest('[hidden]')) return '';
+    const cfg = state.account.config || {};
+    const min = cfg.passwordMinLength || 8;
+    const v = input.type === 'checkbox' ? input.checked : String(input.value || '');
+    switch (input.id) {
+      case 'accountEmail': {
+        const t = v.trim();
+        if (!t) return onlyIfFilled ? '' : (view === 'login' ? '請輸入 Email 或帳號名稱' : '請輸入 Email');
+        if (view !== 'login' && !EMAIL_RE.test(t)) return 'Email 格式不太對，例如 name@example.com';
+        return '';
+      }
+      case 'accountPassword':
+        if (!v) return onlyIfFilled ? '' : '請輸入密碼';
+        if (view !== 'login' && v.length < min) return `密碼至少要 ${min} 個字元（目前 ${v.length} 個）`;
+        return '';
+      case 'accountInviteCode':
+        return !v.trim() && !onlyIfFilled ? '請輸入邀請碼' : '';
+      case 'accountAgree':
+        return !v && !onlyIfFilled ? '請先勾選同意隱私權政策與使用條款' : '';
+      default: return '';
+    }
+  }
+
+  const AUTH_FIELD_IDS = ['accountEmail', 'accountPassword', 'accountInviteCode', 'accountAgree'];
+
+  /** 送出前整張表檢查；有錯就把每一格的問題標出來，游標移到第一個錯的格子。 */
+  function validateAuthForm(view) {
+    let first = null;
+    for (const id of AUTH_FIELD_IDS) {
+      const input = $(id);
+      const msg = authFieldProblem(input, view, false);
+      setFieldError(input, msg);
+      if (msg && !first) first = input;
+    }
+    if (first) first.focus();
+    return !first;
+  }
+
+  function clearAuthFieldErrors() {
+    for (const id of AUTH_FIELD_IDS) setFieldError($(id), '');
+  }
+
+  function setupAuthFieldValidation() {
+    for (const id of AUTH_FIELD_IDS) {
+      const input = $(id);
+      if (!input) continue;
+      // 離開欄位時檢查（空的不唸）；改到正確就立刻收掉紅字
+      input.addEventListener('blur', () => setFieldError(input, authFieldProblem(input, authUi.view, true)));
+      input.addEventListener(input.type === 'checkbox' ? 'change' : 'input', () => {
+        if (input.getAttribute('aria-invalid') === 'true') setFieldError(input, authFieldProblem(input, authUi.view, false));
+      });
+    }
+  }
+
   async function submitAccountAuth() {
     const view = authUi.view;
     const errorEl = $('accountAuthError');
     const okEl = $('accountAuthSuccess');
     showBox(errorEl, '');
     showBox(okEl, '');
+    if (!validateAuthForm(view)) return;
     const email = $('accountEmail').value.trim();
     const password = $('accountPassword').value;
     const antiBot = {
@@ -24033,6 +24447,10 @@
             authUi.afterLogin = '';
             if (state.isAdmin) await openSettingsOverlay();
             else showToast('已登入，但這個帳號沒有管理權限', 'info', 3500);
+          } else if (authUi.afterLogin === 'resume') {
+            // 登入過期後重新登入：後台還開著、表單都在，請他再存一次
+            authUi.afterLogin = '';
+            showToast(state.isAdmin ? '已重新登入，後台的內容都還在，請再按一次「儲存」' : '已登入，但這個帳號沒有管理權限', state.isAdmin ? 'success' : 'warning', 5000);
           } else if (authUi.afterLogin === 'tts') {
             authUi.afterLogin = '';
             ttsResumeAfterLogin();
@@ -24231,6 +24649,7 @@
 
     $('accountAuthCloseBtn').addEventListener('click', () => closeOverlay('accountAuthOverlay'));
     $('accountAuthForm').addEventListener('submit', (e) => { e.preventDefault(); submitAccountAuth(); });
+    setupAuthFieldValidation();
     $$('#accountAuthOverlay [data-goto]').forEach(b => b.addEventListener('click', () => setAuthView(b.getAttribute('data-goto'))));
     $('accountAuthDoneOk').addEventListener('click', () => closeOverlay('accountAuthOverlay'));
     $('accountAuthDoneLogin').addEventListener('click', () => setAuthView('login'));
