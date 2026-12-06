@@ -4380,7 +4380,7 @@
             <span class="tree-chevron${expClass}">›</span>
             <span class="tree-icon">${iconChar}</span>
             <span class="tree-name">${escHtml(node.name)}</span>
-            <button type="button" class="tree-overview-btn" tabindex="-1" data-count="${countFiles(node)}" aria-label="打開「${escHtml(node.name)}」資料夾總覽">總覽 ›</button>
+            <button type="button" class="tree-overview-btn" tabindex="-1" data-count="${countFiles(node)}" title="總覽" aria-label="打開「${escHtml(node.name)}」資料夾總覽"><span class="tree-overview-emoji" aria-hidden="true">🗂️</span></button>
           </div>
           <div class="tree-children${expClass}"></div>
         `;
@@ -4390,7 +4390,7 @@
         }
 
         const row = item.querySelector('.tree-item-row');
-        // 「總覽 ›」：打開資料夾總覽（不展開／收合這一列）
+        // 🗂️ 總覽鈕：打開資料夾總覽（不展開／收合這一列）
         row.querySelector('.tree-overview-btn').addEventListener('click', (e) => {
           e.stopPropagation();
           openFolderView(node.path);
@@ -14595,7 +14595,7 @@
   // 版面（2026-12-02 使用者選的版本 5）：左邊經目清單＋篩選，右邊預覽（譯者、卷數、前幾個標題、開頭一段，
   // 來自 /api/file-brief），按「開始閱讀」或「朗讀」；手機（≤768px）點經目從下方滑出預覽。
   // 有子資料夾的先列子資料夾卡片。資料夾裡有手作總目錄（folderIndexName）時，入口直接打開那份總目錄。
-  // 入口：檔案樹每個資料夾右邊的「總覽 ›」（取代原本的檔案數）、經文上方路徑列的資料夾名、首頁「瀏覽全部經目」。
+  // 入口：檔案樹每個資料夾右邊的 🗂️ 總覽鈕（取代原本的檔案數）、經文上方路徑列的資料夾名、首頁「瀏覽全部經目」。
   // 分享整個資料夾：短連結 /D<14 碼>（與 /F 同一套雜湊，lib/folder-overview.js），
   // 連結預覽圖與目錄卡片由伺服器畫（/api/folder-card.jpg），另有純文字目錄。
   // 無障礙：經目是 listbox（上下鍵移動、Enter 開啟），篩選結果與預覽用 #a11yLive 播報一次。

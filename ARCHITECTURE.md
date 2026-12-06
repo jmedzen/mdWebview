@@ -610,7 +610,7 @@ flowchart TD
 - **網址**：`/?dir=<資料夾路徑>`（`parseUrlParams()` 回 `{ dir }`；空字串＝最上層）。前端 `app.js` §17e `openFolderView()`。
 - **版面**（使用者選的第 5 版「清單＋右側預覽」）：左邊經目清單（篩選、鍵盤 listbox），右邊預覽（譯者、卷數、字數、閱讀時間、讀到幾 %、前幾個標題可直接跳、開頭一段；開始閱讀／繼續讀／朗讀／複製連結）。手機（≤768）點經名從下方滑出預覽。上層資料夾列子資料夾卡片；有「在這個資料夾上次讀到」的繼續讀卡。
 - **有手作總目錄就直接開那份**：`lib/folder-overview.js` `isIndexName()`（經名本身含「目錄」的不算，如 `T2171《青龍寺求法目錄》`）。`isIndexName`／`parseName` 必須與 app.js `folderIndexName()`／`folderParseName()` 逐字相同（測試對照）。
-- **入口**：檔案樹資料夾列右邊的「總覽 ›」（取代原本的檔案數膠囊，點擊區以 `::after` 加大；檔案樹鍵盤 Enter 開總覽、空白鍵展開）、經文上方路徑列的資料夾段、首頁「瀏覽全部經目」（最上層）。
+- **入口**：檔案樹資料夾列右邊的 🗂️ 總覽鈕（2026-12-06 由「總覽 ›」文字改為 emoji，title／aria-label 保留「總覽」；取代原本的檔案數膠囊，點擊區以 `::after` 加大；檔案樹鍵盤 Enter 開總覽、空白鍵展開）、經文上方路徑列的資料夾段、首頁「瀏覽全部經目」（最上層）。
 - **預覽摘要**：`GET /api/file-brief?path=`（路徑穿越擋掉；超過 8 MB 只讀前 2 MB），回譯者、卷數、前 12 個標題（含行號）、開頭一段、字數。
 - **分享**：短連結 `/D<14碼>`（與 `/F` 同一套 cyrb53 雜湊，`dirCode()`；伺服器用經文清單推出所有資料夾反查，`resolveDir()`）。`/?dir=` 的首頁 HTML 換成資料夾自己的 og 標題、描述（前幾部經名）與 `/api/folder-card.jpg`。分享對話框三種：連結預覽（`size=og` 1200×630）、目錄卡片（`size=portrait` 1080×1350，米色紙底＋QR）、純文字目錄。圖由 `lib/folder-card.js` 以早安圖同一套 `@napi-rs/canvas` 與字型畫出。
 - **測試**：`tests/test-folder-overview.test.js`（總目錄判斷、檔名拆解、預覽摘要、/D 反查、app.js 與 lib 函式逐字相同、/D 轉址、/?dir= og、/api/file-brief）。
