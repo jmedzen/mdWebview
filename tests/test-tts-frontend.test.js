@@ -249,7 +249,10 @@ describe('第六階段：無障礙打磨', () => {
 describe('離線下載的限流重試', () => {
   test('整篇下載撞到 429 時等一下再試，不直接算失敗', () => {
     const dl = ttsSection.slice(ttsSection.indexOf('async function ttsDownloadOffline'), ttsSection.indexOf('async function ttsEnsureFor'));
-    assert.match(dl, /if \(res\.status !== 429\) break;/);
+    // 重試迴圈抽成 fetchRetry429（經文、科判也用）；下載音檔必須走它
+    assert.match(dl, /await fetchRetry429\(url\)/);
+    const helper = ttsSection.slice(ttsSection.indexOf('async function fetchRetry429'));
+    assert.match(helper, /if \(res\.status !== 429\) break;/);
   });
 });
 
@@ -718,5 +721,25 @@ describe('換音色／停止時不讓舊的生成繼續排在 audio.cpp 前面',
     const cancel = app.slice(app.indexOf("on('ttsOfflineCancel'"), app.indexOf("on('ttsOfflineCancel'") + 600);
     assert.match(cancel, /offlineCtl\.abort\(\)/);
     assert.match(cancel, /ttsCancelServer\(ttsRt\.offlineListener, ttsRt\.offlineToken\)/);
+  });
+});
+
+describe('管理員「重新生成這一句」', () => {
+  test('按鈕預設隱藏、有中文名稱；只有管理員（或單機版）才顯示', () => {
+    assert.match(playerHtml, /id="ttsRegenBtn" hidden aria-label="重新生成這一句（管理員）"[^>]*>[\s\S]*?<span>重新生成<\/span><\/button>/);
+    assert.match(ttsSection, /function ttsCanRegen\(it\) \{\s*return !!\(state\.isAdmin \|\| state\.isSingleUser\)/);
+    assert.match(ttsSection, /regenBtn\.hidden = !ttsCanRegen\(it\)/);
+  });
+
+  test('送到管理員 API，成功後帶 ?r= 播新檔；生成中不能再按', () => {
+    assert.match(ttsSection, /ttsAdminApi\('\/api\/admin\/tts\/regen', \{ method: 'POST', body \}\)/);
+    assert.match(ttsSection, /ttsSetSrc\(d\.sha, bust\)/);
+    assert.match(ttsSection, /regenBtn\.disabled = busy; regenBtn\.setAttribute\('aria-busy'/);
+  });
+
+  test('Service Worker 看到 ?r= 不用快取裡的舊檔，重抓後蓋掉', () => {
+    assert.match(sw, /const fresh = url\.searchParams\.has\('r'\)/);
+    assert.match(sw, /const cached = fresh \? null :/);
+    assert.match(sw, /cache: 'reload'/);
   });
 });

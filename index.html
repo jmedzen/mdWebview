@@ -506,6 +506,10 @@
         <!-- 資料夾總覽（/?dir=，app.js §17e） -->
         <div class="folder-view" id="folderView" hidden></div>
 
+        <!-- 全文搜尋結果頁（/?search=，app.js §8b）；#srpNav 是從結果頁打開經文後頁頂的「第 N／M 處」導覽條 -->
+        <div class="search-view" id="searchView" hidden></div>
+        <div class="srp-nav" id="srpNav" role="navigation" aria-label="搜尋結果逐處導覽" hidden></div>
+
         <!-- File Content -->
         <div class="content-wrapper" id="contentWrapper" style="display:none">
           <div class="content-header" id="contentHeader"></div>
@@ -3512,6 +3516,7 @@
         <input type="range" id="ttsSeek" min="1" max="1" step="1" value="1" aria-label="朗讀進度">
         <div class="tts-report">
           <span class="tts-seek-now" id="ttsSeekNow" aria-hidden="true"></span>
+          <button type="button" class="tts-report-btn tts-regen-btn" id="ttsRegenBtn" hidden aria-label="重新生成這一句（管理員）" title="管理員：這句念得不好，換一個版本重新生成並播放"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3v3.5H9.5"/><path d="M12.6 6.5A5 5 0 1 0 13 9"/></svg><span>重新生成</span></button>
           <button type="button" class="tts-report-btn" id="ttsReportBtn" aria-expanded="false" aria-controls="ttsReportForm" aria-label="這句念錯了，回報" title="這句念錯了，回報給管理員"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14V2.5M3.5 3h8l-1.6 3 1.6 3h-8"/></svg><span>念錯了</span></button>
           <form class="tts-report-form" id="ttsReportForm" hidden>
             <input type="text" id="ttsReportNote" maxlength="60" placeholder="哪個字念錯？（可留空）" aria-label="哪個字念錯（可留空）">

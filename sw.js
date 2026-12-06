@@ -27,6 +27,8 @@ const SHELL_ASSETS = [
   '/share-card.js',
   '/marked.min.js',
   '/i18n/boot.js',
+  // 每一頁開機都會載入（罕見字後備字型的 @font-face 表）；字型檔本身用到才下載
+  '/vendor/fonts/rare/rare-font.css',
   '/i18n/zh-TW.js',
   '/i18n/zh-CN.js',
   '/i18n/i18n.js',
@@ -68,11 +70,38 @@ const MAX_TTS_CACHE_ITEMS = 6000; // 每句約 40 KB（AAC 64k），約 240 MB
 // `/api/section-index` and `/api/render-chunk` are what large (>=1MB) texts use
 // instead, so they must be cacheable too or those texts break offline.
 const CONTENT_PATHS = [
-  '/api/tree',
   '/api/render',
   '/api/section-index',
-  '/api/render-chunk'
+  '/api/render-chunk',
+  // 科判側欄（每篇一份）：沒有它，離線開講記時側欄會顯示載入失敗
+  '/api/kepan'
 ];
+
+// 「最後一次的樣子」：整個網站只有一份（或依音色一份）的小資料，離線開機與離線聽經都要用到。
+// 放在不綁版本的 STATE_CACHE：網站一升版，CONTENT_CACHE 整個換新，若目錄、朗讀狀態也跟著清掉，
+// 已經「下載整篇」的經在斷網後就開不起來（實際發生：手機下載完音檔，關網路後仍顯示載入錯誤）。
+// 一樣是 network-first：有網路時永遠拿新的，只有斷網才用存著的。
+const STATE_CACHE = 'mdwebview-state-v1';
+const STATE_PATHS = [
+  '/api/tree',            // 經目（也決定大檔走分段載入）
+  '/api/tts/status',      // 朗讀是否開放、音色清單：沒有它朗讀鈕整個藏起來
+  '/api/tts/silence.wav', // iOS 先播一段靜音解鎖 <audio>
+  '/api/listen/catalog',  // 聽經目錄
+  '/api/listen/ready',    // 聽經目錄各部經是否已生成
+  '/api/suggest-list'     // 首頁推薦、每日一詞
+];
+
+// 「下載整篇以離線收聽」時，前端把經文（/api/render 或大檔的 section-index＋各段）、科判、
+// 朗讀斷句一起存進這個快取（與音檔同一個，不自動清理，按「移除」才刪）。
+// 鍵用 offlineKey()：路徑＋排序過的查詢參數（前端用同一套規則），不受參數順序與編碼寫法影響。
+const OFFLINE_DOCS_CACHE = 'mdwebview-tts-offline-v1';
+function offlineKey(href) {
+  const u = new URL(href, self.location.origin);
+  for (const name of IGNORED_QUERY_PARAMS) u.searchParams.delete(name);
+  u.searchParams.sort();
+  const q = u.searchParams.toString();
+  return u.pathname + (q ? `?${q}` : '');
+}
 
 // Query parameters the server ignores when producing a response. Two requests
 // differing only in these must share one cache entry: `/api/render` accepts a
@@ -192,9 +221,15 @@ self.addEventListener('fetch', event => {
   // A. Dynamic APIs -> Network-Only (never stale, avoid quota bloat)
   // Everything under /api/ is network-only unless it can be read offline.
   if (url.pathname.startsWith('/api/')) {
-    if (!CONTENT_PATHS.includes(url.pathname)) {
+    if (!CONTENT_PATHS.includes(url.pathname) && !STATE_PATHS.includes(url.pathname)) {
       return;
     }
+  }
+
+  // B0. 目錄、朗讀狀態、聽經目錄… -> Network-First，存一份在不綁版本的 STATE_CACHE
+  if (STATE_PATHS.includes(url.pathname)) {
+    event.respondWith(handleStatePath(event, req, url));
+    return;
   }
 
   // B. Navigation requests (HTML page loads) -> Network-First, fallback to cached App Shell
@@ -243,8 +278,13 @@ self.addEventListener('fetch', event => {
           return networkRes;
         })
         .catch(() => {
-          return caches.match(cacheKey).then(cached => {
+          return caches.match(cacheKey, { ignoreVary: true }).then(async cached => {
             if (cached) return cached;
+            // 使用者「下載整篇」存的經文、科判（不隨升版清掉）
+            try {
+              const saved = await (await caches.open(OFFLINE_DOCS_CACHE)).match(offlineKey(req.url), { ignoreVary: true });
+              if (saved) return saved;
+            } catch (_) {}
             return new Response(JSON.stringify({
               error: '目前處於離線狀態，此經文尚未快取',
               offline: true
@@ -308,6 +348,28 @@ self.addEventListener('fetch', event => {
   );
 });
 
+async function handleStatePath(event, req, url) {
+  const key = offlineKey(req.url);
+  try {
+    const networkRes = await fetch(req);
+    if (networkRes && networkRes.status === 200) {
+      const copy = networkRes.clone();
+      event.waitUntil(caches.open(STATE_CACHE).then(cache => cache.put(key, copy)).catch(() => {}));
+    }
+    return networkRes;
+  } catch (err) {
+    try {
+      const cached = await (await caches.open(STATE_CACHE)).match(key, { ignoreVary: true });
+      if (cached) return cached;
+    } catch (_) {}
+    if (url.pathname.endsWith('.wav')) return new Response('', { status: 504, statusText: 'Offline' });
+    return new Response(JSON.stringify({ error: '目前處於離線狀態', offline: true }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' }
+    });
+  }
+}
+
 // 4. Message: Support immediate reload on new version
 self.addEventListener('message', event => {
   if (event.data && (event.data.type === 'SKIP_WAITING' || event.data.action === 'SKIP_WAITING')) {
@@ -353,17 +415,25 @@ async function ttsRangeResponse(cached, rangeHeader) {
 async function handleTtsAudio(event, req, url) {
   const key = url.pathname; // 不含查詢字串與 Range：一個 sha 一筆
   const rangeHeader = req.headers.get('range');
-  let cache = null;
+  // ?r=：管理員剛重新生成這一句（同一個 sha 換了新檔）。不用快取裡的舊檔，向伺服器重抓並蓋掉兩份快取
+  const fresh = url.searchParams.has('r');
+  let cache = null; let offlineHas = false;
   try {
     cache = await caches.open(TTS_CACHE);
     // 先找「下載以離線收聽」的快取（mdwebview-tts-offline-v1，不會被自動清理），再找一般播放留下的
-    const cached = (await caches.open(TTS_OFFLINE_CACHE).then(c => c.match(key)).catch(() => null)) || await cache.match(key);
+    const offline = await caches.open(TTS_OFFLINE_CACHE).then(c => c.match(key)).catch(() => null);
+    offlineHas = !!offline;
+    const cached = fresh ? null : (offline || await cache.match(key));
     if (cached) return ttsRangeResponse(cached, rangeHeader);
   } catch (_) { /* Cache Storage 不可用：直接走網路 */ }
   // 快取沒有：向伺服器要完整的檔（不帶 Range），存起來再依原請求回應
   try {
-    const full = await fetch(key, { credentials: 'same-origin' });
+    const full = await fetch(key, fresh ? { credentials: 'same-origin', cache: 'reload' } : { credentials: 'same-origin' });
     if (full.status !== 200 || !/^audio\//i.test(full.headers.get('Content-Type') || '')) return full;
+    if (fresh && offlineHas) {
+      const off = full.clone();
+      event.waitUntil(caches.open(TTS_OFFLINE_CACHE).then(c => c.put(key, off)).catch(() => {}));
+    }
     if (cache) {
       const copy = full.clone();
       // 清理要列出所有鍵，幾千筆時不便宜：大約每 50 次寫入才做一次

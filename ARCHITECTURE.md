@@ -610,7 +610,7 @@ flowchart TD
 - **網址**：`/?dir=<資料夾路徑>`（`parseUrlParams()` 回 `{ dir }`；空字串＝最上層）。前端 `app.js` §17e `openFolderView()`。
 - **版面**（使用者選的第 5 版「清單＋右側預覽」）：左邊經目清單（篩選、鍵盤 listbox），右邊預覽（譯者、卷數、字數、閱讀時間、讀到幾 %、前幾個標題可直接跳、開頭一段；開始閱讀／繼續讀／朗讀／複製連結）。手機（≤768）點經名從下方滑出預覽。上層資料夾列子資料夾卡片；有「在這個資料夾上次讀到」的繼續讀卡。
 - **有手作總目錄就直接開那份**：`lib/folder-overview.js` `isIndexName()`（經名本身含「目錄」的不算，如 `T2171《青龍寺求法目錄》`）。`isIndexName`／`parseName` 必須與 app.js `folderIndexName()`／`folderParseName()` 逐字相同（測試對照）。
-- **入口**：檔案樹資料夾列右邊的「總覽 ›」（取代原本的檔案數膠囊，點擊區以 `::after` 加大；檔案樹鍵盤 Enter 開總覽、空白鍵展開）、經文上方路徑列的資料夾段、首頁「瀏覽全部經目」（最上層）。
+- **入口**：檔案樹資料夾列右邊的 🗂️ 總覽鈕（2026-12-06 由「總覽 ›」文字改為 emoji，title／aria-label 保留「總覽」；取代原本的檔案數膠囊，點擊區以 `::after` 加大；檔案樹鍵盤 Enter 開總覽、空白鍵展開）、經文上方路徑列的資料夾段、首頁「瀏覽全部經目」（最上層）。
 - **預覽摘要**：`GET /api/file-brief?path=`（路徑穿越擋掉；超過 8 MB 只讀前 2 MB），回譯者、卷數、前 12 個標題（含行號）、開頭一段、字數。
 - **分享**：短連結 `/D<14碼>`（與 `/F` 同一套 cyrb53 雜湊，`dirCode()`；伺服器用經文清單推出所有資料夾反查，`resolveDir()`）。`/?dir=` 的首頁 HTML 換成資料夾自己的 og 標題、描述（前幾部經名）與 `/api/folder-card.jpg`。分享對話框三種：連結預覽（`size=og` 1200×630）、目錄卡片（`size=portrait` 1080×1350，米色紙底＋QR）、純文字目錄。圖由 `lib/folder-card.js` 以早安圖同一套 `@napi-rs/canvas` 與字型畫出。
 - **測試**：`tests/test-folder-overview.test.js`（總目錄判斷、檔名拆解、預覽摘要、/D 反查、app.js 與 lib 函式逐字相同、/D 轉址、/?dir= og、/api/file-brief）。
@@ -2294,7 +2294,10 @@ TTS_CACHE_DIR（Docker：/data/tts-cache；否則 <MDW_USER_DATA>/tts-cache）
 - **誦經模式**（B 方案，`#ttsChant`）：全螢幕大字跟讀，目前句放大置中（換句時淡入，`prefers-reduced-motion` 時不動），前後句淡化並 `aria-hidden`；按鈕播放 76px、上下句 56px、離開 44px 以上；底部是經名、第 N／M 句、音色、睡眠計時。`role="dialog" aria-modal="true"`，開啟時 `.app` 與播放列設 `inert`、焦點移到播放鍵、Tab 留在對話框內；Esc 或「離開」關閉並把焦點還給開啟前的元素（被藏起時退回播放鍵），畫面捲回朗讀位置。
 - **睡眠計時**：15／30／60 分或「讀完本節」（下一個標題前停）。前景用計時器準時停（讓這一句讀完）；背景時計時器會被凍結，所以每換一句也檢查一次時間。剩餘時間顯示在播放列與誦經模式。不存檔，每次朗讀重設。
 - **接續下一篇**（偏好 `continueNext`，預設關）：整篇讀完（沒有更多章節、不是選取朗讀或朗讀本節）就開目錄樹中同一資料夾的下一篇，從頭讀。目前沒有依科判的前後科跨篇。
-- **離線下載整篇**：面板的「下載整篇以離線收聽」逐章取得目前音色下的所有句子，先估算大小並確認；還沒生成的句子以 `prefetch` 優先序生成（受訪客與限額規則限制），再把音檔存進 `mdwebview-tts-offline-v1`（與一般播放留下的 `mdwebview-tts-v1` 分開，SW 不自動清理、先從這裡找）。紀錄存在 `STORAGE_KEYS.TTS_OFFLINE`（`'<音色>|<路徑>'` → `{ shas, bytes, at }`），「移除離線檔」只刪沒有被其他下載用到的音檔。
+- **離線下載整篇**：面板的「下載整篇以離線收聽」逐章取得目前音色下的所有句子，先估算大小並確認；還沒生成的句子以 `prefetch` 優先序生成（受訪客與限額規則限制），再把音檔存進 `mdwebview-tts-offline-v1`（與一般播放留下的 `mdwebview-tts-v1` 分開，SW 不自動清理、先從這裡找）。紀錄存在 `STORAGE_KEYS.TTS_OFFLINE`（`'<音色>|<路徑>'` → `{ shas, bytes, at, docKeys }`），「移除離線檔」只刪沒有被其他下載用到的音檔與經文。
+  - 斷網後要能打開、能照斷句念（2026-12 修正；以前只存音檔，斷網一開經就是「目前沒有網路」、朗讀鈕消失）：下載時同一個快取也存 **斷句表**（`/offline/tts-doc?path=&voice=`，`ttsAllSentences` 收集的整篇 `/api/tts/doc` 結果）、**經文**（小檔 `/api/render`，大檔 `/api/section-index`＋每一段 `/api/render-chunk`）、**科判**（`/api/kepan`）。鍵一律是 `offlineCacheKey()`／sw.js `offlineKey()`：路徑＋排序過的參數、去掉 `line`。
+  - SW：經文類（`CONTENT_PATHS`）網路與一般快取都沒有時，再找這個下載快取。`/api/tree`、`/api/tts/status`、`/api/tts/silence.wav`、`/api/listen/catalog`、`/api/listen/ready`、`/api/suggest-list`（`STATE_PATHS`）走 network-first，最後一份存在不綁版本的 `mdwebview-state-v1`（升版不清）。
+  - 前端：`ttsApi` 斷網時把 `/api/tts/doc`、`/api/tts/resolve` 交給 `ttsOfflineApi`，用斷句表照 `handleDoc`／`handleResolve` 的規則回答（一次給整章）；`/api/tts/status` 連不上時沿用 `STORAGE_KEYS.TTS_STATUS_LAST`。舊版的下載（沒有 `docKeys`）在面板上會請使用者再按一次「下載」補存經文（音檔不重抓）。
 
 ### 24.14 無障礙（第六階段）
 
