@@ -18860,7 +18860,8 @@
    *     顯示垂直游標線、聚焦點，提示框放在游標線側邊
    *   - 長條（可堆疊）用同一套格線、游標與提示框，聚焦那一格會亮起底帶
    *
-   * series = [{ name, values, type: 'line'|'bar', tone, dashed, area }]
+   * series = [{ name, values, type: 'line'|'bar', tone, dashed, area, format }]
+   *   format(v)：提示框顯示的數值文字（例如分鐘換成「1 小時 5 分」）；opts.yFormat(v) 換 Y 軸刻度文字
    *   tone：accent | cyan | success | amber | violet | muted
    *   （顏色全走 CSS class；accent/success/muted 跟著主題變數）
    * 依容器實際寬度決定 viewBox 寬，字級在手機上不會被縮成看不見；
@@ -18934,7 +18935,7 @@
       grid += `<line class="trend-grid-line" x1="${padding.left}" y1="${y}" ` +
               `x2="${(padding.left + chartW).toFixed(1)}" y2="${y}" />`;
       grid += `<text class="trend-axis-label" x="${padding.left - 8}" y="${(Number(y) + 3.5).toFixed(1)}" ` +
-              `text-anchor="end">${Math.round(v).toLocaleString()}</text>`;
+              `text-anchor="end">${escHtml(typeof opts.yFormat === 'function' ? opts.yFormat(v) : Math.round(v).toLocaleString())}</text>`;
     }
 
     // X 軸標籤：依實際寬度決定間隔，避免擁擠
@@ -19098,7 +19099,7 @@
 
       let rows = series.map(s =>
         `<span class="chart-tt-row"><span class="chart-tt-swatch ichart-tone-${s.tone}"></span>` +
-        `<span>${escHtml(s.name)}</span><b class="chart-tt-num">${s.values[idx].toLocaleString()}</b></span>`).join('');
+        `<span>${escHtml(s.name)}</span><b class="chart-tt-num">${escHtml(typeof s.format === 'function' ? s.format(s.values[idx]) : s.values[idx].toLocaleString())}</b></span>`).join('');
       if (stacked) {
         const sum = bars.reduce((t, s) => t + s.values[idx], 0);
         rows += `<span class="chart-tt-row chart-tt-total"><span>合計</span>` +
@@ -20084,7 +20085,48 @@
     const since = hourly && d.since ? `<p class="field-hint tts-analytics-since">按小時的紀錄從 ${escHtml(new Date(d.since).toLocaleString())} 開始，之前的時段顯示為 0。</p>` : '';
     return `<div class="analytics-share-chart-box tts-analytics-trend">
       <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）朗讀次數與收聽人數' : '每日朗讀次數與收聽人數'}</div>
-      <div class="analytics-share-chart" id="analyticsTtsTrendChart"></div>${since}</div>`;
+      <div class="analytics-share-chart" id="analyticsTtsTrendChart"></div>${since}</div>
+    <div class="analytics-share-chart-box tts-analytics-trend tts-analytics-listen">
+      <div class="analytics-share-chart-title">${hourly ? '最近 24 小時（每小時）收聽時間' : '每日收聽時間'}</div>
+      <div class="analytics-share-chart" id="analyticsTtsListenChart"></div>
+      <p class="field-hint tts-analytics-since">讀者實際播放出聲的時間（暫停、等待生成的時間不算），每格加總所有收聽者。</p></div>`;
+  }
+
+  /** 收聽時間顯示：不到 1 分用秒，否則「1 小時 5 分」。 */
+  function fmtTtsListen(ms) {
+    return (ms || 0) < 60000 ? `${Math.round((ms || 0) / 1000)} 秒` : fmtTtsDuration(ms);
+  }
+
+  /**
+   * 每單位時間（每小時／每天）的收聽時間：單一長條。
+   * 單位依最大的一格決定：都在 3 小時內用分鐘，否則用小時，Y 軸不會混用兩種單位。
+   */
+  function renderTtsListenChart(d) {
+    const el = $('analyticsTtsListenChart');
+    if (!el) return;
+    const hourly = Array.isArray(d.hourly);
+    const rows = hourly ? d.hourly : (d.daily || []);
+    const ms = rows.map(r => Math.max(0, Number(r.listenMs) || 0));
+    const inHours = Math.max(0, ...ms) >= 3 * 3600000;
+    const div = inHours ? 3600000 : 60000;
+    const unit = inHours ? '小時' : '分鐘';
+    const round1 = (v) => Math.round(v * 10) / 10;
+    renderInteractiveChart(el, {
+      ariaLabel: hourly ? '最近 24 小時每小時收聽時間' : '每日收聽時間',
+      labels: rows.map(r => hourly ? `${r.day} ${r.hour}` : r.day),
+      axisLabels: rows.map(r => hourly ? `${String(r.hour).slice(0, 2)}時` : shareSlotLabel(r.day)),
+      zeroText: '這段期間還沒有收聽紀錄', emptyText: '這段期間還沒有收聽紀錄', height: 190,
+      yFormat: (v) => `${round1(v).toLocaleString()}${inHours ? '時' : '分'}`,
+      series: [
+        { name: `收聽時間（${unit}）`, tone: 'success', type: 'bar', values: ms.map(m => m / div), format: (v) => fmtTtsListen(v * div) }
+      ],
+      tooltipExtra: (i) => {
+        const r = rows[i] || {};
+        const out = [['播放句數', (r.sentences || 0).toLocaleString()]];
+        if (r.listeners && r.listenMs) out.push([hourly ? '每位（當天首次）平均' : '每位平均', fmtTtsListen(r.listenMs / r.listeners)]);
+        return out;
+      }
+    });
   }
 
   function renderTtsAnalyticsTrend(d) {
@@ -20092,7 +20134,7 @@
     if (!el) return;
     const hourly = Array.isArray(d.hourly);
     const rows = hourly ? d.hourly : (d.daily || []);
-    const fmtListen = (ms) => (ms || 0) < 60000 ? `${Math.round((ms || 0) / 1000)} 秒` : fmtTtsDuration(ms);
+    const fmtListen = fmtTtsListen;
     renderInteractiveChart(el, {
       ariaLabel: hourly ? '最近 24 小時每小時朗讀次數與收聽人數' : '每日朗讀次數與收聽人數',
       labels: rows.map(r => hourly ? `${r.day} ${r.hour}` : r.day),
@@ -20131,10 +20173,14 @@
     const lookups = (t.hits || 0) + (t.misses || 0);
     const ends = d.kinds.end || {};
     const endTotal = Object.values(ends).reduce((x, n) => x + n, 0);
+    // 平均每單位時間收聽：除以期間的格數（1 天＝24 小時；其他＝天數）
+    const hourly = Array.isArray(d.hourly);
+    const slots = hourly ? d.hourly.length : (Array.isArray(d.daily) ? d.daily.length : 0);
     const cards = [
       ['▶️', (t.starts || 0).toLocaleString(), '朗讀次數'],
       ['👥', (t.listeners || 0).toLocaleString(), '收聽人數（每日去重加總）'],
-      ['⏱️', (t.listenMs || 0) < 60000 ? `${Math.round((t.listenMs || 0) / 1000)} 秒` : fmtTtsDuration(t.listenMs), '收聽時間'],
+      ['⏱️', fmtTtsListen(t.listenMs), '收聽時間'],
+      ...(slots ? [['⌛', fmtTtsListen((t.listenMs || 0) / slots), hourly ? '平均每小時收聽時間' : '平均每日收聽時間']] : []),
       ['💬', (t.sentences || 0).toLocaleString(), '播放句數'],
       ['🎯', lookups ? `${Math.round(t.hits / lookups * 100)}%` : '—', '快取命中率'],
       ['⚙️', t.generated ? `${(t.genMs / t.generated / 1000).toFixed(1)} 秒` : '—', `平均生成時間（${(t.generated || 0).toLocaleString()} 句）`],
@@ -20154,6 +20200,7 @@
       </div>
       ${ttsAnalyticsTable('熱門朗讀文件 Top 20', docs, '次')}`;
     renderTtsAnalyticsTrend(d);
+    renderTtsListenChart(d);
   }
 
   async function loadAdminAnalytics() {
