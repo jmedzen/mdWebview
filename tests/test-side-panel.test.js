@@ -214,7 +214,8 @@ describe('右上角整合：瀏覽器實測', () => {
       await page.keyboard.press('Escape');
       await openDrawer();
       // 分頁順序：本篇筆記、書籤、歷程；第一次打開就在本篇筆記
-      const order = await page.$$eval('#libraryDrawer .library-tab', els => els.filter(e => !e.hidden).map(e => e.dataset.tab));
+      // 只看畫面上看得到的分頁：「離線」分頁（#455）沒開朗讀時用 CSS 藏起來，不是 hidden 屬性
+      const order = await page.$$eval('#libraryDrawer .library-tab', els => els.filter(e => !e.hidden && e.getClientRects().length > 0).map(e => e.dataset.tab));
       assert.deepEqual(order, ['notes', 'bookmarks', 'recent']);
       assert.equal(await drawerTab(), 'notes');
       assert.equal(await page.$eval('#notesPanelList', el => !!el.closest('#libraryNotesPane')), true);

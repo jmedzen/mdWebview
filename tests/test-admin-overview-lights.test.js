@@ -3,10 +3,11 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 
 const ROOT = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const app = readFrontendSrc();
 
 describe('後台總覽與燈號', () => {
   test('總覽有朗讀預先生成卡片，可暫停／繼續', () => {

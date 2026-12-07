@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+// app.js 加上拆出去的前端檔（圖表工具在 admin-monitor.js；ARCHITECTURE.md §0.1.1）
+const APP_JS = require('./helpers/frontend-src').readFrontendSrc();
 const STYLE_CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 
 /** 從 app.js 抽出指定函式的原始碼（含大括號配對） */
