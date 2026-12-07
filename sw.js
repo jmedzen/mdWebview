@@ -40,6 +40,7 @@ const SHELL_ASSETS = [
   '/admin-settings.js',
   '/admin-seo.js',
   '/admin-errors.js',
+  '/admin-announce.js',
   '/share-card.js',
   '/marked.min.js',
   '/i18n/boot.js',

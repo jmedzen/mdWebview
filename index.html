@@ -1028,6 +1028,31 @@
     每日經句分享卡（早安圖）：三種版型左右滑選；傳到 LINE、存圖片、複製圖片、複製連結。
     圖由伺服器畫（/api/share-card.jpg），伺服器不能畫時前端用 share-card.js 自己畫。
   -->
+  <!-- 公告說明文章：首頁公告某一則有連到文章時，點了在這裡打開（app.js openAnnouncementArticle） -->
+  <div class="modal-overlay ann-article-overlay" id="annArticleOverlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="annArticleTitle">
+    <div class="modal-card ann-article-card">
+      <div class="ann-article-head">
+        <span class="ann-article-tag">公告說明</span>
+        <button type="button" class="modal-close-btn ann-article-close" id="annArticleClose" title="關閉" aria-label="關閉公告說明">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M3.72 3.72a.75.75 0 011.06 0L8 6.94l3.22-3.22a.75.75 0 111.06 1.06L9.06 8l3.22 3.22a.75.75 0 11-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 01-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 010-1.06z"/>
+          </svg>
+        </button>
+      </div>
+      <h2 class="ann-article-title" id="annArticleTitle"></h2>
+      <div class="ann-article-meta" id="annArticleMeta"></div>
+      <div class="ann-article-body" id="annArticleBody" aria-live="polite"></div>
+      <nav class="ann-article-others" id="annArticleOthers" aria-label="其他公告說明" hidden>
+        <h3>其他公告說明</h3>
+        <ul></ul>
+      </nav>
+      <div class="ann-article-actions">
+        <button type="button" class="modal-btn secondary-btn" id="annArticleCopy" hidden>複製連結</button>
+        <button type="button" class="modal-btn submit-btn" id="annArticleDone">知道了</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay share-card-overlay" id="shareCardOverlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="shareCardTitle">
     <div class="modal-card share-card-card">
       <div class="share-card-grab" aria-hidden="true"></div>
@@ -1349,7 +1374,7 @@
             <div class="admin-nav-group-title">網站</div>
             <button type="button" class="admin-nav-item" data-page="site" data-save="config" data-pane="config" data-cards="site"><span class="admin-nav-icon" aria-hidden="true">🌐</span><span class="admin-nav-label">網站與經文庫</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="reading" data-save="config" data-pane="config" data-cards="reading"><span class="admin-nav-icon" aria-hidden="true">🎨</span><span class="admin-nav-label">閱讀預設</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
-            <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,readerfooter,announce"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,readerfooter,announce,announcearticles"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="suggest" data-save="suggest" data-pane="suggest" data-cards=""><span class="admin-nav-icon" aria-hidden="true">📖</span><span class="admin-nav-label">推薦閱讀</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="listen" data-pane="listen" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🎧</span><span class="admin-nav-label">聽經目錄</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="seo" data-save="seo" data-pane="seo" data-cards="" data-web-only><span class="admin-nav-icon" aria-hidden="true">🔍</span><span class="admin-nav-label">搜尋引擎與分享</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
@@ -1628,6 +1653,65 @@
                     <option value="0">全部顯示</option>
                   </select>
                   <span class="field-hint">超過的部分先收起，讀者可點「展開全部」看全文。調整這個設定不會讓已收起公告的讀者再看到公告。</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 5: 公告說明文章（admin-announce.js；每篇各自儲存，不走下方的儲存列） -->
+            <div data-card="announcearticles" class="config-card ann-admin" id="annAdminCard">
+              <div class="config-card-header">
+                <span class="config-card-icon">📄</span>
+                <h3 class="config-card-title">公告說明文章</h3>
+              </div>
+              <div class="config-card-body">
+                <p class="field-hint ann-admin-intro">每一則公告可以連到一篇說明文章，讀者在首頁點那一則就會打開，看這次更新的內容與新功能怎麼用。文章按「儲存文章」就生效，不必再按下方的儲存。</p>
+                <p class="ann-admin-dir" id="annAdminDir"></p>
+
+                <h4 class="ann-admin-sub">目前的公告</h4>
+                <ul class="ann-admin-lines" id="annAdminLines"></ul>
+                <p class="field-hint ann-admin-unsaved" id="annAdminUnsaved" hidden>公告內容有改動還沒儲存：讀者要等你按下方「儲存」後才看得到新的公告與連結。</p>
+
+                <div class="ann-admin-listhead">
+                  <h4 class="ann-admin-sub">全部文章</h4>
+                  <button type="button" class="modal-btn secondary-btn ann-admin-new" id="annAdminNew">＋ 新增文章</button>
+                </div>
+                <ul class="ann-admin-list" id="annAdminList"></ul>
+
+                <div class="ann-admin-editor" id="annAdminEditor" hidden>
+                  <h4 class="ann-admin-sub" id="annAdminEditorTitle">新增文章</h4>
+                  <div class="form-group">
+                    <label for="annAdminTitle">標題</label>
+                    <input type="text" id="annAdminTitle" maxlength="120" data-no-dirty placeholder="例：新功能：選一段經文離線朗讀">
+                  </div>
+                  <div class="form-group">
+                    <label for="annAdminLink">說明哪一則公告</label>
+                    <select id="annAdminLink" class="setting-select" data-no-dirty></select>
+                    <span class="field-hint">讀者在首頁點這一則公告就會打開這篇。公告文字改了就要重新選一次。</span>
+                  </div>
+                  <div class="form-group">
+                    <div class="ann-admin-tabs" role="tablist" aria-label="正文">
+                      <button type="button" role="tab" class="ann-admin-tab active" id="annAdminTabEdit" aria-selected="true">編輯</button>
+                      <button type="button" role="tab" class="ann-admin-tab" id="annAdminTabPreview" aria-selected="false">預覽</button>
+                    </div>
+                    <label for="annAdminBody" class="tts-sr-only">正文（Markdown）</label>
+                    <textarea id="annAdminBody" class="ann-admin-body" rows="14" data-no-dirty placeholder="## 這次更新了什麼&#10;&#10;- 第一點……&#10;- 第二點……&#10;&#10;## 怎麼用&#10;&#10;1. 打開任何一部經……&#10;&#10;連到經文：[金剛經](/?file=路徑.md)"></textarea>
+                    <div class="ann-admin-preview ann-article-body" id="annAdminPreview" hidden></div>
+                    <span class="field-hint">用 Markdown：## 小標題、- 項目、**粗體**、[連結文字](網址)、![圖說](圖片網址)。不支援 HTML。</span>
+                  </div>
+                  <div class="footer-setting-item">
+                    <div class="toggle-switch-wrapper compact-switch">
+                      <label class="toggle-switch-label" for="annAdminDraft">
+                        <input type="checkbox" id="annAdminDraft" data-no-dirty>
+                        <span class="toggle-switch-slider"></span>
+                      </label>
+                      <span class="toggle-switch-title">草稿（讀者看不到，公告也不會連過來）</span>
+                    </div>
+                  </div>
+                  <div class="ann-admin-actions">
+                    <button type="button" class="modal-btn secondary-btn" id="annAdminCancel">取消</button>
+                    <button type="button" class="modal-btn secondary-btn" id="annAdminView" hidden>看讀者畫面</button>
+                    <button type="button" class="modal-btn submit-btn" id="annAdminSave">儲存文章</button>
+                  </div>
                 </div>
               </div>
             </div>

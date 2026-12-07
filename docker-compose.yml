@@ -36,6 +36,7 @@ services:
       # 每日經文的經句資料夾也在這裡：./data/sutra-quote/*.md（可用 SUTRA_QUOTE_DIR 改位置）
       # 朗讀（TTS）的音檔快取 ./data/tts-cache/ 與讀音字典 ./data/tts-lexicon.txt 也在這裡
       # 早安圖背景圖也在這裡：./data/pic-card/（含所有子資料夾的 jpg/png/webp，可用 PIC_CARD_DIR 改位置）
+      # 首頁公告的說明文章也在這裡：./data/announcement-articles/*.md（和經論資料庫 ./md 分開；可用 ANNOUNCEMENT_ARTICLE_DIR 改位置）
       - ./data:/data
       # Mount local ./logs folder for 90-day log persistence
       - ./logs:/data/logs
