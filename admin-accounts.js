@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { ADMIN_LIGHT_LABEL, ADMIN_LIGHT_RANK, PROVIDER_LABELS, accountApi, closeAdminModal, debounce, escHtml, fmtDateTime, formatBytes, loadTurnstile, markAdminSaved, openLoginOverlay, refreshAdminSaveBar, rememberAdminField, setAccountUser, showAdminPage, showAdminPageForCard, showBox, showToast, smoothBehavior, state, updateAdminNavLights, updateLegalLinks, updateReadingPageLight, withReauth } = host;
+    const { ADMIN_LIGHT_LABEL, ADMIN_LIGHT_RANK, PROVIDER_LABELS, accountApi, closeAdminModal, debounce, downloadBlob, escHtml, fmtDateTime, formatBytes, loadTurnstile, markAdminSaved, openLoginOverlay, refreshAdminSaveBar, rememberAdminField, setAccountUser, showAdminPage, showAdminPageForCard, showBox, showToast, smoothBehavior, state, updateAdminNavLights, updateLegalLinks, updateReadingPageLight, withReauth } = host;
     const $ = (id) => document.getElementById(id);
     const $$ = (sel, r) => (r || document).querySelectorAll(sel);
 
@@ -296,17 +296,6 @@
   function downloadJson(data, filename) {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     downloadBlob(blob, filename);
-  }
-
-  function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const REG_BLOCKER_TEXT = { PUBLIC_BASE_URL: '尚未設定網站網址（到「網站與經文庫」填寫網站網址）', MAIL: '尚未設定寄信（到「寄信」頁設定）' };
@@ -1518,7 +1507,7 @@
     }
   }
 
-    return { downloadBlob, enhanceAdminCards, loadAdminAccountSystemTab, loadAdminBackups, loadAdminReportsTab, loadAdminUsersTab, refreshAdminConfigLights, refreshAdminSetupDot, renderAdminDbStatus, setAdminCardCollapsed, setAdminCardLight, setupAdminAccountEvents, setupAdminReportsEvents, wireAdminConfigLights };
+    return { enhanceAdminCards, loadAdminAccountSystemTab, loadAdminBackups, loadAdminReportsTab, loadAdminUsersTab, refreshAdminConfigLights, refreshAdminSetupDot, renderAdminDbStatus, setAdminCardCollapsed, setAdminCardLight, setupAdminAccountEvents, setupAdminReportsEvents, wireAdminConfigLights };
   }
 
   const api = { create };

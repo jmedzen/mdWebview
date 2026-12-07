@@ -134,9 +134,8 @@ describe('新檔案登記（index.html、sw.js、Dockerfile）', () => {
     assert.ok(i !== -1 && i < html.indexOf('</head>'));
     assert.ok(i < html.indexOf('<script src="i18n/boot.js'));
   });
-  test('admin-errors.js 在 app.js 之前載入；後台有「近期錯誤」頁', () => {
-    const a = html.indexOf('<script src="admin-errors.js?v=__APP_VERSION__" defer></script>');
-    assert.ok(a !== -1 && a < html.indexOf('<script src="app.js?v=__APP_VERSION__" defer></script>'));
+  test('admin-errors.js 打開後台才載入（ADMIN_SCRIPTS）；後台有「近期錯誤」頁', () => {
+    assert.match(read('app.js'), /const ADMIN_SCRIPTS = \[[\s\S]*?'admin-errors\.js'[\s\S]*?\];/);
     assert.match(html, /data-page="errors" data-pane="errors"/);
     assert.match(html, /id="adminPaneErrors"/);
     assert.match(read('app.js'), /errors: 'adminPaneErrors'/);

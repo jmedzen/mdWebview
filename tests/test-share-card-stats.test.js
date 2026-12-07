@@ -21,7 +21,7 @@ const reports = require('../lib/reports');
 const home = require('../lib/home');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const appJs = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appJs = require('./helpers/frontend-src').readFrontendSrc(); // app.js 加上拆出的檔
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 
 const VERSE = home.verseId('應無所住，而生其心。');

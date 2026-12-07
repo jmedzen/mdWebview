@@ -10,7 +10,7 @@ const path = require('path');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const home = require('../lib/home');
 const sutraQuotes = require('../lib/sutra-quotes');
-const appJs = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appJs = require('./helpers/frontend-src').readFrontendSrc(); // app.js 加上拆出的檔
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
 

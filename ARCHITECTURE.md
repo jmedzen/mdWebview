@@ -83,6 +83,8 @@
 | `error-report.js` | 瀏覽器 | 讀者端錯誤回報：`<head>` 最先載入，未接住的錯誤與 Promise 失敗送到 `POST /api/client-error`（見 §0.1.2） |
 | `media-lightbox.js` | 瀏覽器 | 圖片燈箱（原 `app.js` §6.5，2026-12 拆出；`window.openMediaLightbox`） |
 | `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
+| `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
+| `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `kepan-sidebar.js` | 瀏覽器 | 科判側欄（`window.MdwKepan`，見 §20） |
 | `kepan-mindmap.js` | 瀏覽器＋Node 測試 | 整頁心智圖：科判樹或大綱標題（`window.MdwMindmap`；上半部純函式供 Node 測試 require，見 §20.1） |
 | `tts-segment.js` | 瀏覽器＋Node 共用 | 朗讀的標準斷句、章節後備、選取吸附（純函式，`MdwTtsSegment`；見 §24） |
@@ -99,13 +101,16 @@
 
 ### 0.1.1 前端拆檔（2026-12 起）
 
-`app.js`（約 2.9 萬行）與 `style.css`（約 1.6 萬行）不一次大改，**碰到哪裡就拆哪裡**：
+`app.js`（原約 2.9 萬行，2026-12 拆到約 2.3 萬行）與 `style.css`（約 1.6 萬行）不一次大改，**碰到哪裡就拆哪裡**：
 
 1. **新功能**：前端程式寫在新的獨立檔，不再加進 `app.js`（例：`admin-errors.js`）。
 2. **改舊功能**：順手把那一段搬出去，行為不變，原封不動搬（例：`media-lightbox.js` 原 §6.5）。一次只搬一段，搬完跑完整測試。
 3. **檔案寫法**：IIFE；需要 `app.js` 內部工具時用工廠函式 `create(host)`，由 `app.js` 把要用的函式（`escHtml`、`showToast`…）傳進去，不去讀 `app.js` 的變數；不需要的就直接掛 `window.xxx`。純函式另外 `module.exports` 給 Node 測試。
 4. **新檔四處登記**：`index.html` 在 `app.js` 之前 `<script defer>`（帶 `?v=__APP_VERSION__`）、`sw.js` 的 `SHELL_ASSETS`、`Dockerfile` 的 `COPY`、`app.js` 檔頭「拆出去的獨立檔案」清單；並加一個測試鎖住這四處。
-5. **CSS 暫不拆**：每多一個 `<link>` 就多一個擋住畫面的下載（手機上明顯），等有建置步驟再說；新功能的樣式先加在 `style.css` 檔尾自成一段。
+   **後台檔例外**：`admin-*.js` 不放進 `index.html`，改列在 `app.js` 的 `ADMIN_SCRIPTS`；`openSettingsOverlay()` 一開始 `await loadAdminScripts()`，一般讀者不用下載（約 126 KB gzip）。在後台以外的地方要用後台函式（例：朗讀列的「重新生成這一句」），先 `await loadAdminScripts()`；全站都會呼叫的轉接（`isAdminSearchOpen`、`closeAdminSearch`）在還沒建立時直接回傳，不觸發載入。登記由 `tests/test-frontend-split.test.js` 檢查。
+5. **會變的值不能直接傳**：`app.js` 裡用 `let` 宣告、之後會重新指定的變數（例 `adminCurrentPage`、`_lastAdminSettings`、計時器）不能放進 `host`，否則拆出的檔只拿到當下的值；改傳讀取／寫入函式（`getAdminCurrentPage()`、`setLastAdminSettings()`）。兩邊共用、只改屬性的物件（`ttsAdmin`、`hwLoad`）留在 `app.js` 宣告再傳進去。
+6. **測試**：讀前端原始碼的測試用 `tests/helpers/frontend-src.js` 的 `readFrontendSrc()`（拆出的檔在前、`app.js` 在後），新檔加進它的 `SPLIT_FILES`。
+7. **CSS 暫不拆**：每多一個 `<link>` 就多一個擋住畫面的下載（手機上明顯），等有建置步驟再說；新功能的樣式先加在 `style.css` 檔尾自成一段。
 
 ### 0.1.2 近期錯誤（2026-12）
 

@@ -11,7 +11,8 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const SPLIT_FILES = [
   'toast.js', 'wikilinks.js', 'update-watcher.js', 'page-search.js',
-  'media-lightbox.js', 'admin-tts.js', 'admin-listen.js', 'admin-accounts.js', 'admin-errors.js'
+  'media-lightbox.js', 'admin-tts.js', 'admin-listen.js', 'admin-accounts.js',
+  'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js'
 ];
 
 function readFrontendSrc() {
