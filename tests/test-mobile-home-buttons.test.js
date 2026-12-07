@@ -162,7 +162,15 @@ describe('手機首頁按鈕：iPhone 觸控實測', () => {
     } finally { await h.ctx.close(); }
   });
 
-  test('點經句下「在經藏中搜尋 →」打開側欄搜尋並帶入經句', { skip }, async (t) => {
+  // 2026-12 全文搜尋結果頁（#443）起，手機上的搜尋不再打開側欄抽屜：
+  // 結果直接顯示在主畫面的結果頁（#searchView），側欄與遮罩都保持收起（activateSearchPanel）。
+  const searchViewState = (page) => page.evaluate(() => ({
+    viewOpen: !document.getElementById('searchView').hidden,
+    value: document.getElementById('globalSearchInput').value,
+    search: new URLSearchParams(location.search).get('search')
+  }));
+
+  test('點經句下「在經藏中搜尋 →」在主畫面開搜尋結果頁並帶入經句（側欄不開）', { skip }, async (t) => {
     const h = await openHome(t); if (!h) return;
     try {
       const btn = h.page.locator('#homeVerseOpen');
@@ -170,30 +178,22 @@ describe('手機首頁按鈕：iPhone 觸控實測', () => {
       const query = await btn.getAttribute('data-query');
       await btn.scrollIntoViewIfNeeded();
       await btn.tap({ timeout: 5000 });
-      await h.page.waitForTimeout(300);
-      assert.deepEqual(await sidebarState(h.page), { sidebarOpen: true, backdrop: true });
-      const res = await h.page.evaluate(() => ({
-        tab: document.querySelector('.sidebar-tab.active')?.dataset.tab,
-        value: document.getElementById('globalSearchInput').value,
-        search: new URLSearchParams(location.search).get('search')
-      }));
-      assert.equal(res.tab, 'search');
-      assert.equal(res.value, query);
-      assert.equal(res.search, query);
+      await h.page.waitForSelector('#searchView:not([hidden])', { timeout: 10000 });
+      assert.deepEqual(await sidebarState(h.page), { sidebarOpen: false, backdrop: false });
+      assert.deepEqual(await searchViewState(h.page), { viewOpen: true, value: query, search: query });
     } finally { await h.ctx.close(); }
   });
 
-  test('首頁搜尋框的「在全文中搜尋」選項，點了也要打開側欄搜尋', { skip }, async (t) => {
+  test('首頁搜尋框的「在全文中搜尋」選項，點了在主畫面開搜尋結果頁（側欄不開）', { skip }, async (t) => {
     const h = await openHome(t); if (!h) return;
     try {
       await h.page.tap('#homeSearchInput');
       await h.page.fill('#homeSearchInput', '舍利子');
       await h.page.waitForSelector('.home-search-opt.is-fulltext', { state: 'visible' });
       await h.page.tap('.home-search-opt.is-fulltext', { timeout: 5000 });
-      await h.page.waitForTimeout(300);
-      const s = await sidebarState(h.page);
-      assert.equal(s.sidebarOpen, true);
-      assert.equal(await h.page.evaluate(() => document.getElementById('globalSearchInput').value), '舍利子');
+      await h.page.waitForSelector('#searchView:not([hidden])', { timeout: 10000 });
+      assert.deepEqual(await sidebarState(h.page), { sidebarOpen: false, backdrop: false });
+      assert.deepEqual(await searchViewState(h.page), { viewOpen: true, value: '舍利子', search: '舍利子' });
     } finally { await h.ctx.close(); }
   });
 
