@@ -1275,12 +1275,24 @@ body,
   flex-shrink: 0;
 }
 
-/* 「只搜本頁」：全文搜尋框下方，改成在目前經文裡找（UX 第 5 批） */
+/* 範圍列：範圍選單＋「只搜本頁」同一列（2026-12-07 側欄重新排版，原本「只搜本頁」獨占一列） */
+.search-scope-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 98%;
+  margin: 0 auto 8px;
+  flex-shrink: 0;
+}
+.search-scope-row .search-folder-wrapper { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
+.search-scope-row .search-folder-select { height: 100%; min-height: 30px; }
+
+/* 「只搜本頁」：範圍選單右邊，改成在目前經文裡找（UX 第 5 批） */
 .search-this-page-btn {
-  align-self: flex-end;
-  margin: -2px 1% 8px auto;
-  padding: 4px 12px;
-  min-height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  min-height: 30px;
+  white-space: nowrap;
   border: 1px solid var(--border-color);
   border-radius: 16px;
   background: transparent;
@@ -1357,6 +1369,11 @@ body,
   color: var(--text-muted);
   border-bottom: 1px solid var(--border-subtle);
 }
+/* 側欄列出結果時：狀態列右邊放排序、全部收合（#searchListTools） */
+.search-status.has-tools { display: flex; align-items: center; gap: 6px; padding-top: 4px; padding-bottom: 4px; padding-right: 6px; }
+.search-status-t { flex: 1 1 auto; min-width: 0; }
+.search-list-tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.search-list-tools[hidden] { display: none; }
 
 .search-result-group {
   margin-bottom: 4px;
@@ -16380,6 +16397,20 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .srp-expand { min-height: 36px; padding: 0 2px; font-size: 14px; color: var(--link-color, var(--accent)); background: none; border: 0; cursor: pointer; font-family: inherit; }
 .srp-expand:hover { text-decoration: underline; text-underline-offset: 3px; }
 .srp-more-sentinel { min-height: 1px; padding: 18px 0; text-align: center; font-size: 14px; color: var(--text-muted); }
+/* 「載入更多」：全庫一次列約 1,500 處，頁底按一下接著列下一批 */
+.srp-more-note { margin: 0 0 10px; }
+.srp-more-err { margin: 0 0 10px; color: var(--danger, #c0392b); }
+.srp-loadmore { min-height: 44px; min-width: 180px; padding: 0 24px; font-size: 16px; color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 22px; cursor: pointer; font-family: inherit; }
+.srp-loadmore:hover { background: var(--accent-dim); }
+.srp-loadmore:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.srp-more-busy { display: inline-flex; align-items: center; gap: 8px; }
+.srp-more-busy .spinner { width: 16px; height: 16px; }
+/* 一部經超過每經上限（250 處）：標出來，可就地載入本經全部 */
+.srp-cut { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 2px; padding: 6px 10px; font-size: 14px; color: var(--text-secondary); background: var(--accent-dim); border-radius: 8px; }
+.srp-cut-btn { min-height: 32px; padding: 0 12px; font-size: 14px; color: var(--accent); background: var(--bg-primary); border: 1px solid var(--accent); border-radius: 16px; cursor: pointer; font-family: inherit; }
+.srp-cut-btn:hover:not(:disabled) { background: var(--accent-dim); }
+.srp-cut-btn:disabled { opacity: .6; cursor: default; }
+@media (pointer: coarse) { .srp-cut-btn { min-height: 40px; } }
 .srp-page .search-loading { padding: 40px 0; }
 /* 側欄：結果頁開著時的結果目錄 */
 .search-open-page { display: flex; align-items: center; gap: 6px; width: calc(100% - 16px); margin: 8px; min-height: 36px; padding: 0 10px; font-size: var(--sidebar-small-font-size, 12px); color: var(--accent); background: var(--accent-dim); border: 1px solid var(--accent-dim); border-radius: 8px; cursor: pointer; font-family: inherit; text-align: left; }
@@ -16389,6 +16420,7 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 body.search-view-open #panelSearch .panel-actions,
 body.search-view-open #panelSearch .search-folder-wrapper,
 body.search-view-open #panelSearch .search-input-wrapper,
+body.search-view-open #panelSearch .search-scope-row,
 body.search-view-open #panelSearch .search-this-page-btn { display: none !important; }
 /* 窄版「篩選・排序」底部面板 */
 .srp-sheet-wrap[hidden] { display: none; }
