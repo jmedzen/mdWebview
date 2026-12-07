@@ -528,16 +528,16 @@
         </span>
         <button type="button" class="mm-btn mm-fold-phone" id="mmHere" title="回到目前閱讀的科">目前位置</button>
         <button type="button" class="mm-btn mm-fold-phone" id="mmFit" title="縮放到整張圖">全圖</button>
-        <button type="button" class="mm-btn mm-fold-phone" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
-        <button type="button" class="mm-btn mm-fold-phone" id="mmTone" data-tone="hi" title="彩度：高（每科分色）、中（每層一色）、低（不分色），按一下換下一種"><span class="mm-tone-ic" aria-hidden="true"><i></i><i></i><i></i></span><span class="mm-tone-t">高彩度</span></button>
-        <button type="button" class="mm-btn mm-fold-phone" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
-        <button type="button" class="mm-btn mm-fold-phone" id="mmExplain" aria-pressed="false" title="在末端科下顯示該科的解釋（講記內文，到下一科為止）">解釋</button>
-        <button type="button" class="mm-btn mm-fold-phone" id="mmReset" title="回到預設檢視：層數、展開、縮放（這部書記住的檢視會清掉）">重設</button>
-        <button type="button" class="mm-btn mm-fold-phone" id="mmOutline" aria-pressed="false" title="改用列表檢視（螢幕閱讀器、列印適用）">科判列表</button>
+        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
+        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmTone" data-tone="hi" title="彩度：高（每科分色）、中（每層一色）、低（不分色），按一下換下一種"><span class="mm-tone-ic" aria-hidden="true"><i></i><i></i><i></i></span><span class="mm-tone-t">高彩度</span></button>
+        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
+        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmExplain" aria-pressed="false" title="在末端科下顯示該科的解釋（講記內文，到下一科為止）">解釋</button>
+        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmReset" title="回到預設檢視：層數、展開、縮放（這部書記住的檢視會清掉）">重設</button>
+        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmOutline" aria-pressed="false" title="改用列表檢視（螢幕閱讀器、列印適用）">科判列表</button>
         <span class="mm-grp mm-tts" id="mmTts" role="group" aria-label="朗讀" hidden>
           <span class="mm-tts-lbl" id="mmTtsLbl" aria-live="polite"></span><button type="button" class="mm-btn" id="mmTtsPlay">暫停</button><button type="button" class="mm-btn" id="mmTtsStop" aria-label="停止朗讀">停止</button>
         </span>
-        <button type="button" class="mm-btn mm-only-phone" id="mmMoreBtn" aria-expanded="false" aria-label="更多功能：目前位置、全圖、直排、彩度、經文、解釋、重設、列表、說明" title="更多功能">⋯</button>
+        <button type="button" class="mm-btn mm-more-btn" id="mmMoreBtn" aria-expanded="false" aria-label="顯示選項：直排、彩度、經文、解釋、重設、列表（手機另含目前位置、全圖、上一／下一、說明）" title="顯示選項">⋯</button>
         <span class="mm-sp"></span>
         <button type="button" class="mm-btn mm-help-btn mm-fold-phone" id="mmHelpBtn" aria-expanded="false" aria-controls="mmIntro" title="怎麼用心智圖" aria-label="怎麼用心智圖">?</button>
         <button type="button" class="mm-btn mm-close" id="mmClose" aria-label="關閉心智圖" title="關閉（Esc）">✕</button>

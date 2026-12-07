@@ -20,11 +20,8 @@ test('手機標題喇叭平常淡色，朗讀中才上色', () => {
   assert.match(css, /body\.tts-enabled\.tts-active \.markdown-body \.tts-head-btn \{[^}]*color: var\(--tts-accent-text\)/);
 });
 
-test('首頁分享鈕是外框樣式', () => {
-  const m = css.match(/\.home-verse-btn-share \{[^}]*\}/);
-  assert.ok(m);
-  assert.doesNotMatch(m[0], /background:/);
-  assert.match(m[0], /border-color: #06c755/);
+test('首頁分享鈕跟其他按鈕一樣用主題色（不另用 LINE 綠）', () => {
+  assert.doesNotMatch(css, /\.home-verse-btn-share \{/);
 });
 
 test('後台打開時焦點在頁面標題，不框住關閉鈕', () => {

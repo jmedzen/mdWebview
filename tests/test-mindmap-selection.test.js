@@ -211,6 +211,7 @@ describe('心智圖選字：瀏覽器實測', () => {
     const h = await setup(t, { width: 1280, height: 800 }, false); if (!h) return;
     const { page } = h;
     try {
+      await page.evaluate(() => { const b = document.querySelector('.mm-bar'); if (b && !b.classList.contains('is-more')) document.getElementById('mmMoreBtn')?.click(); });
       if (await page.evaluate(() => document.getElementById('mmVert').getAttribute('aria-pressed')) === 'true') await page.click('#mmVert');
       await page.waitForTimeout(400);
       await page.click('#mmZoomPct');

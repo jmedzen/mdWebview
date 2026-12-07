@@ -478,7 +478,8 @@
    */
   const state = {
     currentFile: null,
-    currentTheme: userTheme || appConfig.defaultTheme || 'obsidian-dark',
+    currentTheme: userTheme || appConfig.defaultTheme || 'obsidian-dark', // 啟動時是偏好值（可能是 'auto'），applyTheme 後才是實際主題
+    themePref: userTheme || appConfig.defaultTheme || 'obsidian-dark',
     defaultFontSize: appConfig.defaultFontSize ? parseInt(appConfig.defaultFontSize) : 16,
     fontSize: userFont ? parseInt(userFont) : (appConfig.defaultFontSize ? parseInt(appConfig.defaultFontSize) : 16),
     textAlign: userAlign || 'justify',
@@ -863,7 +864,7 @@
     getMdWorker();
 
     await checkAdminStatus();
-    applyTheme(state.currentTheme, false);
+    applyTheme(state.themePref || state.currentTheme, false);
     applyFontSize(state.fontSize, false);
     applyTextAlign(state.textAlign, false);
     applyHighlightStyle(state.hlStyle, false);
@@ -874,8 +875,8 @@
 
     // Ensure initial user preferences are saved in localStorage so subsequent changes
     // to defaultTheme or defaultFontSize by the administrator do not override existing users.
-    if (!storage.get(STORAGE_KEYS.THEME) && state.currentTheme) {
-      storage.set(STORAGE_KEYS.THEME, state.currentTheme);
+    if (!storage.get(STORAGE_KEYS.THEME) && state.themePref) {
+      storage.set(STORAGE_KEYS.THEME, state.themePref);
     }
     if (!storage.get(STORAGE_KEYS.FONT_SIZE) && state.fontSize) {
       storage.set(STORAGE_KEYS.FONT_SIZE, state.fontSize);
@@ -888,6 +889,11 @@
     // 帳號：不等網路，避免拖慢第一次開啟經文。
     initAccounts().catch(err => console.error('Account init failed:', err));
     if (isMobileBrowser() || window.innerWidth <= 768) {
+      const sidebar = $('sidebar');
+      if (sidebar) sidebar.classList.add('collapsed');
+      state.sidebarCollapsed = true;
+    } else if (isTabletPortrait() && storage.get(TABLET_SIDEBAR_KEY) !== 'open') {
+      // iPad 直放：側欄常駐會把經文擠成一半寬，預設收起；使用者打開過就記住
       const sidebar = $('sidebar');
       if (sidebar) sidebar.classList.add('collapsed');
       state.sidebarCollapsed = true;
@@ -6446,7 +6452,7 @@
         : `<span class="file-path-seg file-path-link" role="button" tabindex="0" data-reveal-path="${escHtml(c.path)}" title="在檔案樹中定位">${escHtml(c.name)}</span>`)
     ).join(sep);
 
-    let html = `<div class="file-path-row">`;
+    let html = `<div class="file-path-row${isDict ? '' : ' is-doc'}">`;
     html += `<div class="file-path">${crumbHtml}</div>`;
     // 連結／加書籤：同一套線條圖示（與標題列一致），狀態只靠 class 切換圖示，不重畫按鈕
     const ico = (cls, d) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
@@ -6459,7 +6465,12 @@
     html += `<span class="bookmark-label" id="bookmarkLabel">加書籤</span></button>`;
     html += `</div>`;
 
-    if (fm.title) {
+    // 每頁只一個經名大標題：有 frontmatter title 用它，沒有就從檔名取（「T0235《金剛般若波羅蜜經》」→
+    // 經名「金剛般若波羅蜜經」＋小字經號）。內文第一個 # 標題若就是經名，postProcess 時收起這個（見 dedupeDocTitle）。
+    if (!isDict) {
+      const t = docTitleParts(fm.title, fileName);
+      html += `<h1 class="file-title" data-derived="${fm.title ? '0' : '1'}" data-bm-title="${escHtml(fm.title || '')}">${escHtml(t.title)}${t.tag ? ` <span class="file-title-tag">${escHtml(t.tag)}</span>` : ''}</h1>`;
+    } else if (fm.title) {
       html += `<div class="file-title">${escHtml(fm.title)}</div>`;
     }
     if (fm.date || fm.query_range) {
@@ -6490,6 +6501,8 @@
     // Update bookmark button initial UI state
     updateBookmarkButtonUI(filePath);
     renderReaderFooter(filePath);
+    // 304／快取路徑是先放內文再畫頁頂，這裡補一次；一般路徑之後 postProcess 會再判一次
+    dedupeDocTitle($('markdownBody'));
   }
 
   function fallbackCopy(text) {
@@ -6787,8 +6800,68 @@
     });
   }
 
+  // 經名：frontmatter title 優先；否則從檔名取。檔名「T0235《金剛般若波羅蜜經》」拆成經名＋經號，
+  // 其餘檔名（「長老-八大人覺經」）原樣。
+  function docTitleParts(fmTitle, fileName) {
+    if (fmTitle) return { title: String(fmTitle), tag: '' };
+    const name = String(fileName || '');
+    const m = name.match(/^([A-Za-z]{0,3}\d[\w.-]*)\s*《(.+?)》\s*$/);
+    if (m) return { title: m[2], tag: m[1] };
+    return { title: name, tag: '' };
+  }
+
+  const normTitle = (s) => String(s || '').replace(/[\s《》〈〉「」『』_\-–—·・:：]/g, '');
+
+  // CBETA 檔頭（檔首連續以 // 開頭的版本、版權說明）收進可展開的「經文資訊」，預設收起。
+  // 內容一字不刪；朗讀本來就跳過 // 行（tts-segment.js）。只處理文件最前面那一段。
+  // 文件開頭所在的元素：一般是 #markdownBody；大檔虛擬捲動時是 data-from="0" 的第一個片段。
+  function docStartEl(container) {
+    if (!container) return null;
+    if (container.matches && container.matches('section.chunk')) return container.getAttribute('data-from') === '0' ? container : null;
+    if (container.id !== 'markdownBody') return null;
+    const sec = container.firstElementChild;
+    if (sec && sec.matches('section.chunk')) return sec.getAttribute('data-from') === '0' ? sec : null;
+    return container;
+  }
+
+  function foldCbetaHeader(container) {
+    container = docStartEl(container);
+    if (!container) return;
+    const first = container.firstElementChild;
+    if (!first || first.tagName !== 'P' || first.closest('details')) return;
+    const text = (first.textContent || '').trim();
+    if (!/^\/\//.test(text) || !/【經文資訊】|\/\/-{6,}/.test(text)) return;
+    const det = document.createElement('details');
+    det.className = 'doc-meta';
+    const sum = document.createElement('summary');
+    sum.textContent = '經文資訊';
+    det.appendChild(sum);
+    container.insertBefore(det, first);
+    det.appendChild(first);
+  }
+
+  // 內文開頭的 # 標題和頁頂經名相同（或頁頂經名是由檔名推來的）就只留內文那個，頁頂收起。
+  function dedupeDocTitle(container) {
+    container = docStartEl(container);
+    if (!container) return;
+    const ft = document.querySelector('#contentHeader .file-title');
+    if (!ft || ft.tagName !== 'H1') return;
+    let h1 = null;
+    let n = 0;
+    for (const el of container.children) {
+      if (el.matches('details.doc-meta')) continue;
+      if (/^H[2-6]$/.test(el.tagName) || ++n > 6) break;
+      if (el.tagName === 'H1') { h1 = el; break; }
+    }
+    const derived = ft.getAttribute('data-derived') === '1';
+    const titleText = ft.firstChild ? ft.firstChild.textContent : ft.textContent;
+    ft.hidden = !!h1 && (derived || normTitle(h1.textContent) === normTitle(titleText));
+  }
+
   function postProcessMarkdownDOM(container) {
     if (!container) return;
+    foldCbetaHeader(container);
+    dedupeDocTitle(container);
     markManualDocNav(container);
     renderMath(container);
     renderMermaid(container);
@@ -9167,6 +9240,13 @@
     return isMobileBrowser() || window.innerWidth <= 768;
   }
 
+  /** 平板直放（769–1023 寬、高大於寬）：側欄預設收起 */
+  const TABLET_SIDEBAR_KEY = 'mdWebview-tablet-sidebar';
+  function isTabletPortrait() {
+    const w = window.innerWidth;
+    return w > 768 && w < 1024 && window.innerHeight > w;
+  }
+
   /** 打開側欄（手機為抽屜）並切到指定分頁：files／search／toc… */
   function openSidebarTab(name) {
     const sidebar = $('sidebar');
@@ -10567,17 +10647,34 @@
    * @param {boolean} [saveToLocalStorage=true] - 是否將選擇持久化至 localStorage
    * @param {boolean} [notify=false]            - 是否以 Toast 通知使用者
    */
-  function applyTheme(theme, saveToLocalStorage = true, notify = false) {
+  // 「自動」主題：跟隨系統深淺色。淺色用素紙、深色用夜藍（與開機腳本 lib/static-cache.js、
+  // 法律頁 lib/accounts.js 同一組）。存的是偏好 'auto'，畫面上的 data-theme 一律是實際主題。
+  const AUTO_THEME_LIGHT = 'paper';
+  const AUTO_THEME_DARK = 'obsidian-dark';
+  const darkSchemeMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function resolveTheme(pref) {
+    if (pref !== 'auto') return pref;
+    return darkSchemeMq && darkSchemeMq.matches ? AUTO_THEME_DARK : AUTO_THEME_LIGHT;
+  }
+  if (darkSchemeMq) {
+    const onSchemeChange = () => { if (state.themePref === 'auto') applyTheme('auto', false); };
+    if (darkSchemeMq.addEventListener) darkSchemeMq.addEventListener('change', onSchemeChange);
+    else if (darkSchemeMq.addListener) darkSchemeMq.addListener(onSchemeChange);
+  }
+
+  function applyTheme(themePref, saveToLocalStorage = true, notify = false) {
+    const theme = resolveTheme(themePref);
     document.documentElement.setAttribute('data-theme', theme);
     const select = $('themeSelect');
-    if (select) select.value = theme;
+    if (select) select.value = themePref;
     const settingSelect = $('settingThemeSelect');
-    if (settingSelect) settingSelect.value = theme;
-    updateUserMenuTheme(theme);
+    if (settingSelect) settingSelect.value = themePref;
+    updateUserMenuTheme(themePref);
 
     if (saveToLocalStorage) {
-      storage.set(STORAGE_KEYS.THEME, theme);
+      storage.set(STORAGE_KEYS.THEME, themePref);
     }
+    state.themePref = themePref;
     state.currentTheme = theme;
 
     // Dynamically update <meta name="theme-color"> so iOS Safari / PWA status bar matches the active theme
@@ -10610,8 +10707,8 @@
     }
 
     if (notify) {
-      const themeMap = { 'obsidian-dark': '🌌 夜藍 Night', 'obsidian-light': '🌫️ 霧灰 Mist', 'paper': '📜 素紙 Paper', 'moon': '🌕 月白 Moon', 'bamboo': '🎋 竹青 Bamboo', 'solarized': '🌿 苔夜 Moss', 'zen': '🍵 禪風 Zen', 'gruvbox': '🍂 Gruvbox' };
-      showToast(`🎨 已切換閱讀主題為「${themeMap[theme] || theme}」`, 'info');
+      const themeMap = { 'auto': '自動（跟隨系統）', 'obsidian-dark': '🌌 夜藍 Night', 'obsidian-light': '🌫️ 霧灰 Mist', 'paper': '📜 素紙 Paper', 'moon': '🌕 月白 Moon', 'bamboo': '🎋 竹青 Bamboo', 'solarized': '🌿 苔夜 Moss', 'zen': '🍵 禪風 Zen', 'gruvbox': '🍂 Gruvbox' };
+      showToast(`🎨 已切換閱讀主題為「${themeMap[themePref] || themePref}」`, 'info');
     }
   }
 
@@ -12089,7 +12186,7 @@
     if (!(state.bookmarks || []).some(b => b.filePath === fp)) {
       const titleEl = document.querySelector('#contentHeader .file-title');
       state.bookmarks = state.bookmarks || [];
-      state.bookmarks.unshift(makeBookmarkEntry(fp, titleEl ? titleEl.textContent : ''));
+      state.bookmarks.unshift(makeBookmarkEntry(fp, titleEl ? (titleEl.dataset.bmTitle ?? titleEl.textContent) : ''));
       persistLibrary('b');
       updateBookmarkButtonUI(fp);
       addedBookmark = true;
@@ -16691,7 +16788,7 @@
     if (!fp) return;
     if (act === 'fav') {
       const t = document.querySelector('#contentHeader .file-title, .content-header .file-title');
-      toggleBookmark(fp, (t && t.textContent.trim()) || rfName(fp));
+      toggleBookmark(fp, (t && (t.dataset.bmTitle ?? t.textContent).trim()) || rfName(fp));
       return;
     }
     const content = $('content');
@@ -17254,7 +17351,7 @@
         exportDate: new Date().toISOString(),
         type: 'mdWebview-user-preferences',
         preferences: {
-          theme: state.currentTheme || storage.get(STORAGE_KEYS.THEME) || 'obsidian-dark',
+          theme: state.themePref || state.currentTheme || storage.get(STORAGE_KEYS.THEME) || 'obsidian-dark',
           fontSize: state.fontSize || parseInt(storage.get(STORAGE_KEYS.FONT_SIZE), 10) || 16,
           textAlign: state.textAlign || storage.get(STORAGE_KEYS.TEXT_ALIGN) || 'justify',
           lineHeight: state.lineHeight || storage.get(STORAGE_KEYS.LINE_HEIGHT) || '1.8',
@@ -17948,6 +18045,7 @@
       const willOpen = sidebar.classList.contains('collapsed');
       sidebar.classList.toggle('collapsed');
       state.sidebarCollapsed = sidebar.classList.contains('collapsed');
+      if (isTabletPortrait()) storage.set(TABLET_SIDEBAR_KEY, state.sidebarCollapsed ? 'closed' : 'open');
       // Mutual exclusion on mobile: if opening left sidebar, close right dictionary
       if (willOpen && isNarrow && state.dictSidebarOpen) {
         toggleDictSidebar(false);
@@ -18384,14 +18482,15 @@
     $('pageSearchNext').addEventListener('click', () => navigatePageSearch(1));
     $('pageSearchClose').addEventListener('click', closePageSearch);
 
-    // ── Header Page Search Button ──
-    // 手機（≤768）：標題列放大鏡打開全文搜尋，搜尋框下方「只搜本頁」再切回頁內搜尋；
-    // 桌機側欄的搜尋分頁一直在，放大鏡維持頁內搜尋。Ctrl+F 永遠是頁內搜尋。
+    // ── Header Search Button ──
+    // 標題列放大鏡在所有寬度都是「全文搜尋」（同一顆鈕不因螢幕寬窄換功能）：
+    // 手機打開側欄搜尋抽屜；桌機／iPad 打開側欄搜尋分頁並聚焦搜尋框。
+    // 頁內搜尋：Cmd/Ctrl+F，或搜尋框旁的「只搜本頁」。
     const headerSearchBtn = $('headerPageSearchBtn');
     const syncHeaderSearchLabel = () => {
       if (!headerSearchBtn) return;
-      const label = isNarrowView() ? '全文搜尋' : '頁內搜尋';
-      headerSearchBtn.title = isNarrowView() ? label : `${label} (Cmd+F / Ctrl+F)`;
+      const label = '全文搜尋';
+      headerSearchBtn.title = isNarrowView() ? label : `${label}（本頁搜尋：Cmd+F / Ctrl+F）`;
       headerSearchBtn.setAttribute('aria-label', label);
       const pill = $('headerActiveFile');
       if (pill) syncActivePillRole(pill, !!state.currentFile);
@@ -18407,11 +18506,10 @@
           return;
         }
         const bar = $('pageSearchBar');
-        if (bar && bar.classList.contains('visible')) {
-          closePageSearch();
-        } else {
-          openPageSearch();
-        }
+        if (bar && bar.classList.contains('visible')) closePageSearch();
+        openSidebarTab('search');
+        const input = $('globalSearchInput');
+        if (input) { input.focus({ preventScroll: true }); input.select(); }
       });
     }
 
@@ -18800,7 +18898,7 @@
           const currentFile = state.currentFile;
           if (currentFile) {
             const titleEl = contentHeader.querySelector('.file-title');
-            const title = titleEl ? titleEl.textContent : '';
+            const title = titleEl ? (titleEl.dataset.bmTitle ?? titleEl.textContent) : '';
             const was = bkmBtn.classList.contains('bookmarked');
             toggleBookmark(currentFile, title);
             // 剛加入書籤：圖示彈一下（減少動態時 CSS 不播）
@@ -18945,6 +19043,11 @@
     setupNotesResizeHandle();
     setupSelectionPopup();
     setupA11yBridges();
+    setupDocHeadWatch();
+    setupSettingsSheetSwipe();
+    setupMobileTabBar();
+    setupEmojiIconSwap();
+    setupShortcutsHelp();
     setupA11yTrees();
     setupA11yTabs();
     setupTts();
@@ -18970,9 +19073,18 @@
     });
 
     // ── Setting Menu Controls ──
-    const settingThemeSel = $('settingThemeSelect');
-    if (settingThemeSel) {
-      settingThemeSel.addEventListener('change', (e) => chooseTheme(e.target.value));
+    // 偏好設定的主題：和使用者選單同一組色點（複製同一份按鈕，兩處長相、選項一致）
+    const settingThemeGroup = $('settingThemeGroup');
+    const menuThemeGroup = $('userMenuThemeGroup');
+    if (settingThemeGroup && menuThemeGroup && !settingThemeGroup.children.length) {
+      settingThemeGroup.innerHTML = menuThemeGroup.innerHTML;
+      $$('.user-menu-theme', settingThemeGroup).forEach(b => {
+        b.addEventListener('click', () => {
+          const theme = b.getAttribute('data-value');
+          if (theme && theme !== state.themePref) chooseTheme(theme);
+        });
+      });
+      updateUserMenuTheme(state.themePref || state.currentTheme);
     }
 
     const textAlignGroup = $('settingTextAlignGroup');
@@ -20933,7 +21045,7 @@
   }
 
   function updateUserMenuTheme(theme) {
-    $$('#userMenuThemeGroup .user-menu-theme').forEach(b => {
+    $$('#userMenuThemeGroup .user-menu-theme, #settingThemeGroup .user-menu-theme').forEach(b => {
       const on = b.getAttribute('data-value') === theme;
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -20955,7 +21067,7 @@
     dismissDisplayScriptNotice();
     updateUserMenu();
     updateUserMenuScript();
-    updateUserMenuTheme(state.currentTheme || document.documentElement.getAttribute('data-theme'));
+    updateUserMenuTheme(state.themePref || state.currentTheme || document.documentElement.getAttribute('data-theme'));
     cancelLeave(panel);
     panel.hidden = false;
     $('userMenuBtn').setAttribute('aria-expanded', 'true');
@@ -21031,7 +21143,7 @@
     $$('#userMenuThemeGroup .user-menu-theme').forEach(b => {
       b.addEventListener('click', () => {
         const theme = b.getAttribute('data-value');
-        if (theme && theme !== state.currentTheme) chooseTheme(theme);
+        if (theme && theme !== state.themePref) chooseTheme(theme);
       });
     });
 
@@ -21051,7 +21163,7 @@
 
     updateUserMenu();
     updateUserMenuScript();
-    updateUserMenuTheme(state.currentTheme || document.documentElement.getAttribute('data-theme'));
+    updateUserMenuTheme(state.themePref || state.currentTheme || document.documentElement.getAttribute('data-theme'));
   }
 
   // ── 書籤與歷程：右側抽屜 ──
@@ -22313,6 +22425,272 @@
    *      關閉後焦點回到打開它的按鈕。已自行管理焦點的（書籤抽屜、誦經模式）不在名單內；
    *      打開時焦點若已在視窗裡（該視窗自己聚焦了某欄位）就不搶。
    */
+  // 手機：頁頂（麵包屑＋經名）還在畫面上時，標題列的經名膠囊先藏起來，捲過頁頂才出現，
+  // 避免一屏同時出現兩三次經名。只在有打開經文時作用（首頁、資料夾總覽等不受影響）。
+  // ── 介面圖示：一套 1.7px 線條 SVG，顏色跟著 currentColor（取代介面上的 emoji 圖示）──
+  // emoji 在 Windows／Android／iPhone 長得不同、也不隨主題變色。這裡把「圖示位置」上的 emoji
+  // 換成同一套線條圖示；訊息文字（toast 等）裡的 emoji 不動。蓮花是品牌標誌，保留。
+  const UI_ICON_PATHS = {
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>',
+    type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+    layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 16h18"/>',
+    bug: '<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 7V5M9 5l1 2M15 5l-1 2M4 11h4M16 11h4M4 17l4-2M20 17l-4-2"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+    database: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>',
+    book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/>',
+    list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+    speaker: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3M14 8l2 2"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    rocket: '<path d="M12 15l-3-3a13 13 0 0 1 9-9c0 4-1.5 7-6 9z"/><path d="M9 12H5l2-4h4M12 15v4l4-2v-4"/><path d="M6 16c-1.5 1-2 3-2 4 1 0 3-.5 4-2"/>',
+    alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5v.01"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
+    tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+    pin: '<path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/>',
+    trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    pages: '<path d="M8 3h9a2 2 0 0 1 2 2v13"/><rect x="4" y="6" width="12" height="15" rx="2"/>',
+    megaphone: '<path d="M3 10v4h3l7 4V6L6 10z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+    map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3 3 3 0 0 1-3-3"/>',
+    ticket: '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/>',
+    send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+    flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7 15h10"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+    books: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16 5l3.5-1 3 15.5-3.5 1z"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    upload: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    flame: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>',
+    sunrise: '<path d="M3 18h18M6 14a6 6 0 0 1 12 0M12 3v4M5 8l1.5 1.5M19 8l-1.5 1.5"/>',
+    flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  };
+  const EMOJI_TO_ICON = {
+    '⚙️': 'gear', '⚙': 'gear', '✉️': 'mail', '🌐': 'globe', '🎧': 'headphones', '🎨': 'type', '🏠': 'home', '🏡': 'layout',
+    '🐞': 'bug', '👤': 'user', '👥': 'users', '💾': 'database', '📄': 'file', '📊': 'chart', '📖': 'book', '📜': 'list',
+    '📝': 'edit', '📬': 'inbox', '📲': 'phone', '🔊': 'speaker', '🔍': 'search', '🔎': 'search', '🔐': 'lock', '🔑': 'key',
+    '🖥️': 'monitor', '🖥': 'monitor', '🚀': 'rocket', '🚨': 'alert', '🛡️': 'shield', '📂': 'folder', '📁': 'folder',
+    '🏷️': 'tag', '📌': 'pin', '📈': 'trend', '🚫': 'ban', '🧾': 'receipt', '🗄️': 'server', '👀': 'eye', '👁️': 'eye',
+    '📑': 'pages', '📢': 'megaphone', '📱': 'phone', '🗺️': 'map', '⚡': 'zap', '🧠': 'brain', '🎟️': 'ticket', '🤖': 'bot',
+    '📨': 'send', '🧪': 'flask', '🎙️': 'mic', '📏': 'ruler', '📚': 'books', '🖼️': 'image', '📤': 'upload', '🔗': 'link',
+    '⚠️': 'alert', '🔥': 'flame', '🌅': 'sunrise', '🚩': 'flag', '🧭': 'compass',
+  };
+  function uiIconSvg(name, size = 18) {
+    const d = UI_ICON_PATHS[name];
+    if (!d) return '';
+    return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+  }
+  const ICON_SLOT_SEL = '.admin-nav-icon, .config-card-icon, .analytics-card-icon, .card-icon, .suggest-section-icon, .panel-placeholder-icon, .status-icon, .install-card-icon, .modal-icon, .active-file-icon, .placeholder-icon, .search-result-file-icon, .admin-side-brand > span[aria-hidden], .admin-search-btn > span[aria-hidden]';
+  function swapEmojiIcons(root) {
+    if (!root || !root.querySelectorAll) return;
+    const slots = root.matches && root.matches(ICON_SLOT_SEL) ? [root] : [];
+    root.querySelectorAll(ICON_SLOT_SEL).forEach(el => slots.push(el));
+    for (const el of slots) {
+      if (el.firstElementChild) continue;
+      const name = EMOJI_TO_ICON[(el.textContent || '').trim()];
+      if (!name) continue;
+      const big = el.classList.contains('modal-icon') ? 22 : (el.classList.contains('placeholder-icon') || el.classList.contains('panel-placeholder-icon')) ? 28 : 18;
+      el.innerHTML = uiIconSvg(name, big);
+      el.classList.add('has-ui-icon');
+    }
+  }
+  function setupEmojiIconSwap() {
+    swapEmojiIcons(document.body);
+    // 經名膠囊、側欄（搜尋提示、結果）、後台會重畫：只看這幾區新加進來的節點
+    const mo = new MutationObserver((recs) => {
+      for (const r of recs) r.addedNodes.forEach(n => { if (n.nodeType === 1) swapEmojiIcons(n); });
+    });
+    ['headerActiveFile', 'sidebar', 'adminShell'].forEach(id => { const el = $(id); if (el) mo.observe(el, { childList: true, subtree: true }); });
+  }
+
+  // 鍵盤快捷鍵一覽：按 ?（不在輸入框時）或從選單打開。內容依目前的實際按鍵整理。
+  const SHORTCUT_GROUPS = [
+    ['閱讀', [
+      ['/', '首頁：跳到搜尋框'],
+      ['Ctrl/⌘ F', '在本頁搜尋'],
+      ['Ctrl/⌘ +／−', '放大／縮小字級'],
+      ['Alt N', '打開側欄（本篇筆記・書籤・歷程）'],
+      ['Alt Z', '專注模式（Esc 離開）'],
+      ['Alt M', '選取文字後，進入選取工具列'],
+      ['Esc', '關閉面板、選單或搜尋列'],
+    ]],
+    ['朗讀', [
+      ['Alt R', '開始／暫停朗讀'],
+      ['Alt ← →', '上一句／下一句'],
+      ['Alt ↑ ↓', '語速快一點／慢一點'],
+    ]],
+    ['心智圖', [
+      ['[ ]', '上一節／下一節'],
+      ['＋ −', '放大／縮小'],
+    ]],
+    ['後台', [
+      ['Ctrl/⌘ K', '搜尋設定、使用者'],
+      ['Ctrl/⌘ S', '儲存目前頁面的設定'],
+    ]],
+  ];
+  let shortcutsEl = null;
+  let shortcutsReturn = null;
+  function openShortcutsHelp() {
+    if (!shortcutsEl) {
+      const isApple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+      const k = (t) => (isApple ? t.replace(/Ctrl\/⌘/g, '⌘').replace(/Alt /g, '⌥ ') : t.replace(/Ctrl\/⌘/g, 'Ctrl'));
+      shortcutsEl = document.createElement('div');
+      shortcutsEl.className = 'modal-overlay shortcuts-overlay';
+      shortcutsEl.setAttribute('role', 'dialog');
+      shortcutsEl.setAttribute('aria-modal', 'true');
+      shortcutsEl.setAttribute('aria-labelledby', 'shortcutsTitle');
+      shortcutsEl.innerHTML = `<div class="modal-card shortcuts-card">
+        <div class="modal-header"><h2 id="shortcutsTitle">鍵盤快捷鍵</h2>
+          <button type="button" class="modal-close-btn" data-sc-close aria-label="關閉快捷鍵一覽" title="關閉（Esc）"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3.72 3.72a.75.75 0 011.06 0L8 6.94l3.22-3.22a.75.75 0 111.06 1.06L9.06 8l3.22 3.22a.75.75 0 11-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 01-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 010-1.06z"/></svg></button>
+        </div>
+        <div class="shortcuts-body">${SHORTCUT_GROUPS.map(([g, rows]) => `<section><h3>${escHtml(g)}</h3><dl>${rows.map(([key, what]) => `<dt><kbd>${escHtml(k(key))}</kbd></dt><dd>${escHtml(what)}</dd>`).join('')}</dl></section>`).join('')}</div>
+      </div>`;
+      document.body.appendChild(shortcutsEl);
+      shortcutsEl.addEventListener('click', (e) => { if (e.target === shortcutsEl || e.target.closest('[data-sc-close]')) closeShortcutsHelp(); });
+      shortcutsEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeShortcutsHelp(); }
+        else if (e.key === 'Tab') { e.preventDefault(); shortcutsEl.querySelector('[data-sc-close]').focus(); }
+      });
+    }
+    shortcutsReturn = document.activeElement;
+    shortcutsEl.style.display = 'flex';
+    shortcutsEl.querySelector('[data-sc-close]').focus({ preventScroll: true });
+  }
+  function closeShortcutsHelp() {
+    if (!shortcutsEl) return;
+    shortcutsEl.style.display = 'none';
+    if (shortcutsReturn && shortcutsReturn.focus) shortcutsReturn.focus({ preventScroll: true });
+  }
+  function setupShortcutsHelp() {
+    const btn = $('userMenuShortcutsBtn');
+    if (btn) btn.addEventListener('click', userMenuAction(() => openShortcutsHelp()));
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      openShortcutsHelp();
+    });
+  }
+
+  // 手機底部分頁列：經藏／搜尋／聽經／我的。
+  // 顯示規則：≤768；不在朗讀中、鍵盤沒開；閱讀區往下捲收起、往上捲或接近頂端出現。
+  function setupMobileTabBar() {
+    const bar = $('mobileTabBar');
+    const content = $('content');
+    if (!bar || !content) return;
+    bar.hidden = false;
+    const mq = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
+    let shown = true;
+    let lastY = content.scrollTop;
+    const sync = () => {
+      const narrow = mq ? mq.matches : window.innerWidth <= 768;
+      const blocked = document.body.classList.contains('tts-active') || document.documentElement.classList.contains('kb-open');
+      document.body.classList.toggle('tabbar-on', narrow && !blocked && shown);
+      syncActive();
+    };
+    const syncActive = () => {
+      const sidebar = $('sidebar');
+      const drawerOpen = sidebar && !sidebar.classList.contains('collapsed');
+      const lib = $('libraryDrawer');
+      let cur = '';
+      if (drawerOpen && state.sidebarTab === 'search') cur = 'search';
+      else if (drawerOpen) cur = 'files';
+      else if (lib && !lib.hidden && lib.classList.contains('open')) cur = 'library';
+      else if (document.body.classList.contains('listen-open')) cur = 'listen';
+      else if (document.body.classList.contains('srp-open') || ($('searchView') && !$('searchView').hidden)) cur = 'search';
+      bar.querySelectorAll('.mobile-tab').forEach(b => {
+        if (b.getAttribute('data-mtab') === cur) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+    };
+    content.addEventListener('scroll', () => {
+      const y = content.scrollTop;
+      const dy = y - lastY;
+      if (y < 60) shown = true;
+      else if (dy > 8) shown = false;
+      else if (dy < -8) shown = true;
+      if (Math.abs(dy) > 8 || y < 60) lastY = y;
+      sync();
+    }, { passive: true });
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('.mobile-tab');
+      if (!b) return;
+      const tab = b.getAttribute('data-mtab');
+      const active = b.getAttribute('aria-current') === 'page';
+      if (active && (tab === 'files' || tab === 'search')) { closeMobileSidebars(); setTimeout(sync, 0); return; }
+      if (tab === 'files') openSidebarTab('files');
+      else if (tab === 'search') openSidebarTab('search');
+      else if (tab === 'listen') { closeMobileSidebars(); openListenView(); }
+      else if (tab === 'library') { closeMobileSidebars(); openLibrary(); }
+      setTimeout(sync, 50);
+    });
+    // 其他地方開關抽屜、朗讀、鍵盤、換頁時跟著更新
+    const mo = new MutationObserver(() => sync());
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const sb = $('sidebar');
+    if (sb) mo.observe(sb, { attributes: true, attributeFilter: ['class'] });
+    const lib = $('libraryDrawer');
+    if (lib) mo.observe(lib, { attributes: true, attributeFilter: ['class', 'hidden'] });
+    if (mq && mq.addEventListener) mq.addEventListener('change', sync);
+    sync();
+  }
+
+  // 手機偏好設定底部面板：點拉把或從拉把／標題列往下滑就收起
+  function setupSettingsSheetSwipe() {
+    const grab = $('userSettingsGrabber');
+    const card = grab && grab.closest('.user-settings-card');
+    if (!grab || !card) return;
+    grab.addEventListener('click', () => closeUserSettingsModal());
+    let startY = null;
+    const onStart = (e) => { if (e.touches && e.touches.length === 1) startY = e.touches[0].clientY; };
+    const onEnd = (e) => {
+      if (startY === null) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      const dy = t ? t.clientY - startY : 0;
+      startY = null;
+      if (dy > 60) closeUserSettingsModal();
+    };
+    [grab, card.querySelector('.modal-header')].forEach(el => {
+      if (!el) return;
+      el.addEventListener('touchstart', onStart, { passive: true });
+      el.addEventListener('touchend', onEnd, { passive: true });
+    });
+  }
+
+  function setupDocHeadWatch() {
+    const head = $('contentHeader');
+    const root = $('content');
+    if (!head || !root || typeof IntersectionObserver !== 'function') return;
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1];
+      const on = !!(e && e.isIntersecting && state.currentFile && head.offsetHeight > 0 && head.querySelector('.file-path-row.is-doc'));
+      document.body.classList.toggle('doc-head-onscreen', on);
+    }, { root, threshold: 0 });
+    io.observe(head);
+  }
+
   function setupA11yBridges() {
     const sidebar = $('sidebar');
     const toggle = $('sidebarToggle');
