@@ -801,11 +801,6 @@ body,
   border-bottom: 2px solid transparent;
 }
 
-.sidebar-tab:hover {
-  color: var(--text-secondary);
-  background: var(--hover-bg);
-}
-
 .sidebar-tab.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
@@ -2470,8 +2465,7 @@ body.panel-resizing * {
   cursor: pointer;
 }
 
-.home-search-opt.active,
-.home-search-opt:hover {
+.home-search-opt.active {
   background: var(--hover-bg);
 }
 
@@ -7098,11 +7092,6 @@ mark.search-keyword-highlight {
   transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
-.settings-tab-btn:hover {
-  background: var(--hover-bg);
-  color: var(--text-primary);
-}
-
 .settings-tab-btn.active {
   background: var(--bg-tertiary);
   color: var(--accent);
@@ -7198,10 +7187,6 @@ mark.search-keyword-highlight {
   cursor: pointer;
   transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std), box-shadow 0.15s var(--ease-std), opacity 0.15s var(--ease-std), transform 0.15s var(--ease-std);
   white-space: nowrap;
-}
-
-.segment-btn:hover {
-  color: var(--text-primary);
 }
 
 .segment-btn.active {
@@ -9268,10 +9253,6 @@ html:not([data-deploy-target="single-user"]):not([data-deploy-target="win-app"])
   transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std), opacity 0.2s var(--ease-std), transform 0.2s var(--ease-std);
 }
 
-.analytics-range-btn:hover {
-  color: var(--text-primary);
-}
-
 .analytics-range-btn.active {
   background: var(--accent);
   color: var(--bg-primary);
@@ -10167,10 +10148,6 @@ details.callout[open] > summary .callout-fold-icon {
   cursor: pointer;
   position: relative;
   transition: background-color 0.2s var(--ease-std), color 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std);
-}
-
-.dict-tab:hover {
-  color: var(--text-primary);
 }
 
 .dict-tab.active {
@@ -12045,10 +12022,6 @@ html[data-display-script="hans"] {
 }
 .user-menu-seg-btn + .user-menu-seg-btn {
   border-left: 1px solid var(--border);
-}
-.user-menu-seg-btn:hover {
-  background: var(--hover-bg);
-  color: var(--text-primary);
 }
 .user-menu-seg-btn.active {
   background: var(--accent);
@@ -16387,7 +16360,6 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .srp-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
 .srp-seg button { min-height: 34px; padding: 0 12px; font-size: 14px; color: var(--text-secondary); background: transparent; border: 0; cursor: pointer; font-family: inherit; white-space: nowrap; }
 .srp-seg button + button { border-left: 1px solid var(--border); }
-.srp-seg button:hover { background: var(--hover-bg); color: var(--text-primary); }
 .srp-seg button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); font-weight: 600; }
 .srp-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .srp-allbtn { padding: 0; width: 36px; justify-content: center; }
@@ -17492,3 +17464,26 @@ body.tts-enabled .tts-offline-tab { display: inline-flex; }
 }
 /* 鍵盤聚焦的總覽鈕：以前和滑過一樣整顆反白，改成同一套淡底＋外框 */
 .tree-overview-btn:focus-visible { background-color: var(--btn-hover-bg); color: var(--btn-hover-text); }
+
+/* §39b 分頁標籤與分段切換（2026-12-07）：同一套 B+ 顏色，但不加外框與光暈，
+   只給強調色淡底與較亮（暗色主題）／較深（亮色主題）的字；目前所在的分頁維持原本的底線或實心樣式。
+   涵蓋左側欄（檔案／搜尋／大綱／科判）、右側欄（本篇筆記／書籤／歷程／離線）、書籤抽屜、辭典、偏好設定、
+   後台活躍統計與公告編輯、分段切換鈕、首頁搜尋範圍、搜尋結果頁的分段。 */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.sidebar-tab, .library-tab, .settings-tab-btn, .dict-tab, .ann-admin-tab, .admin-active-tab,
+      .segment-btn, .analytics-range-btn, .user-menu-seg-btn, .home-search-opt, .srp-seg button) {
+    transition-property: background-color, border-color, color, box-shadow;
+    transition-duration: var(--btn-hover-dur);
+    transition-timing-function: var(--ease-std);
+  }
+}
+@media (hover: hover) {
+  :is(.sidebar-tab, .library-tab, .settings-tab-btn, .dict-tab, .ann-admin-tab, .admin-active-tab,
+      .segment-btn, .analytics-range-btn, .user-menu-seg-btn, .home-search-opt, .srp-seg button
+  ):hover:not(:disabled, [disabled], .active, [aria-selected="true"], [aria-pressed="true"]) {
+    background-color: var(--btn-hover-bg);
+    color: var(--btn-hover-text);
+  }
+  /* 底線式分頁：淡底只圓上兩角，貼齊底線 */
+  :is(.sidebar-tab, .library-tab):hover:not(.active, [aria-selected="true"]) { border-radius: 6px 6px 0 0; }
+}
