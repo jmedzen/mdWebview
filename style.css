@@ -4993,6 +4993,28 @@ body.tts-active .reader-footer { padding-bottom: calc(var(--tts-bar-h) + 24px); 
   background-color: var(--table-header-bg);
 }
 
+/* 表格欄寬平衡（app.js balanceTableColumns）：短欄給固定寬度＝最長字數，
+   但不超過上限；長欄拿剩下的寬度。避免短欄被長文欄擠成一字一行。
+   數字、英文不在字中間斷開（例：「01」不會拆成兩行）。 */
+.markdown-body th,
+.markdown-body td {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.markdown-body th.col-fit {
+  /* 全站 border-box：寬度要把左右 padding（12px×2）算進去 */
+  width: calc(min(var(--col-em, 4) * 1em, 8em) + 24px);
+}
+@media (max-width: 600px) {
+  .markdown-body th,
+  .markdown-body td {
+    padding: 6px 7px;
+  }
+  .markdown-body th.col-fit {
+    width: calc(min(var(--col-em, 4) * 1em, 3em) + 14px);
+  }
+}
+
 .markdown-body tbody tr:nth-child(even) {
   background: var(--table-stripe);
 }
