@@ -11,16 +11,16 @@
    §5  File Tree                 buildTree, renderTree, sortTree
    §6  Markdown Viewer           openFile, virtualized rendering, footnotes
    §6.5 Media Lightbox           → media-lightbox.js（獨立檔案；這裡只留轉接）
-   §7  Wikilink Resolver         wikilinkIndex, resolveWikilink
+   §7  Wikilink Resolver         → wikilinks.js
    §8  Table of Contents         buildToc, renderToc, scrollSpy
    §9  Global Search             doSearch, renderSearchResults
    §10 Dictionary Sidebar        dictPanel, prefix/fulltext lookup
-   §11 In-Page Search (Ctrl+F)   pageSearch, highlightMatches
+   §11 In-Page Search (Ctrl+F)   → page-search.js
    §12 Theme                     applyTheme, persistTheme
    §13 Font Size                 changeFontSize, persistFontSize
    §14 Text/Layout Preferences   textAlign, lineHeight, maxWidth, readProgress
    §15 Recent Files              recentFiles (localStorage, max 20)
-   §16 Toast Notifications       showToast
+   §16 Toast Notifications       → toast.js
    §16.5 PWA Install Prompt      install card, iOS guide modal, settings entry
    §17 Bookmarks                 bookmarks (localStorage)
    §17f Reader Footer            卷終頁尾：接著讀下一篇、上一篇、本部目錄、聽、筆記、分享
@@ -42,6 +42,10 @@
    §23 Boot Entry                DOMContentLoaded → init()
 
    ── 拆出去的獨立檔案（index.html 在 app.js 之前載入）──────────────
+   toast.js            通知訊息（原 §16）
+   wikilinks.js        維基連結 [[ ]]（原 §7）
+   update-watcher.js   新版本偵測（原 §16.4）
+   page-search.js      頁內搜尋 Ctrl+F（原 §11）
    media-lightbox.js   圖片燈箱（原 §6.5）
    admin-errors.js     後台「近期錯誤」頁（app.js 用 adminErrors() 建立）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
@@ -989,256 +993,21 @@
   }
 
   // ═══════════════════════════════════════════════════════════
-  // §16.4 新版本偵測：長時間開著的分頁也要拿到新程式
+  // §16.4 新版本偵測 → 已搬到 update-watcher.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-  //
-  // 新頁面載入時，瀏覽器會重新向伺服器要 index.html，並依其中帶內容指紋的
-  // ?v= 抓新的 JS／CSS（見 lib/asset-version.js），所以「重新整理」一定拿到新版。
-  // 問題在「沒有重新整理」的人：手機 PWA、整天不關的閱讀分頁、從背景切回來的 App。
-  // 他們手上的 app.js 是幾小時甚至幾天前的，新功能與修正對他們不存在。
-  //
-  // 作法：頁面載入當下的資源指紋由伺服器寫進 __APP_CONFIG__.assetVersion；
-  // 分頁回到前景、網路恢復、從 bfcache 還原、以及每隔一陣子，就問 /api/version，
-  // 指紋不同就顯示常駐橫幅，由使用者決定何時重新載入。不自動重新整理——
-  // 讀到一半的經文被突然刷新，比用舊版更糟。
-
-  /** 兩次檢查之間至少相隔多久（切換分頁很頻繁，不能每次都打 API）。 */
-  const UPDATE_CHECK_MIN_GAP_MS = 60 * 1000;
-  /** 回到前景時，若在背景待過這麼久，視為「重新打開 App」：有新版就直接重新載入（閒置時）。 */
-  const UPDATE_AUTO_RELOAD_AFTER_HIDDEN_MS = 30 * 1000;
-  /** 剛開啟的這段時間內發現新版，也直接重新載入（使用者還沒開始讀）。 */
-  const UPDATE_AUTO_RELOAD_FRESH_MS = 8 * 1000;
-
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  /** Service Worker 註冊物件（註冊成功時設定）；update-watcher.js 透過 getSwRegistration() 讀。 */
   let _swRegistration = null;
-  let _swUpdateLastAt = 0;
-  let _hiddenAt = 0;
-  let _resumedAt = Date.now();
-  /** 發現新版但使用者正忙（朗讀中、正在輸入）：記下那一版，等 App 下次退到背景時再重新載入。 */
-  let _reloadWhenHidden = false;
-  let _reloading = false;
-
-  /**
-   * 請「已裝好、在等待」的新版 Service Worker 接手。等頁面載入完成、主執行緒閒下來才送，
-   * 不在頁面載入中途換手（會卡住，見 sw.js install 的說明）。
-   */
-  function activateWaitingWorker(reg) {
-    const send = () => {
-      const w = reg && reg.waiting;
-      if (!w) return;
-      try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
-    };
-    const idle = () => {
-      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(send, { timeout: 3000 });
-      else setTimeout(send, 500);
-    };
-    if (document.readyState === 'complete') setTimeout(idle, 300);
-    else window.addEventListener('load', () => setTimeout(idle, 300), { once: true });
+  function getSwRegistration() { return _swRegistration; }
+  let _updateWatcher = null;
+  function updateWatcher() {
+    if (!_updateWatcher) _updateWatcher = window.MdwUpdateWatcher.create({ getSwRegistration, layoutToastStack, state, topVisibleLine, ttsRt });
+    return _updateWatcher;
   }
+  function activateWaitingWorker(...args) { return updateWatcher().activateWaitingWorker(...args); }
+  function checkForNewVersion(...args) { return updateWatcher().checkForNewVersion(...args); }
+  function initUpdateWatcher(...args) { return updateWatcher().initUpdateWatcher(...args); }
 
-  /** 叫瀏覽器去伺服器看 sw.js 有沒有變（iOS PWA 回到前景時不會自己檢查）。 */
-  function checkServiceWorkerUpdate(force = false) {
-    const reg = _swRegistration;
-    if (!reg || typeof reg.update !== 'function') return;
-    const now = Date.now();
-    if (!force && now - _swUpdateLastAt < UPDATE_CHECK_MIN_GAP_MS) return;
-    _swUpdateLastAt = now;
-    try { const p = reg.update(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
-  }
-
-  /**
-   * 現在重新載入會不會打斷使用者：朗讀中（含背景播放）、正在輸入（搜尋框、筆記）、正在選字。
-   * 讀經本身不算——重新載入會回到同一篇同一行（見 reloadForNewVersion）。
-   */
-  function updateReloadWouldInterrupt() {
-    try { if (typeof ttsRt !== 'undefined' && ttsRt && ttsRt.active && !ttsRt.ended) return true; } catch (_) {}
-    const el = document.activeElement;
-    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''))) return true;
-    try {
-      const sel = window.getSelection && window.getSelection();
-      if (sel && !sel.isCollapsed && String(sel).trim()) return true;
-    } catch (_) {}
-    return false;
-  }
-  /** 分頁一直停在前景時的輪詢間隔。 */
-  const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
-
-  let _updateLastCheckAt = 0;
-  let _updateBanner = null;
-  /** 使用者按「稍後」時記下的伺服器指紋；同一版不再煩他，更新一版才再提示。 */
-  let _updateDismissedFor = null;
-
-  /** 此頁面載入時伺服器給的資源指紋（舊伺服器沒有則為空字串，整個功能停用）。 */
-  function loadedAssetVersion() {
-    const cfg = window.__APP_CONFIG__ || {};
-    return cfg.assetVersion ? String(cfg.assetVersion) : '';
-  }
-
-  /** 重新載入後要回到的網址：正在讀的經文帶上目前畫面最上面那一行，回來時停在同一處。 */
-  function reloadTargetUrl() {
-    try {
-      const u = new URL(window.location.href);
-      const file = u.searchParams.get('file');
-      const content = $('content');
-      if (file && content && state.currentFile && typeof topVisibleLine === 'function') {
-        const line = topVisibleLine(content);
-        if (line && line > 1) u.searchParams.set('line', String(line));
-      }
-      return u.toString();
-    } catch (_) {
-      return window.location.href;
-    }
-  }
-
-  async function reloadForNewVersion() {
-    if (_reloading) return;
-    _reloading = true;
-    // 導覽請求由 sw.js 走 network-first、index.html 為 no-cache，
-    // 重新載入會拿到新的 HTML 與新的 ?v= 資源網址。
-    // 若新版 SW 已裝好在等待，先請它接手（最多等 2 秒），離線時才會用到新版的快取。
-    try {
-      const reg = _swRegistration;
-      if (reg && reg.waiting && navigator.serviceWorker && navigator.serviceWorker.controller) {
-        await new Promise(resolve => {
-          const t = setTimeout(resolve, 2000);
-          navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); resolve(); }, { once: true });
-          try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (_) { clearTimeout(t); resolve(); }
-        });
-      }
-    } catch (_) {}
-    const target = reloadTargetUrl();
-    if (target === window.location.href) window.location.reload();
-    else window.location.replace(target);
-  }
-
-  /**
-   * 發現伺服器上有新版時怎麼做：
-   *   - App 剛從背景回來（或剛打開）、使用者沒在朗讀或輸入 → 直接重新載入，停在同一行；
-   *   - 使用者正在讀、正在朗讀或輸入 → 顯示橫幅讓他決定，並在 App 下次退到背景時自動重新載入。
-   * @param {string} serverVersion
-   * @param {boolean} resumed 這次檢查是不是「回到前景／剛開啟」觸發的
-   */
-  function handleNewVersion(serverVersion, resumed) {
-    // 防重新載入迴圈：同一個新版只自動重新載入一次。若載入後仍不是新版（中間有快取擋著、斷線退回舊殼），
-    // 就改成顯示橫幅，不再自己一直刷新。
-    let tried = '';
-    try { tried = sessionStorage.getItem('mdWebview-auto-reload-for') || ''; } catch (_) {}
-    if (resumed && tried !== serverVersion && !updateReloadWouldInterrupt()) {
-      try { sessionStorage.setItem('mdWebview-auto-reload-for', serverVersion); } catch (_) {}
-      reloadForNewVersion();
-      return;
-    }
-    _reloadWhenHidden = tried !== serverVersion ? serverVersion : false;
-    announceNewVersion(serverVersion);
-  }
-
-  function dismissUpdateBanner() {
-    if (_updateBanner && _updateBanner.parentNode) _updateBanner.parentNode.removeChild(_updateBanner);
-    _updateBanner = null;
-  }
-
-  /**
-   * 顯示「有新版本」橫幅。可重複呼叫：已在畫面上就不會疊第二個。
-   * @param {string} serverVersion 伺服器目前的資源指紋（用來記住使用者按過「稍後」的是哪一版）
-   */
-  function announceNewVersion(serverVersion) {
-    if (_updateBanner) return;
-    if (_updateDismissedFor !== null && _updateDismissedFor === serverVersion) return;
-
-    // 樣式與一般 toast 同一套（§30），放在 toast 堆疊最下面的 #toastActions：
-    // 位置固定、不被短暫的 toast 擠動，也跟著堆疊避開朗讀列、前後科與鍵盤。
-    // 手機上文字一行、按鈕自成一行靠右（44px 觸控高度），不再擠成一字一行。
-    const bar = document.createElement('div');
-    bar.className = 'update-banner';
-    bar.setAttribute('role', 'status');
-
-    const text = document.createElement('span');
-    text.className = 'update-banner-text';
-    text.textContent = '🎉 有新版本，重新載入即可使用最新功能';
-
-    const actions = document.createElement('span');
-    actions.className = 'update-banner-actions';
-
-    const later = document.createElement('button');
-    later.type = 'button';
-    later.className = 'update-banner-btn update-banner-later';
-    later.textContent = '稍後';
-    later.addEventListener('click', () => {
-      _updateDismissedFor = serverVersion;
-      dismissUpdateBanner();
-    });
-
-    const reload = document.createElement('button');
-    reload.type = 'button';
-    reload.className = 'update-banner-btn update-banner-reload';
-    reload.textContent = '重新載入';
-    reload.addEventListener('click', reloadForNewVersion);
-
-    actions.append(later, reload);
-    bar.append(text, actions);
-    const host = (typeof document.getElementById === 'function' && document.getElementById('toastActions')) || document.body;
-    host.appendChild(bar);
-    _updateBanner = bar;
-    if (typeof layoutToastStack === 'function') layoutToastStack();
-  }
-
-  /**
-   * 問伺服器目前的資源指紋，與此頁載入時的比對；不同就顯示橫幅。
-   * 離線、伺服器較舊（沒有 /api/version）或任何錯誤都靜默略過——這只是提示，不能影響閱讀。
-   *
-   * @param {boolean} [force=false] 略過最短間隔（網路剛恢復時）
-   * @returns {Promise<boolean>} 是否發現新版本
-   */
-  async function checkForNewVersion(force = false, resumed = false) {
-    const loaded = loadedAssetVersion();
-    if (!loaded) return false;
-    // 剛開啟的幾秒內（例如新版 SW 剛裝好時觸發的檢查）也算「還沒開始讀」
-    if (Date.now() - _resumedAt < UPDATE_AUTO_RELOAD_FRESH_MS) resumed = true;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-    const now = Date.now();
-    if (!force && now - _updateLastCheckAt < UPDATE_CHECK_MIN_GAP_MS) return false;
-    _updateLastCheckAt = now;
-    try {
-      const res = await fetch('/api/version', { cache: 'no-store', credentials: 'same-origin' });
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (data && typeof data.assetVersion === 'string' && data.assetVersion && data.assetVersion !== loaded) {
-        handleNewVersion(data.assetVersion, resumed);
-        return true;
-      }
-    } catch (_) { /* 離線或暫時性錯誤：下次再問 */ }
-    return false;
-  }
-
-  function initUpdateWatcher() {
-    if (!loadedAssetVersion()) return;
-    // 手機／iPad 的 PWA 很少真的被關掉：按 Home 鍵只是退到背景，再點圖示是「回到前景」，
-    // 不會重新載入頁面，瀏覽器也不會去檢查 sw.js。所以回到前景時自己問：
-    // 在背景待過一陣子（視同重新打開 App）就強制檢查，有新版且沒在朗讀／輸入就直接重新載入。
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        _hiddenAt = Date.now();
-        // 先前發現新版但使用者正忙：趁退到背景時換新，回來就是新版（朗讀中不換，背景播放要繼續）
-        if (_reloadWhenHidden && !updateReloadWouldInterrupt()) {
-          try { sessionStorage.setItem('mdWebview-auto-reload-for', _reloadWhenHidden); } catch (_) {}
-          reloadForNewVersion();
-        }
-        return;
-      }
-      const away = _hiddenAt ? Date.now() - _hiddenAt : 0;
-      const resumed = away >= UPDATE_AUTO_RELOAD_AFTER_HIDDEN_MS;
-      if (resumed) _resumedAt = Date.now();
-      checkServiceWorkerUpdate(resumed);
-      checkForNewVersion(resumed, resumed);
-    });
-    window.addEventListener('online', () => { checkServiceWorkerUpdate(true); checkForNewVersion(true); });
-    // 從上一頁／背景還原（bfcache）時頁面不會重新載入，程式碼還是舊的。
-    window.addEventListener('pageshow', (e) => {
-      if (e && e.persisted) { _resumedAt = Date.now(); checkServiceWorkerUpdate(true); checkForNewVersion(true, true); }
-    });
-    setInterval(() => {
-      if (document.visibilityState === 'visible') { checkServiceWorkerUpdate(false); checkForNewVersion(false); }
-    }, UPDATE_CHECK_INTERVAL_MS);
-  }
 
   // ═══════════════════════════════════════════════════════════
   // §16.5 PWA 安裝引導
@@ -7214,232 +6983,22 @@
   }
 
   // ═══════════════════════════════════════════════════════════
-  // §7 OBSIDIAN WIKILINK SUPPORT
+  // §7 OBSIDIAN WIKILINK SUPPORT → 已搬到 wikilinks.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-
-  /**
-   * Name→path index for resolving wikilinks.
-   * Built once on tree load; O(1) per link resolution.
-   */
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  /** 名稱→路徑索引（樹載入時建一次）與標題文字索引；wikilinks.js 與 app.js 共用。 */
   const wikilinkIndex = new Map();
-
-  function buildWikilinkIndex(treeNodes) {
-    wikilinkIndex.clear();
-    (function walk(nodes) {
-      for (const node of nodes) {
-        if (node.type === 'directory' && node.children) {
-          walk(node.children);
-        } else if (node.type === 'file') {
-          // Bare file name (e.g. "大智度論釋記_卷21")
-          const nameNoExt = node.name.replace(/\.md$/i, '').trim();
-          wikilinkIndex.set(nameNoExt, node.path);
-          wikilinkIndex.set(nameNoExt.toLowerCase(), node.path);
-
-          // Full relative path without .md
-          const pathNoExt = node.path.replace(/\.md$/i, '').trim();
-          wikilinkIndex.set(pathNoExt, node.path);
-          wikilinkIndex.set(pathNoExt.toLowerCase(), node.path);
-
-          // Basename without .md
-          const baseName = node.path.split('/').pop().replace(/\.md$/i, '').trim();
-          wikilinkIndex.set(baseName, node.path);
-          wikilinkIndex.set(baseName.toLowerCase(), node.path);
-        }
-      }
-    })(treeNodes);
-  }
-
-  /**
-   * Convert Obsidian [[wikilinks]] in HTML output to <a> tags.
-   * Fast exit if no [[ found. Skips matches inside <code>...</code> or <pre>...</pre> tags.
-   */
-  function convertWikilinks(html) {
-    if (!html || !html.includes('[[')) return html;
-    return html.replace(/(<code[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>)|(?<!`)\[\[([^\]\n]+?)\]\]/gi, (match, codeBlock, inner) => {
-      if (codeBlock) return codeBlock;
-      if (!inner) return match;
-
-      const pipeIdx = inner.indexOf('|');
-      let target, display;
-      if (pipeIdx !== -1) {
-        target = inner.substring(0, pipeIdx).trim();
-        display = inner.substring(pipeIdx + 1).trim();
-      } else {
-        target = inner.trim();
-        display = target;
-      }
-
-      const hashIdx = target.indexOf('#');
-      let file = target;
-      let anchor = '';
-      if (hashIdx !== -1) {
-        file = target.substring(0, hashIdx).trim();
-        anchor = target.substring(hashIdx).trim();
-        if (pipeIdx === -1 && file === '' && display.startsWith('#')) {
-          display = display.substring(1).trim();
-        }
-      }
-
-      return `<a class="wikilink" data-wikilink-file="${escHtml(file)}" data-wikilink-anchor="${escHtml(anchor)}" href="#" title="${escHtml(target)}">${escHtml(display)}</a>`;
-    });
-  }
-
-  /**
-   * Handle click on a rendered wikilink: resolve file name → tree path, then openFile.
-   */
-  function handleWikilinkClick(linkEl) {
-    let fileName = linkEl.getAttribute('data-wikilink-file') || '';
-    const anchor = linkEl.getAttribute('data-wikilink-anchor') || '';
-
-    fileName = fileName.trim().replace(/\.md$/i, '');
-
-    // Case 1: Pure anchor link within current file (e.g. [[#heading]])
-    if (!fileName && anchor) {
-      scrollToHeadingByText(anchor.substring(1));
-      return;
-    }
-
-    // Case 1b: dict-mode self-reference. Dictionary files link their own entries
-    // as [[佛光辭典#【一切】|【一切】]], so while reading a `dict:` file resolve
-    // those in-place via the virtual entry index instead of the vault tree —
-    // which would resolve to nothing and drop the reader out of dict mode.
-    if (state.currentFile && state.currentFile.startsWith('dict:')) {
-      const currentDictName = state.currentFile.replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
-      if (!fileName || fileName.toLowerCase() === currentDictName.toLowerCase()) {
-        const target = anchor ? anchor.substring(1) : fileName;
-        if (target) scrollToHeadingByText(target);
-        return;
-      }
-    }
-
-    // Resolve file name to tree path
-    const filePath = wikilinkIndex.get(fileName) || wikilinkIndex.get(fileName.toLowerCase());
-
-    // Case 2: Target file is the currently open document — do NOT reload the file!
-    const isSameFile = (filePath && state.currentFile && (filePath === state.currentFile || filePath.endsWith('/' + state.currentFile))) ||
-      (state.currentFile && fileName && fileName.toLowerCase() === state.currentFile.split('/').pop().replace(/\.md$/i, '').toLowerCase());
-
-    if (isSameFile) {
-      if (anchor) {
-        scrollToHeadingByText(anchor.substring(1));
-      }
-      return;
-    }
-
-    if (!filePath) {
-      console.warn(`[Wikilink] Could not resolve "${fileName}" — file not found in tree.`);
-      showToast(`⚠️ 找不到目標檔案「${fileName}」`, 'warning');
-      return;
-    }
-
-    // Case 3: Target is a DIFFERENT file
-    openFile(filePath).then(() => {
-      if (anchor) {
-        setTimeout(() => scrollToHeadingByText(anchor.substring(1)), 150);
-      }
-    });
-  }
-
-  // ── O(1) Heading Text Map for Instant Link Navigation ──
   const headingTextMap = new Map();
-
-  function buildHeadingMap(body) {
-    headingTextMap.clear();
-    if (!body) return;
-    const headings = body.querySelectorAll('h1, h2, h3, h4, h5, h6');
-    for (let i = 0; i < headings.length; i++) {
-      const h = headings[i];
-      if (!h.id) h.id = 'heading-' + i;
-
-      // 以原文建表：wikilink 的錨點文字來自繁體原文，簡體顯示下 DOM 已是簡體
-      const ds = window.mdDisplayScript;
-      let rawText;
-      if (ds && ds.isActive()) {
-        rawText = ds.originalTextContent(h, el => el.classList && el.classList.contains('line-anchor')).trim();
-      } else {
-        const clone = h.cloneNode(true);
-        clone.querySelectorAll('.line-anchor').forEach(el => el.remove());
-        rawText = clone.textContent.trim();
-      }
-      const cleanText = rawText.replace(/^【/, '').replace(/】$/, '').trim();
-
-      if (rawText && !headingTextMap.has(rawText)) {
-        headingTextMap.set(rawText, h);
-      }
-      if (cleanText && !headingTextMap.has(cleanText)) {
-        headingTextMap.set(cleanText, h);
-      }
-      if (h.id && !headingTextMap.has(h.id)) {
-        headingTextMap.set(h.id, h);
-      }
-    }
+  let _wikilinks = null;
+  function wikilinks() {
+    if (!_wikilinks) _wikilinks = window.MdwWikilinks.create({ escHtml, headingTextMap, isVirtualMode, jumpToEntry, openFile, safeScrollToElement, showToast, state, wikilinkIndex });
+    return _wikilinks;
   }
+  function buildWikilinkIndex(...args) { return wikilinks().buildWikilinkIndex(...args); }
+  function convertWikilinks(...args) { return wikilinks().convertWikilinks(...args); }
+  function handleWikilinkClick(...args) { return wikilinks().handleWikilinkClick(...args); }
+  function scrollToHeadingByText(...args) { return wikilinks().scrollToHeadingByText(...args); }
 
-  /**
-   * Scroll to a heading whose ID or text matches the anchor text.
-   * O(1) Instant Map Lookup replacing expensive N-node DOM scans.
-   */
-  function scrollToHeadingByText(text) {
-    if (!text) return;
-    const targetText = decodeURIComponent(text).trim();
-    if (!targetText) return;
-
-    if (isVirtualMode()) {
-      const v = state.virtual;
-      const cleanText = targetText.replace(/^【/, '').replace(/】$/, '').trim();
-      let ei = v.headwordMap.get(targetText);
-      if (ei == null) ei = v.entryMap.get(cleanText);
-      if (ei == null) {
-        for (const [key, idx] of v.entryMap) {
-          if (key.includes(cleanText) || (cleanText.length > 1 && cleanText.includes(key))) {
-            ei = idx; break;
-          }
-        }
-      }
-      if (ei != null) {
-        jumpToEntry(ei);
-      } else {
-        console.warn(`[Wikilink] Heading "${targetText}" not found in virtual index.`);
-        showToast(`⚠️ 找不到章節「${targetText}」`, 'warning');
-      }
-      return;
-    }
-
-    const body = $('markdownBody');
-    if (!body) return;
-
-    // Populate O(1) Map index if empty
-    if (headingTextMap.size === 0) {
-      buildHeadingMap(body);
-    }
-
-    const cleanText = targetText.replace(/^【/, '').replace(/】$/, '').trim();
-
-    // 1. O(1) Instant Map & ID Lookup
-    let targetEl = headingTextMap.get(targetText) ||
-                   headingTextMap.get(cleanText) ||
-                   document.getElementById(targetText) ||
-                   document.getElementById(encodeURIComponent(targetText));
-
-    // 2. Fallback to fuzzy substring match if exact key missed
-    if (!targetEl) {
-      for (const [key, el] of headingTextMap.entries()) {
-        if (key.includes(cleanText) || (cleanText.length > 1 && cleanText.includes(key))) {
-          targetEl = el;
-          break;
-        }
-      }
-    }
-
-    if (targetEl) {
-      safeScrollToElement(targetEl, $('content'), 'start');
-      targetEl.classList.add('highlight-flash');
-      setTimeout(() => targetEl.classList.remove('highlight-flash'), 2000);
-    } else {
-      console.warn(`[Wikilink] Heading "${targetText}" not found in document.`);
-      showToast(`⚠️ 找不到章節「${targetText}」`, 'warning');
-    }
-  }
 
   // ═══════════════════════════════════════════════════════════
   // §8 TABLE OF CONTENTS (TOC & ScrollSpy)
@@ -10728,247 +10287,20 @@
   }
 
   // ═══════════════════════════════════════════════════════════
-  // §11 PAGE SEARCH (In-page Ctrl+F)
+  // §11 PAGE SEARCH (In-page Ctrl+F) → 已搬到 page-search.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-
-  let pageSearchAbortController = null;
-
-  function openPageSearch() {
-    const bar = $('pageSearchBar');
-    bar.classList.add('visible');
-    const input = $('pageSearchInput');
-    input.focus();
-    input.select();
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _pageSearch = null;
+  function pageSearch() {
+    if (!_pageSearch) _pageSearch = window.MdwPageSearch.create({ isNarrowView, isVirtualMode, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, showToast, state, updateSidebarBackdrop, variantsParam });
+    return _pageSearch;
   }
+  function openPageSearch(...args) { return pageSearch().openPageSearch(...args); }
+  function closePageSearch(...args) { return pageSearch().closePageSearch(...args); }
+  function dismissHeaderSearchFor(...args) { return pageSearch().dismissHeaderSearchFor(...args); }
+  function doPageSearch(...args) { return pageSearch().doPageSearch(...args); }
+  function navigatePageSearch(...args) { return pageSearch().navigatePageSearch(...args); }
 
-  function closePageSearch() {
-    if (pageSearchAbortController) {
-      pageSearchAbortController.abort();
-      pageSearchAbortController = null;
-    }
-    const bar = $('pageSearchBar');
-    const hadFocus = bar.contains(document.activeElement);
-    bar.classList.remove('visible');
-    // 焦點原本在搜尋框裡：送回頁內搜尋按鈕，免得鍵盤與 VoiceOver 的位置掉回頁首
-    if (hadFocus) $('headerPageSearchBtn')?.focus({ preventScroll: true });
-    clearPageHighlights();
-    $('pageSearchCount').textContent = '';
-    $('pageSearchInput').value = '';
-    state.pageSearchMatches = [];
-    state.pageSearchIndex = -1;
-  }
-
-  /**
-   * 使用者點了 ctl（搜尋框以外的按鈕）：收起右上角的搜尋框。
-   * 頁內搜尋列：ctl 不在搜尋列、放大鏡、閱讀區裡就關。
-   * 手機／iPad 的搜尋抽屜：ctl 不在側欄、放大鏡、漢堡鈕上就收起抽屜（漢堡鈕自己會切換）。
-   */
-  function dismissHeaderSearchFor(ctl) {
-    if (!ctl || !ctl.closest) return;
-    if (ctl.closest('#pageSearchBar, #headerPageSearchBtn')) return;
-    const bar = $('pageSearchBar');
-    if (bar && bar.classList.contains('visible') && !ctl.closest('#content')) {
-      closePageSearch();
-    }
-    const sidebar = $('sidebar');
-    if (isNarrowView() && sidebar && !sidebar.classList.contains('collapsed') &&
-        state.sidebarTab === 'search' && !ctl.closest('#sidebar, #sidebarToggle')) {
-      sidebar.classList.add('collapsed');
-      state.sidebarCollapsed = true;
-      updateSidebarBackdrop();
-    }
-  }
-
-  async function doPageSearch(query) {
-    clearPageHighlights();
-    state.pageSearchMatches = [];
-    state.pageSearchIndex = -1;
-    state.pageSearchQuery = null;
-
-    const q = (query || '').trim();
-
-    if (!q || q.length === 0) {
-      if (pageSearchAbortController) {
-        pageSearchAbortController.abort();
-        pageSearchAbortController = null;
-      }
-      $('pageSearchCount').textContent = '';
-      return;
-    }
-
-    if (isVirtualMode()) {
-      await doPageSearchVirtual(q);
-      return;
-    }
-
-    const body = $('markdownBody');
-    if (!body || !body.textContent) return;
-
-    // 字組比對：畫面上的簡體字與輸入的繁／簡字都屬同一字組
-    const matches = highlightTextNodes(body, q, s2tQueryEnabled());
-    state.pageSearchMatches = matches;
-
-    if (matches.length > 0) {
-      state.pageSearchIndex = 0;
-      matches[0].classList.add('active');
-      safeScrollToElement(matches[0], $('content'), 'center');
-    } else {
-      showToast(`未找到符合「${q}」的內容`, 'warning');
-    }
-
-    $('pageSearchCount').textContent = matches.length > 0 ? `1/${matches.length}` : '0/0';
-  }
-
-  // Server-side in-page search for virtualized files: covers the whole document
-  // (not just the ~7 mounted chunks). Returns matches [{ line, entryIndex, headword, snippet }].
-  async function doPageSearchVirtual(query) {
-    const v = state.virtual;
-    if (!v) return;
-    state.pageSearchQuery = query;
-    if (pageSearchAbortController) {
-      pageSearchAbortController.abort();
-    }
-    pageSearchAbortController = new AbortController();
-    const signal = pageSearchAbortController.signal;
-    try {
-      const res = await fetch(`/api/search-file?path=${encodeURIComponent(v.filePath)}&q=${encodeURIComponent(query)}&variants=${variantsParam()}`, { signal });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      if (signal.aborted) return;
-      const matches = Array.isArray(data.matches) ? data.matches : [];
-      state.pageSearchMatches = matches;
-      state.pageSearchIndex = -1;
-      if (matches.length > 0) {
-        state.pageSearchIndex = 0;
-        const m = matches[0];
-        await scrollToLineVirtual(m.line, query);
-        if (signal.aborted) return;
-        $('pageSearchCount').textContent = `1/${matches.length}`;
-      } else {
-        showToast(`未找到符合「${query}」的內容`, 'warning');
-        $('pageSearchCount').textContent = '0/0';
-      }
-    } catch (err) {
-      if (err.name === 'AbortError') return;
-      state.pageSearchMatches = [];
-      showToast('本頁搜尋失敗：' + err.message, 'error');
-      $('pageSearchCount').textContent = '';
-    }
-  }
-
-  function navigatePageSearch(direction) {
-    const matches = state.pageSearchMatches;
-    if (matches.length === 0) return;
-
-    if (isVirtualMode()) {
-      state.pageSearchIndex += direction;
-      if (state.pageSearchIndex >= matches.length) {
-        state.pageSearchIndex = 0;
-        showToast('ℹ️ 已搜尋至文末，回到第 1 筆結果', 'info');
-      }
-      if (state.pageSearchIndex < 0) state.pageSearchIndex = matches.length - 1;
-      const m = matches[state.pageSearchIndex];
-      scrollToLineVirtual(m.line, state.pageSearchQuery || null);
-      $('pageSearchCount').textContent = `${state.pageSearchIndex + 1}/${matches.length}`;
-      return;
-    }
-
-    // Remove current active
-    if (state.pageSearchIndex >= 0 && state.pageSearchIndex < matches.length) {
-      matches[state.pageSearchIndex].classList.remove('active');
-    }
-
-    // Move index
-    state.pageSearchIndex += direction;
-    if (state.pageSearchIndex >= matches.length) {
-      state.pageSearchIndex = 0;
-      showToast('ℹ️ 已搜尋至文末，回到第 1 筆結果', 'info');
-    }
-    if (state.pageSearchIndex < 0) state.pageSearchIndex = matches.length - 1;
-
-    // Set new active
-    matches[state.pageSearchIndex].classList.add('active');
-    safeScrollToElement(matches[state.pageSearchIndex], $('content'), 'center');
-
-    $('pageSearchCount').textContent = `${state.pageSearchIndex + 1}/${matches.length}`;
-  }
-
-  function highlightTextNodes(root, query, variants) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-    const textNodes = [];
-    while (walker.nextNode()) {
-      textNodes.push(walker.currentNode);
-    }
-
-    const matches = [];
-    // 字組比對：兩邊都換成字組代表字（fold 不改變長度，位置可直接對應原文）
-    const sv = variants ? window.mdSearchVariants : null;
-    const norm = (s) => (sv ? sv.fold(s.toLowerCase()) : s.toLowerCase());
-    const lowerQuery = norm(query);
-
-    for (const textNode of textNodes) {
-      const text = textNode.textContent;
-      const lowerText = norm(text);
-
-      // Find all match positions
-      const positions = [];
-      let searchStart = 0;
-      while (true) {
-        const idx = lowerText.indexOf(lowerQuery, searchStart);
-        if (idx === -1) break;
-        positions.push(idx);
-        searchStart = idx + lowerQuery.length;
-      }
-
-      if (positions.length === 0) continue;
-
-      // Build fragments
-      const fragment = document.createDocumentFragment();
-      let lastEnd = 0;
-
-      for (const pos of positions) {
-        // Text before match
-        if (pos > lastEnd) {
-          fragment.appendChild(document.createTextNode(text.substring(lastEnd, pos)));
-        }
-        // Match
-        const mark = document.createElement('mark');
-        mark.className = 'search-highlight';
-        mark.textContent = text.substring(pos, pos + query.length);
-        matches.push(mark);
-        fragment.appendChild(mark);
-        lastEnd = pos + query.length;
-      }
-
-      // Remaining text
-      if (lastEnd < text.length) {
-        fragment.appendChild(document.createTextNode(text.substring(lastEnd)));
-      }
-
-      textNode.parentNode.replaceChild(fragment, textNode);
-    }
-
-    return matches;
-  }
-
-  function clearPageHighlights() {
-    state.pageSearchMatches = [];
-    state.pageSearchIndex = -1;
-    const body = $('markdownBody');
-    if (!body) return;
-    const marks = $$('.search-highlight', body);
-    const uniqueParents = new Set();
-    marks.forEach((mark) => {
-      const parent = mark.parentNode;
-      if (parent) {
-        parent.replaceChild(document.createTextNode(mark.textContent), mark);
-        uniqueParents.add(parent);
-      }
-    });
-    uniqueParents.forEach(parent => {
-      parent.normalize();
-    });
-  }
 
   // ═══════════════════════════════════════════════════════════
   // §12 THEME
@@ -12068,172 +11400,13 @@
   }
 
   // ═══════════════════════════════════════════════════════════
-  // §16 TOAST NOTIFICATIONS
+  // §16 TOAST NOTIFICATIONS → 已搬到 toast.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-  // Stacked, queue-aware toasts. `type` picks a border color and, when the
-  // message doesn't already carry an emoji, a matching icon. `type: 'loading'`
-  // (or duration 0/Infinity) yields a persistent toast; dismiss it via the
-  // returned handle's .dismiss(). Rapid successive events stack instead of
-  // clobbering each other.
-  //
-  // 位置（§30）：#toastStack 固定在畫面底部，手機滿寬（左右留 12px 與安全區），
-  // 桌機置中；layoutToastStack() 量出底部會擋住的東西（朗讀列、前後科膠囊、
-  // 後台儲存列、iOS 螢幕鍵盤），把整疊 toast 抬到它們上面。
-  // 堆疊規則：一般 toast 最多 3 則，新的在下；需要按的提示（新版本）放在
-  // #toastActions、永遠在最下面且位置不動，不會被一般 toast 擠走或淘汰。
+  // 這裡只留轉接，全站呼叫 showToast() 的地方不用改。
+  const TOAST_ACTION_MIN_MS = window.MdwToast.TOAST_ACTION_MIN_MS;
+  function showToast(msg, type, duration, opts) { return window.MdwToast.showToast(msg, type, duration, opts); }
+  function layoutToastStack() { return window.MdwToast.layoutToastStack(); }
 
-  /** 會擋住底部 toast 的固定元件；只算真的看得到、而且在畫面下半部的。 */
-  const TOAST_OBSTACLES = '.tts-bar, #kepanNav, #entryNav, .admin-savebar';
-  let _toastStackWatching = false;
-
-  function layoutToastStack() {
-    const stack = document.getElementById('toastStack');
-    if (!stack) return;
-    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-    if (!vh) return;
-    let floor = vh;
-    // iOS 鍵盤：版面高度不變、只有 visualViewport 變矮，fixed 的 bottom 會落在鍵盤後面。
-    const vv = window.visualViewport;
-    if (vv && vv.height < vh - 80) floor = Math.min(floor, vv.offsetTop + vv.height);
-    document.querySelectorAll(TOAST_OBSTACLES).forEach(el => {
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height || r.top < vh * 0.5 || r.top >= floor) return;
-      const cs = getComputedStyle(el);
-      if (cs.display === 'none' || cs.visibility === 'hidden') return;
-      floor = Math.min(floor, r.top);
-    });
-    stack.style.setProperty('--toast-lift', `${Math.max(0, Math.round(vh - floor))}px`);
-    if (!_toastStackWatching) {
-      _toastStackWatching = true;
-      const relayout = () => { if (stack.childElementCount && (stack.textContent || '').trim()) layoutToastStack(); };
-      window.addEventListener('resize', relayout);
-      if (vv) { vv.addEventListener('resize', relayout); vv.addEventListener('scroll', relayout); }
-      // 朗讀列打開／收起、科判膠囊出現時 body 的 class 會變。
-      try { new MutationObserver(relayout).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (_) {}
-    }
-  }
-
-  const TOAST_ICONS = { info: 'ℹ️', success: '✅', warning: '⚠️', error: '❌', loading: '⏳' };
-  /** 呼叫端偶爾寫成 warn／ok；統一成正式型別，邊框顏色才對得上。 */
-  const TOAST_TYPE_ALIASES = { warn: 'warning', ok: 'success', danger: 'error', fail: 'error' };
-  const TOAST_MAX_VISIBLE = 3;
-  const TOAST_HIDE_MS = 300; // keep in sync with .toast-notification transition
-  // Error messages interpolate `${err.message}` (sometimes 38+ CJK chars), so the
-  // 2200 ms default is too short to actually read one. 4000 ms is the floor,
-  // not an override: callers passing a longer duration keep it.
-  const TOAST_ERROR_MIN_MS = 4000;
-  /** 帶按鈕（例如「復原」）的 toast 至少停 6 秒，來得及看完再按。 */
-  const TOAST_ACTION_MIN_MS = 6000;
-  // Emoji + the check/cross dingbats (✓ ✔ ✕ ✖ ✗ ✘) callers already prepend.
-  const TOAST_HAS_ICON_RE = /^(?:\p{Extended_Pictographic}|[✓-✘])/u;
-
-  function dismissToast(el, immediate = false) {
-    if (!el || !el.parentNode) return;
-    if (el._toastTimer) { clearTimeout(el._toastTimer); el._toastTimer = null; }
-    el.classList.remove('show');
-    if (immediate) { el.remove(); return; }
-    el.classList.add('hide');
-    setTimeout(() => el.remove(), TOAST_HIDE_MS);
-  }
-
-  /**
-   * 顯示一個堆疊式 Toast 通知。
-   * type 決定邊框顏色，若訊息未含 emoji 則自動在前方插入對應圖示。
-   * duration 為 0 或 Infinity 時為持久型 Toast（需手動呼叫 dismiss()）。
-   * error 型別擁有 4000ms 的最短顯示時間（僅墊高，不縮短呼叫端指定的較長值）。
-   * 相同 type + 文字且仍在畫面上的 Toast 不會重複堆疊，只會重置其計時器。
-   * type === 'error' 的節點帶 role="alert" 以讓螢幕閱讀器即時朗讀（容器本身
-   * 為 role="status" aria-live="polite"）。
-   * opts.action = { label, onClick }：附一顆按鈕（例如「復原」），按了執行並收起；
-   * 這種 toast 可以點（其他 toast 不擋點擊），至少停 6 秒。
-   *
-   * @param {string}  msg             - 通知文字
-   * @param {'info'|'success'|'warning'|'error'|'loading'} [type='info'] - 類型
-   * @param {number}  [duration=2200] - 顯示毫秒數（0 = 持久）
-   * @param {{ action?: { label: string, onClick: Function } }} [opts]
-   * @returns {{ el: HTMLElement, dismiss: Function }} - 可手動關閉的 handle
-   */
-  function showToast(msg, type = 'info', duration = 2200, opts) {
-    const container = $('toastContainer');
-    if (!container) return { dismiss() {} };
-    type = TOAST_TYPE_ALIASES[type] || type;
-    if (!TOAST_ICONS[type]) type = 'info';
-    const action = opts && opts.action && opts.action.label ? opts.action : null;
-
-    const icon = TOAST_ICONS[type];
-    const text = TOAST_HAS_ICON_RE.test(String(msg).trim())
-      ? msg : `${icon} ${msg}`;
-
-    // Error toasts interpolate server messages and are the highest-value ones to
-    // read, so enforce a floor without touching other types' duration semantics.
-    if (type === 'error' && duration !== 0 && duration !== Infinity) {
-      duration = Math.max(duration, TOAST_ERROR_MIN_MS);
-    }
-    if (action && duration !== 0 && duration !== Infinity) {
-      duration = Math.max(duration, TOAST_ACTION_MIN_MS);
-    }
-
-    if (typeof layoutToastStack === 'function') layoutToastStack();
-
-    // Message-level dedup: a mounted window can reject several chunks at once and
-    // emit the same failure N times. Reuse the live node (same type + resolved
-    // text) instead of stacking duplicates, refreshing its timer.
-    const existing = action ? null : Array.from(container.querySelectorAll('.toast-notification'))
-      .find(n => !n.classList.contains('hide') && n._toastType === type && n._toastText === text && !n._toastAction);
-    if (existing) {
-      if (existing._toastTimer) { clearTimeout(existing._toastTimer); existing._toastTimer = null; }
-      const persistentExisting = type === 'loading' || duration === 0 || duration === Infinity;
-      if (!persistentExisting) {
-        existing._toastTimer = setTimeout(() => dismissToast(existing), duration);
-      }
-      return { el: existing, dismiss() { dismissToast(existing); } };
-    }
-
-    const el = document.createElement('div');
-    // Every type carries its own class (including info) so the CSS rules are the
-    // single source of truth for the border colour rather than the base default.
-    el.className = 'toast-notification toast-' + type;
-    if (action) {
-      el.classList.add('toast-has-action');
-      el._toastAction = true;
-      const span = document.createElement('span');
-      span.className = 'toast-text';
-      span.textContent = text;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'toast-action-btn';
-      btn.textContent = action.label;
-      btn.addEventListener('click', () => {
-        dismissToast(el);
-        try { action.onClick(); } catch (err) { console.error('[Toast] action failed:', err); }
-      });
-      el.appendChild(span);
-      el.appendChild(btn);
-    } else {
-      el.textContent = text;
-    }
-    el._toastType = type;
-    el._toastText = text;
-    // The container is role="status" (polite); errors must interrupt, so mark the
-    // individual node as an assertive alert.
-    if (type === 'error') el.setAttribute('role', 'alert');
-    container.appendChild(el);
-
-    // Stack cap: evict oldest toasts past the limit so a burst never fills the screen.
-    const active = Array.from(container.querySelectorAll('.toast-notification'));
-    for (let i = 0; i < active.length - TOAST_MAX_VISIBLE; i++) {
-      dismissToast(active[i], true);
-    }
-
-    requestAnimationFrame(() => el.classList.add('show'));
-
-    const persistent = type === 'loading' || duration === 0 || duration === Infinity;
-    if (!persistent) {
-      el._toastTimer = setTimeout(() => dismissToast(el), duration);
-    }
-
-    return { el, dismiss() { dismissToast(el); } };
-  }
 
   // ═══════════════════════════════════════════════════════════
   // §17 BOOKMARKS (localStorage)

@@ -6,9 +6,10 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const vm = require('vm');
 
-const appSource = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const appSource = readFrontendSrc();
 const sv = require('../i18n/search-variants.js');
 
 /** 從 app.js 取出函式主體（以大括號配對到結尾），跳過字串與樣板內的括號。 */

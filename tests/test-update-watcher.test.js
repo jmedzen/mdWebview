@@ -12,17 +12,21 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const APP_SRC = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const APP_SRC = readFrontendSrc();
+// 2026-12 起新版本偵測在 update-watcher.js（原 app.js §16.4）
+const WATCHER_SRC = fs.readFileSync(path.join(ROOT_DIR, 'update-watcher.js'), 'utf8');
 const CSS_SRC = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 
 function sectionSource() {
-  const start = APP_SRC.indexOf('const UPDATE_CHECK_MIN_GAP_MS');
-  const end = APP_SRC.indexOf('// §16.5 PWA 安裝引導');
-  assert.ok(start > 0, 'app.js 必須存在 UPDATE_CHECK_MIN_GAP_MS（§16.4 新版本偵測）');
-  assert.ok(end > start, 'app.js 必須存在 §16.5 區段標記');
-  return APP_SRC.slice(start, end);
+  const start = WATCHER_SRC.indexOf('const UPDATE_CHECK_MIN_GAP_MS');
+  const end = WATCHER_SRC.indexOf('\n    return { activateWaitingWorker');
+  assert.ok(start > 0, 'update-watcher.js 必須存在 UPDATE_CHECK_MIN_GAP_MS');
+  assert.ok(end > start, 'update-watcher.js 結尾必須 return 對外函式');
+  // Service Worker 註冊物件由 app.js 保管，這裡沒有註冊
+  return 'const getSwRegistration = () => null;\n' + WATCHER_SRC.slice(start, end);
 }
 
 function makeElement(tag) {
