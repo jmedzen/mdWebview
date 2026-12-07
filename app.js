@@ -6863,6 +6863,7 @@
     foldCbetaHeader(container);
     dedupeDocTitle(container);
     markManualDocNav(container);
+    balanceTableColumns(container);
     renderMath(container);
     renderMermaid(container);
   }
@@ -16632,6 +16633,55 @@
    * 檔尾手寫導覽：最後幾個段落裡，只由「前一篇／目錄／後一篇」wikilink 與分隔符組成的那一段。
    * 找到就加 class（有頁尾時 CSS 收起），連同緊接在前的分隔線；目標記在 readerFooterRt.manual。
    */
+  // ── 表格欄寬平衡 ──────────────────────────────────────────────────────────
+  // 瀏覽器的自動表格版面按各欄「不換行時的長度」分配寬度。中文可以在任何字之間換行，
+  // 所以一欄若有一大段文字（例：「主題要旨」兩百字），其他短欄（篇次、篇名、所依經文）
+  // 會被擠到只剩一個字寬、一字一行。這裡量出每欄最長的字數，短欄給一個固定寬度
+  // （字數本身，但不超過上限；上限在 CSS 依螢幕寬度決定），長欄拿剩下的寬度。
+  // 各欄長短差不多的表格不動。有合併儲存格的表格不動。
+  function tableTextEms(text) {
+    let ems = 0;
+    for (const ch of String(text || '').replace(/\s+/g, ' ').trim()) {
+      ems += /[\u0000-\u024f]/.test(ch) ? 0.55 : 1;
+    }
+    return ems;
+  }
+
+  function tableColumnEms(rows) {
+    const cols = [];
+    for (const cells of rows) {
+      cells.forEach((t, i) => { cols[i] = Math.max(cols[i] || 0, tableTextEms(t)); });
+    }
+    return cols;
+  }
+
+  function balanceTableColumns(container) {
+    try {
+      if (!container || !container.querySelectorAll) return;
+      for (const table of container.querySelectorAll('table')) {
+        if (table.dataset.colBalanced) continue;
+        table.dataset.colBalanced = '1';
+        const trs = Array.from(table.rows || []);
+        if (!trs.length) continue;
+        if (table.querySelector('td[colspan], th[colspan], td[rowspan], th[rowspan]')) continue;
+        const rows = trs.map(tr => Array.from(tr.cells).map(c => c.textContent));
+        const ems = tableColumnEms(rows);
+        if (ems.length < 2) continue;
+        const longest = Math.max(...ems);
+        // 只有一欄明顯比其他欄長很多時才需要平衡
+        if (longest < 24) continue;
+        const head = trs[0];
+        ems.forEach((em, i) => {
+          if (em * 2 > longest) return; // 長欄：拿剩下的寬度
+          const cell = head.cells[i];
+          if (!cell) return;
+          cell.classList.add('col-fit');
+          cell.style.setProperty('--col-em', String(Math.max(1.5, Math.ceil(em * 10) / 10 + 0.2)));
+        });
+      }
+    } catch (_) { /* 版面輔助，失敗就維持瀏覽器預設 */ }
+  }
+
   function markManualDocNav(container) {
     try {
       if (!container || !state.currentFile || state.currentFile.startsWith('dict:')) return;
