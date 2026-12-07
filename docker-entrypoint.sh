@@ -42,6 +42,12 @@ if [ "$(id -u)" = "0" ]; then
   mkdir -p "$TTS_CACHE/blobs" "$TTS_CACHE/tmp" 2>/dev/null || true
   if [ "$(stat -c %U "$TTS_CACHE" 2>/dev/null)" != "node" ]; then chown -R node:node "$TTS_CACHE" 2>/dev/null || true; fi
   for f in "${TTS_LEXICON_PATH:-$CONFIG_DIR/tts-lexicon.txt}"; do [ -e "$f" ] && chown node:node "$f" 2>/dev/null || true; done
+  # 公告說明文章（lib/announcement-articles.js）：管理員常從主機直接放檔案、圖片進來，
+  # 擁有者是主機使用者，node 就無法在後台儲存（EACCES）。相對路徑以 config.json 資料夾為準。
+  ARTICLES="${ANNOUNCEMENT_ARTICLE_DIR:-articles}"
+  case "$ARTICLES" in /*) ;; *) ARTICLES="$CONFIG_DIR/$ARTICLES" ;; esac
+  mkdir -p "$ARTICLES" 2>/dev/null || true
+  chown -R node:node "$ARTICLES" 2>/dev/null || true
 
   # su-exec execs the command directly (no intermediate shell or fork), so
   # node stays PID 1 and receives SIGTERM itself — graceful shutdown works.

@@ -61,6 +61,8 @@ describe('存放位置', () => {
     assert.match(read(".gitignore"), /^\/articles\/$/m);
     assert.match(read(".dockerignore"), /^articles$/m);
     assert.match(read('docker-compose.yml'), /CONFIG_PATH=\/data\/config\.json/);
+    // 從主機放進來的文章／圖片，啟動時交給 node，後台才能儲存
+    assert.match(read('docker-entrypoint.sh'), /ARTICLES="\$\{ANNOUNCEMENT_ARTICLE_DIR:-articles\}"[\s\S]*chown -R node:node "\$ARTICLES"/);
   });
 });
 
