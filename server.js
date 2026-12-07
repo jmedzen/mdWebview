@@ -611,7 +611,29 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
   xml += '    <priority>1.0</priority>\n';
   xml += '  </url>\n';
 
-  // 2. 所有 Markdown 檔案
+  // 2. 資料夾總覽 /?dir=…（每個含經文的資料夾，含上層部類）；lastmod 取資料夾內最新一部經
+  const dirLastmod = new Map();
+  for (const file of files) {
+    const segs = String(file.path || '').normalize('NFC').split('/').filter(Boolean);
+    const t = file.mtime ? new Date(file.mtime).getTime() : 0;
+    for (let i = 1; i < segs.length; i++) {
+      const dir = segs.slice(0, i).join('/');
+      const prev = dirLastmod.get(dir);
+      if (prev === undefined || t > prev) dirLastmod.set(dir, t);
+    }
+  }
+  for (const [dir, t] of dirLastmod) {
+    let lastmod = today;
+    if (t > 0) { try { lastmod = new Date(t).toISOString().slice(0, 10); } catch (_) {} }
+    xml += '  <url>\n';
+    xml += `    <loc>${escapeXml(`${effectiveBaseUrl}/?dir=${encodeURIComponent(dir)}`)}</loc>\n`;
+    xml += `    <lastmod>${lastmod}</lastmod>\n`;
+    xml += '    <changefreq>weekly</changefreq>\n';
+    xml += '    <priority>0.6</priority>\n';
+    xml += '  </url>\n';
+  }
+
+  // 3. 所有 Markdown 檔案
   for (const file of files) {
     const locUrl = `${effectiveBaseUrl}/?file=${encodeURIComponent(file.path)}`;
     let lastmod = today;
@@ -629,7 +651,7 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
   }
 
   xml += '</urlset>\n';
-  return { xml, totalUrls: files.length + 1 };
+  return { xml, totalUrls: files.length + dirLastmod.size + 1 };
 }
 
 /**
@@ -929,7 +951,7 @@ async function handleCrawlerSsr(req, res, filePath, query) {
           "@type": "ListItem",
           "position": bi + 2,
           "name": isLast ? title : seg.replace(/\.md$/, ''),
-          "item": isLast ? canonicalUrl : `${baseUrl}/?folder=${encodeURIComponent(pathSegments.slice(0, bi + 1).join('/'))}`
+          "item": isLast ? canonicalUrl : `${baseUrl}/?dir=${encodeURIComponent(pathSegments.slice(0, bi + 1).join('/'))}`
         });
       }
 
@@ -4940,6 +4962,7 @@ async function handleShortDirRedirect(req, res, parsed) {
 async function handleDirShareLink(req, res, query) {
   const dir = normalizeDirParam(query.dir);
   let og = null;
+  let crawlBody = null;
   try {
     const sum = dir && await folderSummary(dir);
     if (sum) {
@@ -4950,14 +4973,60 @@ async function handleDirShareLink(req, res, query) {
         title: `${sum.name}（共 ${sum.count} 部）— ${site}`,
         desc: `${titles}${sum.count > 6 ? '……' : ''}`,
         img: folderCard.available() ? `${baseUrl}/api/folder-card.jpg?dir=${encodeURIComponent(dir)}` : `${baseUrl}/og-preview.png`,
-        url: `${baseUrl}/?dir=${encodeURIComponent(dir)}`
+        url: `${baseUrl}/?dir=${encodeURIComponent(dir)}`,
+        canonical: true
       };
-      if (req.method === 'GET') Logger.info('ShareLink', `Access folder: "${dir}"`, req, { dir, isBot: isCrawlerRequest(req, query) });
+      const isBot = isCrawlerRequest(req, query);
+      if (req.method === 'GET') Logger.info('ShareLink', `Access folder: "${dir}"`, req, { dir, isBot });
+      // 爬蟲：直接在頁面裡放子資料夾與經目連結（讀者照常由前端畫總覽）。
+      // 清單來自 listMdFilesForQr 的 10 分鐘快取，和 sitemap 同一份經文清單，不另外掃磁碟。
+      if (isBot) crawlBody = folderCrawlerBody(dir, sum.name, await listDirFiles(dir), baseUrl);
     }
   } catch (err) {
     Logger.warn('ShareLink', `Folder share page failed: ${err && err.message ? err.message : err}`, req);
   }
-  return sendIndexWithShareOg(req, res, og);
+  return sendIndexWithShareOg(req, res, og, crawlBody);
+}
+
+/** 爬蟲版資料夾總覽：子資料夾（連到 /?dir=）＋直屬經文（連到 /?file=）。 */
+function folderCrawlerBody(dir, name, paths, baseUrl) {
+  const base = escapeHtmlString(baseUrl);
+  const prefix = dir + '/';
+  const subs = new Map();
+  const direct = [];
+  for (const p of paths) {
+    const rest = p.slice(prefix.length);
+    const slash = rest.indexOf('/');
+    if (slash < 0) direct.push(p);
+    else {
+      const sub = rest.slice(0, slash);
+      subs.set(sub, (subs.get(sub) || 0) + 1);
+    }
+  }
+  const segs = dir.split('/');
+  let h = '<div class="crawler-folder-content" style="max-width:860px;margin:32px auto;padding:24px;line-height:1.8;">';
+  h += `<nav><a href="${base}/">首頁</a>`;
+  for (let i = 0; i < segs.length - 1; i++) {
+    h += ` › <a href="${base}/?dir=${encodeURIComponent(segs.slice(0, i + 1).join('/'))}">${escapeHtmlString(segs[i])}</a>`;
+  }
+  h += '</nav>';
+  h += `<h1>${escapeHtmlString(name)}（共 ${paths.length} 部）</h1>`;
+  if (subs.size) {
+    h += '<h2>子資料夾</h2><ul>';
+    for (const [sub, n] of subs) {
+      h += `<li><a href="${base}/?dir=${encodeURIComponent(prefix + sub)}">${escapeHtmlString(sub)}</a>（${n} 部）</li>`;
+    }
+    h += '</ul>';
+  }
+  if (direct.length) {
+    h += '<h2>經目</h2><ul>';
+    for (const p of direct) {
+      const it = folderOverview.parseName(p.split('/').pop());
+      h += `<li><a href="${base}/?file=${encodeURIComponent(p)}">${escapeHtmlString(it.title || p.split('/').pop().replace(/\.md$/, ''))}</a></li>`;
+    }
+    h += '</ul>';
+  }
+  return h + '</div>';
 }
 
 /** GET /api/folder-card.jpg?dir=…&size=og|portrait：資料夾預覽圖／目錄卡片。 */
@@ -5031,7 +5100,7 @@ async function handleFileBrief(req, res, query) {
 }
 
 /** 首頁 HTML，og／twitter 標籤換成早安圖（og 為 null 時原樣送出）。 */
-function sendIndexWithShareOg(req, res, og) {
+function sendIndexWithShareOg(req, res, og, crawlBody = null) {
   const nonce = crypto.randomBytes(16).toString('base64');
   getIndexHtml(nonce, req, (err, baseHtmlBuffer) => {
     if (err) {
@@ -5053,6 +5122,18 @@ function sendIndexWithShareOg(req, res, og) {
       rep(/<meta name="twitter:title"[^>]*>/i, `<meta name="twitter:title" content="${title}">`);
       rep(/<meta name="twitter:description"[^>]*>/i, `<meta name="twitter:description" content="${desc}">`);
       rep(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${img}">`);
+      // 有自己網址的頁面（資料夾總覽）：canonical、<title>、description 也換成這一頁，
+      // 否則搜尋引擎會把它當成首頁的重複頁，sitemap 列了也不收錄。
+      if (og.canonical) {
+        rep(/<link rel="canonical"[^>]*>/i, `<link rel="canonical" href="${url}">`);
+        rep(/<meta name="description"[^>]*>/i, `<meta name="description" content="${desc}">`);
+        html = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${title}</title>`);
+      }
+    }
+    if (crawlBody) {
+      html = html.replace(/<div class="welcome-screen" id="welcomeScreen">/i, '<div class="welcome-screen" id="welcomeScreen" style="display:none">');
+      html = html.replace(/<div class="content-wrapper" id="contentWrapper" style="display:none">/i, '<div class="content-wrapper" id="contentWrapper" style="display:block">');
+      html = html.replace(/<article class="markdown-body" id="markdownBody"><\/article>/i, () => `<article class="markdown-body" id="markdownBody">${crawlBody}</article>`);
     }
     const headers = indexHtmlHeaders({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }, nonce);
     sendCompressed(req, res, 200, headers, Buffer.from(html, 'utf-8'));
