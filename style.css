@@ -773,7 +773,8 @@ body,
 }
 
 .sidebar.collapsed {
-  width: 0;
+  /* !important：拖拉過的寬度是 inline style，收起時要蓋過它（手機版在 §T 另設） */
+  width: 0 !important;
   min-width: 0;
   border-right: none;
   overflow: hidden;
@@ -1671,35 +1672,95 @@ section.chunk.chunk-error {
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* ── §10 Resize Handle ──────────────────────────────────────── */
-.resize-handle {
+/* ── §10 Resize Handle ──────────────────────────────────────
+   三個側欄的拖拉把手共用：左側欄 .resize-handle、辭典 .dict-resize-handle、
+   書籤與歷程側欄 .np-resize-handle（在側欄裡、貼左緣）。
+   hover／拖拉／鍵盤焦點時亮一條和側欄一樣高（100%）的強調色細線。 */
+.resize-handle,
+.dict-resize-handle {
   width: 6px;
   cursor: col-resize;
   background: transparent;
-  transition: background 0.2s var(--ease-std);
   flex-shrink: 0;
   z-index: 20;
   position: relative;
+  /* iPad 手指拖：不要被當成捲動 */
+  touch-action: none;
+  outline: none;
 }
-.resize-handle::after {
+/* 拖拉時整頁都是左右箭頭游標、不選到字 */
+body.panel-resizing,
+body.panel-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+/* 看不見的加寬感應區：細線 6px 太難對準 */
+.resize-handle::before,
+.dict-resize-handle::before {
   content: '';
   position: absolute;
-  top: 50%;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  right: -4px;
+}
+.resize-handle::after,
+.dict-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
   left: 50%;
-  transform: translate(-50%, -50%);
-  width: 4px;
-  height: 96px;
-  background: var(--border-subtle);
-  border-radius: 4px;
+  width: 3px;
+  transform: translateX(-50%) scaleY(0.6);
+  transform-origin: center;
+  background: var(--accent);
+  border-radius: 2px;
   opacity: 0;
-  transition: opacity 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std);
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease-std), transform 0.25s var(--ease-std), box-shadow 0.2s var(--ease-std);
 }
 .resize-handle:hover::after,
-.resize-handle.active::after {
+.resize-handle.active::after,
+.resize-handle:focus-visible::after,
+.dict-resize-handle:hover::after,
+.dict-resize-handle.active::after,
+.dict-resize-handle:focus-visible::after {
   opacity: 1;
-  background: var(--accent);
+  transform: translateX(-50%) scaleY(1);
   box-shadow: 0 0 10px var(--accent-dim);
 }
+/* 鍵盤焦點：線再粗一點，看得出來 */
+.resize-handle:focus-visible::after,
+.dict-resize-handle:focus-visible::after { width: 4px; }
+@media (pointer: coarse) {
+  .resize-handle::before,
+  .dict-resize-handle::before { left: -10px; right: -10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .resize-handle::after,
+  .dict-resize-handle::after {
+    transition: none;
+    transform: translateX(-50%);
+  }
+  .resize-handle:hover::after,
+  .resize-handle.active::after,
+  .resize-handle:focus-visible::after,
+  .dict-resize-handle:hover::after,
+  .dict-resize-handle.active::after,
+  .dict-resize-handle:focus-visible::after { transform: translateX(-50%); }
+}
+/* 書籤與歷程側欄：把手放在側欄裡、貼左緣，側欄收起就跟著藏 */
+.np-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+}
+.np-resize-handle::before { left: 0; }
+@media (pointer: coarse) { .np-resize-handle::before { left: 0; right: -12px; } }
 
 /* ── §11 Content Area ───────────────────────────────────────── */
 .content {
@@ -9883,35 +9944,7 @@ details.callout[open] > summary .callout-fold-icon {
   visibility: hidden;
 }
 
-/* ── Dictionary Resize Handle (left edge of the right panel) ── */
-.dict-resize-handle {
-  width: 6px;
-  cursor: col-resize;
-  background: transparent;
-  transition: background 0.2s var(--ease-std);
-  flex-shrink: 0;
-  z-index: 20;
-  position: relative;
-}
-.dict-resize-handle::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 4px;
-  height: 96px;
-  background: var(--border-subtle);
-  border-radius: 4px;
-  opacity: 0;
-  transition: opacity 0.2s var(--ease-std), box-shadow 0.2s var(--ease-std);
-}
-.dict-resize-handle:hover::after,
-.dict-resize-handle.active::after {
-  opacity: 1;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent-dim);
-}
+/* Dictionary Resize Handle：樣式和左側欄把手共用（見 §10 Resize Handle） */
 
 .dict-sidebar-header {
   /* 搜尋框＋辭典選擇（篩選鈕）＋關閉一列 */
@@ -16108,7 +16141,9 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 }
 .notes-btn-count[hidden] { display: none; }
 .notes-panel {
-  width: 340px;
+  /* 寬度可拖拉（#notesResizeHandle），記在 localStorage mdw-panel-widths-v1 */
+  width: var(--np-width, 340px);
+  position: relative;
   min-width: 0;
   display: flex;
   flex-direction: column;

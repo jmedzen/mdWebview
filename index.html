@@ -392,7 +392,7 @@
       </aside>
 
       <!-- Resize Handle -->
-      <div class="resize-handle" id="resizeHandle"></div>
+      <div class="resize-handle" id="resizeHandle" aria-controls="sidebar"></div>
 
       <!-- ── §CONTENT ───────────────────────────────────────── -->
       <main class="content" id="content">
@@ -556,7 +556,7 @@
       </main>
 
       <!-- Dictionary Resize Handle -->
-      <div class="dict-resize-handle" id="dictResizeHandle" style="display:none"></div>
+      <div class="dict-resize-handle" id="dictResizeHandle" style="display:none" aria-controls="dictSidebar"></div>
 
       <!-- ── §DICT ─────────────────────────────────────────── -->
       <aside class="dict-sidebar collapsed" id="dictSidebar" aria-label="辭典">
@@ -605,6 +605,8 @@
       <!-- ── 右側欄：寬螢幕（桌機、iPad 橫向）一個側欄三個分頁：本篇筆記、書籤、歷程；和辭典共用位置，一次只開一個 ──
            書籤與歷程的內容（篩選、列表…）在寬螢幕時從 #libraryDrawer 搬進 #notesPanelLib，窄螢幕搬回抽屜（app.js placeLibraryBody） -->
       <aside class="notes-panel collapsed" id="notesPanel" aria-label="側欄：本篇筆記、書籤、歷程" aria-hidden="true">
+        <!-- 左緣拖拉把手：調整側欄寬度（app.js setupNotesResizeHandle），收起時跟著側欄藏起來 -->
+        <div class="resize-handle np-resize-handle" id="notesResizeHandle" aria-controls="notesPanel"></div>
         <div class="np-head">
           <div class="library-tabs sp-tabs" role="tablist" aria-label="側欄分頁">
             <button type="button" class="library-tab" role="tab" id="spTabNotes" data-sp-tab="notes" aria-selected="true" aria-controls="notesPanelNotes">本篇筆記<small id="spCountNotes" data-no-t2s></small></button>
