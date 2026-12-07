@@ -40,7 +40,8 @@ describe('app.js 留下的轉接', () => {
     'page-search.js': ['openPageSearch', 'closePageSearch', 'dismissHeaderSearchFor', 'doPageSearch', 'navigatePageSearch'],
     'media-lightbox.js': ['openMediaLightbox', 'initMediaLightboxEvents'],
     'admin-tts.js': ['loadAdminTtsPane', 'refreshTtsAdminLight', 'ttsAdminApi', 'ttsJobProgress'],
-    'admin-listen.js': ['loadAdminListenPane', 'updateListenCatalogLight']
+    'admin-listen.js': ['loadAdminListenPane', 'updateListenCatalogLight'],
+    'admin-accounts.js': ['loadAdminUsersTab', 'loadAdminAccountSystemTab', 'loadAdminReportsTab', 'setupAdminAccountEvents', 'refreshAdminConfigLights']
   };
   for (const [f, names] of Object.entries(wrappers)) {
     test(f, () => {

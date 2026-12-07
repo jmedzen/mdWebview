@@ -917,7 +917,7 @@ describe('account HTTP API', () => {
 
   test('every admin config card has a data-card key and the status-light code uses only known keys', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-    const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+    const app = require('./helpers/frontend-src').readFrontendSrc();
     const cards = [...html.matchAll(/<div[^>]*class="config-card[ "][^>]*>/g)].map(m => m[0]);
     assert.ok(cards.length >= 20);
     const keys = cards.map(c => { const m = c.match(/data-card="([^"]+)"/); assert.ok(m, `config card without data-card: ${c}`); return m[1]; });
@@ -927,7 +927,7 @@ describe('account HTTP API', () => {
   });
 
   test('every admin account route has a matching call in the admin UI (app.js)', () => {
-    const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const src = require('./helpers/frontend-src').readFrontendSrc(); // app.js 加上 admin-accounts.js 等拆出的檔
     for (const route of accounts.ADMIN_ROUTES) {
       const pattern = route.split('/:id').map(s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('/\\$\\{[^}]+\\}');
       assert.match(src, new RegExp(`['\`]${pattern}(?:[?'\`]|\\$\\{)`), `admin UI is missing ${route}`);
