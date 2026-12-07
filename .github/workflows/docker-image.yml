@@ -6,6 +6,12 @@ on:
     tags: [ 'v*.*.*' ]
   workflow_dispatch:
 
+# 同一分支連續 push（例如一次合併兩個 PR）時，舊的建置可能比新的晚推上去，
+# 把 :dev／:latest 蓋回舊版。同分支只留最新一次建置，舊的取消。
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
