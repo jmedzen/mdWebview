@@ -10,6 +10,7 @@ const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const vm = require('vm');
 
 const Seg = require('../tts-segment.js');
@@ -218,7 +219,7 @@ describe('存檔與讀者端目錄', () => {
 });
 
 describe('前端契約', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const app = readFrontendSrc();
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const listen = app.slice(app.indexOf('§17d LISTEN CATALOG'), app.indexOf('§18 READ PROGRESS'));
 
@@ -256,7 +257,7 @@ describe('前端契約', () => {
 });
 
 describe('後台：聽經目錄一次預先生成（app.js §21.8）', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const app = readFrontendSrc();
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   test('預先生成卡片裡有聽經目錄區：音色勾選、釘選、先估算再開始', () => {
     const card = html.slice(html.indexOf('id="adminTtsJobsCard"'), html.indexOf('id="adminTtsJobs"'));
@@ -363,7 +364,7 @@ describe('經文起訖：略過他人寫的序與經後附錄（autoBounds）', 
   });
 
   test('讀者端照 skip 跳過：ttsPlayable 排除略過的行，聽經播放把 item.skip 傳給朗讀', () => {
-    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const app = readFrontendSrc();
     assert.match(app, /function ttsPlayable\(it\) \{ return !!it && it\.kind !== 'skip' && !ttsInSkip\(it\); \}/);
     assert.match(app, /ttsRt\.skipLines = null;/);
     assert.match(app, /if \(item\.skip && item\.skip\.length\) ro\.skip = item\.skip;/);
@@ -373,14 +374,14 @@ describe('經文起訖：略過他人寫的序與經後附錄（autoBounds）', 
     const c = lc.sanitizeCatalog({ categories: [{ id: 'a', name: 'A' }], items: [{ name: 'x', path: 'a.md', cat: 'a', trim: false }, { name: 'y', path: 'b.md', cat: 'a' }] });
     assert.equal(c.items[0].trim, false); assert.equal(c.items[1].trim, true);
     assert.ok(defaultCatalog().items.every(i => i.trim === true));
-    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const app = readFrontendSrc();
     assert.match(app, /data-lc-f="trim"/);
     assert.match(app, /function lcSkippedHint\(it, d\)/);
   });
 });
 
 describe('後台：直接編輯群組與經目（validateCatalog、app.js §21.9 lcValidate）', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const app = readFrontendSrc();
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   // 前端的 lcValidate 抽出來在 vm 裡跑，和伺服器用同一批案例比對
   const src = app.slice(app.indexOf('  function lcValidate(c) {'), app.indexOf('  function renderLcIssues() {'));

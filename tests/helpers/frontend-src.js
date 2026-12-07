@@ -1,0 +1,24 @@
+/**
+ * @file tests/helpers/frontend-src.js
+ * 前端主程式的原始碼：app.js 加上從它拆出去的獨立檔案（ARCHITECTURE.md §0.1.1）。
+ * 用字串比對檢查前端程式的測試，改讀這個，程式搬到哪個檔案都找得到。
+ * 新拆出一個檔案時，加進 SPLIT_FILES。
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const SPLIT_FILES = [
+  'toast.js', 'wikilinks.js', 'update-watcher.js', 'page-search.js',
+  'media-lightbox.js', 'admin-tts.js', 'admin-listen.js', 'admin-accounts.js',
+  'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js'
+];
+
+function readFrontendSrc() {
+  // 拆出的檔案放前面：測試常用 indexOf('function xxx(') 擷取函式本體，要先找到真正的實作，
+  // 而不是 app.js 裡同名的一行轉接。
+  return [...SPLIT_FILES, 'app.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+}
+
+module.exports = { readFrontendSrc, SPLIT_FILES };

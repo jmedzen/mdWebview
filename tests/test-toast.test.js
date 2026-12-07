@@ -2,6 +2,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const APP = path.join(ROOT_DIR, 'app.js');
@@ -95,11 +96,12 @@ function createFakeDom() {
 }
 
 function makeToastModule() {
-  const src = fs.readFileSync(APP, 'utf8');
+  // 2026-12 起 toast 在 toast.js（原 app.js §16）
+  const src = fs.readFileSync(path.join(ROOT_DIR, 'toast.js'), 'utf8');
   const start = src.indexOf('const TOAST_ICONS = {');
-  const end = src.indexOf('// §17 BOOKMARKS');
-  assert.ok(start > 0, 'app.js 必須存在 TOAST_ICONS 區段');
-  assert.ok(end > start, 'app.js 必須存在 §17 BOOKMARKS 區段標記');
+  const end = src.indexOf('window.MdwToast =');
+  assert.ok(start > 0, 'toast.js 必須存在 TOAST_ICONS 區段');
+  assert.ok(end > start, 'toast.js 結尾必須掛 window.MdwToast');
   const body = src.slice(start, end);
 
   const dom = createFakeDom();
@@ -114,7 +116,7 @@ function makeToastModule() {
 
 // filterLogEntries 是純函式（只依賴傳入參數），可原文擷取後直接行為測試。
 function makeFilterLogEntries() {
-  const src = fs.readFileSync(APP, 'utf8');
+  const src = readFrontendSrc();
   const start = src.indexOf('function filterLogEntries(');
   const end = src.indexOf('// Timezone Formatting Helper');
   assert.ok(start > 0 && end > start, 'app.js 必須存在 filterLogEntries 區段');
@@ -124,7 +126,7 @@ function makeFilterLogEntries() {
 
 // 取得 showToast 呼叫的「來源字面」片段，用於檢查型別與訊息一致性。
 function toastCallSites() {
-  const src = fs.readFileSync(APP, 'utf8');
+  const src = readFrontendSrc();
   return src;
 }
 
@@ -416,7 +418,7 @@ describe('T10 用戶端日誌分類 filterLogEntries（純函式真實執行）'
   test('T10：index.html 提供 security 分類按鈕且事件處理器可端到端解析', () => {
     const html = fs.readFileSync(HTML, 'utf8');
     assert.match(html, /data-cat="security"[\s\S]{0,40}認證／設定/);
-    const src = fs.readFileSync(APP, 'utf8');
+    const src = readFrontendSrc();
     assert.match(
       src,
       /stateAdminLogCategory\s*=\s*e\.currentTarget\.getAttribute\('data-cat'\) \|\| 'all'/,
@@ -484,7 +486,7 @@ describe('Toast 補齊與手機呈現（2026-12）', () => {
   });
 
   test('app.js 不再用 warn 型別；補上的 toast 都在', () => {
-    const src = fs.readFileSync(APP, 'utf8');
+    const src = readFrontendSrc();
     assert.ok(!src.split('\n').some(l => /showToast\(/.test(l) && /'warn'/.test(l)), '請用 warning');
     assert.match(src, /showToast\('已刪除劃線', 'success', TOAST_ACTION_MIN_MS, \{ action: \{ label: '復原'/);
     assert.match(src, /showToast\('已移除這筆閱讀紀錄', 'success', TOAST_ACTION_MIN_MS, \{ action: \{ label: '復原'/);
@@ -512,7 +514,7 @@ describe('Toast 補齊與手機呈現（2026-12）', () => {
   });
 
   test('layoutToastStack 會避開朗讀列、前後科、後台儲存列與螢幕鍵盤', () => {
-    const src = fs.readFileSync(APP, 'utf8');
+    const src = readFrontendSrc();
     assert.match(src, /const TOAST_OBSTACLES = '\.tts-bar, #kepanNav, #entryNav, \.admin-savebar';/);
     assert.match(src, /visualViewport/);
     assert.match(src, /stack\.style\.setProperty\('--toast-lift'/);

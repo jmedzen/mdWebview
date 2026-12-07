@@ -15,10 +15,11 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const { resolveTestMdRoot } = require('./helpers/md-root');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const APP_JS = readFrontendSrc();
 
 describe('搜尋框遇到別的選單自己收起：靜態檢查', () => {
   test('有 dismissHeaderSearchFor()，且用 capture 階段的 click 監聽', () => {

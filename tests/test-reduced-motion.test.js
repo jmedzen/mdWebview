@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
-const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+// app.js 加上拆出去的前端檔（ARCHITECTURE.md §0.1.1）
+const app = require('./helpers/frontend-src').readFrontendSrc();
 
 test('style.css 有全站 reduced-motion 底線（動畫、轉場、平滑捲動）', () => {
   const at = css.indexOf('/* ── §RM 尊重系統「減少動態」');

@@ -3,10 +3,11 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 
 const ROOT = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const app = readFrontendSrc();
 const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
 
 test('句子與備註欄覆寫後台表格的 nowrap', () => {

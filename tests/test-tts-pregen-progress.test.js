@@ -3,8 +3,9 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 
-const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const app = readFrontendSrc();
 
 function extract(name) {
   const start = app.indexOf(`function ${name}(`);

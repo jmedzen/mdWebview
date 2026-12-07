@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const { spawn } = require('node:child_process');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -20,7 +21,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 
 describe('PWA 更新：結構', () => {
   const sw = read('sw.js');
-  const app = read('app.js');
+  const app = readFrontendSrc();
 
   test('sw.js 安裝時不搶著 skipWaiting（只在頁面送 SKIP_WAITING 時才換手）', () => {
     const install = sw.match(/self\.addEventListener\('install', event => \{([\s\S]*?)\n\}\);/)[1];

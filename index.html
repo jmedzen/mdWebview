@@ -79,6 +79,8 @@
   <!-- 罕見字後備字型（擴充 B 等 Noto Serif TC 沒有的字，例如 𤦲）；只下載頁面用到的塊 -->
   <link rel="stylesheet" href="vendor/fonts/rare/rare-font.css?v=__APP_VERSION__">
   <link rel="stylesheet" href="style.css?v=__APP_VERSION__">
+  <!-- 讀者端錯誤回報：最先載入（不 defer），之後所有腳本的錯誤都收得到；送到後台「近期錯誤」 -->
+  <script src="error-report.js?v=__APP_VERSION__"></script>
   <!-- 繁簡顯示開機前置：須同步執行，於 body 解析前決定是否先隱藏畫面並預載 OpenCC -->
   <script src="i18n/boot.js?v=__APP_VERSION__" data-opencc-src="vendor/opencc/t2cn.js?v=__APP_VERSION__"></script>
 </head>
@@ -1376,6 +1378,7 @@
             <div class="admin-nav-group-title">系統</div>
             <button type="button" class="admin-nav-item" data-page="hardware" data-pane="hardware" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🖥️</span><span class="admin-nav-label">系統狀態</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="security" data-pane="users" data-cards="bots,lockouts,events" data-web-only><span class="admin-nav-icon" aria-hidden="true">🚨</span><span class="admin-nav-label">安全與攔截</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="errors" data-pane="errors" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🐞</span><span class="admin-nav-label">近期錯誤</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="logs" data-pane="logs" data-cards=""><span class="admin-nav-icon" aria-hidden="true">📜</span><span class="admin-nav-label">日誌</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="backup" data-pane="backup" data-cards="cfgbackup,db"><span class="admin-nav-icon" aria-hidden="true">💾</span><span class="admin-nav-label">備份與還原</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
           </div>
@@ -2874,6 +2877,24 @@
       </div>
 
       <!-- Tab 2: System Logs -->
+      <!-- 近期錯誤（admin-errors.js）：伺服器 Logger.error＋讀者瀏覽器回報，同一種合併成一列 -->
+      <div class="admin-tab-pane" id="adminPaneErrors" style="display: none;">
+        <div class="admin-logs-header">
+          <div class="admin-log-categories" id="adminErrorsCats" role="group" aria-label="錯誤來源">
+            <button type="button" class="log-cat-btn active" data-kind="all" aria-pressed="true">全部</button>
+            <button type="button" class="log-cat-btn" data-kind="server" aria-pressed="false">伺服器</button>
+            <button type="button" class="log-cat-btn" data-kind="client" aria-pressed="false">讀者端</button>
+          </div>
+          <div class="admin-logs-actions">
+            <button type="button" id="adminErrorsClearBtn" class="modal-btn cancel-btn small-btn">清空</button>
+            <button type="button" id="adminErrorsRefreshBtn" class="modal-btn secondary-btn small-btn">🔄 重新整理</button>
+          </div>
+        </div>
+        <p class="admin-errors-summary" id="adminErrorsSummary" aria-live="polite"></p>
+        <p class="admin-errors-note">同一種錯誤合併成一列，點開看位置、頁面與堆疊。讀者端只收錯誤訊息與頁面路徑，不收搜尋字或個人資料。修好之後可以清空，重新觀察。</p>
+        <ol class="admin-errors-list" id="adminErrorsList"></ol>
+      </div>
+
       <div class="admin-tab-pane" id="adminPaneLogs" style="display: none;">
         <div class="admin-logs-header">
           <div class="admin-log-categories" id="adminLogCategories">
@@ -3680,6 +3701,11 @@
   <script src="highlights.js?v=__APP_VERSION__" defer></script>
   <script src="kepan-sidebar.js?v=__APP_VERSION__" defer></script>
   <script src="kepan-mindmap.js?v=__APP_VERSION__" defer></script>
+  <script src="toast.js?v=__APP_VERSION__" defer></script>
+  <script src="wikilinks.js?v=__APP_VERSION__" defer></script>
+  <script src="update-watcher.js?v=__APP_VERSION__" defer></script>
+  <script src="page-search.js?v=__APP_VERSION__" defer></script>
+  <script src="media-lightbox.js?v=__APP_VERSION__" defer></script>
   <script src="app.js?v=__APP_VERSION__" defer></script>
 </body>
 </html>
