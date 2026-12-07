@@ -228,6 +228,7 @@ describe('心智圖長科名與置中：瀏覽器實測', () => {
           assert.ok(Math.abs(c2.dx) <= 6 && Math.abs(c2.dy) <= 6, `折疊後沒置中：偏 ${Math.round(c2.dx)}, ${Math.round(c2.dy)}`);
 
           // 關掉經文：框全部變小，仍然置中
+          await h.page.evaluate(() => { const b = document.querySelector('.mm-bar'); if (b && !b.classList.contains('is-more')) document.getElementById('mmMoreBtn')?.click(); });
           await h.page.click('#mmSutra');
           await h.page.waitForTimeout(700);
           const c3 = await h.page.evaluate(probeCenter, id);

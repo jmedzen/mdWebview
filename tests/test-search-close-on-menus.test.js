@@ -116,7 +116,9 @@ describe('搜尋框遇到別的選單自己收起：瀏覽器實測', () => {
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('text=觀自在菩薩', { state: 'visible' });
-    await page.click('#headerPageSearchBtn');
+    // 桌機放大鏡改為全文搜尋；桌機的頁內搜尋列用 Ctrl+F 打開。手機／iPad 照舊點放大鏡開搜尋抽屜。
+    if (ctxOpts) await page.click('#headerPageSearchBtn');
+    else await page.keyboard.press('Control+f');
     await page.waitForTimeout(250);
     return { ctx, page };
   }

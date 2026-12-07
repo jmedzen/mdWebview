@@ -1936,6 +1936,234 @@ body.panel-resizing * {
   margin-top: 6px;
 }
 
+/* 原生控制項（下拉清單、捲軸、核取方塊、日期欄）跟著主題深淺，深色主題不再冒出一塊白 */
+:root { color-scheme: light; }
+:root[data-theme="obsidian-dark"],
+:root[data-theme="solarized"],
+:root[data-theme="gruvbox"] { color-scheme: dark; }
+
+/* 系統「增加對比」：淡字升為次要字色、邊框加深一階（各主題共用，不另配色） */
+@media (prefers-contrast: more) {
+  :root[data-theme] {
+    --text-muted: var(--text-secondary);
+    --border-subtle: var(--border);
+    --border: var(--text-muted);
+  }
+  .markdown-body details.doc-meta > summary,
+  .copy-link-btn, .bookmark-btn { border-color: var(--text-secondary); }
+}
+
+/* 系統「減少透明度」：毛玻璃一律改實色底 */
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .home-search, .page-search-inner, .modal-overlay, .settings-overlay,
+  [class*="backdrop"], [class*="overlay"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .sidebar { background: var(--bg-secondary); }
+  .home-search { background: var(--bg-primary); }
+}
+
+/* 鍵盤快捷鍵一覽（? 或選單打開）；手機沒有實體鍵盤，選單項目不顯示 */
+.shortcuts-card { max-width: 560px; width: calc(100vw - 32px); max-height: calc(100dvh - 48px); overflow: auto; }
+.shortcuts-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 24px; }
+.shortcuts-body h3 { font-size: 14px; color: var(--text-muted); margin: 12px 0 6px; font-weight: 600; }
+.shortcuts-body dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; align-items: baseline; }
+.shortcuts-body dt { margin: 0; white-space: nowrap; }
+.shortcuts-body dd { margin: 0; color: var(--text-secondary); font-size: 14px; }
+.shortcuts-body kbd {
+  font-family: 'Inter', system-ui, sans-serif; font-size: 12px;
+  padding: 2px 7px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px;
+  background: var(--bg-primary); color: var(--text-primary);
+}
+@media (max-width: 768px), (pointer: coarse) and (hover: none) { .shortcuts-menu-btn { display: none !important; } }
+
+/* 介面線條圖示（取代 emoji）：大小跟著所在位置 */
+.has-ui-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; opacity: 1; }
+.has-ui-icon .ui-icon { display: block; }
+.modal-icon.has-ui-icon { color: var(--accent); }
+.admin-nav-icon.has-ui-icon { color: var(--text-secondary); }
+.config-card-icon.has-ui-icon, .analytics-card-icon.has-ui-icon, .card-icon.has-ui-icon, .suggest-section-icon.has-ui-icon, .install-card-icon.has-ui-icon { color: var(--accent); }
+.placeholder-icon.has-ui-icon { color: var(--text-muted); opacity: 0.8; }
+
+/* 檔案樹：資料夾／檔案改成單色線條圖示（用 mask 畫，emoji 字本身隱藏；展開狀態看前面的箭頭） */
+.tree-icon {
+  font-size: 0 !important;
+  width: 1.1em;
+  height: 1.1em;
+  --tree-ic-size: calc(var(--sidebar-font-size) * 1.05);
+  width: var(--tree-ic-size);
+  height: var(--tree-ic-size);
+  margin-top: 0 !important;
+  background-color: var(--text-muted);
+  -webkit-mask: var(--tree-ic) center / contain no-repeat;
+  mask: var(--tree-ic) center / contain no-repeat;
+  --tree-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z'/%3E%3C/svg%3E");
+}
+.tree-chevron.expanded + .tree-icon {
+  --tree-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 17.5v-11A1.5 1.5 0 0 1 4.5 5H9l2 2h7.5A1.5 1.5 0 0 1 20 8.5V10'/%3E%3Cpath d='M3 17.5L5.6 11a1.5 1.5 0 0 1 1.4-1h13.2a1 1 0 0 1 .9 1.4l-2.6 6.4a1.5 1.5 0 0 1-1.4 1H4.5A1.5 1.5 0 0 1 3 17.5z'/%3E%3C/svg%3E");
+}
+.tree-file .tree-icon {
+  --tree-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E");
+}
+.tree-item-row.active .tree-icon, .tree-item-row[aria-selected="true"] .tree-icon { background-color: currentColor; }
+
+/* ── 手機底部分頁列（Apple tab bar 對應）────────────────────────────
+   只在 ≤768 出現；往下捲收起、往上捲或回到頂端出現（body.tabbar-on）。
+   朗讀中（tts-active）、鍵盤打開時不出現，底部讓給播放列／輸入框。
+   出現時把回到頂部、科判前後鈕、toast、內文底部留白一起往上抬 --tabbar-h。 */
+.mobile-tabbar { display: none; }
+@media (max-width: 768px) {
+  .mobile-tabbar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 80;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-subtle);
+    box-shadow: 0 -2px 12px var(--shadow-color);
+    transform: translateY(110%);
+    visibility: hidden;
+    transition: transform 0.22s var(--ease-std), visibility 0s linear 0.22s;
+  }
+  .mobile-tabbar[hidden] { display: none; }
+  body.tabbar-on .mobile-tabbar {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.22s var(--ease-std), visibility 0s;
+  }
+  .mobile-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 52px;
+    padding: 4px 0 2px;
+    border: 0; background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.2;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-tab svg { width: 24px; height: 24px; }
+  .mobile-tab[aria-current="page"] { color: var(--accent); }
+  .mobile-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 10px; }
+
+  body.tabbar-on { --tabbar-h: calc(52px + env(safe-area-inset-bottom, 0px)); }
+  body.tabbar-on .back-to-top,
+  body.tabbar-on.has-kepan .back-to-top { bottom: calc(var(--tabbar-h) + 16px); }
+  body.tabbar-on.has-kepan .back-to-top { bottom: calc(var(--tabbar-h) + 64px); }
+  body.tabbar-on .kepan-nav { bottom: calc(var(--tabbar-h) + 12px); }
+  body.tabbar-on #toastStack { bottom: max(calc(var(--toast-lift, 0px) + 12px), calc(var(--tabbar-h) + 12px)); }
+  body.tabbar-on .content-wrapper { padding-bottom: calc(60px + var(--tabbar-h)); }
+  .back-to-top, .kepan-nav { transition-property: opacity, transform, bottom; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .mobile-tabbar, body.tabbar-on .mobile-tabbar { transition: none; }
+}
+
+/* 手機偏好設定：和辭典一樣是底部面板（拉把、往下滑收起），不再是置中彈窗 */
+.sheet-grabber { display: none; }
+@media (max-width: 600px) {
+  #userSettingsOverlay { align-items: flex-end; padding: 0; }
+  #userSettingsOverlay .user-settings-card {
+    width: 100%;
+    max-width: none;
+    max-height: calc(92dvh - env(safe-area-inset-top, 0px));
+    border-radius: 16px 16px 0 0;
+    padding-top: 0;
+  }
+  #userSettingsOverlay .sheet-grabber {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    height: 28px;
+    margin: 0 0 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+  #userSettingsOverlay .sheet-grabber span {
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--border);
+  }
+  #userSettingsOverlay .sheet-grabber:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+}
+
+/* 偏好設定裡的主題色點（與使用者選單同一組） */
+.setting-theme-group { justify-content: end; flex-shrink: 1; }
+@media (max-width: 600px) { .setting-theme-group { justify-content: start; } }
+
+/* 經名大標題：h1 但沿用原本的頁頂樣式；經號（T0235）小字跟在後面 */
+.content-header h1.file-title { margin: 4px 0 0; padding: 0; border: 0; }
+.content-header .file-title[hidden] { display: none; }
+.content-header .file-title-tag {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  font-weight: 400;
+  color: var(--text-muted);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+/* CBETA 檔頭（// 版本與版權說明）收成「經文資訊」，預設收起 */
+.markdown-body details.doc-meta {
+  margin: 0 0 1.2em;
+  color: var(--text-muted);
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+.markdown-body details.doc-meta > summary {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  list-style: none;
+  color: var(--text-secondary);
+}
+.markdown-body details.doc-meta > summary::-webkit-details-marker { display: none; }
+.markdown-body details.doc-meta > summary::before { content: '›'; display: inline-block; transition: transform 0.15s var(--ease-std); }
+.markdown-body details.doc-meta[open] > summary::before { transform: rotate(90deg); }
+.markdown-body details.doc-meta > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.markdown-body details.doc-meta > p { margin: 0.6em 0 0; line-height: 1.7; }
+@media (pointer: coarse) { .markdown-body details.doc-meta > summary { min-height: 44px; padding: 0 14px; } }
+@media (prefers-reduced-motion: reduce) { .markdown-body details.doc-meta > summary::before { transition: none; } }
+
+/* 手機頁頂精簡：麵包屑一行（只列資料夾，經名已在下方大標題）、連結／加書籤只留圖示 */
+@media (max-width: 600px) {
+  .content-header .file-path-row.is-doc { flex-wrap: nowrap; align-items: center; }
+  .content-header .file-path-row.is-doc .file-path {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .content-header .file-path-row.is-doc .file-path > .file-path-seg:last-child,
+  .content-header .file-path-row.is-doc .file-path > .file-path-sep:nth-last-child(2) { display: none; }
+  .content-header .file-path-row.is-doc .copy-link-btn,
+  .content-header .file-path-row.is-doc .bookmark-btn { flex: none; padding: 0; width: 44px; justify-content: center; }
+  .content-header .file-path-row.is-doc .copy-link-label,
+  .content-header .file-path-row.is-doc .bookmark-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .content-header { margin-bottom: 16px; padding-bottom: 12px; }
+}
+
+/* 手機：頁頂經名還看得到時，標題列不再重複經名；捲過頁頂才出現（iOS 大標題→小標題） */
+@media (max-width: 768px) {
+  .header-active-file { transition: background-color 0.2s var(--ease-std), border-color 0.2s var(--ease-std), color 0.2s var(--ease-std), opacity 0.2s var(--ease-std), visibility 0.2s; }
+  body.doc-head-onscreen .header-active-file { opacity: 0; visibility: hidden; }
+}
+
 /* ── §12 Welcome Screen ────────────────────────────────────── */
 .welcome-screen {
   display: flex;
@@ -4765,6 +4993,28 @@ body.tts-active .reader-footer { padding-bottom: calc(var(--tts-bar-h) + 24px); 
   background-color: var(--table-header-bg);
 }
 
+/* 表格欄寬平衡（app.js balanceTableColumns）：短欄給固定寬度＝最長字數，
+   但不超過上限；長欄拿剩下的寬度。避免短欄被長文欄擠成一字一行。
+   數字、英文不在字中間斷開（例：「01」不會拆成兩行）。 */
+.markdown-body th,
+.markdown-body td {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.markdown-body th.col-fit {
+  /* 全站 border-box：寬度要把左右 padding（12px×2）算進去 */
+  width: calc(min(var(--col-em, 4) * 1em, 8em) + 24px);
+}
+@media (max-width: 600px) {
+  .markdown-body th,
+  .markdown-body td {
+    padding: 6px 7px;
+  }
+  .markdown-body th.col-fit {
+    width: calc(min(var(--col-em, 4) * 1em, 3em) + 14px);
+  }
+}
+
 .markdown-body tbody tr:nth-child(even) {
   background: var(--table-stripe);
 }
@@ -4785,19 +5035,21 @@ body.tts-active .reader-footer { padding-bottom: calc(var(--tts-bar-h) + 24px); 
 }
 
 /* Wikilinks (Obsidian [[internal links]]) */
+/* 內部連結（前一篇・目錄・後一篇等）和一般連結同一色：強調色（朱）只留給按鈕、目前位置，
+   不再同時代表「標題」和「可以點」。虛線底線保留，表示是站內經文連結。 */
 .markdown-body .wikilink {
-  color: var(--accent);
+  color: var(--link-color);
   text-decoration: none;
-  border-bottom: 1px dashed var(--accent);
+  border-bottom: 1px dashed var(--link-color);
   cursor: pointer;
   transition: color 0.15s var(--ease-std), border-color 0.15s var(--ease-std);
   padding-bottom: 1px;
 }
 
 .markdown-body .wikilink:hover {
-  color: var(--accent-hover);
+  color: var(--link-color);
   border-bottom-style: solid;
-  border-bottom-color: var(--accent-hover);
+  border-bottom-color: var(--link-color);
 }
 
 /* Footnotes */
@@ -5192,9 +5444,9 @@ img.markdown-img:hover {
     gap: 8px;
   }
 
-  .tab-label {
-    display: none;
-  }
+  /* 手機抽屜分頁：圖示在上、兩字標籤在下（原本只剩圖示，科判那顆猜不出來） */
+  .sidebar-tab { flex-direction: column; gap: 1px; padding: 4px 0 2px; }
+  .sidebar-tab .tab-label { display: block; font-size: 12px; line-height: 1.2; }
 
   .page-search-input {
     width: 140px;
@@ -5227,12 +5479,16 @@ img.markdown-img:hover {
     display: none;
   }
 
+  /* 手機：分頁等分整列、不橫捲（原本第三、四個分頁被切掉又沒有可捲的提示）；圖示收起把空間留給字 */
   .settings-tab-btn {
-    padding: 8px 12px;
+    padding: 8px 4px;
     font-size: calc(14px * var(--ui-font-scale, 1));
-    min-height: 38px;
-    flex-shrink: 0;
+    min-height: 44px;
+    flex: 1 1 0;
+    justify-content: center;
+    white-space: nowrap;
   }
+  .settings-tab-btn .settings-tab-svg { display: none; }
 
   .setting-item-row {
     flex-direction: column;
@@ -11992,7 +12248,7 @@ html[data-display-script="hans"] {
 /* 色票下方寫主題名稱（UX 第 10 項），不必一個個試；整顆（色票＋名稱）都能點 */
 .user-menu-themes {
   display: grid;
-  grid-template-columns: repeat(4, 60px);
+  grid-template-columns: repeat(5, 54px);
   gap: 6px 4px;
 }
 .user-menu-theme {
@@ -12001,7 +12257,7 @@ html[data-display-script="hans"] {
   align-items: center;
   justify-content: flex-start;
   gap: 3px;
-  width: 60px;
+  width: 54px;
   min-height: 54px;
   padding: 2px 0;
   border: 0;
@@ -12024,6 +12280,7 @@ html[data-display-script="hans"] {
   white-space: nowrap;
 }
 /* 每個主題的代表色：左半為底色、右半為強調色（取自各主題的 --bg-primary 與 --accent） */
+.user-menu-theme[data-value="auto"] .swatch { background: linear-gradient(90deg, #fbf9f4 50%, #141b2b 50%); }
 .user-menu-theme[data-value="obsidian-dark"] .swatch { background: linear-gradient(135deg, #141b2b 50%, #86b4ea 50%); }
 .user-menu-theme[data-value="obsidian-light"] .swatch { background: linear-gradient(135deg, #f7f7f6 50%, #3f5866 50%); }
 .user-menu-theme[data-value="paper"] .swatch { background: linear-gradient(135deg, #fbf9f4 50%, #a63a2b 50%); }
@@ -13767,13 +14024,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
 .home-verse-btn:disabled svg { animation: homeVerseSpin 0.8s linear infinite; }
 /* 分享鈕改外框樣式（UX 第 7 批）：LINE 綠只留在框線與圖示，不再是畫面上最搶眼的一塊；
    文字用主題文字色，淺色主題下對比才夠。 */
-.home-verse-btn-share {
-  border-color: #06c755;
-  color: var(--text-primary);
-}
-.home-verse-btn-share svg { color: #06c755; }
-.home-verse-btn-share:hover { background: #06c755; border-color: #06c755; color: #fff; }
-.home-verse-btn-share:hover svg { color: #fff; }
+/* 分享早安圖：和「換一句」同一款次要按鈕（原本單獨用 LINE 綠框，全站只出現這一次） */
 
 @keyframes homeVerseSpin { to { transform: rotate(360deg); } }
 .home-verse-swap { animation: homeVerseSwap 0.3s var(--ease-out); }
@@ -15821,6 +16072,12 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 }
 .mm-only-phone { display: none; }
 @media (max-width: 600px) { .mm-only-phone { display: inline-flex; } .mm-btn.mm-only-phone { font-size: 20px; } }
+/* 桌機（2026-12-07）：工具列只留搜尋、層數、上一／下一、目前位置、全圖、說明、關閉；
+   直排、彩度、經文／解釋、重設、列表收進「⋯ 顯示選項」，按了在工具列展開（同手機做法） */
+.mm-more-btn { font-size: 20px; }
+.mm-bar:not(.is-more) .mm-fold-desk { display: none; }
+.mm-bar.is-more { flex-wrap: wrap; }
+.mm-bar.is-more .mm-more-btn { color: var(--accent); }
 /* 手指操作：工具列、動作列每顆至少 44×44 */
 @media (pointer: coarse) {
   .mm-btn, .mm-search, .mm-crumb button { min-height: 44px; min-width: 44px; }

@@ -6609,7 +6609,7 @@ const server = http.createServer((req, res) => {
       if (suggestList !== undefined && (typeof suggestList !== 'object' || Array.isArray(suggestList))) {
         return sendJSON(res, 400, { error: '欄位 suggestList 必須為物件', code: 'INVALID_FIELD_TYPE', field: 'suggestList' });
       }
-      const KNOWN_THEMES = ['obsidian-dark', 'obsidian-light', 'solarized', 'zen', 'gruvbox', 'paper', 'moon', 'bamboo'];
+      const KNOWN_THEMES = ['auto', 'obsidian-dark', 'obsidian-light', 'solarized', 'zen', 'gruvbox', 'paper', 'moon', 'bamboo'];
       if (defaultTheme && !KNOWN_THEMES.includes(defaultTheme)) {
         return sendJSON(res, 400, { error: `未知的主題：${defaultTheme}`, code: 'INVALID_THEME', field: 'defaultTheme' });
       }
