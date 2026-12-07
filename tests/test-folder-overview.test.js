@@ -176,6 +176,21 @@ describe('伺服器路由', () => {
     assert.equal(r.status, 200);
     assert.match(r.body, /<meta property="og:title" content="阿含部類（共 2 部）/);
   });
+  test('/?dir= 有自己的 canonical 與 <title>（不被當成首頁的重複頁）', async () => {
+    const r = await get('/?dir=01-大正藏/01阿含部類');
+    const enc = encodeURIComponent('01-大正藏/01阿含部類');
+    assert.match(r.body, new RegExp(`<link rel="canonical" href="[^"]*/\\?dir=${enc}">`));
+    assert.match(r.body, /<title>阿含部類（共 2 部）/);
+  });
+  test('sitemap.xml 列出各層資料夾總覽 /?dir=', async () => {
+    const r = await get('/sitemap.xml');
+    assert.equal(r.status, 200);
+    for (const d of ['01-大正藏', '01-大正藏/01阿含部類']) {
+      assert.ok(r.body.includes(`/?dir=${encodeURIComponent(d)}</loc>`), d);
+    }
+    const n = (r.body.match(/\/\?dir=01-%E5%A4%A7%E6%AD%A3%E8%97%8F<\/loc>/g) || []).length;
+    assert.equal(n, 1, '同一個資料夾只列一次');
+  });
   test('/api/file-brief 回摘要、擋路徑穿越', async () => {
     const r = await get('/api/file-brief?path=01-大正藏/01阿含部類/T0001《長阿含經》.md');
     assert.equal(r.status, 200);

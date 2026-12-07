@@ -607,7 +607,29 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
   xml += '    <priority>1.0</priority>\n';
   xml += '  </url>\n';
 
-  // 2. 所有 Markdown 檔案
+  // 2. 資料夾總覽 /?dir=…（每個含經文的資料夾，含上層部類）；lastmod 取資料夾內最新一部經
+  const dirLastmod = new Map();
+  for (const file of files) {
+    const segs = String(file.path || '').normalize('NFC').split('/').filter(Boolean);
+    const t = file.mtime ? new Date(file.mtime).getTime() : 0;
+    for (let i = 1; i < segs.length; i++) {
+      const dir = segs.slice(0, i).join('/');
+      const prev = dirLastmod.get(dir);
+      if (prev === undefined || t > prev) dirLastmod.set(dir, t);
+    }
+  }
+  for (const [dir, t] of dirLastmod) {
+    let lastmod = today;
+    if (t > 0) { try { lastmod = new Date(t).toISOString().slice(0, 10); } catch (_) {} }
+    xml += '  <url>\n';
+    xml += `    <loc>${escapeXml(`${effectiveBaseUrl}/?dir=${encodeURIComponent(dir)}`)}</loc>\n`;
+    xml += `    <lastmod>${lastmod}</lastmod>\n`;
+    xml += '    <changefreq>weekly</changefreq>\n';
+    xml += '    <priority>0.6</priority>\n';
+    xml += '  </url>\n';
+  }
+
+  // 3. 所有 Markdown 檔案
   for (const file of files) {
     const locUrl = `${effectiveBaseUrl}/?file=${encodeURIComponent(file.path)}`;
     let lastmod = today;
@@ -625,7 +647,7 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
   }
 
   xml += '</urlset>\n';
-  return { xml, totalUrls: files.length + 1 };
+  return { xml, totalUrls: files.length + dirLastmod.size + 1 };
 }
 
 /**
@@ -925,7 +947,7 @@ async function handleCrawlerSsr(req, res, filePath, query) {
           "@type": "ListItem",
           "position": bi + 2,
           "name": isLast ? title : seg.replace(/\.md$/, ''),
-          "item": isLast ? canonicalUrl : `${baseUrl}/?folder=${encodeURIComponent(pathSegments.slice(0, bi + 1).join('/'))}`
+          "item": isLast ? canonicalUrl : `${baseUrl}/?dir=${encodeURIComponent(pathSegments.slice(0, bi + 1).join('/'))}`
         });
       }
 
@@ -4900,7 +4922,8 @@ async function handleDirShareLink(req, res, query) {
         title: `${sum.name}（共 ${sum.count} 部）— ${site}`,
         desc: `${titles}${sum.count > 6 ? '……' : ''}`,
         img: folderCard.available() ? `${baseUrl}/api/folder-card.jpg?dir=${encodeURIComponent(dir)}` : `${baseUrl}/og-preview.png`,
-        url: `${baseUrl}/?dir=${encodeURIComponent(dir)}`
+        url: `${baseUrl}/?dir=${encodeURIComponent(dir)}`,
+        canonical: true
       };
       if (req.method === 'GET') Logger.info('ShareLink', `Access folder: "${dir}"`, req, { dir, isBot: isCrawlerRequest(req, query) });
     }
@@ -5003,6 +5026,13 @@ function sendIndexWithShareOg(req, res, og) {
       rep(/<meta name="twitter:title"[^>]*>/i, `<meta name="twitter:title" content="${title}">`);
       rep(/<meta name="twitter:description"[^>]*>/i, `<meta name="twitter:description" content="${desc}">`);
       rep(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${img}">`);
+      // 有自己網址的頁面（資料夾總覽）：canonical、<title>、description 也換成這一頁，
+      // 否則搜尋引擎會把它當成首頁的重複頁，sitemap 列了也不收錄。
+      if (og.canonical) {
+        rep(/<link rel="canonical"[^>]*>/i, `<link rel="canonical" href="${url}">`);
+        rep(/<meta name="description"[^>]*>/i, `<meta name="description" content="${desc}">`);
+        html = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${title}</title>`);
+      }
     }
     const headers = indexHtmlHeaders({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }, nonce);
     sendCompressed(req, res, 200, headers, Buffer.from(html, 'utf-8'));
