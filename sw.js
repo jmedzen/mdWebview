@@ -30,6 +30,8 @@ const SHELL_ASSETS = [
   '/update-watcher.js',
   '/page-search.js',
   '/media-lightbox.js',
+  '/admin-tts.js',
+  '/admin-listen.js',
   '/admin-errors.js',
   '/share-card.js',
   '/marked.min.js',

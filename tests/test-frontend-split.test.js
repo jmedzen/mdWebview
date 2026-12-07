@@ -38,7 +38,9 @@ describe('app.js 留下的轉接', () => {
     'wikilinks.js': ['buildWikilinkIndex', 'convertWikilinks', 'handleWikilinkClick', 'scrollToHeadingByText'],
     'update-watcher.js': ['activateWaitingWorker', 'checkForNewVersion', 'initUpdateWatcher'],
     'page-search.js': ['openPageSearch', 'closePageSearch', 'dismissHeaderSearchFor', 'doPageSearch', 'navigatePageSearch'],
-    'media-lightbox.js': ['openMediaLightbox', 'initMediaLightboxEvents']
+    'media-lightbox.js': ['openMediaLightbox', 'initMediaLightboxEvents'],
+    'admin-tts.js': ['loadAdminTtsPane', 'refreshTtsAdminLight', 'ttsAdminApi', 'ttsJobProgress'],
+    'admin-listen.js': ['loadAdminListenPane', 'updateListenCatalogLight']
   };
   for (const [f, names] of Object.entries(wrappers)) {
     test(f, () => {

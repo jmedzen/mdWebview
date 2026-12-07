@@ -11,11 +11,13 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const SPLIT_FILES = [
   'toast.js', 'wikilinks.js', 'update-watcher.js', 'page-search.js',
-  'media-lightbox.js', 'admin-errors.js'
+  'media-lightbox.js', 'admin-tts.js', 'admin-listen.js', 'admin-errors.js'
 ];
 
 function readFrontendSrc() {
-  return ['app.js', ...SPLIT_FILES].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  // 拆出的檔案放前面：測試常用 indexOf('function xxx(') 擷取函式本體，要先找到真正的實作，
+  // 而不是 app.js 裡同名的一行轉接。
+  return [...SPLIT_FILES, 'app.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
 }
 
 module.exports = { readFrontendSrc, SPLIT_FILES };
