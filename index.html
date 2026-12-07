@@ -602,6 +602,7 @@
             <button type="button" class="library-tab" role="tab" id="spTabNotes" data-sp-tab="notes" aria-selected="true" aria-controls="notesPanelNotes">本篇筆記<small id="spCountNotes" data-no-t2s></small></button>
             <button type="button" class="library-tab" role="tab" id="spTabBookmarks" data-sp-tab="bookmarks" aria-selected="false" aria-controls="notesPanelLib" tabindex="-1">書籤<small id="spCountBookmarks" data-no-t2s></small></button>
             <button type="button" class="library-tab" role="tab" id="spTabRecent" data-sp-tab="recent" aria-selected="false" aria-controls="notesPanelLib" tabindex="-1">歷程<small id="spCountRecent" data-no-t2s></small></button>
+            <button type="button" class="library-tab tts-offline-tab" role="tab" id="spTabOffline" data-sp-tab="offline" aria-selected="false" aria-controls="notesPanelOffline" tabindex="-1">離線<small id="spCountOffline" data-no-t2s></small></button>
           </div>
           <button type="button" class="np-close" id="notesPanelClose" title="關閉" aria-label="關閉側欄"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
@@ -614,6 +615,8 @@
           <div class="np-body" id="notesPanelList"></div>
         </div>
         <div class="sp-pane sp-lib" id="notesPanelLib" role="tabpanel" aria-labelledby="spTabBookmarks" hidden></div>
+        <!-- 離線朗讀（整篇＋段落）：app.js renderOfflinePane；手機在書籤抽屜的 #libraryOfflinePane -->
+        <div class="sp-pane offl-pane" id="notesPanelOffline" role="tabpanel" aria-labelledby="spTabOffline" hidden></div>
       </aside>
     </div>
   </div>
@@ -697,8 +700,10 @@
       <button type="button" class="library-tab" role="tab" id="libraryTabNotes" data-tab="notes" aria-selected="false" aria-controls="libraryNotesPane" tabindex="-1" hidden>本篇筆記<small id="libraryCountNotes" data-no-t2s></small></button>
       <button type="button" class="library-tab" role="tab" id="libraryTabBookmarks" data-tab="bookmarks" aria-selected="true" aria-controls="libraryList">書籤<small id="libraryCountBookmarks"></small></button>
       <button type="button" class="library-tab" role="tab" id="libraryTabRecent" data-tab="recent" aria-selected="false" aria-controls="libraryList" tabindex="-1">歷程<small id="libraryCountRecent"></small></button>
+      <button type="button" class="library-tab tts-offline-tab" role="tab" id="libraryTabOffline" data-tab="offline" aria-selected="false" aria-controls="libraryOfflinePane" tabindex="-1">離線<small id="libraryCountOffline" data-no-t2s></small></button>
     </div>
     <div class="library-notes" id="libraryNotesPane" role="tabpanel" aria-labelledby="libraryTabNotes" hidden></div>
+    <div class="library-offline offl-pane" id="libraryOfflinePane" role="tabpanel" aria-labelledby="libraryTabOffline" hidden></div>
     <div class="library-tools">
       <input type="search" id="libraryFilter" class="library-filter" placeholder="篩選標題或資料夾" aria-label="篩選標題或資料夾" autocomplete="off" spellcheck="false">
       <button type="button" class="library-sort" id="librarySortBtn" title="切換排序"></button>
@@ -909,6 +914,10 @@
             <div class="setting-item-row toggle-row">
               <div class="setting-item-label"><span class="setting-title">朗讀選取時只讀我選的字</span><span class="setting-desc">不延伸到完整的句子</span></div>
               <label class="toggle-switch" for="settingTtsExact" title="朗讀選取時只讀我選的字"><input type="checkbox" id="settingTtsExact"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-item-row toggle-row">
+              <div class="setting-item-label"><span class="setting-title">經文頁邊顯示離線段落記號</span><span class="setting-desc">存成離線朗讀的段落旁一個小耳機，點了就播這段</span></div>
+              <label class="toggle-switch" for="settingTtsPassageMarks" title="經文頁邊顯示離線段落記號"><input type="checkbox" id="settingTtsPassageMarks"><span class="toggle-slider"></span></label>
             </div>
             <div class="setting-item-row toggle-row">
               <div class="setting-item-label"><span class="setting-title">朗讀快捷鍵</span><span class="setting-desc">Alt+R 播放／暫停、Alt+←／→ 上／下一句、Alt+↑／↓ 語速、Esc 收合面板或離開誦經模式</span></div>
@@ -3575,7 +3584,7 @@
           <li class="tts-row tts-offline" id="ttsOffline">
             <div class="tts-row-main">
               <span class="tts-row-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M6 8.5l4 4 4-4M4 16.5h12"/></svg></span>
-              <span class="tts-row-text"><span class="tts-row-title">離線收聽</span><span class="tts-row-sub" id="ttsOfflineInfo"></span></span>
+              <span class="tts-row-text"><span class="tts-row-title">離線收聽</span><span class="tts-row-sub" id="ttsOfflineInfo"></span><button type="button" class="tts-row-link" id="ttsOfflineParts" hidden>本篇的離線段落</button></span>
             </div>
             <button type="button" class="tts-pill" id="ttsOfflineBtn" aria-label="下載整篇以離線收聽">下載</button>
             <button type="button" class="tts-pill" id="ttsOfflineCancel" aria-label="取消下載" hidden>取消</button>
