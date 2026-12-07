@@ -97,6 +97,8 @@ const accounts = require('./lib/accounts');
 const accountsDb = require('./lib/db');
 const home = require('./lib/home');
 const sutraQuotes = require('./lib/sutra-quotes');
+const announceArticles = require('./lib/announcement-articles');
+announceArticles.init(() => config.settings);
 const shareCardServer = require('./lib/share-card-server');
 const ShareCard = require('./share-card.js');
 const shareQuotes = require('./lib/share-quotes');
@@ -5304,6 +5306,59 @@ async function handleAdminHideShareQuote(req, res) {
   sendJSON(res, 200, { ok: true });
 }
 
+// ── 公告說明文章（lib/announcement-articles.js；存在經論資料庫以外的資料夾） ──────────
+
+/** GET /api/announcement-articles[/<id>]：讀者看的清單／單篇（草稿只有管理員看得到）。 */
+function handleAnnouncementArticles(req, res, pathname) {
+  const id = decodeURIComponent(pathname.slice('/api/announcement-articles'.length).replace(/^\//, ''));
+  if (!id) return sendJSONCached(req, res, { articles: announceArticles.publicList() });
+  const a = announceArticles.get(id);
+  if (!a || (a.draft && !isAuthorizedAdmin(req))) return sendJSON(res, 404, { error: '找不到這篇說明文章', code: 'NOT_FOUND' });
+  const others = announceArticles.publicList().filter(o => o.id !== a.id).slice(0, 8).map(({ id: oid, title, updatedAt }) => ({ id: oid, title, updatedAt }));
+  sendJSONCached(req, res, {
+    id: a.id, title: a.title, announcement: a.announcement, draft: a.draft,
+    createdAt: a.createdAt, updatedAt: a.updatedAt,
+    html: announceArticles.renderHtml(a.body),
+    others
+  });
+}
+
+/** /api/admin/announcement-articles：後台清單、儲存、刪除、預覽。 */
+async function handleAdminAnnouncementArticles(req, res, pathname) {
+  if (!requireAdmin(req, res, sendJSON)) return;
+  if (req.method === 'GET' && pathname === '/api/admin/announcement-articles') {
+    announceArticles.scan(true);
+    return sendJSON(res, 200, Object.assign(announceArticles.dirInfo(), {
+      articles: announceArticles.all(),
+      lines: announceArticles.splitAnnouncement(config.settings.announcementMessage)
+    }));
+  }
+  if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Method not allowed' });
+  if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
+  const data = await readBodyOr413(req, res);
+  if (data === null) return;
+  try {
+    if (pathname === '/api/admin/announcement-articles/preview') {
+      return sendJSON(res, 200, { html: announceArticles.renderHtml(String(data.body || '')) });
+    }
+    if (pathname === '/api/admin/announcement-articles/delete') {
+      if (!announceArticles.remove(String(data.id || ''))) return sendJSON(res, 404, { error: '找不到這篇說明文章' });
+      Logger.info('Admin', `Announcement article ${data.id} deleted`, req);
+      return sendJSON(res, 200, { ok: true });
+    }
+    if (pathname === '/api/admin/announcement-articles') {
+      const saved = announceArticles.save(data);
+      Logger.info('Admin', `Announcement article ${saved.id} saved`, req);
+      return sendJSON(res, 200, { ok: true, article: saved });
+    }
+    return sendJSON(res, 404, { error: 'Not found' });
+  } catch (err) {
+    if (err && err.status) return sendJSON(res, err.status, { error: err.message, code: err.code });
+    Logger.error('Admin', 'Announcement article write failed', err, req);
+    sendJSON(res, 500, { error: '儲存失敗：' + (err && err.message ? err.message : err) });
+  }
+}
+
 /**
  * 傳回首頁推薦列表（GET /api/suggest-list），包含公告資訊與推薦項目。
  *
@@ -5395,7 +5450,9 @@ async function handleSuggestList(req, res) {
         enabled: !!config.settings.enableAnnouncement,
         message: config.settings.announcementMessage || '',
         updatedAt: config.settings.announcementUpdatedAt || 0,
-        collapsed: config.settings.announcementCollapsedCount ?? 3
+        collapsed: config.settings.announcementCollapsedCount ?? 3,
+        // 每一行公告連到的說明文章 { "<這一行>": { id, title } }
+        links: announceArticles.linksFor(config.settings.announcementMessage)
       }
     });
   } catch (err) {
@@ -6828,6 +6885,12 @@ const server = http.createServer((req, res) => {
   }
 
   // Public suggest-list API (no auth required)
+  if ((pathname === '/api/announcement-articles' || pathname.startsWith('/api/announcement-articles/')) && req.method === 'GET') {
+    return handleAnnouncementArticles(req, res, pathname);
+  }
+  if (pathname === '/api/admin/announcement-articles' || pathname.startsWith('/api/admin/announcement-articles/')) {
+    return handleAdminAnnouncementArticles(req, res, pathname);
+  }
   if (pathname === '/api/suggest-list' && req.method === 'GET') {
     return handleSuggestList(req, res);
   }

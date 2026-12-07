@@ -16783,3 +16783,284 @@ body.tts-enabled .tts-offline-tab { display: inline-flex; }
   .admin-errors-item summary { grid-template-columns: auto minmax(0, 1fr); }
   .admin-errors-meta { grid-column: 2; }
 }
+
+/* ── 公告說明文章（2026-12）：首頁公告可點的那一則，與點開後的文章視窗 ── */
+.home-notice-item.has-article { padding-top: 1px; padding-bottom: 1px; }
+.home-notice-link {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  margin: 0 -6px;
+  padding: 2px 6px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  line-height: 1.75;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: content-box;
+  transition: background-color 0.15s var(--ease-std), color 0.15s var(--ease-std);
+}
+.home-notice-link-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 0.25em;
+}
+.home-notice-link-more {
+  flex: none;
+  color: var(--accent);
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  white-space: nowrap;
+}
+.home-notice-link:hover { background: var(--hover-bg); }
+.home-notice-link:hover .home-notice-link-text { text-decoration-color: var(--accent); }
+.home-notice-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.home-notice.single .home-notice-link { margin-left: -6px; }
+
+.ann-article-card {
+  max-width: 680px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 28px 20px;
+}
+.ann-article-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ann-article-tag {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  letter-spacing: 0.3em;
+}
+.ann-article-close { position: static; transform: none; min-width: 36px; min-height: 36px; }
+.ann-article-title {
+  margin: 4px 0 4px;
+  font-family: var(--cjk-serif), serif;
+  font-size: calc(24px * var(--ui-font-scale, 1));
+  line-height: 1.4;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.ann-article-meta {
+  min-height: 1em;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.ann-article-body {
+  margin-top: 14px;
+  font-family: var(--cjk-serif), serif;
+  font-size: calc(18px * var(--ui-font-scale, 1));
+  line-height: 1.85;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.ann-article-body.is-loading { min-height: 120px; opacity: 0.6; }
+.ann-article-body > :first-child { margin-top: 0; }
+.ann-article-body p, .ann-article-body ul, .ann-article-body ol, .ann-article-body blockquote { margin: 0 0 0.9em; }
+.ann-article-body h1, .ann-article-body h2, .ann-article-body h3, .ann-article-body h4 {
+  margin: 1.3em 0 0.5em;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+.ann-article-body h1 { font-size: 1.3em; }
+.ann-article-body h2 { font-size: 1.18em; }
+.ann-article-body h3, .ann-article-body h4 { font-size: 1.05em; }
+.ann-article-body ul, .ann-article-body ol { padding-left: 1.5em; }
+.ann-article-body li + li { margin-top: 0.2em; }
+.ann-article-body a { color: var(--accent); text-underline-offset: 0.2em; }
+.ann-article-body img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
+.ann-article-body blockquote {
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--border);
+  color: var(--text-secondary);
+}
+.ann-article-body code {
+  padding: 0 0.3em;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  font-size: 0.9em;
+}
+.ann-article-body hr { border: 0; border-top: 1px solid var(--border); margin: 1.4em 0; }
+.ann-article-body table { border-collapse: collapse; display: block; overflow-x: auto; }
+.ann-article-body th, .ann-article-body td { border: 1px solid var(--border); padding: 4px 10px; }
+.ann-article-quote {
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.92em;
+}
+.ann-article-empty { color: var(--text-secondary); }
+.ann-article-others {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.ann-article-others h3 {
+  margin: 0 0 6px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+.ann-article-others ul { list-style: none; margin: 0; padding: 0; }
+.ann-article-other {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+.ann-article-other:hover, .ann-article-other:focus-visible { text-decoration: underline; }
+.ann-article-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.ann-article-actions .modal-btn { width: auto; min-width: 96px; margin: 0; }
+
+@media (max-width: 768px) {
+  .ann-article-overlay { align-items: flex-end; padding: 0; }
+  .ann-article-card {
+    max-width: none;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    padding: 14px 18px calc(16px + env(safe-area-inset-bottom));
+    animation: shareCardUp 0.3s var(--ease-out);
+  }
+  .ann-article-title { font-size: calc(20px * var(--ui-font-scale, 1)); }
+  .ann-article-actions { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); margin: 14px -18px calc(-16px - env(safe-area-inset-bottom)); padding: 10px 18px calc(12px + env(safe-area-inset-bottom)); background: var(--bg-primary); border-top: 1px solid var(--border); }
+  .ann-article-actions .modal-btn { flex: 1; min-height: 44px; }
+}
+
+/* 後台開著時從「看看」打開讀者的說明視窗，要疊在後台上面 */
+.ann-article-overlay { z-index: 1100; }
+
+/* 後台「公告說明文章」卡片（admin-announce.js） */
+.ann-admin-intro { display: block; margin: 0 0 8px; }
+.ann-admin-dir {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.ann-admin-dir code { font-size: 12px; }
+.ann-admin-dir.is-error { color: var(--danger, #c0392b); }
+.ann-admin-sub {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.ann-admin-lines, .ann-admin-list { list-style: none; margin: 0; padding: 0; }
+.ann-admin-line, .ann-admin-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.ann-admin-line:first-child, .ann-admin-item:first-child { border-top: 0; }
+.ann-admin-line-text { flex: 1; min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.ann-admin-line-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 46%;
+  min-width: 0;
+  justify-content: flex-end;
+  font-size: 12px;
+}
+.ann-admin-linked { min-width: 0; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ann-admin-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ann-admin-badge.is-linked { color: var(--success, #2e7d32); border-color: color-mix(in srgb, var(--success, #2e7d32) 45%, transparent); }
+.ann-admin-badge.is-draft { color: var(--text-secondary); border-style: dashed; }
+.ann-admin-badge.is-warn { color: var(--warning, #b26a00); border-color: color-mix(in srgb, var(--warning, #b26a00) 45%, transparent); }
+.ann-admin-line .home-link, .ann-admin-item .home-link { flex: none; min-height: 32px; padding: 0 4px; font-size: 12px; }
+.ann-admin-listhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
+.ann-admin-listhead .ann-admin-sub { margin: 0; }
+.ann-admin-new { width: auto; margin: 0; padding: 6px 14px; }
+.ann-admin-item.is-editing { background: var(--hover-bg); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+.ann-admin-item-main { flex: 1; min-width: 0; }
+.ann-admin-item-title { color: var(--text-primary); font-weight: 600; overflow-wrap: anywhere; }
+.ann-admin-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+.ann-admin-id { font-family: ui-monospace, monospace; opacity: 0.8; }
+.ann-admin-item-acts { display: flex; gap: 6px; flex: none; }
+.ann-admin-del { color: var(--danger, #c0392b) !important; }
+.ann-admin-empty { padding: 8px 0; color: var(--text-muted); font-size: 12px; }
+.ann-admin-empty.is-error { color: var(--danger, #c0392b); }
+.ann-admin-editor {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+.ann-admin-editor .ann-admin-sub { margin-top: 0; }
+.ann-admin-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.ann-admin-tab {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ann-admin-tab.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.ann-admin-body { width: 100%; min-height: 260px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 14px; line-height: 1.6; box-sizing: border-box; }
+.ann-admin-preview {
+  min-height: 260px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  margin-top: 0;
+}
+.ann-admin-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ann-admin-actions .modal-btn { width: auto; margin: 0; min-width: 88px; }
+
+@media (max-width: 768px) {
+  .ann-admin-line { flex-direction: column; align-items: stretch; gap: 4px; }
+  .ann-admin-line-status { flex: none; justify-content: flex-start; }
+  .ann-admin-item { flex-wrap: wrap; }
+  .ann-admin-item-acts { width: 100%; justify-content: flex-end; }
+  .ann-admin-editor { padding: 12px; margin-left: -4px; margin-right: -4px; }
+  .ann-admin-actions .modal-btn { flex: 1; min-height: 44px; }
+}

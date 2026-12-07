@@ -83,7 +83,7 @@
 | `error-report.js` | 瀏覽器 | 讀者端錯誤回報：`<head>` 最先載入，未接住的錯誤與 Promise 失敗送到 `POST /api/client-error`（見 §0.1.2） |
 | `media-lightbox.js` | 瀏覽器 | 圖片燈箱（原 `app.js` §6.5，2026-12 拆出；`window.openMediaLightbox`） |
 | `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
-| `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
+| `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js`、`admin-announce.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `kepan-sidebar.js` | 瀏覽器 | 科判側欄（`window.MdwKepan`，見 §20） |
 | `kepan-mindmap.js` | 瀏覽器＋Node 測試 | 整頁心智圖：科判樹或大綱標題（`window.MdwMindmap`；上半部純函式供 Node 測試 require，見 §20.1） |
@@ -2470,3 +2470,13 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - CSS：`.kb-open` 時 `#adminSettingsOverlay`／`.admin-shell`、⌘K 搜尋 `.admin-palette` 與所有 `.modal-overlay` 只佔鍵盤上方；一般對話框改成可捲、卡片靠上。
 - Android Chrome 預設會縮小版面、實體鍵盤不縮 `visualViewport`，兩者都不會觸發。
 - 測試方式：Chromium 沒有螢幕鍵盤，用 init script 把 `window.visualViewport` 換成高度＝`innerHeight − 鍵盤高` 的假物件再發 `resize`，逐一聚焦後台所有文字欄位檢查是否被蓋住（修正前 iPad 直向 14／31 個，修正後 0）。
+
+## 公告說明文章（2026-12）
+
+首頁公告一行一則，每一則可連到一篇說明文章（讀者點了在 `#annArticleOverlay` 打開，分享網址 `/?news=<代號>`）。
+
+- 伺服器：`lib/announcement-articles.js`；`GET /api/announcement-articles[/<id>]`（草稿只給管理員），後台 `GET/POST /api/admin/announcement-articles`、`…/delete`、`…/preview`（管理員＋同源）。首頁公告（`/api/suggest-list` 與 `__APP_CONFIG__`）附 `announcement.links = { "<這一行>": { id, title } }`。
+- 存放：`ANNOUNCEMENT_ARTICLE_DIR`，預設 config.json 旁的 `announcement-articles/`（Docker：`/data/announcement-articles` → 主機 `./data/announcement-articles`）。**不放在經論資料庫裡**：資料夾落在 mdRoot 或辭典目錄內（或包含它們）一律拒絕讀寫。每篇 `<id>.md`（frontmatter：title、announcement、draft、createdAt、updatedAt），刪除＝改名為 `.deleted-…` 保留。
+- 連結方式：文章的 `announcement` 等於公告某一行（去掉行首項目符號、空白合併）就連上；公告文字改了要在後台重新選。
+- Markdown 由伺服器用 marked 轉 HTML：原始 HTML 一律當文字、`javascript:`／`data:` 網址去掉。
+- 後台：「首頁頁尾與公告」頁的「公告說明文章」卡片（`admin-announce.js`），每篇按「儲存文章」即寫入，不走儲存列（欄位 `data-no-dirty`）。

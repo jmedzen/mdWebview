@@ -57,6 +57,7 @@
    admin-settings.js   後台：文章挑選、分享預覽、Sitemap、推薦清單、分享卡、每日一句（原 §21.6）
    admin-seo.js        後台：SEO 分頁（原 §21.6）
    admin-errors.js     後台「近期錯誤」頁（app.js 用 adminErrors() 建立）
+   admin-announce.js   後台：公告說明文章（首頁公告點進去的文章；app.js 用 adminAnnounce() 建立）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
    kepan-sidebar.js、kepan-mindmap.js、highlights.js、share-card.js、library-sync.js
    拆檔規則：ARCHITECTURE.md「前端拆檔」
@@ -1397,6 +1398,10 @@
     if (!searchParams.get('file') && /^[0-9a-f]{10}$/.test(searchParams.get('verse') || '')) {
       return { isHome: true };
     }
+    // 公告說明文章連結 /?news=<文章代號>：首頁打開那篇說明
+    if (!searchParams.get('file') && /^[a-z0-9][a-z0-9-]{0,63}$/.test(searchParams.get('news') || '')) {
+      return { isHome: true };
+    }
 
     // 1. Try query parameters first (server readable)
     let searchFile = searchParams.get('file');
@@ -2677,7 +2682,8 @@
     const updatedAt = Number(ann.updatedAt || (appConfig && appConfig.announcementUpdatedAt) || 0);
     const c = parseInt(ann.collapsed, 10);
     const collapsed = Number.isFinite(c) && c >= 0 ? c : HOME_NOTICE_COLLAPSED;
-    return { enabled, message, updatedAt, collapsed };
+    const links = ann.links && typeof ann.links === 'object' ? ann.links : {};
+    return { enabled, message, updatedAt, collapsed, links };
   }
 
   function isHomeNoticeDismissed(ann) {
@@ -3031,10 +3037,31 @@
     const more = $('homeNoticeMore');
     // 一行一則；行首的「* 」「- 」「• 」是站長手打的項目符號，改由樣式畫
     const items = ann.message.split(/\r?\n/).map(l => l.replace(/^\s*(?:[*\-•·]|\d+[.、)])\s+/, '').trim()).filter(Boolean);
+    // 有說明文章的那一則整行可以點，打開文章（後台「公告說明文章」連結；比對規則同 lib/announcement-articles.js normLine）
+    const links = ann.links || {};
     text.replaceChildren(...items.map(t => {
       const li = document.createElement('li');
       li.className = 'home-notice-item';
-      li.textContent = t;
+      const link = links[t.replace(/\s+/g, ' ')];
+      if (link && link.id) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'home-notice-link';
+        btn.dataset.article = link.id;
+        btn.setAttribute('aria-label', `${t}（看說明：${link.title || ''}）`);
+        const label = document.createElement('span');
+        label.className = 'home-notice-link-text';
+        label.textContent = t;
+        const more = document.createElement('span');
+        more.className = 'home-notice-link-more';
+        more.setAttribute('aria-hidden', 'true');
+        more.textContent = '看說明 ›';
+        btn.append(label, more);
+        li.classList.add('has-article');
+        li.appendChild(btn);
+      } else {
+        li.textContent = t;
+      }
       return li;
     }));
     box.classList.toggle('single', items.length === 1);
@@ -3055,6 +3082,148 @@
   }
 
   const HOME_NOTICE_COLLAPSED = 3; // 後台沒設定時的預設
+
+  // ── 公告說明文章（首頁公告點進去的文章；資料來自 /api/announcement-articles，存在經論資料庫以外） ──
+  const annArticle = { open: false, id: '', token: 0 };
+
+  function announcementArticleUrl(id) {
+    return `${window.location.origin}${window.location.pathname}?news=${encodeURIComponent(id)}`;
+  }
+
+  /** 文章裡連到經文的站內連結（/?file=…）直接在這個頁面打開，不整頁重新載入。 */
+  function annArticleInternalTarget(a) {
+    const href = a.getAttribute('href') || '';
+    if (!href || /^[a-z]+:/i.test(href) && !href.startsWith(window.location.origin)) return null;
+    let u;
+    try { u = new URL(href, window.location.href); } catch (_) { return null; }
+    if (u.origin !== window.location.origin) return null;
+    const file = u.searchParams.get('file');
+    if (file) return { file, line: parseInt(u.searchParams.get('line'), 10) || null };
+    const news = u.searchParams.get('news');
+    if (news) return { news };
+    return null;
+  }
+
+  async function openAnnouncementArticle(id) {
+    const ov = $('annArticleOverlay');
+    if (!ov || !id) return;
+    const token = ++annArticle.token;
+    annArticle.open = true;
+    annArticle.id = id;
+    const title = $('annArticleTitle');
+    const meta = $('annArticleMeta');
+    const body = $('annArticleBody');
+    const others = $('annArticleOthers');
+    title.textContent = '載入中…';
+    meta.textContent = '';
+    body.replaceChildren();
+    body.classList.add('is-loading');
+    others.hidden = true;
+    $('annArticleCopy').hidden = true;
+    cancelLeave(ov);
+    if (ov.style.display !== 'flex') {
+      ov.style.display = 'flex';
+      document.body.classList.add('modal-open');
+    }
+    const card = ov.querySelector('.ann-article-card');
+    if (card) card.scrollTop = 0;
+    let data = null;
+    let failed = '';
+    try {
+      const r = await fetch(`/api/announcement-articles/${encodeURIComponent(id)}`);
+      if (r.ok) data = await r.json();
+      else failed = r.status === 404 ? 'gone' : 'error';
+    } catch (_) { failed = navigator.onLine === false ? 'offline' : 'error'; }
+    if (token !== annArticle.token || !annArticle.open) return;
+    body.classList.remove('is-loading');
+    if (!data) {
+      title.textContent = failed === 'gone' ? '這篇說明已經移除' : '暫時打不開這篇說明';
+      const p = document.createElement('p');
+      p.className = 'ann-article-empty';
+      p.textContent = failed === 'gone' ? '公告的說明文章可能已被站方更新或刪除，請回首頁看最新公告。'
+        : failed === 'offline' ? '目前沒有網路，連上網路後再試一次。' : '請稍後再試一次。';
+      body.appendChild(p);
+      return;
+    }
+    title.textContent = data.title || '公告說明';
+    const d = data.updatedAt ? new Date(data.updatedAt) : null;
+    meta.textContent = [d && !isNaN(d) ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日更新` : '', data.draft ? '草稿（只有管理員看得到）' : ''].filter(Boolean).join('　');
+    // html 由伺服器產生：原始 HTML 一律轉成文字、危險網址已去掉（lib/announcement-articles.js renderHtml）
+    body.innerHTML = data.html || '';
+    body.querySelectorAll('a[href]').forEach(a => {
+      if (!annArticleInternalTarget(a) && /^https?:/i.test(a.getAttribute('href') || '')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    });
+    if (data.announcement) {
+      const q = document.createElement('p');
+      q.className = 'ann-article-quote';
+      q.textContent = data.announcement;
+      body.prepend(q);
+    }
+    const list = Array.isArray(data.others) ? data.others : [];
+    if (list.length) {
+      const ul = others.querySelector('ul');
+      ul.replaceChildren(...list.map(o => {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ann-article-other';
+        b.dataset.article = o.id;
+        b.textContent = o.title;
+        li.appendChild(b);
+        return li;
+      }));
+      others.hidden = false;
+    }
+    $('annArticleCopy').hidden = !!data.draft;
+  }
+
+  function closeAnnouncementArticle() {
+    if (!annArticle.open) return;
+    annArticle.open = false;
+    annArticle.token++;
+    const ov = $('annArticleOverlay');
+    animateOut(ov, () => {
+      ov.style.display = 'none';
+      document.body.classList.remove('modal-open');
+    });
+    // 從 ?news= 連結進來的：關掉後網址回到首頁
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('news')) {
+      params.delete('news');
+      const qs = params.toString();
+      history.replaceState(history.state, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+    }
+  }
+
+  function setupAnnouncementArticle() {
+    const ov = $('annArticleOverlay');
+    if (!ov || ov._annSetup) return;
+    ov._annSetup = true;
+    $('annArticleClose').addEventListener('click', closeAnnouncementArticle);
+    $('annArticleDone').addEventListener('click', closeAnnouncementArticle);
+    ov.addEventListener('click', (e) => {
+      if (e.target === ov) { closeAnnouncementArticle(); return; }
+      const other = e.target.closest('[data-article]');
+      if (other) { openAnnouncementArticle(other.dataset.article); return; }
+      const a = e.target.closest('#annArticleBody a[href]');
+      if (!a) return;
+      const t = annArticleInternalTarget(a);
+      if (!t) return;
+      e.preventDefault();
+      if (t.news) { openAnnouncementArticle(t.news); return; }
+      closeAnnouncementArticle();
+      openFile(t.file, t.line);
+    });
+    ov.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeAnnouncementArticle(); }
+    });
+    $('annArticleCopy').addEventListener('click', () => {
+      if (annArticle.id) copyShareText(`${$('annArticleTitle').textContent}\n${announcementArticleUrl(annArticle.id)}`, '已複製連結');
+    });
+    // 分享出去的 /?news=<代號>
+    const news = new URLSearchParams(window.location.search).get('news');
+    if (news && /^[a-z0-9][a-z0-9-]{0,63}$/.test(news)) openAnnouncementArticle(news);
+  }
 
   function noticeMoreLabel(count, open) {
     return open ? '收起' : `展開全部 ${count} 則`;
@@ -4123,6 +4292,12 @@
       storage.remove(HOME_NOTICE_KEY);
       renderHomeNotice();
     });
+    const noticeText = $('homeNoticeText');
+    if (noticeText) noticeText.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-article]');
+      if (b) openAnnouncementArticle(b.dataset.article);
+    });
+    setupAnnouncementArticle();
 
     const wordBox = $('homeWord');
     if (wordBox) wordBox.addEventListener('click', (e) => {
@@ -18999,6 +19174,7 @@
 
         if (data.settings) {
           _lastAdminSettings = data.settings;
+          renderAdminAnnounceArticles(); // 公告存好後「目前的公告」的已連結狀態跟著更新
           if (data.settings.defaultFontSize) {
             state.defaultFontSize = parseInt(data.settings.defaultFontSize);
             const userSavedFont = storage.get(STORAGE_KEYS.FONT_SIZE);
@@ -19169,7 +19345,8 @@
     'admin-tts.js',
     'admin-listen.js',
     'admin-accounts.js',
-    'admin-errors.js'
+    'admin-errors.js',
+    'admin-announce.js'
   ];
   let adminScriptsPromise = null;
   /** 載入全部後台檔案（只載一次）；回傳的 Promise 在全部載完後完成。 */
@@ -20138,6 +20315,7 @@
     refreshAdminSaveBar();
     // 分頁裡還有沒儲存的欄位時不重新載入，否則伺服器的舊值會蓋掉使用者剛改的內容。
     if ((paneChanged || opts.reload) && !adminPaneHasDirty(paneKey)) runAdminPaneLoader(paneKey);
+    if (page === 'homepage') loadAdminAnnounceArticles();
     if (opts.focus && isAdminNarrow()) {
       // 手機進到分頁：焦點放在頁面標題，螢幕閱讀器先讀頁名；返回鈕就在它前面一格
       const title = $('adminPageTitle');
@@ -20463,6 +20641,17 @@
   function setupSeoSitemapActions(...args) { return adminSettings().setupSeoSitemapActions(...args); }
   function setupSuggestFormEvents(...args) { return adminSettings().setupSuggestFormEvents(...args); }
   function updateOgLivePreview(...args) { return adminSettings().updateOgLivePreview(...args); }
+
+  // ═══════════════════════════════════════════════════════════
+  // §21.6b 後台「公告說明文章」卡片 → admin-announce.js（2026-12）
+  // ═══════════════════════════════════════════════════════════
+  let _adminAnnounce = null;
+  function adminAnnounce() {
+    if (!_adminAnnounce) _adminAnnounce = window.MdwAdminAnnounce.create({ a11yAnnounce, escHtml, getLastAdminSettings, openAnnouncementArticle, showToast, smoothBehavior });
+    return _adminAnnounce;
+  }
+  function loadAdminAnnounceArticles() { if (window.MdwAdminAnnounce) adminAnnounce().load(); }
+  function renderAdminAnnounceArticles() { if (_adminAnnounce) _adminAnnounce.render(); }
 
   // ═══════════════════════════════════════════════════════════
   // §21.6 後台 SEO 設定分頁 → 已搬到 admin-seo.js（2026-12）
@@ -22031,7 +22220,7 @@
 
     const MODAL_IDS = ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay', 'shareCardOverlay',
       'installGuideOverlay', 'accountAuthOverlay', 'accountSettingsOverlay', 'reauthOverlay', 'consentOverlay',
-      'mediaLightboxOverlay'];
+      'mediaLightboxOverlay', 'annArticleOverlay'];
     const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const stack = []; // { el, opener }，最後打開的在最上面
     let lastFocused = null;
