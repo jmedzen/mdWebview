@@ -12,7 +12,8 @@ describe('媒體檔案全螢幕燈箱與縮放平移功能測試 (Media Lightbox
 
   const htmlContent = fs.readFileSync(htmlPath, 'utf8');
   const cssContent = fs.readFileSync(cssPath, 'utf8');
-  const appJsContent = fs.readFileSync(appJsPath, 'utf8');
+  // 燈箱 2026-12 從 app.js 搬到 media-lightbox.js；正文圖片點擊委派仍在 app.js。兩個一起檢查。
+  const appJsContent = fs.readFileSync(appJsPath, 'utf8') + '\n' + fs.readFileSync(path.join(ROOT_DIR, 'media-lightbox.js'), 'utf8');
 
   test('1. index.html 燈箱 DOM 結構完整性驗證', () => {
     // 燈箱根節點與深色遮罩
@@ -79,6 +80,16 @@ describe('媒體檔案全螢幕燈箱與縮放平移功能測試 (Media Lightbox
 
     // 鍵盤 Esc 鍵與快速鍵綁定
     assert.match(appJsContent, /e\.key\s*===\s*'Escape'/, '按下 Escape 鍵應能關閉燈箱');
+  });
+
+  test('3b. media-lightbox.js 是獨立檔案：在 app.js 之前載入、預快取、打包進映像', () => {
+    const lb = htmlContent.indexOf('<script src="media-lightbox.js?v=__APP_VERSION__" defer></script>');
+    const app = htmlContent.indexOf('<script src="app.js?v=__APP_VERSION__" defer></script>');
+    assert.ok(lb !== -1 && app !== -1 && lb < app, 'index.html 要在 app.js 之前載入 media-lightbox.js');
+    assert.match(fs.readFileSync(path.join(ROOT_DIR, 'sw.js'), 'utf8'), /'\/media-lightbox\.js',/);
+    assert.match(fs.readFileSync(path.join(ROOT_DIR, 'Dockerfile'), 'utf8'), / media-lightbox\.js /);
+    const app2 = fs.readFileSync(appJsPath, 'utf8');
+    assert.doesNotMatch(app2, /window\.openMediaLightbox\s*=/, 'app.js 不可再覆寫 window.openMediaLightbox（會蓋掉真正的燈箱）');
   });
 
   test('5. index.html DOM 層級獨立性驗證（杜絕巢狀隱藏造成點擊無效）', () => {

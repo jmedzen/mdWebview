@@ -80,6 +80,9 @@
 | `app.js` | 瀏覽器 | 前端主程式（IIFE，§0–§23 段落見 §9）：目錄、閱讀、搜尋、辭典、偏好、書籤與歷程、劃重點、選字彈窗、朗讀（§17c）、資料夾總覽（§17e）、聽經目錄（§17d）、螢幕鍵盤避讓（§20a）、無障礙補強、後台 |
 | `style.css` | 瀏覽器 | 全站樣式、八種配色、後台外觀（§31a–§31b 外框與總覽，§31e–§31f 為 v4.31.0 改版） |
 | `md-worker.js` | 瀏覽器 Web Worker | 前端備援的 Markdown 解析 |
+| `error-report.js` | 瀏覽器 | 讀者端錯誤回報：`<head>` 最先載入，未接住的錯誤與 Promise 失敗送到 `POST /api/client-error`（見 §0.1.2） |
+| `media-lightbox.js` | 瀏覽器 | 圖片燈箱（原 `app.js` §6.5，2026-12 拆出；`window.openMediaLightbox`） |
+| `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
 | `kepan-sidebar.js` | 瀏覽器 | 科判側欄（`window.MdwKepan`，見 §20） |
 | `kepan-mindmap.js` | 瀏覽器＋Node 測試 | 整頁心智圖：科判樹或大綱標題（`window.MdwMindmap`；上半部純函式供 Node 測試 require，見 §20.1） |
 | `tts-segment.js` | 瀏覽器＋Node 共用 | 朗讀的標準斷句、章節後備、選取吸附（純函式，`MdwTtsSegment`；見 §24） |
@@ -93,6 +96,22 @@
 | `tools/` | 開發 | `build-search-variants.js`、`sim-pic-pick.js`（早安圖挑圖機率模擬）、`rare-chars/`（掃語料、建罕見字子集字型與讀音表，Python；§26） |
 | `Dockerfile`、`docker-compose.yml`、`docker-entrypoint.sh` | 部署 | 見 §23.3 |
 | `.github/workflows/` | CI | `docker-image.yml`（建映像）、`cleanup-ghcr.yml`（清舊映像），見 §14 |
+
+### 0.1.1 前端拆檔（2026-12 起）
+
+`app.js`（約 2.9 萬行）與 `style.css`（約 1.6 萬行）不一次大改，**碰到哪裡就拆哪裡**：
+
+1. **新功能**：前端程式寫在新的獨立檔，不再加進 `app.js`（例：`admin-errors.js`）。
+2. **改舊功能**：順手把那一段搬出去，行為不變，原封不動搬（例：`media-lightbox.js` 原 §6.5）。一次只搬一段，搬完跑完整測試。
+3. **檔案寫法**：IIFE；需要 `app.js` 內部工具時用工廠函式 `create(host)`，由 `app.js` 把要用的函式（`escHtml`、`showToast`…）傳進去，不去讀 `app.js` 的變數；不需要的就直接掛 `window.xxx`。純函式另外 `module.exports` 給 Node 測試。
+4. **新檔四處登記**：`index.html` 在 `app.js` 之前 `<script defer>`（帶 `?v=__APP_VERSION__`）、`sw.js` 的 `SHELL_ASSETS`、`Dockerfile` 的 `COPY`、`app.js` 檔頭「拆出去的獨立檔案」清單；並加一個測試鎖住這四處。
+5. **CSS 暫不拆**：每多一個 `<link>` 就多一個擋住畫面的下載（手機上明顯），等有建置步驟再說；新功能的樣式先加在 `style.css` 檔尾自成一段。
+
+### 0.1.2 近期錯誤（2026-12）
+
+- 伺服器：`lib/logger.js` 的 `Logger.error` 透過 `setErrorSink` 交給 `lib/error-store.js`；同類錯誤（來源＋標籤＋訊息，數字視為相同＋位置）合併成一組，最多 200 組、2,000 次事件，存 `LOG_DIR/errors.json`（5 秒去抖，關機時寫入）。
+- 讀者端：`error-report.js` 收 `error` 與 `unhandledrejection`，每頁同類只送一次、最多 5 筆，離線不送；不送資源載入失敗、擴充套件、`Script error.`、`AbortError`。`POST /api/client-error` 只收同源、每 IP 每小時 30 筆、爬蟲不收；頁面只留路徑（與 `?file=`），UA 只留「瀏覽器・系統」。
+- 後台：「系統 › 近期錯誤」（`GET /api/admin/errors`、`POST /api/admin/errors/clear`），導覽燈號近 24 小時有錯誤就黃燈；每日／每週報表信加「🚨 錯誤」段落（次數與最常發生的 5 種）。
 
 唯一的 npm 依賴是 `marked`（伺服器端渲染）與 `@napi-rs/canvas`（伺服器畫早安圖，載入失敗時改由瀏覽器畫）；HTTP、SQLite（`node:sqlite`）、Worker 都用 Node 內建模組，需 Node 24 以上。
 

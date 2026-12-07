@@ -132,8 +132,12 @@ const {
 } = require('./lib/analytics');
 
 const {
-  systemLogBuffer, pushToLogBuffer, Logger
+  systemLogBuffer, pushToLogBuffer, Logger, setErrorSink
 } = require('./lib/logger');
+// 近期錯誤（伺服器 Logger.error＋讀者瀏覽器回報）：後台「近期錯誤」頁與報表信，存在 LOG_DIR/errors.json
+const errorStore = require('./lib/error-store');
+errorStore.configure({ dir: process.env.ERROR_STORE_DIR || LOG_DIR });
+setErrorSink(errorStore.record);
 
 const {
   sendCompressed, sendJSON, sendJSONCached, indexHtmlHeaders, escapeHtmlString,
@@ -3753,6 +3757,52 @@ async function handleDictEvent(req, res) {
   return sendJSON(res, 400, { error: 'Unknown event kind' });
 }
 
+// ── API: 讀者瀏覽器的 JavaScript 錯誤回報（error-report.js） ──────────
+// 匿名可送，但只收同源、每個 IP 每小時 30 筆、內容截短；查詢字串與完整 UA 不存。
+const clientErrorRate = new Map(); // ip → { t, n }
+const CLIENT_ERROR_PER_HOUR = 30;
+function clientErrorAllowed(req) {
+  const ip = getClientIP(req); const now = Date.now();
+  let e = clientErrorRate.get(ip);
+  if (!e || now - e.t > 3600000) { e = { t: now, n: 0 }; clientErrorRate.set(ip, e); }
+  if (clientErrorRate.size > 5000) {
+    for (const [k, v] of clientErrorRate) if (now - v.t > 3600000) clientErrorRate.delete(k);
+    while (clientErrorRate.size > 5000) clientErrorRate.delete(clientErrorRate.keys().next().value);
+  }
+  return ++e.n <= CLIENT_ERROR_PER_HOUR;
+}
+
+async function handleClientError(req, res) {
+  if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
+  const data = await readBodyOr413(req, res);
+  if (data === null) return;
+  if (CRAWLER_UA_REGEX.test(req.headers['user-agent'] || '')) return sendJSON(res, 200, { ok: true, kept: false });
+  if (!clientErrorAllowed(req)) return sendJSON(res, 429, { error: '回報太頻繁', code: 'RATE_LIMITED' });
+  const item = errorStore.fromClient(data, { ua: req.headers['user-agent'] || '' });
+  if (item) errorStore.record(item);
+  return sendJSON(res, 200, { ok: true, kept: !!item });
+}
+
+/** GET /api/admin/errors：近期錯誤（合併同類），以及最近 24 小時的次數。 */
+function handleAdminErrors(req, res) {
+  if (!requireAdmin(req, res, sendJSON)) return;
+  const now = Date.now();
+  return sendJSON(res, 200, {
+    groups: errorStore.list({ limit: 50 }),
+    last24h: errorStore.countsBetween(now - 86400000, now + 1),
+    now
+  });
+}
+
+/** POST /api/admin/errors/clear：清空近期錯誤（修好之後重新觀察）。 */
+async function handleAdminErrorsClear(req, res) {
+  if (!requireAdmin(req, res, sendJSON)) return;
+  if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
+  errorStore.clear();
+  Logger.info('Admin', 'Recent errors cleared', req);
+  return sendJSON(res, 200, { ok: true });
+}
+
 // ── API: File Tree Filter Event (Debounced Client Beacon) ────
 /**
  * 接收前端「檔案瀏覽器」篩選框在輸入靜止（且注音/拼音組字結束）後送出的篩選事件，
@@ -6151,6 +6201,15 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/dict-event' && req.method === 'POST') {
     return handleDictEvent(req, res);
   }
+  if (pathname === '/api/client-error' && req.method === 'POST') {
+    return handleClientError(req, res);
+  }
+  if (pathname === '/api/admin/errors' && req.method === 'GET') {
+    return handleAdminErrors(req, res);
+  }
+  if (pathname === '/api/admin/errors/clear' && req.method === 'POST') {
+    return handleAdminErrorsClear(req, res);
+  }
   if (pathname === '/api/tree-filter-event' && req.method === 'POST') {
     return handleTreeFilterEvent(req, res);
   }
@@ -6755,7 +6814,7 @@ function setupGracefulShutdown() {
       // before a later flush would have run.
       flushAllSectionIndexSaves()
         .catch(err => Logger.error('Boot', 'Error flushing section-index caches during shutdown', err))
-        .then(() => Promise.all([terminateWorkerPools(), shareCardServer.shutdown(), loadMetrics.save().catch(() => {})]))
+        .then(() => { errorStore.saveNow(); return Promise.all([terminateWorkerPools(), shareCardServer.shutdown(), loadMetrics.save().catch(() => {})]); })
         .catch(err => Logger.error('Boot', 'Error terminating worker pools during shutdown', err))
         .finally(() => {
           try { accountsDb.close(); } catch (err) { Logger.error('Boot', 'Error closing account database during shutdown', err); }
