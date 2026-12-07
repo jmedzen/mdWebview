@@ -27,9 +27,9 @@ after(() => {
 });
 
 describe('存放位置', () => {
-  test('預設在 config.json 旁的 announcement-articles/；相對路徑以 config.json 資料夾為準', () => {
+  test('預設在 config.json 旁的 articles/；相對路徑以 config.json 資料夾為準', () => {
     const base = path.dirname(path.resolve(require('../lib/constants').CONFIG_PATH));
-    assert.equal(arts.articlesDir({}), path.join(base, 'announcement-articles'));
+    assert.equal(arts.articlesDir({}), path.join(base, 'articles'));
     assert.equal(arts.articlesDir({ ANNOUNCEMENT_ARTICLE_DIR: 'x/y' }), path.join(base, 'x/y'));
     assert.equal(arts.articlesDir({ ANNOUNCEMENT_ARTICLE_DIR: '/abs/dir' }), '/abs/dir');
   });
@@ -58,8 +58,8 @@ describe('存放位置', () => {
   });
 
   test('Docker 與 git：資料夾在 ./data 掛載點內、不進版控與映像', () => {
-    assert.match(read('.gitignore'), /^announcement-articles\/$/m);
-    assert.match(read('.dockerignore'), /^announcement-articles$/m);
+    assert.match(read(".gitignore"), /^\/articles\/$/m);
+    assert.match(read(".dockerignore"), /^articles$/m);
     assert.match(read('docker-compose.yml'), /CONFIG_PATH=\/data\/config\.json/);
   });
 });
@@ -160,5 +160,35 @@ describe('接線', () => {
       assert.match(html, new RegExp(`id="${id}"[^>]*data-no-dirty`), id);
     }
     assert.match(app, /if \(page === 'homepage'\) loadAdminAnnounceArticles\(\);/);
+  });
+});
+
+describe('圖片（images/ 子資料夾）', () => {
+  test('正文 images/<檔名> 改成伺服器送圖網址；外部網址、怪檔名不改', () => {
+    const html = arts.renderHtml('![心智圖](images/mindmap-1.jpg)\n\n![b](./images/a_b.PNG)\n\n![c](https://x.test/y.png)\n\n![d](images/../config.json)');
+    assert.match(html, /src="\/api\/announcement-articles\/images\/mindmap-1\.jpg"/);
+    assert.match(html, /src="\/api\/announcement-articles\/images\/a_b\.PNG"/);
+    assert.match(html, /src="https:\/\/x\.test\/y\.png"/);
+    assert.ok(!html.includes('/api/announcement-articles/images/..'));
+  });
+  test('imageFile 只給 images/ 裡、副檔名是圖片的檔案', () => {
+    const dir = path.join(process.env.ANNOUNCEMENT_ARTICLE_DIR, 'images');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'a.jpg'), 'x');
+    fs.writeFileSync(path.join(process.env.ANNOUNCEMENT_ARTICLE_DIR, 'secret.png'), 'x');
+    const ok = arts.imageFile('a.jpg');
+    assert.equal(ok.type, 'image/jpeg');
+    assert.equal(ok.file, path.join(dir, 'a.jpg'));
+    for (const bad of ['../secret.png', '..%2Fsecret.png', 'nope.jpg', 'a.svg', '.hidden.png', '', 'a/b.png']) {
+      assert.equal(arts.imageFile(bad), null, bad);
+    }
+  });
+  test('接線：伺服器送圖、讀者點圖放大、放大時 Esc 先關圖', () => {
+    const server = read('server.js');
+    const app = read('app.js');
+    assert.match(server, /pathname\.startsWith\(announceArticles\.IMAGE_URL\)\) return sendAnnouncementImage/);
+    assert.match(server, /'X-Content-Type-Options': 'nosniff'/);
+    assert.match(app, /closest\('#annArticleBody img'\)[\s\S]{0,200}openMediaLightbox/);
+    assert.match(app, /mediaLightboxState\.isOpen\) return; \/\/ 先關放大的圖/);
   });
 });
