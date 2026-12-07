@@ -281,23 +281,12 @@
         </div>
 
         <!-- Search Panel -->
+        <!-- 2026-12-07 側欄重新排版：標題列只留比對方式；搜尋框在最上；範圍選單與「只搜本頁」同一列；
+             排序、全部收合只在側欄列出結果時出現，放在「找到 N 個結果」那一列（#searchListTools，app.js 搬進去） -->
         <div class="sidebar-panel" id="panelSearch" role="tabpanel" aria-labelledby="sidebarTab-search" data-panel="search">
           <div class="panel-header">
             <h3>全文搜尋</h3>
             <div class="panel-actions">
-              <!-- Sort By -->
-              <div class="panel-action-group" id="searchSortGroup">
-                <button class="panel-action-btn" id="searchSortBtn" title="排序方式">
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 2.5a.5.5 0 00-1 0v8.793l-1.146-1.147a.5.5 0 00-.708.708l2 1.999.007.007a.497.497 0 00.7-.006l2-2a.5.5 0 00-.707-.708L3.5 11.293V2.5zm3.5 1a.5.5 0 000 1h7a.5.5 0 000-1h-7zm0 3a.5.5 0 000 1h5a.5.5 0 000-1h-5zm0 3a.5.5 0 000 1h3a.5.5 0 000-1h-3z"/></svg>
-                  <span class="panel-action-label" id="searchSortLabel">相關性</span>
-                </button>
-                <div class="sort-dropdown" id="searchSortDropdown">
-                  <button class="sort-option active" data-sort="relevance">相關性</button>
-                  <button class="sort-option" data-sort="file-asc">檔名 A→Z</button>
-                  <button class="sort-option" data-sort="file-desc">檔名 Z→A</button>
-                  <button class="sort-option" data-sort="count-desc">命中數 ↓</button>
-                </div>
-              </div>
               <!-- Search Match Mode (Loose ≈ vs Strict =) -->
               <button class="panel-action-btn active" id="searchModeBtn" title="寬鬆比對：已忽略標點、空白與換行（點擊切換為精確比對）" aria-pressed="true" aria-label="搜尋比對模式">
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -305,27 +294,44 @@
                   <path d="M2.5 10c1.8-2 3.8-2 5.5 0s3.8 2 5.5 0"/>
                 </svg>
               </button>
-              <!-- Collapse All -->
-              <button class="panel-action-btn" id="searchCollapseAllBtn" title="摺疊全部">
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5L8 6.5L13 3.5"/><path d="M3 12.5L8 9.5L13 12.5"/></svg>
-              </button>
             </div>
           </div>
-          <div class="search-folder-wrapper">
-            <select id="searchFolderSelect" class="search-folder-select" title="選擇搜尋目錄範圍">
-              <option value="">📁 所有資料夾 (全庫搜尋)</option>
-              <option value="__FILENAME_ONLY__">🏷️ 全庫檔名搜尋 (僅比對檔名)</option>
-            </select>
-          </div>
           <div class="search-input-wrapper">
-            <input type="text" id="globalSearchInput" placeholder="搜尋所有檔案…" class="search-input" autocomplete="off">
-            <button id="globalSearchBtn" class="search-go-btn" title="搜尋">
+            <input type="text" id="globalSearchInput" placeholder="搜尋所有檔案…" class="search-input" autocomplete="off" enterkeyhint="search">
+            <button id="globalSearchBtn" class="search-go-btn" title="搜尋" aria-label="搜尋">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                 <path fill-rule="evenodd" d="M11.5 7a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z"/>
               </svg>
             </button>
           </div>
-          <button type="button" id="searchThisPageBtn" class="search-this-page-btn" hidden>只搜本頁</button>
+          <div class="search-scope-row">
+            <div class="search-folder-wrapper">
+              <select id="searchFolderSelect" class="search-folder-select" title="選擇搜尋範圍" aria-label="搜尋範圍">
+                <option value="">📁 所有資料夾</option>
+                <option value="__FILENAME_ONLY__">🏷️ 只比對經名</option>
+              </select>
+            </div>
+            <button type="button" id="searchThisPageBtn" class="search-this-page-btn" hidden>只搜本頁</button>
+          </div>
+          <div class="search-list-tools" id="searchListTools" hidden>
+            <!-- Sort By -->
+            <div class="panel-action-group" id="searchSortGroup">
+              <button class="panel-action-btn" id="searchSortBtn" title="排序方式" aria-haspopup="true">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 2.5a.5.5 0 00-1 0v8.793l-1.146-1.147a.5.5 0 00-.708.708l2 1.999.007.007a.497.497 0 00.7-.006l2-2a.5.5 0 00-.707-.708L3.5 11.293V2.5zm3.5 1a.5.5 0 000 1h7a.5.5 0 000-1h-7zm0 3a.5.5 0 000 1h5a.5.5 0 000-1h-5zm0 3a.5.5 0 000 1h3a.5.5 0 000-1h-3z"/></svg>
+                <span class="panel-action-label" id="searchSortLabel">相關度</span>
+              </button>
+              <div class="sort-dropdown" id="searchSortDropdown">
+                <button class="sort-option active" data-sort="relevance">相關度</button>
+                <button class="sort-option" data-sort="file-asc">經名</button>
+                <button class="sort-option" data-sort="file-desc">經名倒序</button>
+                <button class="sort-option" data-sort="count-desc">處數多的在前</button>
+              </div>
+            </div>
+            <!-- Collapse All -->
+            <button class="panel-action-btn" id="searchCollapseAllBtn" title="摺疊全部" aria-label="摺疊全部">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5L8 6.5L13 3.5"/><path d="M3 12.5L8 9.5L13 12.5"/></svg>
+            </button>
+          </div>
           <div class="search-results" id="searchResults">
             <div class="panel-placeholder search-start">
               <span class="panel-placeholder-icon">🔍</span>
@@ -602,6 +608,7 @@
             <button type="button" class="library-tab" role="tab" id="spTabNotes" data-sp-tab="notes" aria-selected="true" aria-controls="notesPanelNotes">本篇筆記<small id="spCountNotes" data-no-t2s></small></button>
             <button type="button" class="library-tab" role="tab" id="spTabBookmarks" data-sp-tab="bookmarks" aria-selected="false" aria-controls="notesPanelLib" tabindex="-1">書籤<small id="spCountBookmarks" data-no-t2s></small></button>
             <button type="button" class="library-tab" role="tab" id="spTabRecent" data-sp-tab="recent" aria-selected="false" aria-controls="notesPanelLib" tabindex="-1">歷程<small id="spCountRecent" data-no-t2s></small></button>
+            <button type="button" class="library-tab tts-offline-tab" role="tab" id="spTabOffline" data-sp-tab="offline" aria-selected="false" aria-controls="notesPanelOffline" tabindex="-1">離線<small id="spCountOffline" data-no-t2s></small></button>
           </div>
           <button type="button" class="np-close" id="notesPanelClose" title="關閉" aria-label="關閉側欄"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
@@ -614,6 +621,8 @@
           <div class="np-body" id="notesPanelList"></div>
         </div>
         <div class="sp-pane sp-lib" id="notesPanelLib" role="tabpanel" aria-labelledby="spTabBookmarks" hidden></div>
+        <!-- 離線朗讀（整篇＋段落）：app.js renderOfflinePane；手機在書籤抽屜的 #libraryOfflinePane -->
+        <div class="sp-pane offl-pane" id="notesPanelOffline" role="tabpanel" aria-labelledby="spTabOffline" hidden></div>
       </aside>
     </div>
   </div>
@@ -697,8 +706,10 @@
       <button type="button" class="library-tab" role="tab" id="libraryTabNotes" data-tab="notes" aria-selected="false" aria-controls="libraryNotesPane" tabindex="-1" hidden>本篇筆記<small id="libraryCountNotes" data-no-t2s></small></button>
       <button type="button" class="library-tab" role="tab" id="libraryTabBookmarks" data-tab="bookmarks" aria-selected="true" aria-controls="libraryList">書籤<small id="libraryCountBookmarks"></small></button>
       <button type="button" class="library-tab" role="tab" id="libraryTabRecent" data-tab="recent" aria-selected="false" aria-controls="libraryList" tabindex="-1">歷程<small id="libraryCountRecent"></small></button>
+      <button type="button" class="library-tab tts-offline-tab" role="tab" id="libraryTabOffline" data-tab="offline" aria-selected="false" aria-controls="libraryOfflinePane" tabindex="-1">離線<small id="libraryCountOffline" data-no-t2s></small></button>
     </div>
     <div class="library-notes" id="libraryNotesPane" role="tabpanel" aria-labelledby="libraryTabNotes" hidden></div>
+    <div class="library-offline offl-pane" id="libraryOfflinePane" role="tabpanel" aria-labelledby="libraryTabOffline" hidden></div>
     <div class="library-tools">
       <input type="search" id="libraryFilter" class="library-filter" placeholder="篩選標題或資料夾" aria-label="篩選標題或資料夾" autocomplete="off" spellcheck="false">
       <button type="button" class="library-sort" id="librarySortBtn" title="切換排序"></button>
@@ -909,6 +920,10 @@
             <div class="setting-item-row toggle-row">
               <div class="setting-item-label"><span class="setting-title">朗讀選取時只讀我選的字</span><span class="setting-desc">不延伸到完整的句子</span></div>
               <label class="toggle-switch" for="settingTtsExact" title="朗讀選取時只讀我選的字"><input type="checkbox" id="settingTtsExact"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-item-row toggle-row">
+              <div class="setting-item-label"><span class="setting-title">經文頁邊顯示離線段落記號</span><span class="setting-desc">存成離線朗讀的段落旁一個小耳機，點了就播這段</span></div>
+              <label class="toggle-switch" for="settingTtsPassageMarks" title="經文頁邊顯示離線段落記號"><input type="checkbox" id="settingTtsPassageMarks"><span class="toggle-slider"></span></label>
             </div>
             <div class="setting-item-row toggle-row">
               <div class="setting-item-label"><span class="setting-title">朗讀快捷鍵</span><span class="setting-desc">Alt+R 播放／暫停、Alt+←／→ 上／下一句、Alt+↑／↓ 語速、Esc 收合面板或離開誦經模式</span></div>
@@ -3575,7 +3590,7 @@
           <li class="tts-row tts-offline" id="ttsOffline">
             <div class="tts-row-main">
               <span class="tts-row-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M6 8.5l4 4 4-4M4 16.5h12"/></svg></span>
-              <span class="tts-row-text"><span class="tts-row-title">離線收聽</span><span class="tts-row-sub" id="ttsOfflineInfo"></span></span>
+              <span class="tts-row-text"><span class="tts-row-title">離線收聽</span><span class="tts-row-sub" id="ttsOfflineInfo"></span><button type="button" class="tts-row-link" id="ttsOfflineParts" hidden>本篇的離線段落</button></span>
             </div>
             <button type="button" class="tts-pill" id="ttsOfflineBtn" aria-label="下載整篇以離線收聽">下載</button>
             <button type="button" class="tts-pill" id="ttsOfflineCancel" aria-label="取消下載" hidden>取消</button>

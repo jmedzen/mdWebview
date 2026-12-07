@@ -289,7 +289,8 @@ describe('筆記：瀏覽器實測（單機版）', () => {
       };
     });
     assert.equal(m.read, false, '點已劃線處沒有選字，朗讀鈕不顯示');
-    assert.deepEqual(m.acts, ['編輯筆記', '複製', '取消劃線']);
+    // 「離線」：把這處劃線存成離線朗讀（2026-12-07）
+    assert.deepEqual(m.acts, ['編輯筆記', '複製', '離線', '取消劃線']);
     assert.equal(m.preview, true);
     assert.equal(m.swatchRow, 1);
     assert.equal(m.sameRow, true, '色點和動作在同一列');

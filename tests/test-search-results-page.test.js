@@ -145,7 +145,7 @@ describe('結果頁：瀏覽器實測', () => {
       const g1 = groups.find(g => g.file === '甲部/經一.md');
       assert.equal(g1.hits, 3, '每部先列 3 處');
       assert.equal(g1.count, '5 處');
-      assert.match(await page.textContent('#srpStat'), /找到 8 處，在 3 部經/);
+      assert.match(await page.textContent('#srpStat'), /8 處 · 3 部/);
       // 側欄是結果目錄
       assert.equal(await page.$$eval('#searchResults .srp-toc-item', els => els.length), 3);
       assert.equal(await page.$$eval('#searchResults .search-result-item', els => els.length), 0);

@@ -105,6 +105,8 @@
     TTS_PREFS: 'mdWebview-tts-prefs',
     // 下載以離線收聽的經文：{ '<音色>|<路徑>': { shas, bytes, at } }
     TTS_OFFLINE: 'mdWebview-tts-offline',
+    // 存成離線朗讀的段落（選一段經文；只存在這台裝置）：[{ id, path, voice, a, b, line, endLine, n, shas, bytes, … }]
+    TTS_PASSAGES: 'mdWebview-tts-passages',
     // 最後一次拿到的朗讀狀態（音色清單）：斷網開機時朗讀鈕才不會整個消失
     TTS_STATUS_LAST: 'mdWebview-tts-status-last',
     TTS_RESUME: 'mdWebview-tts-resume',          // 朗讀：每篇上次聽到哪一句（「從上次位置繼續」）
@@ -4430,9 +4432,10 @@
     extractFolders(nodes);
     folders.sort((a, b) => a.path.localeCompare(b.path, 'zh-TW'));
 
-    let html = '<option value="">📁 所有資料夾 (全庫搜尋)</option>';
-    html += '<option value="__FILENAME_ONLY__">🏷️ 全庫檔名搜尋 (僅比對檔名)</option>';
-    html += '<option value="__CURRENT_FILE__">📄 本頁搜尋 (僅限目前開啟檔案)</option>';
+    // 選單文字精簡（側欄窄、要跟「只搜本頁」擠同一列）；跟結果頁的範圍選單同名
+    let html = '<option value="">📁 所有資料夾</option>';
+    html += '<option value="__FILENAME_ONLY__">🏷️ 只比對經名</option>';
+    html += '<option value="__CURRENT_FILE__">📄 只搜本頁</option>';
     folders.forEach(f => {
       const depth = (f.path.match(/\//g) || []).length;
       const indent = depth > 0 ? '&nbsp;&nbsp;'.repeat(depth) + '└ ' : '';
@@ -4811,6 +4814,12 @@
     }
     const input = $('globalSearchInput');
     if (input) input.placeholder = on ? '搜尋本頁…' : '搜尋所有檔案…';
+    // 範圍選單跟藥丸在同一列：本頁那一項寫出經名，不要兩邊都只寫「只搜本頁」
+    const opt = sel && sel.querySelector('option[value="__CURRENT_FILE__"]');
+    if (opt) {
+      const name = state.currentFile ? String(state.currentFile).split('/').pop().replace(/\.md$/i, '') : '';
+      opt.textContent = name ? `📄 本頁：${name}` : '📄 只搜本頁';
+    }
   }
 
   /** 展開某個樹節點列的所有上層資料夾，讓它在檔案樹中可見。 */
@@ -8161,13 +8170,15 @@
     // items above the viewport are identical, so restoring keeps the user in place).
     const prevScrollTop = container.scrollTop;
     const inThisPage = $('searchFolderSelect') && $('searchFolderSelect').value === '__CURRENT_FILE__';
-    const parts = [`<div class="search-status">${inThisPage ? '本頁' : ''}找到 ${data.total} 個結果${data.capped ? '（已達上限）' : ''}</div>`];
+    const hasMore = data.nextStart !== null && data.nextStart !== undefined;
+    const capTxt = hasMore ? '，還有更多' : (data.capped ? '（已達上限）' : '');
+    const parts = [`<div class="search-status"><span class="search-status-t">${inThisPage ? '本頁' : ''}找到 ${data.total}${hasMore ? '+' : ''} 個結果${capTxt}</span></div>`];
     if (!inThisPage) parts.push(`<button type="button" class="search-open-page" data-srp-open>${SRP_ICON.expand}<span>在主畫面看全部結果</span></button>`);
     parts.push(myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : '')));
     // 第一次畫出結果時念出筆數（「顯示更多」不重念）
     if (data !== state._a11yAnnouncedSearch) {
       state._a11yAnnouncedSearch = data;
-      a11yAnnounce(`找到 ${data.total} 個結果${data.capped ? '，已達上限' : ''}，按向下鍵進入結果`);
+      a11yAnnounce(`找到 ${data.total} 個結果${hasMore ? '，還有更多' : (data.capped ? '，已達上限' : '')}，按向下鍵進入結果`);
     }
     parts.push('<div class="search-result-tree">');
 
@@ -8248,11 +8259,27 @@
     }
 
     container.innerHTML = parts.join('');
+    // 排序、全部收合只在側欄列出結果時才有用：放進「找到 N 個結果」這一列的右邊
+    const tools = searchListToolsEl();
+    const st = container.querySelector('.search-status');
+    if (tools && st) { tools.hidden = false; st.classList.add('has-tools'); st.appendChild(tools); }
     if (prevScrollTop > 0) container.scrollTop = prevScrollTop;
   }
 
+  /** 側欄結果清單的排序／全部收合（index.html #searchListTools；每次畫清單時搬進狀態列，節點與事件不重建）。 */
+  var _searchListTools = null; // var：初始化時就可能用到，不受 let 暫時死區影響
+  function searchListToolsEl() {
+    if (!_searchListTools) _searchListTools = document.getElementById('searchListTools');
+    return _searchListTools;
+  }
+  /** #searchListTools 裡的元件：側欄換成別的內容時整列會暫時離開文件，用 $() 找不到，從保留的節點找。 */
+  function searchListPart(id) {
+    const tools = searchListToolsEl();
+    return (tools && tools.querySelector('#' + id)) || document.getElementById(id);
+  }
+
   function searchCollapseAll() {
-    const btn = $('searchCollapseAllBtn');
+    const btn = searchListPart('searchCollapseAllBtn');
     const bodies = $$('.search-result-group-body', $('searchResults'));
     const anyExpanded = Array.from(bodies).some(el => !el.classList.contains('collapsed'));
 
@@ -8279,6 +8306,11 @@
   // 點一處打開經文，頁頂出現「第 N／M 處 ↑ ↓ 回結果」細條（#srpNav）；
   // 返回鍵或「回結果」回到結果頁，不重新搜尋，捲動位置與展開狀態都保留。
   // 鍵盤：↑↓ 或 j k 換一處、Enter 打開、n p 下／上一部、Esc 回剛才讀的經文。
+  //
+  // 2026-12-07 控制項重新安排（使用者在審計報告選定）：搜尋框（保留搜尋鈕）→ 資料夾藥丸 →
+  // 黏在頂端的工具列（處數・範圍・寬鬆｜精確・排序・完整｜精簡・全部收合；窄版收成「篩選・排序」底部面板）；
+  // 每部經的標題列黏在工具列下面、可收合、「打開本經」開到這部的第一處；每處上方顯示品名／卷（伺服器給 sec），沒有才顯示行數；
+  // 結果頁開著時側欄只當結果目錄（依資料夾分組），重複的搜尋框、範圍、排序都收起來。
   // ═══════════════════════════════════════════════════════════
   const SRP_GROUP_BATCH = 20;
   const SRP_ICON = {
@@ -8286,9 +8318,32 @@
     up: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6"/></svg>',
     down: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>',
     close: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    search: '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M11.5 7a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+    foldAll: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>',
+    caret: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>',
   };
+  const SRP_DENSITY_KEY = 'mdWebview-srp-density';
+  /** 排序：結果頁與側欄共用的名稱（側欄按鈕上用短的）。 */
+  const SEARCH_SORTS = [
+    ['relevance', '相關度', '相關度'],
+    ['file-asc', '經名', '經名↑'],
+    ['file-desc', '經名倒序', '經名↓'],
+    ['count-desc', '處數多的在前', '處數↓'],
+  ];
+  function searchSortShort(sort) { const r = SEARCH_SORTS.find(x => x[0] === sort); return r ? r[2] : '相關度'; }
+  /** 換排序：記下來，同步側欄的排序選單，結果頁開著就重排。 */
+  function setSearchSort(sort) {
+    if (!SEARCH_SORTS.some(x => x[0] === sort)) return;
+    state.searchSort = sort;
+    const dd = searchListPart('searchSortDropdown');
+    if (dd) $$('.sort-option', dd).forEach(o => o.classList.toggle('active', o.getAttribute('data-sort') === sort));
+    const lbl = searchListPart('searchSortLabel'); if (lbl) lbl.textContent = searchSortShort(sort);
+    if (srp.visible) srpResort();
+  }
   const srp = {
     visible: false, data: null, folder: '', groups: [], rendered: 0, expanded: new Set(),
+    collapseAll: false, toggled: new Set(), cur: -1, stuckIo: null, barRo: null, sheetOpen: false, sheetReturn: null,
     scrollTop: 0, io: null, spy: null, returnTo: null, nav: null, navOpening: false,
   };
 
@@ -8307,6 +8362,9 @@
   }
 
   function srpHitsPerGroup() { return isNarrowView() ? 2 : 3; }
+  function srpBrief() { return storage.get(SRP_DENSITY_KEY, 'full') === 'brief'; }
+  /** 這一部經目前是不是收合的（「全部收合」之後個別再打開的記在 toggled）。 */
+  function srpIsCollapsed(file) { return srp.collapseAll !== srp.toggled.has(file); }
 
   /** 依檔案分組（保留伺服器的相關度順序），再套用側欄同一個排序設定。 */
   function srpGroupResults(data) {
@@ -8373,7 +8431,8 @@
     if (!root || !data) return;
     if (!srp.visible) srp.returnTo = state.currentFile || null;
     const restore = !!opts.restore && srp.data === data;
-    goHome(false); // 收起經文、首頁之外的其他頁（會呼叫 closeSearchView）
+    srp.reopening = true; // 重新搜尋（換範圍、比對方式）時，篩選面板保持開著
+    try { goHome(false); } finally { srp.reopening = false; } // 收起經文、首頁之外的其他頁（會呼叫 closeSearchView）
     const welcome = $('welcomeScreen');
     if (welcome) welcome.style.display = 'none';
     root.hidden = false;
@@ -8384,8 +8443,14 @@
       srp.folder = opts.folder !== undefined ? opts.folder : ($('searchFolderSelect') ? $('searchFolderSelect').value : '');
       srp.groups = srpGroupResults(data);
       srp.expanded = new Set();
+      srp.toggled = new Set();
+      srp.collapseAll = false;
+      srp.cur = -1;
       srp.rendered = 0;
       srp.scrollTop = 0;
+      srp.pages = 1;
+      srp.loadingMore = false;
+      srp.loadMoreError = '';
     }
     state.lastSearchData = data;
     const q = data.query || '';
@@ -8400,12 +8465,12 @@
     if (restore && srp.lastFocus) {
       const el = root.querySelector(`.srp-hit[data-file="${CSS.escape(srp.lastFocus.file)}"][data-line="${srp.lastFocus.line}"]`);
       if (el) el.focus({ preventScroll: true });
-    } else {
+    } else if (!srp.sheetOpen) {
       const h = $('srpTitle'); if (h) h.focus({ preventScroll: true });
     }
     if (!restore) {
       a11yAnnounce(data.results.length
-        ? `找到 ${data.total} 處，在 ${srp.groups.length} 部經${data.capped ? '，已達上限' : ''}`
+        ? `找到 ${data.total} 處，在 ${srp.groups.length} 部經${srpHasMore(data) ? '，還有更多，頁底可以載入更多' : ''}`
         : '沒有找到結果');
     }
   }
@@ -8418,6 +8483,9 @@
     document.body.classList.remove('search-view-open');
     if (srp.io) { srp.io.disconnect(); srp.io = null; }
     if (srp.spy) { srp.spy.disconnect(); srp.spy = null; }
+    if (srp.stuckIo) { srp.stuckIo.disconnect(); srp.stuckIo = null; }
+    if (srp.barRo) { srp.barRo.disconnect(); srp.barRo = null; }
+    if (!srp.reopening) srpCloseSheet();
     // 側欄換回一般結果清單（閱讀時照舊可以一筆一筆點）
     if (wasVisible && state.lastSearchData && state.lastSearchData.results && state.lastSearchData.results.length) {
       state.searchRenderLimit = SEARCH_RENDER_BATCH;
@@ -8439,22 +8507,50 @@
     if (list) list.innerHTML = loadErrorHtml(err, { what: '搜尋', retryAct: 'retry-search', retryArg: q, compact: true });
   }
 
+  /** 範圍下拉選單：跟側欄的範圍選單同一份清單（「只搜本頁」除外）。 */
+  function srpScopeOptions(folder) {
+    const sel = $('searchFolderSelect');
+    const opts = sel ? Array.from(sel.options).filter(o => o.value !== '__CURRENT_FILE__') : [];
+    if (!opts.length) return `<option value="">全部資料夾</option>`;
+    return opts.map(o => {
+      const label = o.value === '' ? '全部資料夾' : o.value === '__FILENAME_ONLY__' ? '只比對經名' : o.textContent.replace(/^[\s📁🏷️📂]+/u, '').trim();
+      return `<option value="${escHtml(o.value)}"${o.value === folder ? ' selected' : ''}>${escHtml(label)}</option>`;
+    }).join('');
+  }
+
+  /** 篩選面板（窄版）的範圍選項：全部、上一層、目前、下一層各資料夾（附處數）、只比對經名。 */
+  function srpScopeChoices(d, folder) {
+    const out = [{ v: '', label: '全部資料夾', n: folder ? 0 : d.results.length }];
+    if (folder && folder !== '__FILENAME_ONLY__') {
+      const parent = folder.split('/').slice(0, -1).join('/');
+      if (parent) out.push({ v: parent, label: '‹ ' + folderDisplayName(parent.split('/').pop()) });
+      out.push({ v: folder, label: srpScopeLabel(folder), n: d.results.length });
+    }
+    for (const [p, n] of srpFolderChips(d, folder)) out.push({ v: p, label: folderDisplayName(p.split('/').pop()), n });
+    out.push({ v: '__FILENAME_ONLY__', label: '只比對經名', n: folder === '__FILENAME_ONLY__' ? d.results.length : 0 });
+    return out;
+  }
+
+  function srpSegHtml(attr, cur, items, label) {
+    return `<span class="srp-seg" role="group" aria-label="${label}">${items.map(([v, l]) =>
+      `<button type="button" ${attr}="${v}" aria-pressed="${v === cur ? 'true' : 'false'}">${l}</button>`).join('')}</span>`;
+  }
+
   function renderSearchView() {
     const root = $('searchView');
     const d = srp.data;
     if (!root || !d) return;
     const q = d.query || '';
     const total = d.results.length;
-    const scope = srpScopeLabel(srp.folder);
     const chips = srpFolderChips(d, srp.folder);
-    const plus = d.capped ? '+' : '';
-    let stat;
-    if (!total) stat = `${escHtml(scope)}`;
-    else stat = `找到 ${total.toLocaleString()} 處，在 ${srp.groups.length.toLocaleString()} 部經 · ${escHtml(scope)}`;
-    const capNote = d.capped
-      ? `<p class="srp-cap" role="note">已達上限，只列出前 ${total.toLocaleString()} 處。${chips.length ? '點下方資料夾可縮小範圍，看到該資料夾的全部結果。' : '換一個資料夾或多打幾個字可以縮小範圍。'}</p>` : '';
-    const sortOpts = [['relevance', '依相關度'], ['file-asc', '依經名'], ['count-desc', '處數多的在前']]
-      .map(([v, l]) => `<option value="${v}"${state.searchSort === v ? ' selected' : ''}>${l}</option>`).join('');
+    const more = srpHasMore(d);
+    const plus = more ? '+' : '';
+    const stat = total
+      ? `<b>${total.toLocaleString()}${plus}</b> 處 · <b>${srp.groups.length.toLocaleString()}</b> 部`
+      : '沒有找到';
+    const capNote = more
+      ? `<p class="srp-cap" role="note">已列出前 ${total.toLocaleString()} 處，還有更多。到頁底按「載入更多」接著列${chips.length ? '，或點下方資料夾縮小範圍' : '，或換一個資料夾、多打幾個字縮小範圍'}。</p>` : '';
+    const sortOpts = SEARCH_SORTS.map(([v, l]) => `<option value="${v}"${state.searchSort === v ? ' selected' : ''}>${l}</option>`).join('');
     let chipHtml = '';
     if (chips.length || srp.folder) {
       const parent = srp.folder && srp.folder !== '__FILENAME_ONLY__' ? srp.folder.split('/').slice(0, -1).join('/') : '';
@@ -8467,28 +8563,32 @@
       }
       chipHtml = `<div class="srp-chips" role="group" aria-label="依資料夾篩選">${btns.join('')}</div>`;
     }
-    root.innerHTML = `<div class="srp-page">
-      <header class="srp-head">
-        <h1 class="srp-title" id="srpTitle" tabindex="-1">搜尋「${escHtml(q)}」</h1>
-        <button type="button" class="srp-icon-btn" data-srp-close aria-label="關閉結果頁" title="關閉結果頁（Esc）">${SRP_ICON.close}</button>
-      </header>
+    const brief = srpBrief();
+    const mode = d.mode === 'loose' ? 'loose' : 'strict';
+    root.innerHTML = `<div class="srp-page${brief ? ' srp-brief' : ''}">
+      <h1 class="srp-title" id="srpTitle" tabindex="-1">搜尋「${escHtml(q)}」</h1>
       <form class="srp-form" id="srpForm" role="search">
-        <input type="search" id="srpInput" class="srp-input" value="${escHtml(q)}" enterkeyhint="search" autocomplete="off" aria-label="搜尋經藏">
+        <span class="srp-qbox">${SRP_ICON.search}<input type="search" id="srpInput" class="srp-input" value="${escHtml(q)}" enterkeyhint="search" autocomplete="off" aria-label="搜尋經藏"></span>
         <button type="submit" class="srp-go">搜尋</button>
+        <button type="button" class="srp-close" data-srp-close title="關閉結果頁（Esc）">關閉</button>
       </form>
-      <div class="srp-tools">
-        <span class="srp-stat" id="srpStat">${stat}</span>
-        <span class="srp-tools-r">
-          <button type="button" class="srp-tool" data-srp-mode aria-label="比對方式：${d.mode === 'loose' ? '寬鬆，忽略標點與空白' : '嚴格，標點也要相同'}，按一下切換">${d.mode === 'loose' ? '寬鬆比對' : '嚴格比對'}</button>
-          <select class="srp-tool srp-sort" id="srpSort" aria-label="排序">${sortOpts}</select>
-        </span>
-      </div>
-      ${capNote}
       ${chipHtml}
+      ${capNote}
+      <div class="srp-bar" id="srpBar">
+        <span class="srp-stat" id="srpStat" role="status"><span class="srp-bar-q">「${escHtml(q)}」</span>${stat}</span>
+        <label class="srp-ctl srp-wide"><span class="srp-ctl-l">範圍</span><select id="srpScope" aria-label="搜尋範圍">${srpScopeOptions(srp.folder)}</select></label>
+        <span class="srp-wide">${srpSegHtml('data-srp-mode', mode, [['loose', '寬鬆'], ['strict', '精確']], '比對方式：寬鬆會忽略標點、空白與換行')}</span>
+        <label class="srp-ctl srp-wide"><span class="srp-ctl-l">排序</span><select id="srpSort" aria-label="排序">${sortOpts}</select></label>
+        <span class="srp-wide">${srpSegHtml('data-srp-density', brief ? 'brief' : 'full', [['full', '完整'], ['brief', '精簡']], '片段長度：完整六行、精簡兩行')}</span>
+        ${total ? `<button type="button" class="srp-ctl srp-wide srp-allbtn" data-srp-collapse-all aria-pressed="${srp.collapseAll ? 'true' : 'false'}" aria-label="${srp.collapseAll ? '全部展開' : '全部收合'}" title="${srp.collapseAll ? '全部展開' : '全部收合'}">${SRP_ICON.foldAll}</button>` : ''}
+        <button type="button" class="srp-ctl srp-narrow" data-srp-sheet aria-haspopup="dialog">${SRP_ICON.sliders}<span>篩選・排序</span></button>
+      </div>
       ${myNotesSearchHtml(q)}
       <div class="srp-list" id="srpList"></div>
       <div class="srp-more-sentinel" id="srpMore" aria-live="off"></div>
     </div>`;
+    srpWatchBar();
+    if (srp.sheetOpen) srpRenderSheet();
     const list = $('srpList');
     if (!total) {
       list.innerHTML = searchNoResultsHtml(d);
@@ -8499,19 +8599,194 @@
     srpRenderMore(want);
   }
 
+  /** 工具列：量高度給經名列黏在它下面；搜尋框捲出畫面後，工具列帶上搜尋字。 */
+  function srpWatchBar() {
+    const bar = $('srpBar'), page = bar && bar.parentElement, content = $('content');
+    if (!bar || !content) return;
+    if (srp.barRo) srp.barRo.disconnect();
+    if (srp.stuckIo) srp.stuckIo.disconnect();
+    const setH = () => page.style.setProperty('--srp-bar-h', Math.round(bar.getBoundingClientRect().height) + 'px');
+    setH();
+    if ('ResizeObserver' in window) { srp.barRo = new ResizeObserver(setH); srp.barRo.observe(bar); }
+    const form = $('srpForm');
+    if (form && 'IntersectionObserver' in window) {
+      srp.stuckIo = new IntersectionObserver((es) => {
+        for (const e of es) bar.classList.toggle('stuck', !e.isIntersecting && e.boundingClientRect.top < (e.rootBounds ? e.rootBounds.top : 0) + 1);
+      }, { root: content });
+      srp.stuckIo.observe(form);
+    }
+  }
+
+  /** 第一處：文件裡最前面的那一處（「打開本經」開到這裡）。 */
+  function srpFirstLine(g) {
+    let min = Infinity;
+    for (const it of g.items) { const n = Number(it.line); if (n < min) min = n; }
+    return Number.isFinite(min) ? min : Number(g.items[0] && g.items[0].line);
+  }
+
   function srpGroupHtml(g, idx, hil) {
     const k = srp.expanded.has(g.file) ? g.items.length : srpHitsPerGroup();
     const dir = g.file.includes('/') ? g.file.slice(0, g.file.lastIndexOf('/')).split('/').map(folderDisplayName).join(' › ') : '';
     const hits = g.items.slice(0, k).map((it, i) => {
-      const head = it.headword ? ` · ${escHtml(it.headword)}` : '';
-      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta">第 ${escHtml(it.line)} 行${head}</span><span class="srp-tx">${hil(srpTrimSnippet(it.ctx || it.snippet, it.ctx ? it.ctxAt : undefined))}</span></button>`;
+      // 每處上方：品名／卷（伺服器依標題算出），辭典條目用詞目，都沒有才顯示行數
+      const where = it.sec || it.headword || `第 ${it.line} 行`;
+      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta" title="第 ${escHtml(it.line)} 行">${escHtml(where)}</span><span class="srp-tx">${hil(srpTrimSnippet(it.ctx || it.snippet, it.ctx ? it.ctxAt : undefined))}</span></button>`;
     }).join('');
     const rest = g.items.length - k;
-    return `<section class="srp-group" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
-      <header class="srp-gh"><h2 class="srp-gt" id="srpG${idx}">${escHtml(g.fileName)}</h2>${dir ? `<span class="srp-gp">${escHtml(dir)}</span>` : ''}<span class="srp-gc">${g.items.length.toLocaleString()} 處</span></header>
+    const shut = srpIsCollapsed(g.file);
+    const name = escHtml(g.fileName);
+    // 這部經處數超過每經上限（250）：伺服器只給了前面幾處，標出來並可就地載入本經全部
+    const cut = srpFileCut(g.file);
+    const cutNote = cut && (rest <= 0 || srp.expanded.has(g.file))
+      ? `<div class="srp-cut" role="note"><span>這部經處數很多，只列出前 ${g.items.length.toLocaleString()} 處。</span><button type="button" class="srp-cut-btn" data-srp-file-all="${idx}" aria-label="載入《${name}》全部各處">載入本經全部</button></div>` : '';
+    return `<section class="srp-group${shut ? ' shut' : ''}" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
+      <header class="srp-gh">
+        <button type="button" class="srp-gtog" data-srp-toggle="${idx}" aria-expanded="${shut ? 'false' : 'true'}" aria-controls="srpGb${idx}" aria-label="${shut ? '展開' : '收合'}《${name}》">${SRP_ICON.caret}</button>
+        <h2 class="srp-gt" id="srpG${idx}">${name}</h2>
+        <span class="srp-gc">${g.items.length.toLocaleString()}${cut ? '+' : ''} 處</span>
+        ${dir ? `<span class="srp-gp">${escHtml(dir)}</span>` : ''}
+        <button type="button" class="srp-gopen" data-srp-open-file="${idx}" aria-label="打開《${name}》，到第一處">打開本經 ›</button>
+      </header>
+      <div class="srp-gb" id="srpGb${idx}"${shut ? ' hidden' : ''}>
       ${hits}
-      ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示《${escHtml(g.fileName)}》其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()} 處 ▾</button>` : ''}
+      ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示《${name}》其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()}${cut ? '+' : ''} 處 ▾</button>` : ''}
+      ${cutNote}
+      </div>
     </section>`;
+  }
+
+  /** 收合／展開一部經。 */
+  function srpToggleGroup(i, open) {
+    const g = srp.groups[i];
+    const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+    if (!g || !sec) return;
+    const shut = open === undefined ? !srpIsCollapsed(g.file) : !open;
+    if (shut === srpIsCollapsed(g.file)) return;
+    if (srp.toggled.has(g.file)) srp.toggled.delete(g.file); else srp.toggled.add(g.file);
+    sec.classList.toggle('shut', shut);
+    const body = sec.querySelector('.srp-gb'); if (body) body.hidden = shut;
+    const btn = sec.querySelector('.srp-gtog');
+    if (btn) { btn.setAttribute('aria-expanded', shut ? 'false' : 'true'); btn.setAttribute('aria-label', `${shut ? '展開' : '收合'}《${g.fileName}》`); }
+    if (!shut) srpMarkClip(sec);
+    // 收合時標題列若黏在上面，把這一部捲回眼前，不要整頁跳走
+    if (shut) {
+      const content = $('content');
+      const top = sec.getBoundingClientRect().top - (content ? content.getBoundingClientRect().top : 0);
+      if (top < 0) sec.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  function srpSetCollapseAll(on) {
+    srp.collapseAll = !!on;
+    srp.toggled.clear();
+    $$('#srpList .srp-group').forEach(sec => {
+      sec.classList.toggle('shut', srp.collapseAll);
+      const body = sec.querySelector('.srp-gb'); if (body) body.hidden = srp.collapseAll;
+      const btn = sec.querySelector('.srp-gtog');
+      const g = srp.groups[Number(sec.getAttribute('data-g'))];
+      if (btn && g) { btn.setAttribute('aria-expanded', srp.collapseAll ? 'false' : 'true'); btn.setAttribute('aria-label', `${srp.collapseAll ? '展開' : '收合'}《${g.fileName}》`); }
+    });
+    const b = document.querySelector('#srpBar [data-srp-collapse-all]');
+    if (b) { const l = srp.collapseAll ? '全部展開' : '全部收合'; b.setAttribute('aria-label', l); b.title = l; b.setAttribute('aria-pressed', srp.collapseAll ? 'true' : 'false'); }
+    if (!srp.collapseAll) srpMarkClip($('srpList'));
+    const list = $('srpList');
+    if (list) { const content = $('content'); const top = list.getBoundingClientRect().top - (content ? content.getBoundingClientRect().top : 0); if (top < 0) list.scrollIntoView({ block: 'start' }); }
+    if (srp.sheetOpen) srpRenderSheet();
+    a11yAnnounce(srp.collapseAll ? '已收合每一部經' : '已展開每一部經');
+  }
+
+  /** 換片段長度（完整六行／精簡兩行）：重畫清單，停在原本那一部。 */
+  function srpSetDensity(v) {
+    if ((v === 'brief') === srpBrief()) return;
+    storage.set(SRP_DENSITY_KEY, v === 'brief' ? 'brief' : 'full');
+    const at = srp.cur;
+    renderSearchView();
+    if (at > 0) {
+      const sec = document.querySelector(`#srpList .srp-group[data-g="${at}"]`);
+      if (sec) sec.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  // ── 窄版「篩選・排序」底部面板 ──
+  function srpRenderSheet() {
+    const d = srp.data; if (!d) return;
+    let wrap = $('srpSheet');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'srpSheet';
+      wrap.className = 'srp-sheet-wrap';
+      document.body.appendChild(wrap);
+      wrap.addEventListener('click', srpSheetClick);
+      wrap.addEventListener('change', (e) => {
+        if (e.target.name === 'srpScopeR') srpRunSearch(srp.data && srp.data.query, e.target.value);
+      });
+      wrap.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); srpCloseSheet(); return; }
+        if (e.key !== 'Tab') return;
+        const f = Array.from(wrap.querySelectorAll('button, input')).filter(el => !el.disabled && el.offsetParent);
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      });
+    }
+    // 重畫面板時保住焦點（換了選項後焦點留在同一顆按鈕上）
+    let keep = null;
+    const act = document.activeElement;
+    if (act && wrap.contains(act)) {
+      if (act.name === 'srpScopeR') keep = `input[name="srpScopeR"][value="${CSS.escape(act.value)}"]`;
+      else for (const a of ['data-srp-mode', 'data-srp-sortv', 'data-srp-density', 'data-srp-all']) {
+        if (act.hasAttribute(a)) { keep = `[${a}="${CSS.escape(act.getAttribute(a))}"]`; break; }
+      }
+      if (!keep && act.hasAttribute('data-srp-sheet-close')) keep = '.srp-done';
+    }
+    const mode = d.mode === 'loose' ? 'loose' : 'strict';
+    const choices = srpScopeChoices(d, srp.folder);
+    const radios = choices.map((c, i) => `<label class="srp-opt"><input type="radio" name="srpScopeR" value="${escHtml(c.v)}"${c.v === srp.folder ? ' checked' : ''}><span>${escHtml(c.label)}</span>${c.n ? `<span class="srp-opt-n">${c.n.toLocaleString()}</span>` : ''}</label>`).join('');
+    wrap.innerHTML = `<div class="srp-sheet-bg" data-srp-sheet-close></div>
+      <div class="srp-sheet" role="dialog" aria-modal="true" aria-labelledby="srpSheetT">
+        <div class="srp-grip" aria-hidden="true"></div>
+        <h2 class="srp-sheet-t" id="srpSheetT">篩選・排序</h2>
+        <div class="srp-sheet-body">
+          <fieldset class="srp-sec"><legend>範圍</legend>${radios}</fieldset>
+          <div class="srp-sec"><div class="srp-sec-l">比對方式</div>${srpSegHtml('data-srp-mode', mode, [['loose', '寬鬆（忽略標點）'], ['strict', '精確']], '比對方式')}</div>
+          <div class="srp-sec"><div class="srp-sec-l">排序</div>${srpSegHtml('data-srp-sortv', state.searchSort, [['relevance', '相關度'], ['file-asc', '經名'], ['count-desc', '處數多']], '排序')}</div>
+          <div class="srp-sec"><div class="srp-sec-l">片段長度</div>${srpSegHtml('data-srp-density', srpBrief() ? 'brief' : 'full', [['full', '完整 6 行'], ['brief', '精簡 2 行']], '片段長度')}</div>
+          <div class="srp-sec"><div class="srp-sec-l">每部經</div>${srpSegHtml('data-srp-all', srp.collapseAll ? 'shut' : 'open', [['open', '全部展開'], ['shut', '全部收合']], '每部經')}</div>
+        </div>
+        <button type="button" class="srp-done" data-srp-sheet-close>完成</button>
+      </div>`;
+    wrap.hidden = false;
+    if (keep) { const el = wrap.querySelector(keep); if (el) el.focus({ preventScroll: true }); }
+  }
+
+  function srpOpenSheet(from) {
+    srp.sheetOpen = true;
+    srp.sheetReturn = from || document.activeElement;
+    srpRenderSheet();
+    document.body.classList.add('srp-sheet-on');
+    const first = document.querySelector('#srpSheet input:checked') || document.querySelector('#srpSheet button');
+    if (first) first.focus();
+  }
+
+  function srpCloseSheet() {
+    if (!srp.sheetOpen) return;
+    srp.sheetOpen = false;
+    const wrap = $('srpSheet');
+    if (wrap) { wrap.hidden = true; wrap.innerHTML = ''; }
+    document.body.classList.remove('srp-sheet-on');
+    const back = (srp.sheetReturn && document.contains(srp.sheetReturn)) ? srp.sheetReturn : document.querySelector('#srpBar [data-srp-sheet]');
+    srp.sheetReturn = null;
+    if (back) back.focus({ preventScroll: true });
+  }
+
+  function srpSheetClick(e) {
+    const t = e.target.closest && e.target.closest('[data-srp-sheet-close],[data-srp-mode],[data-srp-sortv],[data-srp-density],[data-srp-all]');
+    if (!t) return;
+    if (t.hasAttribute('data-srp-sheet-close')) { srpCloseSheet(); return; }
+    if (t.hasAttribute('data-srp-mode')) { setSearchMode(t.getAttribute('data-srp-mode')); srpRenderSheet(); return; }
+    if (t.hasAttribute('data-srp-sortv')) { setSearchSort(t.getAttribute('data-srp-sortv')); srpRenderSheet(); return; }
+    if (t.hasAttribute('data-srp-density')) { srpSetDensity(t.getAttribute('data-srp-density')); srpRenderSheet(); return; }
+    if (t.hasAttribute('data-srp-all')) { srpSetCollapseAll(t.getAttribute('data-srp-all') === 'shut'); }
   }
 
   /**
@@ -8521,7 +8796,8 @@
    */
   function srpTrimSnippet(raw, hitAt) {
     const text = String(raw || '');
-    const keep = isNarrowView() ? 42 : 108;
+    // 前面留多少字：完整六行時手機約 42、桌機約 108 字；精簡兩行時只留半行，讓關鍵字落在第一行
+    const keep = srpBrief() ? (isNarrowView() ? 8 : 24) : (isNarrowView() ? 42 : 108);
     if (Number.isInteger(hitAt) && hitAt >= 0 && hitAt <= text.length) {
       return hitAt <= keep ? text : '…' + text.slice(hitAt - keep).replace(/^…/, '');
     }
@@ -8571,12 +8847,119 @@
       srpMarkClip(list);
     }
     const more = $('srpMore');
-    if (more) {
-      more.textContent = srp.rendered < srp.groups.length
-        ? `已顯示 ${srp.rendered.toLocaleString()}／${srp.groups.length.toLocaleString()} 部，往下捲會再載入`
-        : (srp.groups.length > SRP_GROUP_BATCH ? `已列出全部 ${srp.groups.length.toLocaleString()} 部` : '');
-    }
+    if (more) more.innerHTML = srpFooterHtml();
     srpWatch();
+  }
+
+  /** 伺服器還有沒列出的結果（全庫一次最多約 1,500 處，「載入更多」接著列下一批）。 */
+  function srpHasMore(d) { return !!d && d.nextStart !== null && d.nextStart !== undefined; }
+  /** 這部經是不是被每經上限截掉（只列出前 250 處）。 */
+  function srpFileCut(file) { const d = srp.data; return !!(d && Array.isArray(d.truncatedFiles) && d.truncatedFiles.includes(file)); }
+
+  /** 頁底：還沒畫完的分組往下捲自動畫；全部畫完了、伺服器還有，就給「載入更多」鈕。 */
+  function srpFooterHtml() {
+    const d = srp.data;
+    if (!d) return '';
+    if (srp.rendered < srp.groups.length) return `已顯示 ${srp.rendered.toLocaleString()}／${srp.groups.length.toLocaleString()} 部，往下捲會再載入`;
+    if (srp.loadingMore) return '<span class="srp-more-busy" role="status"><span class="spinner"></span>正在載入更多…</span>';
+    if (srpHasMore(d)) {
+      return `<p class="srp-more-note">已列出前 ${d.results.length.toLocaleString()} 處（${srp.groups.length.toLocaleString()} 部），還有更多</p>`
+        + (srp.loadMoreError ? `<p class="srp-more-err" role="alert">${escHtml(srp.loadMoreError)}</p>` : '')
+        + `<button type="button" class="srp-loadmore" data-srp-load-more>${srp.loadMoreError ? '重試載入更多' : '載入更多'}</button>`;
+    }
+    return srp.groups.length > SRP_GROUP_BATCH || d.start > 0 || srp.pages > 1 ? `已列出全部 ${d.results.length.toLocaleString()} 處（${srp.groups.length.toLocaleString()} 部）` : '';
+  }
+
+  /** 同一個搜尋接著要下一批（start＝上一批的 nextStart；可帶 folder／ctx 覆寫）。 */
+  function srpSearchUrl(d, extra = {}) {
+    const folder = extra.folder !== undefined ? extra.folder : (srp.folder || '');
+    let u = `/api/search?q=${encodeURIComponent(d.query || '')}&folder=${encodeURIComponent(folder)}&variants=${d.variants ? 1 : 0}&mode=${d.mode === 'loose' ? 'loose' : 'strict'}`;
+    if (extra.start) u += `&start=${encodeURIComponent(extra.start)}`;
+    if (extra.ctx) u += '&ctx=1';
+    return u;
+  }
+
+  /** 「載入更多」：向伺服器要下一批（約 1,500 處），接在後面；已畫好的不動，停在原處。 */
+  async function srpLoadMore() {
+    const d = srp.data;
+    if (!d || !srpHasMore(d) || srp.loadingMore) return;
+    srp.loadingMore = true;
+    srp.loadMoreError = '';
+    const more = $('srpMore'); if (more) more.innerHTML = srpFooterHtml();
+    const before = srp.groups.length;
+    try {
+      const res = await fetch(srpSearchUrl(d, { start: d.nextStart }));
+      if (!res.ok) throw await httpError(res, '載入更多失敗');
+      const next = await res.json();
+      if (srp.data !== d) return; // 等的時候換了搜尋
+      const known = new Set(d.results.map(r => r.file));
+      const add = (next.results || []).filter(r => !known.has(r.file));
+      d.results.push(...add);
+      d.total = d.results.length;
+      d.nextStart = next.nextStart === undefined ? null : next.nextStart;
+      d.capped = srpHasMore(d);
+      d.truncatedFiles = Array.from(new Set([...(d.truncatedFiles || []), ...(next.truncatedFiles || [])]));
+      srp.pages = (srp.pages || 1) + 1;
+      srp.loadingMore = false;
+      const content = $('content');
+      const keep = content ? content.scrollTop : 0;
+      srp.groups = srpGroupResults(d);
+      if (srp.io) { srp.io.disconnect(); srp.io = null; }
+      if (srp.spy) { srp.spy.disconnect(); srp.spy = null; }
+      renderSearchView();
+      srpRenderSidebarToc();
+      if (content) content.scrollTop = keep;
+      // 相關度排序：新的接在後面，焦點移到新來的第一部（排序過的就留在原處）
+      if (state.searchSort === 'relevance' && srp.groups.length > before) {
+        srpRenderMore(before + SRP_GROUP_BATCH);
+        const sec = document.querySelector(`#srpList .srp-group[data-g="${before}"]`);
+        const el = sec && (sec.querySelector('.srp-hit') || sec.querySelector('.srp-gtog'));
+        if (el) el.focus({ preventScroll: true });
+      }
+      a11yAnnounce(`又載入 ${add.length.toLocaleString()} 處，共 ${d.results.length.toLocaleString()} 處、${srp.groups.length.toLocaleString()} 部${srpHasMore(d) ? '，還有更多' : '，已全部列出'}`);
+    } catch (err) {
+      srp.loadingMore = false;
+      srp.loadMoreError = classifyLoadError(err) === 'offline' ? '目前沒有網路，連上後再試一次。' : '載入失敗：' + (err.message || err);
+      const m = $('srpMore'); if (m) m.innerHTML = srpFooterHtml();
+    }
+  }
+
+  /** 「載入本經全部」：這部經超過每經上限時，單獨搜這一部（單檔上限 5,000 處），就地換上全部各處。 */
+  async function srpLoadFileAll(i) {
+    const d = srp.data, g = srp.groups[i];
+    if (!d || !g) return;
+    const btn = document.querySelector(`#srpList [data-srp-file-all="${i}"]`);
+    if (btn) { btn.disabled = true; btn.textContent = '載入中…'; }
+    try {
+      const res = await fetch(srpSearchUrl(d, { folder: g.file, ctx: true }));
+      if (!res.ok) throw await httpError(res, '載入失敗');
+      const one = await res.json();
+      if (srp.data !== d) return;
+      const items = (one.results || []).filter(r => r.file === g.file);
+      if (!items.length) throw new Error('沒有拿到結果');
+      // 換掉這部經原本的各處，位置不變（相關度順序靠的是第一次出現的位置）
+      const at = d.results.findIndex(r => r.file === g.file);
+      const rest = d.results.filter(r => r.file !== g.file);
+      rest.splice(at < 0 ? rest.length : at, 0, ...items);
+      d.results = rest;
+      d.total = d.results.length;
+      if (!one.capped) d.truncatedFiles = (d.truncatedFiles || []).filter(f => f !== g.file);
+      g.items = items;
+      srp.expanded.add(g.file);
+      const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+      if (sec) {
+        sec.outerHTML = srpGroupHtml(g, i, searchHiliter(d));
+        const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+        if (fresh) { srpMarkClip(fresh); if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); } }
+      }
+      const stat = $('srpStat');
+      if (stat) { const b = stat.querySelector('b'); if (b) b.textContent = d.results.length.toLocaleString() + (srpHasMore(d) ? '+' : ''); }
+      srpRenderSidebarToc();
+      a11yAnnounce(`《${g.fileName}》已列出全部 ${items.length.toLocaleString()} 處${one.capped ? '（單部上限）' : ''}`);
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = '重試載入本經全部'; }
+      showToast('載入失敗：' + (err.message || err), 'error');
+    }
   }
 
   /** 捲到底自動載入下一批；同時讓側欄結果目錄跟著亮起目前這一部。 */
@@ -8598,6 +8981,7 @@
   }
 
   function srpMarkToc(i) {
+    srp.cur = i;
     const box = $('searchResults'); if (!box) return;
     const prev = box.querySelector('.srp-toc-item.on');
     const cur = box.querySelector(`.srp-toc-item[data-srp-jump="${i}"]`);
@@ -8617,22 +9001,37 @@
     const d = srp.data;
     if (!d.results.length) { box.innerHTML = '<div class="search-status">沒有找到結果</div>'; return; }
     const LIMIT = 400;
-    const items = srp.groups.slice(0, LIMIT).map((g, i) =>
-      `<button type="button" class="srp-toc-item" data-srp-jump="${i}"><span class="srp-toc-t">${escHtml(g.fileName)}</span><span class="srp-toc-n">${g.items.length.toLocaleString()}</span></button>`).join('');
-    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()} 處${d.capped ? '（已達上限）' : ''}</div>
-      <p class="srp-toc-tip">點經名，主畫面捲到那一部</p>
+    // 依範圍底下第一層資料夾分組（直接放在這一層的經不另立一組）
+    const base = srp.folder && srp.folder !== '__FILENAME_ONLY__' ? srp.folder.replace(/\/+$/, '') + '/' : '';
+    const order = [];
+    const byDir = new Map();
+    srp.groups.slice(0, LIMIT).forEach((g, i) => {
+      const rest = base && g.file.startsWith(base) ? g.file.slice(base.length) : g.file;
+      const k = rest.includes('/') ? rest.slice(0, rest.indexOf('/')) : '';
+      if (!byDir.has(k)) { byDir.set(k, []); order.push(k); }
+      byDir.get(k).push([g, i]);
+    });
+    const many = order.length > 1 || (order.length === 1 && order[0] !== '');
+    const items = order.map(k => {
+      const rows = byDir.get(k).map(([g, i]) =>
+        `<button type="button" class="srp-toc-item" data-srp-jump="${i}"><span class="srp-toc-t">${escHtml(g.fileName)}</span><span class="srp-toc-n">${g.items.length.toLocaleString()}${srpFileCut(g.file) ? '+' : ''}</span></button>`).join('');
+      return (many && k ? `<div class="srp-toc-h">${escHtml(folderDisplayName(k))}</div>` : '') + rows;
+    }).join('');
+    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()}${srpHasMore(d) ? '+' : ''} 處${srpHasMore(d) ? '，還有更多' : ''}</div>
       <div class="srp-toc" role="list">${items}</div>
       ${srp.groups.length > LIMIT ? `<p class="srp-toc-tip">其餘 ${(srp.groups.length - LIMIT).toLocaleString()} 部請在主畫面往下捲</p>` : ''}`;
   }
 
-  function srpJumpToGroup(i) {
+  /** 捲到第 i 部。opts.open：收合的先展開（側欄目錄點進來時）；不展開時焦點放在經名列的收合鈕。 */
+  function srpJumpToGroup(i, opts = {}) {
     if (!(i >= 0 && i < srp.groups.length)) return;
     if (i >= srp.rendered) srpRenderMore(Math.ceil((i + 1) / SRP_GROUP_BATCH) * SRP_GROUP_BATCH);
     const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
     if (!sec) return;
     closeMobileSidebars();
+    if (opts.open) srpToggleGroup(i, true);
     sec.scrollIntoView({ block: 'start', behavior: smoothBehavior() });
-    const hit = sec.querySelector('.srp-hit');
+    const hit = sec.classList.contains('shut') ? sec.querySelector('.srp-gtog') : sec.querySelector('.srp-hit');
     if (hit) hit.focus({ preventScroll: true });
     srpMarkToc(i);
   }
@@ -8759,13 +9158,29 @@
         }, 200);
       });
       root.addEventListener('click', (e) => {
-        const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-folder],[data-srp-close],[data-srp-mode]');
+        const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-load-more],[data-srp-file-all],[data-srp-folder],[data-srp-close],[data-srp-mode],[data-srp-density],[data-srp-collapse-all],[data-srp-sheet],[data-srp-toggle],[data-srp-open-file],.srp-gh');
         if (!t) return;
         if (t.classList.contains('srp-hit')) { srpOpenHit(t.getAttribute('data-file'), t.getAttribute('data-line')); return; }
         if (t.hasAttribute('data-srp-expand')) { srpExpandGroup(Number(t.getAttribute('data-srp-expand'))); return; }
+        if (t.hasAttribute('data-srp-load-more')) { srpLoadMore(); return; }
+        if (t.hasAttribute('data-srp-file-all')) { srpLoadFileAll(Number(t.getAttribute('data-srp-file-all'))); return; }
         if (t.hasAttribute('data-srp-folder')) { srpRunSearch(srp.data && srp.data.query, t.getAttribute('data-srp-folder')); return; }
         if (t.hasAttribute('data-srp-close')) { srpEscape(); return; }
-        if (t.hasAttribute('data-srp-mode')) { setSearchMode(state.searchMode === 'loose' ? 'strict' : 'loose'); }
+        if (t.hasAttribute('data-srp-mode')) { setSearchMode(t.getAttribute('data-srp-mode')); return; }
+        if (t.hasAttribute('data-srp-density')) { srpSetDensity(t.getAttribute('data-srp-density')); return; }
+        if (t.hasAttribute('data-srp-collapse-all')) { srpSetCollapseAll(!srp.collapseAll); return; }
+        if (t.hasAttribute('data-srp-sheet')) { srpOpenSheet(t); return; }
+        if (t.hasAttribute('data-srp-open-file')) {
+          const g = srp.groups[Number(t.getAttribute('data-srp-open-file'))];
+          if (g) srpOpenHit(g.file, srpFirstLine(g));
+          return;
+        }
+        if (t.hasAttribute('data-srp-toggle')) { srpToggleGroup(Number(t.getAttribute('data-srp-toggle'))); return; }
+        // 點經名列的空白處或經名，也收合／展開這一部
+        if (t.classList.contains('srp-gh')) {
+          const sec = t.closest('.srp-group');
+          if (sec) srpToggleGroup(Number(sec.getAttribute('data-g')));
+        }
       });
       root.addEventListener('submit', (e) => {
         if (e.target.id !== 'srpForm') return;
@@ -8773,16 +9188,8 @@
         srpRunSearch($('srpInput') && $('srpInput').value);
       });
       root.addEventListener('change', (e) => {
-        if (e.target.id !== 'srpSort') return;
-        const sort = e.target.value;
-        state.searchSort = sort;
-        const dd = $('searchSortDropdown');
-        if (dd) {
-          $$('.sort-option', dd).forEach(o => o.classList.toggle('active', o.getAttribute('data-sort') === sort));
-          const labels = { 'relevance': '相關性', 'file-asc': '檔名↑', 'file-desc': '檔名↓', 'count-desc': '命中↓' };
-          if ($('searchSortLabel')) $('searchSortLabel').textContent = labels[sort] || '相關性';
-        }
-        srpResort();
+        if (e.target.id === 'srpSort') { setSearchSort(e.target.value); return; }
+        if (e.target.id === 'srpScope') srpRunSearch(srp.data && srp.data.query, e.target.value);
       });
       root.addEventListener('keydown', (e) => {
         const tag = (e.target.tagName || '').toLowerCase();
@@ -8792,7 +9199,7 @@
           e.preventDefault(); e.stopPropagation(); srpEscape(); return;
         }
         if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-        const hits = Array.from(root.querySelectorAll('.srp-hit'));
+        const hits = Array.from(root.querySelectorAll('.srp-hit')).filter(el => el.offsetParent); // 收合的經不算
         const at = hits.indexOf(document.activeElement);
         const k = e.key;
         if (k === 'ArrowDown' || k === 'j' || k === 'ArrowUp' || k === 'k') {
@@ -8802,7 +9209,7 @@
           let next = at < 0 ? 0 : at + dir;
           if (next >= hits.length && srp.rendered < srp.groups.length) {
             srpRenderMore(srp.rendered + SRP_GROUP_BATCH);
-            const more = Array.from(root.querySelectorAll('.srp-hit'));
+            const more = Array.from(root.querySelectorAll('.srp-hit')).filter(el => el.offsetParent);
             if (more[next]) { more[next].focus(); more[next].scrollIntoView({ block: 'nearest' }); }
             return;
           }
@@ -8823,7 +9230,7 @@
     if (box) {
       box.addEventListener('click', (e) => {
         const j = e.target.closest && e.target.closest('[data-srp-jump]');
-        if (j) { srpJumpToGroup(Number(j.getAttribute('data-srp-jump'))); return; }
+        if (j) { srpJumpToGroup(Number(j.getAttribute('data-srp-jump')), { open: true }); return; }
         const o = e.target.closest && e.target.closest('[data-srp-open]');
         if (o && state.lastSearchData) {
           const sel = $('searchFolderSelect');
@@ -12817,6 +13224,7 @@
   }
 
   function renderNoteMarks() {
+    schedulePassageMarks(); // 離線段落的頁邊耳機（同一時機重排）
     const body = $('markdownBody');
     if (!body || !body.parentNode) return;
     const layer = $('hlNoteMarks');
@@ -12972,7 +13380,7 @@
   // 依經文順序；點卡片跳到那處劃線；捲動經文時目前讀到的那一張亮起。手機與直向平板不顯示（用書庫抽屜）。
   // 2026-12：右上角整合，書籤與歷程也併進這個側欄（三個分頁：notes／bookmarks／recent），同一顆按鈕。
   const notesPanel = { open: false, wantOpen: false, tab: 'notes', q: '', onlyNotes: false, raf: 0, scrollRaf: 0, here: null, key: '' };
-  const SIDE_TABS = ['notes', 'bookmarks', 'recent'];
+  const SIDE_TABS = ['notes', 'bookmarks', 'recent', 'offline'];
   try { const t = localStorage.getItem('mdw-side-tab-v1'); if (SIDE_TABS.includes(t)) notesPanel.tab = t; } catch (_) { /* 私密模式 */ }
 
   /** 夠寬才有側欄：和筆記小卡同一個判斷（手機、直向平板用下方編輯框）。 */
@@ -13076,14 +13484,14 @@
     if (tab !== 'notes' && libraryUi.tab !== tab) { libraryUi.tab = tab; saveLibraryPrefs(); }
     renderSidePanel();
     if (focusTab) {
-      const t = $(tab === 'notes' ? 'spTabNotes' : tab === 'bookmarks' ? 'spTabBookmarks' : 'spTabRecent');
+      const t = $({ notes: 'spTabNotes', bookmarks: 'spTabBookmarks', recent: 'spTabRecent', offline: 'spTabOffline' }[tab]);
       if (t) t.focus();
     }
   }
 
   function renderSidePanel() {
     const tab = notesPanel.tab;
-    for (const [id, t] of [['spTabNotes', 'notes'], ['spTabBookmarks', 'bookmarks'], ['spTabRecent', 'recent']]) {
+    for (const [id, t] of [['spTabNotes', 'notes'], ['spTabBookmarks', 'bookmarks'], ['spTabRecent', 'recent'], ['spTabOffline', 'offline']]) {
       const el = $(id);
       if (!el) continue;
       el.setAttribute('aria-selected', tab === t ? 'true' : 'false');
@@ -13092,12 +13500,15 @@
     const notesPane = $('notesPanelNotes');
     const libPane = $('notesPanelLib');
     if (notesPane) notesPane.hidden = tab !== 'notes';
+    const offPane = $('notesPanelOffline');
+    if (offPane) offPane.hidden = tab !== 'offline';
     if (libPane) {
-      libPane.hidden = tab === 'notes';
+      libPane.hidden = tab === 'notes' || tab === 'offline';
       libPane.setAttribute('aria-labelledby', tab === 'recent' ? 'spTabRecent' : 'spTabBookmarks');
     }
     if (!notesPanel.open) return;
     if (tab === 'notes') { notesPanel.key = ''; renderNotesPanel(); }
+    else if (tab === 'offline') renderOfflinePane(offPane);
     else {
       if (libraryUi.tab !== tab) libraryUi.tab = tab;
       renderLibrary();
@@ -13424,6 +13835,7 @@
         continueNext: p.continueNext === true, // 讀完這一篇接著讀同資料夾的下一篇
         selContinue: p.selContinue !== false,  // 朗讀選取的文字之後，接著往下讀到整篇結束（預設開）
         focusFollow: p.focusFollow === true,   // 朗讀時讓螢幕閱讀器的焦點跟著目前的句子（預設關）
+        passageMarks: p.passageMarks !== false, // 經文頁邊顯示離線段落的小耳機（預設開）
         sleepDefault: ['15', '30', '60', 'section'].includes(String(p.sleepDefault)) ? String(p.sleepDefault) : '',
         byPath: p.byPath && typeof p.byPath === 'object' && !Array.isArray(p.byPath) ? p.byPath : {} // 「這部經固定用這個音色」
       };
@@ -13636,6 +14048,8 @@
     ttsRt.listen = ttsRt.nextListen || null; ttsRt.nextListen = null; // 聽經目錄的經與品（播放列標題、收聽進度）
     ttsRt.afterListen = null; // 讀誦圓滿後的「接著聽」（listenNextAfter）
     if (ttsRt.listen) ttsRt.title = ttsRt.listen.name;
+    ttsRt.passage = ttsRt.nextPassage || null; ttsRt.nextPassage = null; // 離線段落：播完就停，有排隊就接下一段
+    if (ttsRt.passage) ttsRt.title = `離線段落・${ttsRt.passage.heading || ttsRt.title}`; // 手機播放列很窄：先寫「離線段落」
     return ttsRt.token;
   }
 
@@ -14099,6 +14513,7 @@
       ttsRt.afterListen = listenNextAfter(ttsRt.listen);
       if (ttsRt.afterListen) msg += `。可以接著聽${ttsRt.afterListen.label}`;
     }
+    if (ttsRt.passage && !why && !msg) msg = ttsPassageFinished();
     // 整篇讀完（不是選取、本節、睡眠計時）才清掉「上次位置」
     if (!why && !msg && ttsRt.path && ttsRt.endIndex < 0 && ttsRt.stopLevel === null && !ttsRt.stopLine) ttsClearResume(ttsRt.path);
     ttsRt.playing = false; ttsRt.waiting = false; ttsRt.ended = true;
@@ -15239,13 +15654,16 @@
     $('ttsOfflineRemove').hidden = busy || !rec;
     if (msg !== undefined) ttsRt.offlineMsg = msg;
     else if (!busy) ttsRt.offlineMsg = '';
+    const parts = path ? ttsPassages().filter(p => p.path === path).length : 0;
+    const pl = $('ttsOfflineParts');
+    if (pl) { pl.hidden = !parts; pl.textContent = parts ? `本篇另有 ${parts} 段離線段落 ›` : ''; }
     $('ttsOfflineInfo').textContent = ttsRt.offlineMsg || (partial ? '之前只下載了音檔，按「下載」補存經文，斷網才打得開' : rec ? `已下載 ${fmtTtsSize(rec.bytes)}・${rec.shas.length} 句，離線可聽` : '下載整篇（目前音色），沒有網路也能聽');
   }
 
   function fmtTtsSize(bytes) { return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
 
-  async function ttsDownloadOffline() {
-    const path = ttsRt.path || state.currentFile; const v = ttsVoice();
+  async function ttsDownloadOffline(forPath) {
+    const path = (typeof forPath === 'string' && forPath) || ttsRt.path || state.currentFile; const v = ttsVoice();
     if (!path || !v || ttsRt.offlineBusy) return;
     ttsTrack('feature', { key: 'offline' });
     if (!window.caches) { renderTtsOffline('這個瀏覽器不支援離線儲存。'); return; }
@@ -15260,7 +15678,7 @@
       if (!all.length) { renderTtsOffline('這一篇沒有可朗讀的文字。'); return; }
       const est = all.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR) * TTS_BYTES_PER_MS, 0);
       const missing = all.filter(s => !s.cached).length;
-      if (!confirm(`下載「${ttsRt.title || path.split('/').pop()}」共 ${all.length} 句，約 ${fmtTtsSize(est)}。${missing ? `其中 ${missing} 句還沒生成，要先生成，可能需要一段時間。` : ''}要開始嗎？`)) return;
+      if (!confirm(`下載「${ttsDocTitleOf(path)}」共 ${all.length} 句，約 ${fmtTtsSize(est)}。${missing ? `其中 ${missing} 句還沒生成，要先生成，可能需要一段時間。` : ''}要開始嗎？`)) return;
       const cache = await caches.open(TTS_OFFLINE_CACHE);
       let done = 0, bytes = 0, failed = 0;
       for (let i = 0; i < all.length; i += 8) {
@@ -15308,6 +15726,7 @@
       renderTtsOffline(failed ? `下載完成，但有 ${failed} 句失敗（${fmtTtsSize(bytes)}）。可以再按一次補下載。` : '');
       // 下載要好幾分鐘，面板可能早就關了：用 toast（同時會被螢幕閱讀器念出）告知結果。
       showToast(failed ? `離線下載未完成：${failed} 句失敗，可以再按一次補下載` : '已下載整篇，沒有網路也能收聽', failed ? 'warning' : 'success', failed ? 5000 : 3500);
+      ttsPassagesChanged(); // 離線清單、段落「含在整篇」
     } catch (err) {
       if (token !== ttsRt.offlineToken) return; // 使用者按了取消：中斷的請求不算失敗
       renderTtsOffline(`下載失敗：${err.message}`);
@@ -15334,22 +15753,640 @@
     return out;
   }
 
-  async function ttsRemoveOffline() {
-    const path = ttsRt.path || state.currentFile; const v = ttsVoice();
-    if (!path || !v) return;
-    const map = ttsOfflineMap(); const key = ttsOfflineKey(path, v.id); const rec = map[key];
+  /** 移除某篇（某音色）的整篇離線檔；沒給就是朗讀面板上這一篇、目前音色。段落還要用的句子與經文保留。 */
+  async function ttsRemoveOffline(forPath, forVoice, quiet) {
+    const path = (typeof forPath === 'string' && forPath) || ttsRt.path || state.currentFile;
+    const voiceId = forVoice || (ttsVoice() || {}).id;
+    if (!path || !voiceId) return;
+    const map = ttsOfflineMap(); const key = ttsOfflineKey(path, voiceId); const rec = map[key];
     if (!rec) return;
+    const use = ttsOfflineInUse(key, null); // 同一篇別的音色、離線段落還要用的音檔與經文
     delete map[key];
     storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
-    const keep = new Set(); for (const r of Object.values(map)) for (const s of r.shas || []) keep.add(s);
-    const keepDoc = new Set(); for (const r of Object.values(map)) for (const k of r.docKeys || []) keepDoc.add(k); // 同一篇別的音色還要用經文
     try {
       const cache = await caches.open(TTS_OFFLINE_CACHE);
-      for (const s of rec.shas) if (!keep.has(s)) await cache.delete(`/api/tts/audio/${s}`);
-      for (const k of rec.docKeys || []) if (!keepDoc.has(k)) await cache.delete(k);
+      for (const s of rec.shas) if (!use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
+      for (const k of rec.docKeys || []) if (!use.docs.has(k)) await cache.delete(k);
     } catch (_) {}
     if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
-    renderTtsOffline(); showToast('已移除這一篇的離線檔', 'success');
+    renderTtsOffline();
+    if (!quiet) { showToast('已移除這一篇的離線檔', 'success'); ttsPassagesChanged(); }
+  }
+
+  // ── 離線段落：選一段經文存成離線朗讀（2026-12，使用者選定設計報告的建議） ──
+  //
+  // 入口：選字彈窗「更多」→ 存成離線朗讀；點已劃線處的彈窗「離線」。
+  // 選取補成完整的句子（即使開了「只讀我選的字」），這樣音檔和整篇下載是同一批（以句子雜湊為名），不會重複佔空間。
+  // 記錄（只存這台裝置，不跟帳號同步）在 localStorage TTS_PASSAGES；音檔、斷句、經文都放 TTS_OFFLINE_CACHE。
+  // 經文：小檔存整篇 /api/render；大檔只存段落所在的區塊（加第一塊，打開時要用）。
+  // 播放：打開那部經、跳到段落開頭，只念這段就停；「連續播放全部段落」一段接一段。
+  const TTS_PASSAGE_MAX = 200;       // 一段最多 200 句（約 15 分鐘）；再長就請讀者下載整篇
+  const passRt = { busy: new Map(), sheet: null, menu: null, ro: null, timer: null };
+
+  function ttsPassages() { const a = storage.getJson(STORAGE_KEYS.TTS_PASSAGES, []); return Array.isArray(a) ? a.filter(p => p && p.id && p.path) : []; }
+  function ttsSavePassages(list) { storage.setJson(STORAGE_KEYS.TTS_PASSAGES, list); ttsPassagesChanged(); }
+  function ttsPassageKey(id) { return `/offline/tts-passage?id=${encodeURIComponent(id)}`; }
+  function ttsPassageName(p) { return p.name || p.text || '離線段落'; }
+  function ttsDocTitleOf(path) { return ttsCleanTitle(String(path || '').replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '')); }
+
+  function ttsPassagesChanged() {
+    schedulePassageMarks();
+    renderOfflinePanes();
+    updateOfflineCounts();
+    if ($('ttsPanel') && !$('ttsPanel').hidden && !ttsRt.offlineBusy) renderTtsOffline();
+  }
+
+  /** 這部經（這個音色）整篇已下載、而且經文也存好了。 */
+  function ttsWholeRec(path, voiceId) {
+    const r = ttsOfflineMap()[ttsOfflineKey(path, voiceId)];
+    return r && Array.isArray(r.docKeys) ? r : null;
+  }
+
+  /** 還有誰要用的音檔與經文鍵（移除時不能刪）。skipWhole／skipPassage：正在移除的那一筆。 */
+  function ttsOfflineInUse(skipWhole, skipPassage) {
+    const shas = new Set(); const docs = new Set();
+    for (const [k, r] of Object.entries(ttsOfflineMap())) {
+      if (k === skipWhole) continue;
+      for (const s of r.shas || []) shas.add(s);
+      for (const d of r.docKeys || []) docs.add(d);
+    }
+    for (const p of ttsPassages()) {
+      if (p.id === skipPassage) continue;
+      for (const s of p.shas || []) shas.add(s);
+      for (const d of p.docKeys || []) docs.add(d);
+    }
+    return { shas, docs };
+  }
+
+  /** 段落在這台裝置實際多佔的空間：和整篇下載共用的句子不算。 */
+  function ttsPassageOwnBytes(p) {
+    const whole = ttsWholeRec(p.path, p.voice);
+    if (!whole) return p.bytes || 0;
+    const inWhole = new Set(whole.shas || []);
+    let n = 0;
+    (p.shas || []).forEach((s, i) => { if (!inWhole.has(s)) n += (p.sz && p.sz[i]) || 0; });
+    return n;
+  }
+
+  function ttsPassageState(p) {
+    if (passRt.busy.has(p.id)) return 'loading';
+    return p.state === 'ready' ? 'ready' : 'partial';
+  }
+
+  // ── 確認面板（手機在下方、桌機置中） ──
+  function passageSheet(o) {
+    return new Promise((resolve) => {
+      let el = passRt.sheet;
+      if (!el) {
+        el = passRt.sheet = document.createElement('div');
+        el.className = 'tts-psheet-wrap';
+        el.innerHTML = `<div class="tts-psheet-scrim"></div>
+          <div class="tts-psheet" role="dialog" aria-modal="true" aria-labelledby="ttsPsheetTitle">
+            <div class="tts-psheet-grab" aria-hidden="true"></div>
+            <h2 class="tts-psheet-title" id="ttsPsheetTitle"></h2>
+            <blockquote class="tts-psheet-quote"></blockquote>
+            <dl class="tts-psheet-kv"></dl>
+            <p class="tts-psheet-note" role="note"></p>
+            <div class="tts-psheet-btns"><button type="button" class="tts-psheet-btn" data-ps="no">取消</button><button type="button" class="tts-psheet-btn primary" data-ps="ok"></button></div>
+          </div>`;
+        document.body.appendChild(el);
+      }
+      const ret = document.activeElement;
+      el.querySelector('.tts-psheet-title').textContent = o.title || '存成離線朗讀';
+      const q = el.querySelector('.tts-psheet-quote'); q.textContent = o.quote || ''; q.hidden = !o.quote;
+      el.querySelector('.tts-psheet-kv').innerHTML = (o.rows || []).map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
+      const note = el.querySelector('.tts-psheet-note'); note.textContent = o.note || ''; note.hidden = !o.note;
+      const ok = el.querySelector('[data-ps="ok"]'); ok.textContent = o.ok || '存下來'; ok.hidden = o.ok === null;
+      el.querySelector('[data-ps="no"]').textContent = o.cancel || '取消';
+      el.hidden = false;
+      requestAnimationFrame(() => el.classList.add('open'));
+      const done = (v) => {
+        el.classList.remove('open'); el.hidden = true;
+        el.removeEventListener('click', onClick); document.removeEventListener('keydown', onKey, true);
+        if (ret && ret.focus && document.contains(ret)) { try { ret.focus({ preventScroll: true }); } catch (_) {} }
+        resolve(v);
+      };
+      const onClick = (e) => {
+        if (e.target.classList.contains('tts-psheet-scrim')) return done(false);
+        const b = e.target.closest('[data-ps]'); if (b) done(b.dataset.ps === 'ok');
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+        else if (e.key === 'Tab') { // 焦點只在面板裡
+          const f = Array.from(el.querySelectorAll('button')).filter(b => !b.hidden);
+          const i = f.indexOf(document.activeElement);
+          if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+          else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+        }
+      };
+      el.addEventListener('click', onClick); document.addEventListener('keydown', onKey, true);
+      setTimeout(() => (ok.hidden ? el.querySelector('[data-ps="no"]') : ok).focus({ preventScroll: true }), 30);
+    });
+  }
+
+  /** 選取範圍最前面的那個小標題（品名、分節），當段落的位置說明。 */
+  function passageHeadingAt(range) {
+    const body = $('markdownBody'); if (!body || !range) return '';
+    let best = '';
+    for (const h of body.querySelectorAll('h2, h3, h4, h5, h6')) {
+      if (h.contains(range.startContainer) || (h.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)) best = h.textContent;
+      else break;
+    }
+    return best.replace(/\s+/g, ' ').trim().slice(0, 30);
+  }
+
+  /** 從選取（或劃線）存成離線段落：算出句子 → 確認 → 背景下載。 */
+  async function ttsPassageFromRange(range) {
+    const body = $('markdownBody'); const path = state.currentFile;
+    if (!body || !range || !path) return;
+    if (!window.caches) { showToast('這個瀏覽器不支援離線儲存', 'warning'); return; }
+    const idx = buildHighlightTextIndex(body);
+    const a = ttsDomPos(idx, hlOffsetOf(idx, range.startContainer, range.startOffset));
+    const b = ttsDomPos(idx, hlOffsetOf(idx, range.endContainer, range.endOffset));
+    if (!a || !b) { showToast('這裡沒有可朗讀的文字', 'info'); return; }
+    const heading = passageHeadingAt(range);
+    await refreshTtsStatus(false);
+    if (!ttsEnabled()) { showToast('這個網站沒有啟用朗讀', 'info'); return; }
+    const v = ttsVoice(); if (!v) return;
+    let d;
+    try { d = await ttsApi('/api/tts/resolve', { path, voice: v.id, start: a, end: b, exact: false }); }
+    catch (err) { showToast(navigator.onLine === false ? '目前沒有網路，連上網路後才能存' : `無法存成離線朗讀：${err.message}`, 'warning', 4000); return; }
+    const sents = (d && d.sentences) || [];
+    const play = sents.filter(s => s.kind !== 'skip' && s.sha);
+    if (!play.length) { showToast('這裡沒有可朗讀的文字', 'info'); return; }
+    const title = ttsDocTitleOf(path);
+    const text = play.map(s => s.text).join('').replace(/\s+/g, '');
+    // 太長：其實就是整篇了
+    if (play.length > TTS_PASSAGE_MAX || (d.truncatedAt !== null && d.truncatedAt !== undefined)) {
+      const go = await passageSheet({ title: '這段太長了', quote: text.slice(0, 60) + '…', note: `一段最多 ${TTS_PASSAGE_MAX} 句（約 15 分鐘）。要聽這麼長，建議下載整篇。`, ok: '下載整篇' });
+      if (go) ttsDownloadOffline(path);
+      return;
+    }
+    const whole = ttsWholeRec(path, v.id);
+    const wholeSet = new Set(whole ? whole.shas : []);
+    const allIn = !!whole && play.every(s => wholeSet.has(s.sha));
+    const missing = play.filter(s => !s.cached).length;
+    const ms = play.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR), 0);
+    const where = heading ? `${title}・${heading}` : title;
+    if (!allIn) {
+      const ok = await passageSheet({
+        quote: text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text,
+        rows: [['範圍', `${where}・${play.length} 句${d.flags && d.flags.extended ? '（已補成完整句子）' : ''}`], ['音色', v.name], ['大小', `約 ${fmtTtsSize(ms * TTS_BYTES_PER_MS)}・約 ${fmtTtsSecs(ms)}`]]
+          .concat(missing ? [['生成', `${missing} 句還沒生成，要先生成（約 ${fmtTtsSecs(missing * 9000)}）`]] : []),
+        note: '存在這台裝置，沒有網路也能聽。換音色請先在朗讀面板換。'
+      });
+      if (!ok) return;
+    }
+    const sel = window.getSelection(); if (sel) sel.removeAllRanges();
+    const rec = {
+      id: `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      path, title, heading, voice: v.id, voiceName: v.name, a, b,
+      line: play[0].line, endLine: play[play.length - 1].endLine || play[play.length - 1].line,
+      first: ttsPassageAnchor(play[0]), last: ttsPassageAnchor(play[play.length - 1]),
+      n: play.length, ms, text: text.slice(0, 60), shas: play.map(s => s.sha), sz: [], bytes: 0, docKeys: [], at: Date.now(), state: 'loading'
+    };
+    ttsTrack('feature', { key: 'offline-passage' });
+    const list = ttsPassages(); list.push(rec); ttsSavePassages(list);
+    ttsPassageDownload(rec, play, allIn);
+  }
+
+  /** 頁邊記號定位用：句子的行號與位移（ttsLocate 用得到的欄位）。 */
+  function ttsPassageAnchor(s) { return { i: s.i, line: s.line, endLine: s.endLine, a: s.a, b: s.b, text: s.text, kind: s.kind }; }
+
+  function fmtTtsSecs(ms) {
+    const s = Math.max(1, Math.round(ms / 1000));
+    return s < 60 ? `${s} 秒` : `${Math.round(s / 60)} 分鐘`;
+  }
+
+  function ttsPassageUpdate(id, patch) {
+    const list = ttsPassages(); const p = list.find(x => x.id === id);
+    if (!p) return null;
+    Object.assign(p, patch); ttsSavePassages(list);
+    return p;
+  }
+
+  /** 下載（或補下載）一段：生成 → 音檔 → 斷句 → 經文。sents：這段的句子（有 i、sha、text…）。 */
+  async function ttsPassageDownload(rec, sents, quiet) {
+    if (passRt.busy.has(rec.id)) return;
+    passRt.busy.set(rec.id, { done: 0, total: sents.length });
+    ttsPassagesChanged();
+    if (!ttsRt.offlineListener) ttsRt.offlineListener = ttsListenerId('o');
+    let failed = 0; let stop = '';
+    const shas = []; const sz = []; let bytes = 0;
+    try {
+      const cache = await caches.open(TTS_OFFLINE_CACHE);
+      for (let i = 0; i < sents.length && !stop; i += 8) {
+        if (!ttsPassages().some(x => x.id === rec.id)) return; // 下載中被移除
+        const batch = sents.slice(i, i + 8);
+        const need = batch.filter(s => !s.cached);
+        if (need.length) {
+          const got = await ttsEnsureFor(rec.path, rec.voice, need);
+          const bad = need.map(s => got.get(s)).find(x => ['login', 'quota', 'unavailable'].includes(x));
+          if (bad) { stop = bad; break; }
+          for (const s of need) if (got.get(s) !== 'ready') failed++;
+        }
+        for (const s of batch) {
+          if (!s.cached || !s.sha) continue;
+          const url = `/api/tts/audio/${s.sha}`;
+          let n = 0;
+          try {
+            const hit = await cache.match(url);
+            if (hit) n = Number(hit.headers.get('content-length')) || 0;
+            else {
+              const res = await fetchRetry429(url);
+              if (res && res.ok) { n = Number(res.headers.get('content-length')) || 0; await cache.put(url, res); } else { failed++; continue; }
+            }
+          } catch (_) { failed++; continue; }
+          shas.push(s.sha); sz.push(n); bytes += n;
+        }
+        passRt.busy.set(rec.id, { done: Math.min(sents.length, i + batch.length), total: sents.length });
+        schedulePassageMarks(); renderOfflinePanes();
+      }
+      let docKeys = [];
+      if (!stop && !failed) {
+        try { docKeys = await ttsSavePassageDoc(rec, sents, cache); } catch (err) { failed++; log.warn('離線段落存經文失敗', err); }
+        for (const u of ['/api/tts/status', '/api/tree', '/api/tts/silence.wav']) await fetchRetry429(u).catch(() => null);
+      }
+      const ok = !stop && !failed;
+      const p = ttsPassageUpdate(rec.id, { shas: shas.length ? shas : rec.shas, sz, bytes, docKeys: docKeys.length ? docKeys : (rec.docKeys || []), state: ok ? 'ready' : 'partial' });
+      if (!p) return;
+      if (ok) {
+        if (!quiet || !ttsWholeRec(rec.path, rec.voice)) showToast(`已存成離線朗讀・${p.n} 句 ${fmtTtsSize(ttsPassageOwnBytes(p) || bytes)}`, 'success', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
+        else showToast('已存成離線朗讀（已含在整篇下載，不另佔空間）', 'success', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
+      } else {
+        const why = stop === 'login' ? '有些句子還沒生成，登入後才能存' : stop === 'quota' ? '這一小時的生成額度用完了，稍後再補' : stop === 'unavailable' ? '朗讀服務暫時無法使用，稍後再補' : `${failed} 句沒存到，連上網路後可以補下載`;
+        showToast(`離線段落未完成：${why}`, 'warning', 6000, stop === 'login' ? { action: { label: '登入', onClick: () => openAccountAuth('login') } } : { action: { label: '查看', onClick: () => openLibrary('offline') } });
+      }
+    } catch (err) {
+      ttsPassageUpdate(rec.id, { state: 'partial' });
+      showToast(`離線段落下載失敗：${err.message}`, 'warning', 5000);
+    } finally {
+      passRt.busy.delete(rec.id);
+      ttsPassagesChanged();
+    }
+  }
+
+  /** 段落的斷句（給播放用）與經文（打開那部經用）存進離線快取，回傳存了哪些鍵。 */
+  async function ttsSavePassageDoc(rec, sents, cache) {
+    const keys = [];
+    const pk = ttsPassageKey(rec.id);
+    const meta = { v: 1, id: rec.id, path: rec.path, voice: rec.voice, sentences: sents.map(s => Object.assign({}, s, { cached: true })) };
+    await cache.put(pk, new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json; charset=utf-8' } }));
+    keys.push(pk);
+    const enc = encodeURIComponent(rec.path);
+    const save = async (href, optional) => {
+      const key = offlineCacheKey(href);
+      if (await cache.match(key)) { keys.push(key); return cache.match(key); } // 整篇或別段已經存過
+      const res = await fetchRetry429(href);
+      if (!res || !res.ok) { if (optional) return null; throw new Error(`經文存檔失敗（HTTP ${res ? res.status : '—'}）`); }
+      await cache.put(key, res.clone());
+      keys.push(key);
+      return res;
+    };
+    if (isVirtualizedFile(rec.path)) {
+      const si = await (await save(`/api/section-index?path=${enc}`)).json();
+      const chunks = (si && si.chunks) || [];
+      chunks.forEach((c, i) => {
+        const next = chunks[i + 1] ? chunks[i + 1].lineStart : Infinity;
+        c.keep = i === 0 || (c.lineStart <= rec.endLine && next > rec.line); // 第一塊＋段落所在的區塊
+      });
+      for (const c of chunks) if (c.keep) await save(`/api/render-chunk?path=${enc}&from=${c.from}&to=${c.to}`);
+    } else {
+      await save(`/api/render?path=${enc}`);
+    }
+    await save(`/api/kepan?path=${enc}`, true).catch(() => null);
+    return keys;
+  }
+
+  async function ttsPassageSentences(p) {
+    try {
+      const res = await (await caches.open(TTS_OFFLINE_CACHE)).match(ttsPassageKey(p.id));
+      if (!res) return null;
+      const m = await res.json();
+      return m && Array.isArray(m.sentences) && m.sentences.length ? m.sentences : null;
+    } catch (_) { return null; }
+  }
+
+  /** 補下載（之前沒存完的段落）。 */
+  async function ttsPassageRetry(id) {
+    const p = ttsPassages().find(x => x.id === id); if (!p) return;
+    let sents = null;
+    try {
+      const d = await ttsApi('/api/tts/resolve', { path: p.path, voice: p.voice, start: p.a, end: p.b, exact: false });
+      sents = ((d && d.sentences) || []).filter(s => s.kind !== 'skip' && s.sha);
+    } catch (err) { showToast(navigator.onLine === false ? '目前沒有網路，連上網路後再補下載' : `補下載失敗：${err.message}`, 'warning'); return; }
+    if (!sents.length) { showToast('找不到這段經文了，可能已經改版', 'warning'); return; }
+    ttsPassageUpdate(id, { state: 'loading', n: sents.length, shas: sents.map(s => s.sha), first: ttsPassageAnchor(sents[0]), last: ttsPassageAnchor(sents[sents.length - 1]) });
+    ttsPassageDownload(Object.assign({}, p, { n: sents.length }), sents, true);
+  }
+
+  async function ttsRemovePassage(id, quiet) {
+    const list = ttsPassages(); const p = list.find(x => x.id === id);
+    if (!p) return;
+    passRt.busy.delete(id);
+    const use = ttsOfflineInUse(null, id);
+    ttsSavePassages(list.filter(x => x.id !== id));
+    try {
+      const cache = await caches.open(TTS_OFFLINE_CACHE);
+      for (const s of p.shas || []) if (!use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
+      for (const k of p.docKeys || []) if (!use.docs.has(k)) await cache.delete(k);
+      await cache.delete(ttsPassageKey(id));
+    } catch (_) {}
+    if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
+    if (!quiet) showToast('已移除這段離線朗讀', 'success');
+  }
+
+  // ── 播放 ──
+  async function ttsPlayPassage(p, queue) {
+    ttsUnlock(); // 在使用者手勢內先解鎖 iOS 的 <audio>
+    const sents = await ttsPassageSentences(p);
+    if (!sents) { showToast(ttsPassageState(p) === 'loading' ? '這段還在下載，稍等一下' : '這段的離線資料不完整，請在離線清單補下載', 'warning', 4000); return; }
+    try { if (state.currentFile !== p.path) await openFile(p.path, p.line); else if (window.mdwScrollToLine) window.mdwScrollToLine(p.line); else scrollToLine(p.line); } catch (_) { return; }
+    if (state.currentFile !== p.path) return;
+    ttsRt.nextPassage = { id: p.id, name: ttsPassageName(p), heading: p.heading || '', queue: queue || null };
+    ttsSetStartMode('passage');
+    await ttsBegin(async (token) => {
+      if (token !== ttsRt.token) return -1;
+      ttsRt.items = sents.map(s => Object.assign({}, s, { cached: true }));
+      ttsRt.endIndex = ttsRt.items.length - 1; // 只念這段就停
+      ttsRt.selFrom = ttsRt.items[0].i; ttsRt.selTo = ttsRt.items[ttsRt.items.length - 1].i;
+      ttsRt.selOnly = true; ttsRt.flags = {};
+      return ttsNextPlayable(0, 1);
+    });
+    ttsRt.nextPassage = null;
+    ttsAnnounce(`播放離線段落${p.heading ? ` ${p.heading}` : ''}，${p.n} 句，播完停止`);
+  }
+
+  /** 依清單順序（經名、行號）一段接一段播。 */
+  function ttsPassageQueueAll() {
+    const list = ttsPassageSorted().filter(p => ttsPassageState(p) === 'ready');
+    if (!list.length) { showToast('還沒有存好的離線段落', 'info'); return; }
+    ttsPlayPassage(list[0], list.slice(1).map(p => p.id));
+  }
+
+  function ttsPassageSorted() {
+    const cur = state.currentFile;
+    return ttsPassages().sort((x, y) => (x.path === cur ? 0 : 1) - (y.path === cur ? 0 : 1) || ttsDocTitleOf(x.path).localeCompare(ttsDocTitleOf(y.path), 'zh-Hant') || x.path.localeCompare(y.path) || x.line - y.line);
+  }
+
+  /** ttsFinish 呼叫：段落播完的訊息，有排隊就接下一段。 */
+  function ttsPassageFinished() {
+    const P = ttsRt.passage; if (!P) return '';
+    let msg = `離線段落播完了${P.heading ? `（${P.heading}）` : ''}`;
+    const q = (P.queue || []).slice();
+    while (q.length) {
+      const next = ttsPassages().find(x => x.id === q[0] && ttsPassageState(x) === 'ready');
+      q.shift();
+      if (next) { msg += '，接著播下一段'; setTimeout(() => ttsPlayPassage(next, q), 900); break; }
+    }
+    return msg;
+  }
+
+  // ── 經文頁邊記號：段落開頭一個小耳機＋細線標到段落結尾 ──
+  function schedulePassageMarks() {
+    clearTimeout(passRt.timer);
+    passRt.timer = setTimeout(renderPassageMarks, 140);
+  }
+
+  function ensurePassageLayer(body) {
+    let layer = $('ttsPassageMarks');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'ttsPassageMarks';
+      layer.className = 'tts-pmarks';
+      layer.setAttribute('data-no-t2s', '');
+      layer.addEventListener('click', (e) => {
+        const b = e.target.closest('.tts-pmark'); if (!b) return;
+        e.preventDefault(); e.stopPropagation();
+        showPassageMenu(b);
+      });
+    }
+    if (layer.parentNode !== body.parentNode) body.parentNode.insertBefore(layer, body);
+    if (!passRt.ro && window.ResizeObserver) {
+      passRt.ro = new ResizeObserver(() => schedulePassageMarks());
+      passRt.ro.observe(body);
+      window.addEventListener('resize', schedulePassageMarks);
+    }
+    return layer;
+  }
+
+  function renderPassageMarks() {
+    const body = $('markdownBody');
+    const layer = $('ttsPassageMarks');
+    const path = state.currentFile;
+    const list = path && ttsPrefs().passageMarks && document.body.classList.contains('tts-enabled') ? ttsPassages().filter(p => p.path === path) : [];
+    if (!body || !body.parentNode || !list.length || !body.offsetParent) { if (layer) layer.textContent = ''; return; }
+    const lay = ensurePassageLayer(body);
+    const idx = buildHighlightTextIndex(body);
+    const origin = lay.getBoundingClientRect();
+    const br = body.getBoundingClientRect();
+    const areaLeft = (($('content') || body.parentNode).getBoundingClientRect()).left;
+    let html = '';
+    for (const p of list) {
+      const l1 = p.first ? ttsLocate(idx, p.first) : null;
+      if (!l1) continue; // 那一段不在畫面上（大檔還沒載入）
+      const l2 = (p.last && ttsLocate(idx, p.last)) || l1;
+      const r = hlRangeOf(idx, l1[0], Math.max(l1[1], l2[1])); if (!r) continue;
+      const rects = Array.from(r.getClientRects()).filter(x => x.height > 0);
+      if (!rects.length) continue;
+      const top = rects[0].top - origin.top;
+      const bottom = Math.max(...rects.map(x => x.bottom)) - origin.top;
+      const x = Math.max(areaLeft - origin.left + 2, br.left - origin.left - 24);
+      const st = ttsPassageState(p); const prog = passRt.busy.get(p.id);
+      const label = `離線段落：${ttsPassageName(p)}，${p.n} 句${st === 'loading' ? `，下載中${prog ? ` ${prog.done}／${prog.total}` : ''}` : st === 'partial' ? '，還沒存完' : ''}`;
+      html += `<button type="button" class="tts-pmark ${st}" data-pmark="${escHtml(p.id)}" style="left:${Math.round(x)}px;top:${Math.round(top)}px;height:${Math.max(22, Math.round(bottom - top))}px" aria-label="${escHtml(label)}" title="${escHtml(label)}">`
+        + `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4" height="6.5" rx="1.5"/><rect x="17" y="14" width="4" height="6.5" rx="1.5"/></svg><i aria-hidden="true"></i></button>`;
+    }
+    lay.innerHTML = html;
+  }
+
+  function hidePassageMenu() { if (passRt.menu) passRt.menu.hidden = true; }
+
+  function showPassageMenu(btn) {
+    const p = ttsPassages().find(x => x.id === btn.getAttribute('data-pmark')); if (!p) return;
+    let m = passRt.menu;
+    if (!m) {
+      m = passRt.menu = document.createElement('div');
+      m.className = 'tts-pmenu'; m.setAttribute('role', 'menu'); m.hidden = true;
+      document.body.appendChild(m);
+      m.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-pm]'); if (!b) return;
+        const q = ttsPassages().find(x => x.id === m.dataset.id);
+        hidePassageMenu();
+        if (!q) return;
+        if (b.dataset.pm === 'play') ttsPlayPassage(q);
+        else if (b.dataset.pm === 'retry') ttsPassageRetry(q.id);
+        else if (b.dataset.pm === 'list') openLibrary('offline');
+        else if (b.dataset.pm === 'del') ttsRemovePassage(q.id);
+      });
+      document.addEventListener('pointerdown', (e) => { if (!m.hidden && !m.contains(e.target) && !e.target.closest('.tts-pmark')) hidePassageMenu(); }, true);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !m.hidden) hidePassageMenu(); });
+    }
+    const st = ttsPassageState(p);
+    m.dataset.id = p.id;
+    m.innerHTML = `<div class="tts-pmenu-head">${escHtml(p.heading || ttsDocTitleOf(p.path))}・${p.n} 句${st === 'loading' ? '・下載中' : ''}</div>`
+      + (st === 'partial' ? '<button type="button" role="menuitem" data-pm="retry">補下載</button>' : `<button type="button" role="menuitem" data-pm="play"${st === 'loading' ? ' disabled' : ''}>▶ 播放這段</button>`)
+      + '<button type="button" role="menuitem" data-pm="list">離線清單</button><button type="button" role="menuitem" data-pm="del">移除離線檔</button>';
+    m.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const w = m.offsetWidth; const h = m.offsetHeight;
+    m.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
+    m.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, r.top + 24))}px`;
+    const first = m.querySelector('button:not([disabled])'); if (first) first.focus({ preventScroll: true });
+  }
+
+  // ── 「離線」分頁：整篇與段落、空間用量 ──
+  function offlineEntries() {
+    const groups = new Map();
+    const add = (path) => { if (!groups.has(path)) groups.set(path, { path, title: ttsDocTitleOf(path), whole: [], parts: [] }); return groups.get(path); };
+    const voiceName = (id) => { const v = ttsVoices().find(x => x.id === id); return v ? v.name : id; };
+    for (const [k, r] of Object.entries(ttsOfflineMap())) {
+      const i = k.indexOf('|'); if (i < 0) continue;
+      add(k.slice(i + 1)).whole.push({ key: k, voice: k.slice(0, i), voiceName: voiceName(k.slice(0, i)), r });
+    }
+    for (const p of ttsPassageSorted()) add(p.path).parts.push(p);
+    const cur = state.currentFile;
+    return [...groups.values()].sort((x, y) => (x.path === cur ? 0 : 1) - (y.path === cur ? 0 : 1) || x.title.localeCompare(y.title, 'zh-Hant'));
+  }
+
+  function offlineCount() { return Object.keys(ttsOfflineMap()).length + ttsPassages().length; }
+
+  function updateOfflineCounts() {
+    const n = offlineCount();
+    for (const id of ['spCountOffline', 'libraryCountOffline']) { const el = $(id); if (el) el.textContent = n ? String(n) : ''; }
+  }
+
+  function offlinePaneHosts() {
+    const out = [];
+    const sp = $('notesPanelOffline'); if (sp && !sp.hidden) out.push(sp);
+    const dr = $('libraryOfflinePane'); if (dr && !dr.hidden) out.push(dr);
+    return out;
+  }
+
+  function renderOfflinePanes() { for (const h of offlinePaneHosts()) renderOfflinePane(h); }
+
+  const OFFL_PLAY = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8v10.4a.6.6 0 00.9.52l8.6-5.2a.6.6 0 000-1.04L4.9 2.28A.6.6 0 004 2.8z"/></svg>';
+
+  function renderOfflinePane(host) {
+    const groups = offlineEntries();
+    const open = host.dataset.open || '';
+    let wholeBytes = 0; let partBytes = 0; let nWhole = 0; let nPart = 0;
+    for (const g of groups) {
+      for (const w of g.whole) { wholeBytes += w.r.bytes || 0; nWhole++; }
+      for (const p of g.parts) { partBytes += ttsPassageOwnBytes(p); nPart++; }
+    }
+    if (!groups.length) {
+      host.innerHTML = `<div class="offl-empty"><p>還沒有離線朗讀。</p><p>選一段經文，在選字彈窗的「更多」按「存成離線朗讀」；或在朗讀面板「離線收聽」下載整篇。存好的內容沒有網路也能聽。</p></div>`;
+      return;
+    }
+    const total = wholeBytes + partBytes;
+    const pct = (n) => total ? Math.max(n ? 2 : 0, Math.round(n / total * 100)) : 0;
+    let html = `<div class="offl-store"><div class="offl-store-top"><span>已用 <b>${fmtTtsSize(total || 1)}</b></span><small id="offlQuota-${host.id}"></small></div>`
+      + `<div class="offl-meter" aria-hidden="true"><b class="w" style="width:${pct(wholeBytes)}%"></b><b class="p" style="width:${pct(partBytes)}%"></b></div>`
+      + `<div class="offl-legend">${nWhole ? `<span><i class="w"></i>整篇 ${nWhole} 部・${fmtTtsSize(wholeBytes || 1)}</span>` : ''}${nPart ? `<span><i class="p"></i>段落 ${nPart} 段・${partBytes ? fmtTtsSize(partBytes) : '含在整篇'}</span>` : ''}</div></div>`;
+    for (const g of groups) {
+      const sub = [g.whole.length ? '整篇' : '', g.parts.length ? `${g.parts.length} 段` : ''].filter(Boolean).join('＋');
+      html += `<div class="offl-group"><h3 class="offl-gt" title="${escHtml(g.path)}">${escHtml(g.title)}${g.path === state.currentFile ? '<span class="offl-here">本篇</span>' : ''}</h3><small>${escHtml(sub)}</small></div>`;
+      for (const w of g.whole) {
+        const rid = `w:${w.key}`; const isOpen = open === rid;
+        const partial = !Array.isArray(w.r.docKeys);
+        html += `<div class="offl-row${isOpen ? ' open' : ''}"><button type="button" class="offl-play" data-offl="play-whole" data-k="${escHtml(w.key)}" aria-label="從頭播放 ${escHtml(g.title)}（整篇）">${OFFL_PLAY}</button>`
+          + `<button type="button" class="offl-main" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}"><span class="offl-q"><span class="offl-badge">整篇</span>${escHtml(g.title)}</span>`
+          + `<span class="offl-m">${(w.r.shas || []).length} 句・${escHtml(w.voiceName)}・${fmtTtsSize(w.r.bytes || 1)}${partial ? '・經文沒存' : ''}</span></button>`
+          + `<button type="button" class="offl-more" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}" aria-label="更多：${escHtml(g.title)} 整篇">⋯</button>`
+          + (isOpen ? `<div class="offl-acts"><button type="button" data-offl="open" data-path="${escHtml(g.path)}">到經文</button><button type="button" data-offl="del-whole" data-k="${escHtml(w.key)}" class="danger">移除整篇</button></div>` : '')
+          + '</div>';
+      }
+      for (const p of g.parts) {
+        const rid = `p:${p.id}`; const isOpen = open === rid;
+        const st = ttsPassageState(p); const prog = passRt.busy.get(p.id);
+        const own = ttsPassageOwnBytes(p);
+        const inWhole = st === 'ready' && !!ttsWholeRec(p.path, p.voice) && own === 0;
+        const vn = p.voiceName || p.voice;
+        const meta = [p.heading, `${p.n} 句`, vn,
+          st === 'loading' ? `下載中 ${prog ? `${prog.done}／${prog.total}` : ''}` : st === 'partial' ? '還沒存完' : (inWhole ? '含在整篇' : fmtTtsSize(own || 1))].filter(Boolean).join('・');
+        html += `<div class="offl-row ${st}${isOpen ? ' open' : ''}"><button type="button" class="offl-play" data-offl="${st === 'partial' ? 'retry' : 'play'}" data-id="${escHtml(p.id)}"${st === 'loading' ? ' disabled' : ''} aria-label="${st === 'partial' ? '補下載' : '播放'}：${escHtml(ttsPassageName(p))}">${st === 'partial' ? '↻' : OFFL_PLAY}</button>`
+          + `<button type="button" class="offl-main" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}"><span class="offl-q">${escHtml(ttsPassageName(p))}</span><span class="offl-m">${escHtml(meta)}</span></button>`
+          + `<button type="button" class="offl-more" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}" aria-label="更多：${escHtml(ttsPassageName(p))}">⋯</button>`
+          + (isOpen ? `<div class="offl-acts"><button type="button" data-offl="goto" data-id="${escHtml(p.id)}">到經文</button><button type="button" data-offl="rename" data-id="${escHtml(p.id)}">改名</button>`
+            + (ttsWholeRec(p.path, p.voice) ? '' : `<button type="button" data-offl="whole" data-path="${escHtml(p.path)}">改存整篇</button>`)
+            + (st === 'partial' ? `<button type="button" data-offl="retry" data-id="${escHtml(p.id)}">補下載</button>` : '')
+            + `<button type="button" data-offl="del" data-id="${escHtml(p.id)}" class="danger">移除</button></div>` : '')
+          + '</div>';
+      }
+    }
+    html += `<div class="offl-foot">${nPart > 1 ? `<button type="button" class="offl-btn primary" data-offl="queue">${OFFL_PLAY}連續播放全部段落</button>` : ''}<button type="button" class="offl-btn" data-offl="clear">全部移除</button></div>`;
+    host.innerHTML = html;
+    if (navigator.storage && navigator.storage.estimate) {
+      navigator.storage.estimate().then((est) => {
+        const el = document.getElementById(`offlQuota-${host.id}`);
+        if (el && est && est.quota) el.textContent = `裝置可用約 ${fmtTtsSize(Math.max(0, est.quota - (est.usage || 0)))}`;
+      }).catch(() => {});
+    }
+  }
+
+  async function onOfflinePaneClick(e) {
+    const host = e.currentTarget;
+    const b = e.target.closest('[data-offl]'); if (!b || b.disabled) return;
+    const act = b.dataset.offl; const id = b.dataset.id;
+    const p = id ? ttsPassages().find(x => x.id === id) : null;
+    const leave = () => { if (isLibraryDrawerOpen()) closeLibrary(false); };
+    if (act === 'more') {
+      host.dataset.open = host.dataset.open === b.dataset.k ? '' : b.dataset.k;
+      renderOfflinePane(host);
+      const nb = host.querySelector(`.offl-more[data-k="${CSS.escape(b.dataset.k)}"]`); if (nb) nb.focus({ preventScroll: true });
+      return;
+    }
+    if (act === 'play' && p) { leave(); return ttsPlayPassage(p); }
+    if (act === 'retry' && p) return ttsPassageRetry(p.id);
+    if (act === 'goto' && p) { leave(); return openFile(p.path, p.line); }
+    if (act === 'open') { leave(); return openFile(b.dataset.path); }
+    if (act === 'play-whole') {
+      const k = b.dataset.k; const path = k.slice(k.indexOf('|') + 1);
+      leave(); ttsUnlock();
+      try { if (state.currentFile !== path) await openFile(path); } catch (_) { return; }
+      if (state.currentFile === path) { ttsSetStartMode('offline'); ttsStartFromLine(1); }
+      return;
+    }
+    if (act === 'rename' && p) {
+      const name = prompt('段落名稱（清單上顯示的文字）', ttsPassageName(p));
+      if (name === null) return;
+      ttsPassageUpdate(p.id, { name: name.trim().slice(0, 60) });
+      return;
+    }
+    if (act === 'whole') {
+      const path = b.dataset.path; leave();
+      try { if (state.currentFile !== path) await openFile(path); } catch (_) { return; }
+      if (state.currentFile === path) ttsDownloadOffline(path);
+      return;
+    }
+    if (act === 'del' && p) { host.dataset.open = ''; return ttsRemovePassage(p.id); }
+    if (act === 'del-whole') {
+      const k = b.dataset.k; const i = k.indexOf('|');
+      host.dataset.open = '';
+      await ttsRemoveOffline(k.slice(i + 1), k.slice(0, i));
+      ttsPassagesChanged();
+      return;
+    }
+    if (act === 'queue') { leave(); return ttsPassageQueueAll(); }
+    if (act === 'clear') {
+      const n = offlineCount();
+      if (!confirm(`確定要移除這台裝置上全部 ${n} 項離線朗讀？之後要聽需要網路。`)) return;
+      for (const q of ttsPassages()) await ttsRemovePassage(q.id, true);
+      for (const k of Object.keys(ttsOfflineMap())) { const i = k.indexOf('|'); await ttsRemoveOffline(k.slice(i + 1), k.slice(0, i), true); }
+      ttsPassagesChanged();
+      showToast('已移除全部離線朗讀', 'success');
+    }
+  }
+
+  function setupOfflinePassages() {
+    for (const id of ['notesPanelOffline', 'libraryOfflinePane']) { const el = $(id); if (el) el.addEventListener('click', onOfflinePaneClick); }
+    updateOfflineCounts();
+    // 另一個分頁存了或移除了段落
+    window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEYS.TTS_PASSAGES || e.key === STORAGE_KEYS.TTS_OFFLINE) ttsPassagesChanged(); });
+    // 重新整理時還在「下載中」的段落：其實已經停了，改成「還沒存完」
+    const list = ttsPassages();
+    if (list.some(p => p.state === 'loading')) { list.forEach(p => { if (p.state === 'loading') p.state = 'partial'; }); storage.setJson(STORAGE_KEYS.TTS_PASSAGES, list); }
   }
 
   function syncTtsSettings() {
@@ -15364,6 +16401,7 @@
     $('settingTtsFollow').checked = p.follow; $('settingTtsFocusFollow').checked = p.focusFollow;
     $('settingTtsContinue').checked = p.continueNext; $('settingTtsShortcuts').checked = p.shortcuts;
     $('settingTtsSelContinue').checked = p.selContinue; $('settingTtsExact').checked = p.exact;
+    if ($('settingTtsPassageMarks')) $('settingTtsPassageMarks').checked = p.passageMarks;
   }
 
   /** 大綱每一列加「朗讀本節」（hover／focus 才明顯；觸控一直可見）。 */
@@ -15399,6 +16437,8 @@
     prefChk('settingTtsFollow', 'follow'); prefChk('settingTtsFocusFollow', 'focusFollow');
     prefChk('settingTtsContinue', 'continueNext'); prefChk('settingTtsShortcuts', 'shortcuts');
     prefChk('settingTtsSelContinue', 'selContinue'); prefChk('settingTtsExact', 'exact');
+    prefChk('settingTtsPassageMarks', 'passageMarks');
+    on('settingTtsPassageMarks', 'change', () => renderPassageMarks());
     on('settingTtsContinue', 'change', (e) => { if (e.target.checked) ttsTrack('feature', { key: 'continue-next' }); });
     on('settingTtsFollow', 'change', (e) => { if (e.target.checked) ttsBackToPosition(); });
     on('ttsChantClose', 'click', () => closeTtsChant());
@@ -15406,6 +16446,7 @@
     on('ttsChantPrevBtn', 'click', () => ttsStep(-1));
     on('ttsChantNextBtn', 'click', () => ttsStep(1));
     on('ttsOfflineBtn', 'click', () => ttsDownloadOffline());
+    on('ttsOfflineParts', 'click', () => openLibrary('offline'));
     on('ttsOfflineCancel', 'click', () => {
       ttsRt.offlineToken = (ttsRt.offlineToken || 0) + 1; ttsRt.offlineBusy = false;
       if (ttsRt.offlineCtl) { try { ttsRt.offlineCtl.abort(); } catch (_) {} ttsRt.offlineCtl = null; }
@@ -16574,6 +17615,7 @@
         <p>選一部經按「從頭讀誦」，或展開後從某一品、某一卷開始。可以關掉螢幕，在背景繼續聽。</p>
         ${ttsOk ? '' : '<p class="listen-warn" role="note">這個網站目前沒有開啟朗讀，只能看經文。</p>'}</header>
       ${resumeHtml}
+      ${ttsOk && offlineCount() ? `<button type="button" class="listen-offline-link" data-listen-act="offline"><span aria-hidden="true">${LISTEN_ICON.phones}</span>我的離線（${offlineCount()}）<span aria-hidden="true">›</span></button>` : ''}
       ${cats.length > 1 ? `<div class="listen-filter" role="group" aria-label="依分類篩選">
         <button type="button" data-listen-filter="all" aria-pressed="${listenRt.filter === 'all'}">全部</button>
         ${cats.map(c => `<button type="button" data-listen-filter="${escHtml(c.id)}" aria-pressed="${listenRt.filter === c.id}">${escHtml(c.name)}</button>`).join('')}
@@ -16636,6 +17678,7 @@
         a11yAnnounce(`${cat ? cat.name : '全部'}，${n} 部經`);
         return;
       }
+      if (t.dataset.listenAct === 'offline') { openLibrary('offline'); return; }
       const li = t.closest('[data-listen-id]');
       const id = (t.dataset.listenId) || (li && li.dataset.listenId);
       const item = id && listenRt.data.items.find(x => x.id === id);
@@ -17859,7 +18902,7 @@
     $('fileSortBtn').addEventListener('click', (e) => {
       e.stopPropagation();
       $('fileSortDropdown').classList.toggle('open');
-      $('searchSortDropdown').classList.remove('open');
+      searchListPart('searchSortDropdown').classList.remove('open');
     });
     $$('.sort-option', $('fileSortDropdown')).forEach(opt => {
       opt.addEventListener('click', () => {
@@ -17923,18 +18966,14 @@
     // ── Search Sort Dropdown ──
     $('searchSortBtn').addEventListener('click', (e) => {
       e.stopPropagation();
-      $('searchSortDropdown').classList.toggle('open');
+      searchListPart('searchSortDropdown').classList.toggle('open');
       $('fileSortDropdown').classList.remove('open');
     });
-    $$('.sort-option', $('searchSortDropdown')).forEach(opt => {
+    $$('.sort-option', searchListPart('searchSortDropdown')).forEach(opt => {
       opt.addEventListener('click', () => {
         const sort = opt.getAttribute('data-sort');
-        state.searchSort = sort;
-        $$('.sort-option', $('searchSortDropdown')).forEach(o => o.classList.remove('active'));
-        opt.classList.add('active');
-        const labels = { 'relevance': '相關性', 'file-asc': '檔名↑', 'file-desc': '檔名↓', 'count-desc': '命中↓' };
-        $('searchSortLabel').textContent = labels[sort] || '相關性';
-        $('searchSortDropdown').classList.remove('open');
+        setSearchSort(sort);
+        searchListPart('searchSortDropdown').classList.remove('open');
         // Re-render with new sort (if we have data)
         if (state.lastSearchData) renderSearchResults(state.lastSearchData);
       });
@@ -17950,7 +18989,7 @@
     }
 
     // ── Search Collapse All ──
-    $('searchCollapseAllBtn').addEventListener('click', searchCollapseAll);
+    searchListPart('searchCollapseAllBtn').addEventListener('click', searchCollapseAll);
 
     // ── TOC Collapse All ──
     $('tocCollapseAllBtn').addEventListener('click', tocCollapseAll);
@@ -17983,7 +19022,7 @@
     // ── Close dropdowns on outside click ──
     document.addEventListener('click', () => {
       $('fileSortDropdown').classList.remove('open');
-      $('searchSortDropdown').classList.remove('open');
+      searchListPart('searchSortDropdown').classList.remove('open');
     });
 
     // ── Theme ──
@@ -24935,6 +25974,7 @@
     $('userMenuFontInc').addEventListener('click', () => applyFontSize(state.fontSize + 1));
     $('userMenuLibraryBtn').addEventListener('click', userMenuAction(() => openLibrary()));
     setupLibrary();
+    setupOfflinePassages();
 
     $('userMenuLoginBtn').addEventListener('click', userMenuAction(() => openAccountAuth('login')));
     $('userMenuRegisterBtn').addEventListener('click', userMenuAction(() => openAccountAuth('register')));
@@ -24955,7 +25995,7 @@
     const saved = storage.getJson(STORAGE_KEYS.LIBRARY_PREFS, null) || {};
     return {
       // 手機抽屜的本篇筆記排第一；第一次打開（沒存過分頁）就從筆記開始
-      tab: saved.tab === 'recent' || saved.tab === 'bookmarks' ? saved.tab : 'notes',
+      tab: saved.tab === 'recent' || saved.tab === 'bookmarks' || saved.tab === 'offline' ? saved.tab : 'notes',
       sort: saved.sort === 'name' ? 'name' : 'new',
       collapsed: (saved.collapsed && typeof saved.collapsed === 'object') ? saved.collapsed : {},
       // 書籤下的劃重點清單哪些是展開的（以檔案路徑為 key）
@@ -25051,21 +26091,30 @@
     const recent = state.recentFiles || [];
     // 本篇筆記分頁只在手機抽屜裡有（寬螢幕由側欄自己的分頁管）
     const isNotes = notesBodyInDrawer && libraryUi.tab === 'notes';
-    const isBm = !isNotes && libraryUi.tab !== 'recent';
+    const isOffline = libraryUi.tab === 'offline';
+    const isBm = !isNotes && !isOffline && libraryUi.tab !== 'recent';
     $('libraryCountBookmarks').textContent = bookmarks.length;
     $('libraryCountRecent').textContent = recent.length;
     if ($('spCountBookmarks')) $('spCountBookmarks').textContent = bookmarks.length || '';
     if ($('spCountRecent')) $('spCountRecent').textContent = recent.length || '';
-    for (const [id, on] of [['libraryTabNotes', isNotes], ['libraryTabBookmarks', isBm], ['libraryTabRecent', !isNotes && !isBm]]) {
+    for (const [id, on] of [['libraryTabNotes', isNotes], ['libraryTabBookmarks', isBm], ['libraryTabRecent', !isNotes && !isBm && !isOffline], ['libraryTabOffline', isOffline]]) {
       const t = $(id);
       if (!t) continue;
       t.setAttribute('aria-selected', on ? 'true' : 'false');
       t.tabIndex = on ? 0 : -1;
     }
     const drawerEl = $('libraryDrawer');
-    if (drawerEl) drawerEl.classList.toggle('is-notes', isNotes);
+    if (drawerEl) { drawerEl.classList.toggle('is-notes', isNotes); drawerEl.classList.toggle('is-offline', isOffline); }
     const notesPane = $('libraryNotesPane');
     if (notesPane) notesPane.hidden = !isNotes;
+    const offPane = $('libraryOfflinePane');
+    if (offPane) offPane.hidden = !isOffline || libraryBodyInPanel;
+    if (isOffline) {
+      // 寬螢幕：側欄有自己的離線分頁，抽屜這份不畫
+      if (!libraryBodyInPanel) renderOfflinePane(offPane);
+      else if (notesPanel.open && notesPanel.tab === 'offline') renderOfflinePanes();
+      return;
+    }
     if (isNotes) {
       notesPanel.key = '';
       renderNotesPanel(true);
@@ -25179,7 +26228,8 @@
     // 寬螢幕：書籤與歷程在右側欄
     if (libraryBodyInPanel && notesPanelAllowed()) {
       openSidePanel(tab || libraryUi.tab || 'bookmarks');
-      if (!isMobileBrowser()) setTimeout(() => { const f = $('libraryFilter'); if (f) f.focus({ preventScroll: true }); }, 30);
+      if (notesPanel.tab === 'offline') setTimeout(() => { const t = $('spTabOffline'); if (t) t.focus({ preventScroll: true }); }, 30);
+      else if (!isMobileBrowser()) setTimeout(() => { const f = $('libraryFilter'); if (f) f.focus({ preventScroll: true }); }, 30);
       return;
     }
     const drawer = $('libraryDrawer');
@@ -25199,8 +26249,8 @@
       if (libraryUi.tab === 'notes') { notesPanel.here = null; syncNotesPanelHere(); }
     });
     // 觸控裝置不自動聚焦篩選框，免得一打開就跳出鍵盤
-    const tabId = { notes: 'libraryTabNotes', bookmarks: 'libraryTabBookmarks', recent: 'libraryTabRecent' }[libraryUi.tab] || 'libraryTabBookmarks';
-    const target = isMobileBrowser() || libraryUi.tab === 'notes' ? $(tabId) : $('libraryFilter');
+    const tabId = { notes: 'libraryTabNotes', bookmarks: 'libraryTabBookmarks', recent: 'libraryTabRecent', offline: 'libraryTabOffline' }[libraryUi.tab] || 'libraryTabBookmarks';
+    const target = isMobileBrowser() || libraryUi.tab === 'notes' || libraryUi.tab === 'offline' ? $(tabId) : $('libraryFilter');
     setTimeout(() => target && target.focus({ preventScroll: true }), 30);
   }
 
@@ -27653,6 +28703,7 @@
     note: SEL_ICON('<path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/>'),
     find: SEL_ICON('<path d="M3.5 2.5h6l3 3v8h-9z"/><circle cx="7.5" cy="9" r="2"/><path d="M9 10.5l1.5 1.5"/>'),
     speak: SEL_ICON('<path d="M2.5 6.2v3.6h2.4L8.2 12.6V3.4L4.9 6.2z"/><path d="M10.4 5.8a3.2 3.2 0 010 4.4M12.2 4a5.8 5.8 0 010 8"/>'),
+    offline: SEL_ICON('<path d="M3 10V8a5 5 0 0110 0v2"/><rect x="2.5" y="9.5" width="2.6" height="4" rx="1"/><rect x="10.9" y="9.5" width="2.6" height="4" rx="1"/><path d="M8 4.8v4.4M6.4 7.7L8 9.3l1.6-1.6"/>'),
   };
 
   /**
@@ -28053,6 +29104,9 @@
           <button type="button" id="selectionHlCopyBtn" class="hl-edit-only" title="複製劃線文字">
             ${SEL_ICONS.copy}<span>複製</span>
           </button>
+          <button type="button" id="selectionHlOfflineBtn" class="hl-edit-only" title="把這處劃線存成離線朗讀">
+            ${SEL_ICONS.offline}<span>離線</span>
+          </button>
           <button type="button" id="selectionHlRemoveBtn" class="hl-edit-only" title="取消這處劃線">
             ${SEL_ICONS.remove}<span>取消劃線</span>
           </button>
@@ -28078,6 +29132,7 @@
         </div>
         <div class="sel-more-menu" id="selectionMoreMenu" role="menu" hidden>
           <button type="button" role="menuitem" id="selectionHlNoteNewBtn">${SEL_ICONS.note}<span>劃線並寫筆記</span><small class="sel-more-hint" id="selectionHlNoteNewHint" hidden></small></button>
+          <button type="button" role="menuitem" id="selectionOfflineBtn">${SEL_ICONS.offline}<span>存成離線朗讀</span></button>
           <div class="sel-more-sep"></div>
           <button type="button" role="menuitem" id="selectionCardBtn">${SEL_ICONS.card}<span>製作早安圖</span><small class="sel-more-hint" id="selectionCardHint" hidden></small></button>
           <div class="sel-more-sep" id="selectionCardSep"></div>
@@ -28383,6 +29438,18 @@
     $('selectionHlCopyBtn').addEventListener('click', () => {
       if (editHighlightId) copyHighlightText(editHighlightId);
       hidePopup();
+    });
+    // 存成離線朗讀：選取的這段，或點到的這處劃線
+    $('selectionOfflineBtn').addEventListener('click', () => {
+      const r = currentRange;
+      hidePopup();
+      if (r) ttsPassageFromRange(r);
+    });
+    $('selectionHlOfflineBtn').addEventListener('click', () => {
+      const id = editHighlightId;
+      hidePopup();
+      const r = id ? paintedRangeOf(id) : null;
+      if (r) ttsPassageFromRange(r);
     });
     $('selectionHlRemoveBtn').addEventListener('click', () => {
       if (editHighlightId) removeHighlight(editHighlightId);
