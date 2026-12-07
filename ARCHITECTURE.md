@@ -2476,7 +2476,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 首頁公告一行一則，每一則可連到一篇說明文章（讀者點了在 `#annArticleOverlay` 打開，分享網址 `/?news=<代號>`）。
 
 - 伺服器：`lib/announcement-articles.js`；`GET /api/announcement-articles[/<id>]`（草稿只給管理員），後台 `GET/POST /api/admin/announcement-articles`、`…/delete`、`…/preview`（管理員＋同源）。首頁公告（`/api/suggest-list` 與 `__APP_CONFIG__`）附 `announcement.links = { "<這一行>": { id, title } }`。
-- 存放：`ANNOUNCEMENT_ARTICLE_DIR`，預設 config.json 旁的 `announcement-articles/`（Docker：`/data/announcement-articles` → 主機 `./data/announcement-articles`）。**不放在經論資料庫裡**：資料夾落在 mdRoot 或辭典目錄內（或包含它們）一律拒絕讀寫。每篇 `<id>.md`（frontmatter：title、announcement、draft、createdAt、updatedAt），刪除＝改名為 `.deleted-…` 保留。
+- 存放：`ANNOUNCEMENT_ARTICLE_DIR`，預設 config.json 旁的 `articles/`（Docker：`/data/articles` → 主機 `./data/articles`）。**不放在經論資料庫裡**：資料夾落在 mdRoot 或辭典目錄內（或包含它們）一律拒絕讀寫。每篇 `<id>.md`（frontmatter：title、announcement、draft、createdAt、updatedAt），刪除＝改名為 `.deleted-…` 保留。圖片放同資料夾的 `images/`，正文寫 `![說明](images/檔名.jpg)`，輸出時改成 `/api/announcement-articles/images/<檔名>`（只收 png／jpg／webp／gif 與簡單檔名）；讀者點圖用 media-lightbox 放大。
 - 連結方式：文章的 `announcement` 等於公告某一行（去掉行首項目符號、空白合併）就連上；公告文字改了要在後台重新選。
 - Markdown 由伺服器用 marked 轉 HTML：原始 HTML 一律當文字、`javascript:`／`data:` 網址去掉。
 - 後台：「首頁頁尾與公告」頁的「公告說明文章」卡片（`admin-announce.js`），每篇按「儲存文章」即寫入，不走儲存列（欄位 `data-no-dirty`）。

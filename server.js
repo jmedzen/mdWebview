@@ -5310,6 +5310,7 @@ async function handleAdminHideShareQuote(req, res) {
 
 /** GET /api/announcement-articles[/<id>]：讀者看的清單／單篇（草稿只有管理員看得到）。 */
 function handleAnnouncementArticles(req, res, pathname) {
+  if (pathname.startsWith(announceArticles.IMAGE_URL)) return sendAnnouncementImage(req, res, pathname);
   const id = decodeURIComponent(pathname.slice('/api/announcement-articles'.length).replace(/^\//, ''));
   if (!id) return sendJSONCached(req, res, { articles: announceArticles.publicList() });
   const a = announceArticles.get(id);
@@ -5321,6 +5322,26 @@ function handleAnnouncementArticles(req, res, pathname) {
     html: announceArticles.renderHtml(a.body),
     others
   });
+}
+
+/** GET /api/announcement-articles/images/<檔名>：說明文章的圖片（資料夾 images/ 子資料夾）。 */
+function sendAnnouncementImage(req, res, pathname) {
+  let name = '';
+  try { name = decodeURIComponent(pathname.slice(announceArticles.IMAGE_URL.length)); } catch (_) { name = ''; }
+  const img = announceArticles.imageFile(name);
+  if (!img) return sendJSON(res, 404, { error: '找不到這張圖片', code: 'NOT_FOUND' });
+  const etag = `"ann-${img.size.toString(36)}-${Math.round(img.mtimeMs).toString(36)}"`;
+  const headers = {
+    'Content-Type': img.type,
+    'Cache-Control': 'public, max-age=3600',
+    'ETag': etag,
+    'X-Content-Type-Options': 'nosniff'
+  };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+  headers['Content-Length'] = img.size;
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(img.file).on('error', () => res.destroy()).pipe(res);
 }
 
 /** /api/admin/announcement-articles：後台清單、儲存、刪除、預覽。 */

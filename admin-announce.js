@@ -4,7 +4,7 @@
    後台「首頁頁尾與公告」頁的「公告說明文章」卡片：撰寫、修改、刪除說明文章，
    並把文章連到某一則公告（讀者在首頁點那一則就打開文章）。
    伺服器端在 lib/announcement-articles.js；文章存在經論資料庫以外的資料夾
-   （預設 config.json 旁的 announcement-articles/，可用 ANNOUNCEMENT_ARTICLE_DIR 改）。
+   （預設 config.json 旁的 articles/，可用 ANNOUNCEMENT_ARTICLE_DIR 改）。
    每篇文章各自按「儲存文章」就寫入，不走後台下方的儲存列（欄位都標 data-no-dirty）。
    拆檔規則見 ARCHITECTURE.md §0.1.1；需要的 app.js 工具由 create(host) 傳進來。
    ================================================================ */

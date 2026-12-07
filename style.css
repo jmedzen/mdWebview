@@ -16882,7 +16882,7 @@ body.tts-enabled .tts-offline-tab { display: inline-flex; }
 .ann-article-body ul, .ann-article-body ol { padding-left: 1.5em; }
 .ann-article-body li + li { margin-top: 0.2em; }
 .ann-article-body a { color: var(--accent); text-underline-offset: 0.2em; }
-.ann-article-body img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
+.ann-article-body img { display: block; max-width: 100%; height: auto; margin: 0.4em auto; border-radius: 8px; border: 1px solid var(--border); cursor: zoom-in; }
 .ann-article-body blockquote {
   padding: 2px 0 2px 14px;
   border-left: 3px solid var(--border);
