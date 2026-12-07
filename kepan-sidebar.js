@@ -769,14 +769,14 @@
 
   // ── 閱讀框：地標列、完整路徑、前後科 ──
   function renderBar() {
-    const { N } = S, id = S.hereId;
+    const { N } = S, id = S.payload ? S.hereId : 0;   // 沒有科判資料時一律當作「尚未進入科判」
     if (!id) {
       // 還沒進入任何一科（總目錄、第一個科判標題之前的篇）：不留上一篇的地標列與路徑；
       // 前後科按鈕仍可用，「後一科」帶讀者進到第一科（v4.27.17）
       const bar = $('kepanBar');
       if (bar) bar.hidden = true;
       S.barMax = 0;
-      const t0 = N ? navTargets(N, 0) : { prev: 0, next: 0 };
+      const t0 = N && S.payload ? navTargets(N, 0) : { prev: 0, next: 0 };
       setNavBtn($('kepanPrev'), null, '前一科', '尚未進入科判');
       setNavBtn($('kepanNext'), t0.next ? N[t0.next] : null, '後一科', '本篇沒有科判');
       return;
@@ -1116,6 +1116,7 @@
       const c = payloadCache.get(parts.join('/'));
       const near = c && c.near.get(nm);
       S.payload = null;
+      S.hereId = 0;   // 換到沒有科判的篇（例：kepan: false 的總目錄）：不留上一篇的所在科，否則 resize 會拿 null 畫地標列
       if (near) { renderNone(near); setTabMode('none'); } else setTabMode(false);
       return;
     }
@@ -1329,7 +1330,7 @@
     if (typeof ResizeObserver === 'function' && $('kepanBar')) {
       new ResizeObserver(() => { S.anchorsDirty = true; barHeight(); }).observe($('kepanBar'));
     }
-    window.addEventListener('resize', () => { S.anchorsDirty = true; renderRows(); if (S.N && S.hereId) renderBar(); });
+    window.addEventListener('resize', () => { S.anchorsDirty = true; renderRows(); if (S.payload && S.N && S.hereId) renderBar(); });
     document.addEventListener('click', e => {
       if (e.target.closest('.sidebar-tab[data-tab="kepan"]')) requestAnimationFrame(() => { renderRows(); keepVisible(S.hereId); });
     });
