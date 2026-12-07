@@ -155,8 +155,8 @@ describe('伺服器路由', () => {
     child.on('exit', code => { if (!port) reject(new Error(`server exited (${code}): ${buf.slice(-400)}`)); });
     setTimeout(() => reject(new Error('server not ready')), 30000).unref();
   });
-  const get = (p) => new Promise((resolve, reject) => {
-    http.get({ host: '127.0.0.1', port, path: encodeURI(p) }, res => {
+  const get = (p, headers = {}) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: encodeURI(p), headers }, res => {
       let body = ''; res.setEncoding('utf8'); res.on('data', d => { body += d; });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
     }).on('error', reject);
@@ -181,6 +181,17 @@ describe('伺服器路由', () => {
     const enc = encodeURIComponent('01-大正藏/01阿含部類');
     assert.match(r.body, new RegExp(`<link rel="canonical" href="[^"]*/\\?dir=${enc}">`));
     assert.match(r.body, /<title>阿含部類（共 2 部）/);
+  });
+  test('/?dir= 給爬蟲的頁面直接帶子資料夾與經目連結，一般讀者不帶', async () => {
+    const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' };
+    const top = await get('/?dir=01-大正藏', UA);
+    assert.ok(top.body.includes('class="crawler-folder-content"'), '爬蟲應拿到伺服器產生的清單');
+    assert.ok(top.body.includes(`/?dir=${encodeURIComponent('01-大正藏/01阿含部類')}"`), '子資料夾連到 /?dir=');
+    const leaf = await get('/?dir=01-大正藏/01阿含部類', UA);
+    assert.ok(leaf.body.includes(`/?file=${encodeURIComponent('01-大正藏/01阿含部類/T0001《長阿含經》.md')}"`), '經目連到 /?file=');
+    assert.ok(leaf.body.includes(`/?dir=${encodeURIComponent('01-大正藏')}"`), '麵包屑連回上層');
+    const human = await get('/?dir=01-大正藏/01阿含部類');
+    assert.ok(!human.body.includes('crawler-folder-content'), '一般讀者照常由前端畫總覽');
   });
   test('sitemap.xml 列出各層資料夾總覽 /?dir=', async () => {
     const r = await get('/sitemap.xml');
