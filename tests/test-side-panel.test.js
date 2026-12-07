@@ -30,12 +30,12 @@ describe('右上角整合：靜態檢查', () => {
     assert.match(panel, /class="user-menu-item focus-mode-btn" id="focusModeBtn"/);
   });
 
-  test('側欄有三個分頁（本篇筆記、書籤、歷程），沒有辭典分頁', () => {
+  test('側欄有四個分頁（本篇筆記、書籤、歷程、離線），沒有辭典分頁', () => {
     for (const id of ['spTabNotes', 'spTabBookmarks', 'spTabRecent', 'notesPanelNotes', 'notesPanelLib']) {
       assert.ok(HTML.includes(`id="${id}"`), id);
     }
     const aside = HTML.slice(HTML.indexOf('id="notesPanel"'), HTML.indexOf('</aside>', HTML.indexOf('id="notesPanel"')));
-    assert.equal((aside.match(/role="tab"/g) || []).length, 3);
+    assert.equal((aside.match(/role="tab"/g) || []).length, 4); // 本篇筆記、書籤、歷程、離線（2026-12-07）
     assert.doesNotMatch(aside, /辭典/);
     // 辭典仍是獨立按鈕
     assert.match(HTML, /id="dictToggleBtn"/);
@@ -44,7 +44,7 @@ describe('右上角整合：靜態檢查', () => {
   test('手機抽屜：本篇筆記分頁排第一，內容和右側欄共用同一份 DOM', () => {
     const drawer = HTML.slice(HTML.indexOf('id="libraryDrawer"'), HTML.indexOf('</aside>', HTML.indexOf('id="libraryDrawer"')));
     const tabs = drawer.match(/data-tab="(\w+)"/g);
-    assert.deepEqual(tabs, ['data-tab="notes"', 'data-tab="bookmarks"', 'data-tab="recent"']);
+    assert.deepEqual(tabs, ['data-tab="notes"', 'data-tab="bookmarks"', 'data-tab="recent"', 'data-tab="offline"']);
     assert.match(drawer, /id="libraryNotesPane"/);
     assert.match(APP_JS, /function placeNotesBody\(inDrawer\)/);
     assert.match(APP_JS, /placeNotesBody\(!!HL && !ok\)/);

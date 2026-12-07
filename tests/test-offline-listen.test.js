@@ -52,7 +52,7 @@ describe('離線聽經：結構', () => {
     assert.match(app, /docKeys = await ttsSaveOfflineDoc\(path, v\.id, manifest, cache\)/);
     assert.match(app, /if \(isVirtualizedFile\(path\)\) \{[\s\S]{0,200}\/api\/section-index[\s\S]{0,200}\/api\/render-chunk/);
     assert.match(app, /await save\(`\/api\/render\?path=\$\{enc\}`\)/);
-    assert.match(app, /for \(const k of rec\.docKeys \|\| \[\]\) if \(!keepDoc\.has\(k\)\) await cache\.delete\(k\)/);
+    assert.match(app, /for \(const k of rec\.docKeys \|\| \[\]\) if \(!use\.docs\.has\(k\)\) await cache\.delete\(k\)/);
   });
 
   test('斷網時 /api/tts/doc、/api/tts/resolve 由存下來的斷句表回答；朗讀狀態沿用上次的', () => {

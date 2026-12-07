@@ -105,6 +105,8 @@
     TTS_PREFS: 'mdWebview-tts-prefs',
     // 下載以離線收聽的經文：{ '<音色>|<路徑>': { shas, bytes, at } }
     TTS_OFFLINE: 'mdWebview-tts-offline',
+    // 存成離線朗讀的段落（選一段經文；只存在這台裝置）：[{ id, path, voice, a, b, line, endLine, n, shas, bytes, … }]
+    TTS_PASSAGES: 'mdWebview-tts-passages',
     // 最後一次拿到的朗讀狀態（音色清單）：斷網開機時朗讀鈕才不會整個消失
     TTS_STATUS_LAST: 'mdWebview-tts-status-last',
     TTS_RESUME: 'mdWebview-tts-resume',          // 朗讀：每篇上次聽到哪一句（「從上次位置繼續」）
@@ -13222,6 +13224,7 @@
   }
 
   function renderNoteMarks() {
+    schedulePassageMarks(); // 離線段落的頁邊耳機（同一時機重排）
     const body = $('markdownBody');
     if (!body || !body.parentNode) return;
     const layer = $('hlNoteMarks');
@@ -13377,7 +13380,7 @@
   // 依經文順序；點卡片跳到那處劃線；捲動經文時目前讀到的那一張亮起。手機與直向平板不顯示（用書庫抽屜）。
   // 2026-12：右上角整合，書籤與歷程也併進這個側欄（三個分頁：notes／bookmarks／recent），同一顆按鈕。
   const notesPanel = { open: false, wantOpen: false, tab: 'notes', q: '', onlyNotes: false, raf: 0, scrollRaf: 0, here: null, key: '' };
-  const SIDE_TABS = ['notes', 'bookmarks', 'recent'];
+  const SIDE_TABS = ['notes', 'bookmarks', 'recent', 'offline'];
   try { const t = localStorage.getItem('mdw-side-tab-v1'); if (SIDE_TABS.includes(t)) notesPanel.tab = t; } catch (_) { /* 私密模式 */ }
 
   /** 夠寬才有側欄：和筆記小卡同一個判斷（手機、直向平板用下方編輯框）。 */
@@ -13481,14 +13484,14 @@
     if (tab !== 'notes' && libraryUi.tab !== tab) { libraryUi.tab = tab; saveLibraryPrefs(); }
     renderSidePanel();
     if (focusTab) {
-      const t = $(tab === 'notes' ? 'spTabNotes' : tab === 'bookmarks' ? 'spTabBookmarks' : 'spTabRecent');
+      const t = $({ notes: 'spTabNotes', bookmarks: 'spTabBookmarks', recent: 'spTabRecent', offline: 'spTabOffline' }[tab]);
       if (t) t.focus();
     }
   }
 
   function renderSidePanel() {
     const tab = notesPanel.tab;
-    for (const [id, t] of [['spTabNotes', 'notes'], ['spTabBookmarks', 'bookmarks'], ['spTabRecent', 'recent']]) {
+    for (const [id, t] of [['spTabNotes', 'notes'], ['spTabBookmarks', 'bookmarks'], ['spTabRecent', 'recent'], ['spTabOffline', 'offline']]) {
       const el = $(id);
       if (!el) continue;
       el.setAttribute('aria-selected', tab === t ? 'true' : 'false');
@@ -13497,12 +13500,15 @@
     const notesPane = $('notesPanelNotes');
     const libPane = $('notesPanelLib');
     if (notesPane) notesPane.hidden = tab !== 'notes';
+    const offPane = $('notesPanelOffline');
+    if (offPane) offPane.hidden = tab !== 'offline';
     if (libPane) {
-      libPane.hidden = tab === 'notes';
+      libPane.hidden = tab === 'notes' || tab === 'offline';
       libPane.setAttribute('aria-labelledby', tab === 'recent' ? 'spTabRecent' : 'spTabBookmarks');
     }
     if (!notesPanel.open) return;
     if (tab === 'notes') { notesPanel.key = ''; renderNotesPanel(); }
+    else if (tab === 'offline') renderOfflinePane(offPane);
     else {
       if (libraryUi.tab !== tab) libraryUi.tab = tab;
       renderLibrary();
@@ -13829,6 +13835,7 @@
         continueNext: p.continueNext === true, // 讀完這一篇接著讀同資料夾的下一篇
         selContinue: p.selContinue !== false,  // 朗讀選取的文字之後，接著往下讀到整篇結束（預設開）
         focusFollow: p.focusFollow === true,   // 朗讀時讓螢幕閱讀器的焦點跟著目前的句子（預設關）
+        passageMarks: p.passageMarks !== false, // 經文頁邊顯示離線段落的小耳機（預設開）
         sleepDefault: ['15', '30', '60', 'section'].includes(String(p.sleepDefault)) ? String(p.sleepDefault) : '',
         byPath: p.byPath && typeof p.byPath === 'object' && !Array.isArray(p.byPath) ? p.byPath : {} // 「這部經固定用這個音色」
       };
@@ -14041,6 +14048,8 @@
     ttsRt.listen = ttsRt.nextListen || null; ttsRt.nextListen = null; // 聽經目錄的經與品（播放列標題、收聽進度）
     ttsRt.afterListen = null; // 讀誦圓滿後的「接著聽」（listenNextAfter）
     if (ttsRt.listen) ttsRt.title = ttsRt.listen.name;
+    ttsRt.passage = ttsRt.nextPassage || null; ttsRt.nextPassage = null; // 離線段落：播完就停，有排隊就接下一段
+    if (ttsRt.passage) ttsRt.title = `離線段落・${ttsRt.passage.heading || ttsRt.title}`; // 手機播放列很窄：先寫「離線段落」
     return ttsRt.token;
   }
 
@@ -14504,6 +14513,7 @@
       ttsRt.afterListen = listenNextAfter(ttsRt.listen);
       if (ttsRt.afterListen) msg += `。可以接著聽${ttsRt.afterListen.label}`;
     }
+    if (ttsRt.passage && !why && !msg) msg = ttsPassageFinished();
     // 整篇讀完（不是選取、本節、睡眠計時）才清掉「上次位置」
     if (!why && !msg && ttsRt.path && ttsRt.endIndex < 0 && ttsRt.stopLevel === null && !ttsRt.stopLine) ttsClearResume(ttsRt.path);
     ttsRt.playing = false; ttsRt.waiting = false; ttsRt.ended = true;
@@ -15644,13 +15654,16 @@
     $('ttsOfflineRemove').hidden = busy || !rec;
     if (msg !== undefined) ttsRt.offlineMsg = msg;
     else if (!busy) ttsRt.offlineMsg = '';
+    const parts = path ? ttsPassages().filter(p => p.path === path).length : 0;
+    const pl = $('ttsOfflineParts');
+    if (pl) { pl.hidden = !parts; pl.textContent = parts ? `本篇另有 ${parts} 段離線段落 ›` : ''; }
     $('ttsOfflineInfo').textContent = ttsRt.offlineMsg || (partial ? '之前只下載了音檔，按「下載」補存經文，斷網才打得開' : rec ? `已下載 ${fmtTtsSize(rec.bytes)}・${rec.shas.length} 句，離線可聽` : '下載整篇（目前音色），沒有網路也能聽');
   }
 
   function fmtTtsSize(bytes) { return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
 
-  async function ttsDownloadOffline() {
-    const path = ttsRt.path || state.currentFile; const v = ttsVoice();
+  async function ttsDownloadOffline(forPath) {
+    const path = (typeof forPath === 'string' && forPath) || ttsRt.path || state.currentFile; const v = ttsVoice();
     if (!path || !v || ttsRt.offlineBusy) return;
     ttsTrack('feature', { key: 'offline' });
     if (!window.caches) { renderTtsOffline('這個瀏覽器不支援離線儲存。'); return; }
@@ -15665,7 +15678,7 @@
       if (!all.length) { renderTtsOffline('這一篇沒有可朗讀的文字。'); return; }
       const est = all.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR) * TTS_BYTES_PER_MS, 0);
       const missing = all.filter(s => !s.cached).length;
-      if (!confirm(`下載「${ttsRt.title || path.split('/').pop()}」共 ${all.length} 句，約 ${fmtTtsSize(est)}。${missing ? `其中 ${missing} 句還沒生成，要先生成，可能需要一段時間。` : ''}要開始嗎？`)) return;
+      if (!confirm(`下載「${ttsDocTitleOf(path)}」共 ${all.length} 句，約 ${fmtTtsSize(est)}。${missing ? `其中 ${missing} 句還沒生成，要先生成，可能需要一段時間。` : ''}要開始嗎？`)) return;
       const cache = await caches.open(TTS_OFFLINE_CACHE);
       let done = 0, bytes = 0, failed = 0;
       for (let i = 0; i < all.length; i += 8) {
@@ -15713,6 +15726,7 @@
       renderTtsOffline(failed ? `下載完成，但有 ${failed} 句失敗（${fmtTtsSize(bytes)}）。可以再按一次補下載。` : '');
       // 下載要好幾分鐘，面板可能早就關了：用 toast（同時會被螢幕閱讀器念出）告知結果。
       showToast(failed ? `離線下載未完成：${failed} 句失敗，可以再按一次補下載` : '已下載整篇，沒有網路也能收聽', failed ? 'warning' : 'success', failed ? 5000 : 3500);
+      ttsPassagesChanged(); // 離線清單、段落「含在整篇」
     } catch (err) {
       if (token !== ttsRt.offlineToken) return; // 使用者按了取消：中斷的請求不算失敗
       renderTtsOffline(`下載失敗：${err.message}`);
@@ -15739,22 +15753,640 @@
     return out;
   }
 
-  async function ttsRemoveOffline() {
-    const path = ttsRt.path || state.currentFile; const v = ttsVoice();
-    if (!path || !v) return;
-    const map = ttsOfflineMap(); const key = ttsOfflineKey(path, v.id); const rec = map[key];
+  /** 移除某篇（某音色）的整篇離線檔；沒給就是朗讀面板上這一篇、目前音色。段落還要用的句子與經文保留。 */
+  async function ttsRemoveOffline(forPath, forVoice, quiet) {
+    const path = (typeof forPath === 'string' && forPath) || ttsRt.path || state.currentFile;
+    const voiceId = forVoice || (ttsVoice() || {}).id;
+    if (!path || !voiceId) return;
+    const map = ttsOfflineMap(); const key = ttsOfflineKey(path, voiceId); const rec = map[key];
     if (!rec) return;
+    const use = ttsOfflineInUse(key, null); // 同一篇別的音色、離線段落還要用的音檔與經文
     delete map[key];
     storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
-    const keep = new Set(); for (const r of Object.values(map)) for (const s of r.shas || []) keep.add(s);
-    const keepDoc = new Set(); for (const r of Object.values(map)) for (const k of r.docKeys || []) keepDoc.add(k); // 同一篇別的音色還要用經文
     try {
       const cache = await caches.open(TTS_OFFLINE_CACHE);
-      for (const s of rec.shas) if (!keep.has(s)) await cache.delete(`/api/tts/audio/${s}`);
-      for (const k of rec.docKeys || []) if (!keepDoc.has(k)) await cache.delete(k);
+      for (const s of rec.shas) if (!use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
+      for (const k of rec.docKeys || []) if (!use.docs.has(k)) await cache.delete(k);
     } catch (_) {}
     if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
-    renderTtsOffline(); showToast('已移除這一篇的離線檔', 'success');
+    renderTtsOffline();
+    if (!quiet) { showToast('已移除這一篇的離線檔', 'success'); ttsPassagesChanged(); }
+  }
+
+  // ── 離線段落：選一段經文存成離線朗讀（2026-12，使用者選定設計報告的建議） ──
+  //
+  // 入口：選字彈窗「更多」→ 存成離線朗讀；點已劃線處的彈窗「離線」。
+  // 選取補成完整的句子（即使開了「只讀我選的字」），這樣音檔和整篇下載是同一批（以句子雜湊為名），不會重複佔空間。
+  // 記錄（只存這台裝置，不跟帳號同步）在 localStorage TTS_PASSAGES；音檔、斷句、經文都放 TTS_OFFLINE_CACHE。
+  // 經文：小檔存整篇 /api/render；大檔只存段落所在的區塊（加第一塊，打開時要用）。
+  // 播放：打開那部經、跳到段落開頭，只念這段就停；「連續播放全部段落」一段接一段。
+  const TTS_PASSAGE_MAX = 200;       // 一段最多 200 句（約 15 分鐘）；再長就請讀者下載整篇
+  const passRt = { busy: new Map(), sheet: null, menu: null, ro: null, timer: null };
+
+  function ttsPassages() { const a = storage.getJson(STORAGE_KEYS.TTS_PASSAGES, []); return Array.isArray(a) ? a.filter(p => p && p.id && p.path) : []; }
+  function ttsSavePassages(list) { storage.setJson(STORAGE_KEYS.TTS_PASSAGES, list); ttsPassagesChanged(); }
+  function ttsPassageKey(id) { return `/offline/tts-passage?id=${encodeURIComponent(id)}`; }
+  function ttsPassageName(p) { return p.name || p.text || '離線段落'; }
+  function ttsDocTitleOf(path) { return ttsCleanTitle(String(path || '').replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '')); }
+
+  function ttsPassagesChanged() {
+    schedulePassageMarks();
+    renderOfflinePanes();
+    updateOfflineCounts();
+    if ($('ttsPanel') && !$('ttsPanel').hidden && !ttsRt.offlineBusy) renderTtsOffline();
+  }
+
+  /** 這部經（這個音色）整篇已下載、而且經文也存好了。 */
+  function ttsWholeRec(path, voiceId) {
+    const r = ttsOfflineMap()[ttsOfflineKey(path, voiceId)];
+    return r && Array.isArray(r.docKeys) ? r : null;
+  }
+
+  /** 還有誰要用的音檔與經文鍵（移除時不能刪）。skipWhole／skipPassage：正在移除的那一筆。 */
+  function ttsOfflineInUse(skipWhole, skipPassage) {
+    const shas = new Set(); const docs = new Set();
+    for (const [k, r] of Object.entries(ttsOfflineMap())) {
+      if (k === skipWhole) continue;
+      for (const s of r.shas || []) shas.add(s);
+      for (const d of r.docKeys || []) docs.add(d);
+    }
+    for (const p of ttsPassages()) {
+      if (p.id === skipPassage) continue;
+      for (const s of p.shas || []) shas.add(s);
+      for (const d of p.docKeys || []) docs.add(d);
+    }
+    return { shas, docs };
+  }
+
+  /** 段落在這台裝置實際多佔的空間：和整篇下載共用的句子不算。 */
+  function ttsPassageOwnBytes(p) {
+    const whole = ttsWholeRec(p.path, p.voice);
+    if (!whole) return p.bytes || 0;
+    const inWhole = new Set(whole.shas || []);
+    let n = 0;
+    (p.shas || []).forEach((s, i) => { if (!inWhole.has(s)) n += (p.sz && p.sz[i]) || 0; });
+    return n;
+  }
+
+  function ttsPassageState(p) {
+    if (passRt.busy.has(p.id)) return 'loading';
+    return p.state === 'ready' ? 'ready' : 'partial';
+  }
+
+  // ── 確認面板（手機在下方、桌機置中） ──
+  function passageSheet(o) {
+    return new Promise((resolve) => {
+      let el = passRt.sheet;
+      if (!el) {
+        el = passRt.sheet = document.createElement('div');
+        el.className = 'tts-psheet-wrap';
+        el.innerHTML = `<div class="tts-psheet-scrim"></div>
+          <div class="tts-psheet" role="dialog" aria-modal="true" aria-labelledby="ttsPsheetTitle">
+            <div class="tts-psheet-grab" aria-hidden="true"></div>
+            <h2 class="tts-psheet-title" id="ttsPsheetTitle"></h2>
+            <blockquote class="tts-psheet-quote"></blockquote>
+            <dl class="tts-psheet-kv"></dl>
+            <p class="tts-psheet-note" role="note"></p>
+            <div class="tts-psheet-btns"><button type="button" class="tts-psheet-btn" data-ps="no">取消</button><button type="button" class="tts-psheet-btn primary" data-ps="ok"></button></div>
+          </div>`;
+        document.body.appendChild(el);
+      }
+      const ret = document.activeElement;
+      el.querySelector('.tts-psheet-title').textContent = o.title || '存成離線朗讀';
+      const q = el.querySelector('.tts-psheet-quote'); q.textContent = o.quote || ''; q.hidden = !o.quote;
+      el.querySelector('.tts-psheet-kv').innerHTML = (o.rows || []).map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
+      const note = el.querySelector('.tts-psheet-note'); note.textContent = o.note || ''; note.hidden = !o.note;
+      const ok = el.querySelector('[data-ps="ok"]'); ok.textContent = o.ok || '存下來'; ok.hidden = o.ok === null;
+      el.querySelector('[data-ps="no"]').textContent = o.cancel || '取消';
+      el.hidden = false;
+      requestAnimationFrame(() => el.classList.add('open'));
+      const done = (v) => {
+        el.classList.remove('open'); el.hidden = true;
+        el.removeEventListener('click', onClick); document.removeEventListener('keydown', onKey, true);
+        if (ret && ret.focus && document.contains(ret)) { try { ret.focus({ preventScroll: true }); } catch (_) {} }
+        resolve(v);
+      };
+      const onClick = (e) => {
+        if (e.target.classList.contains('tts-psheet-scrim')) return done(false);
+        const b = e.target.closest('[data-ps]'); if (b) done(b.dataset.ps === 'ok');
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+        else if (e.key === 'Tab') { // 焦點只在面板裡
+          const f = Array.from(el.querySelectorAll('button')).filter(b => !b.hidden);
+          const i = f.indexOf(document.activeElement);
+          if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+          else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+        }
+      };
+      el.addEventListener('click', onClick); document.addEventListener('keydown', onKey, true);
+      setTimeout(() => (ok.hidden ? el.querySelector('[data-ps="no"]') : ok).focus({ preventScroll: true }), 30);
+    });
+  }
+
+  /** 選取範圍最前面的那個小標題（品名、分節），當段落的位置說明。 */
+  function passageHeadingAt(range) {
+    const body = $('markdownBody'); if (!body || !range) return '';
+    let best = '';
+    for (const h of body.querySelectorAll('h2, h3, h4, h5, h6')) {
+      if (h.contains(range.startContainer) || (h.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)) best = h.textContent;
+      else break;
+    }
+    return best.replace(/\s+/g, ' ').trim().slice(0, 30);
+  }
+
+  /** 從選取（或劃線）存成離線段落：算出句子 → 確認 → 背景下載。 */
+  async function ttsPassageFromRange(range) {
+    const body = $('markdownBody'); const path = state.currentFile;
+    if (!body || !range || !path) return;
+    if (!window.caches) { showToast('這個瀏覽器不支援離線儲存', 'warning'); return; }
+    const idx = buildHighlightTextIndex(body);
+    const a = ttsDomPos(idx, hlOffsetOf(idx, range.startContainer, range.startOffset));
+    const b = ttsDomPos(idx, hlOffsetOf(idx, range.endContainer, range.endOffset));
+    if (!a || !b) { showToast('這裡沒有可朗讀的文字', 'info'); return; }
+    const heading = passageHeadingAt(range);
+    await refreshTtsStatus(false);
+    if (!ttsEnabled()) { showToast('這個網站沒有啟用朗讀', 'info'); return; }
+    const v = ttsVoice(); if (!v) return;
+    let d;
+    try { d = await ttsApi('/api/tts/resolve', { path, voice: v.id, start: a, end: b, exact: false }); }
+    catch (err) { showToast(navigator.onLine === false ? '目前沒有網路，連上網路後才能存' : `無法存成離線朗讀：${err.message}`, 'warning', 4000); return; }
+    const sents = (d && d.sentences) || [];
+    const play = sents.filter(s => s.kind !== 'skip' && s.sha);
+    if (!play.length) { showToast('這裡沒有可朗讀的文字', 'info'); return; }
+    const title = ttsDocTitleOf(path);
+    const text = play.map(s => s.text).join('').replace(/\s+/g, '');
+    // 太長：其實就是整篇了
+    if (play.length > TTS_PASSAGE_MAX || (d.truncatedAt !== null && d.truncatedAt !== undefined)) {
+      const go = await passageSheet({ title: '這段太長了', quote: text.slice(0, 60) + '…', note: `一段最多 ${TTS_PASSAGE_MAX} 句（約 15 分鐘）。要聽這麼長，建議下載整篇。`, ok: '下載整篇' });
+      if (go) ttsDownloadOffline(path);
+      return;
+    }
+    const whole = ttsWholeRec(path, v.id);
+    const wholeSet = new Set(whole ? whole.shas : []);
+    const allIn = !!whole && play.every(s => wholeSet.has(s.sha));
+    const missing = play.filter(s => !s.cached).length;
+    const ms = play.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR), 0);
+    const where = heading ? `${title}・${heading}` : title;
+    if (!allIn) {
+      const ok = await passageSheet({
+        quote: text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text,
+        rows: [['範圍', `${where}・${play.length} 句${d.flags && d.flags.extended ? '（已補成完整句子）' : ''}`], ['音色', v.name], ['大小', `約 ${fmtTtsSize(ms * TTS_BYTES_PER_MS)}・約 ${fmtTtsSecs(ms)}`]]
+          .concat(missing ? [['生成', `${missing} 句還沒生成，要先生成（約 ${fmtTtsSecs(missing * 9000)}）`]] : []),
+        note: '存在這台裝置，沒有網路也能聽。換音色請先在朗讀面板換。'
+      });
+      if (!ok) return;
+    }
+    const sel = window.getSelection(); if (sel) sel.removeAllRanges();
+    const rec = {
+      id: `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      path, title, heading, voice: v.id, voiceName: v.name, a, b,
+      line: play[0].line, endLine: play[play.length - 1].endLine || play[play.length - 1].line,
+      first: ttsPassageAnchor(play[0]), last: ttsPassageAnchor(play[play.length - 1]),
+      n: play.length, ms, text: text.slice(0, 60), shas: play.map(s => s.sha), sz: [], bytes: 0, docKeys: [], at: Date.now(), state: 'loading'
+    };
+    ttsTrack('feature', { key: 'offline-passage' });
+    const list = ttsPassages(); list.push(rec); ttsSavePassages(list);
+    ttsPassageDownload(rec, play, allIn);
+  }
+
+  /** 頁邊記號定位用：句子的行號與位移（ttsLocate 用得到的欄位）。 */
+  function ttsPassageAnchor(s) { return { i: s.i, line: s.line, endLine: s.endLine, a: s.a, b: s.b, text: s.text, kind: s.kind }; }
+
+  function fmtTtsSecs(ms) {
+    const s = Math.max(1, Math.round(ms / 1000));
+    return s < 60 ? `${s} 秒` : `${Math.round(s / 60)} 分鐘`;
+  }
+
+  function ttsPassageUpdate(id, patch) {
+    const list = ttsPassages(); const p = list.find(x => x.id === id);
+    if (!p) return null;
+    Object.assign(p, patch); ttsSavePassages(list);
+    return p;
+  }
+
+  /** 下載（或補下載）一段：生成 → 音檔 → 斷句 → 經文。sents：這段的句子（有 i、sha、text…）。 */
+  async function ttsPassageDownload(rec, sents, quiet) {
+    if (passRt.busy.has(rec.id)) return;
+    passRt.busy.set(rec.id, { done: 0, total: sents.length });
+    ttsPassagesChanged();
+    if (!ttsRt.offlineListener) ttsRt.offlineListener = ttsListenerId('o');
+    let failed = 0; let stop = '';
+    const shas = []; const sz = []; let bytes = 0;
+    try {
+      const cache = await caches.open(TTS_OFFLINE_CACHE);
+      for (let i = 0; i < sents.length && !stop; i += 8) {
+        if (!ttsPassages().some(x => x.id === rec.id)) return; // 下載中被移除
+        const batch = sents.slice(i, i + 8);
+        const need = batch.filter(s => !s.cached);
+        if (need.length) {
+          const got = await ttsEnsureFor(rec.path, rec.voice, need);
+          const bad = need.map(s => got.get(s)).find(x => ['login', 'quota', 'unavailable'].includes(x));
+          if (bad) { stop = bad; break; }
+          for (const s of need) if (got.get(s) !== 'ready') failed++;
+        }
+        for (const s of batch) {
+          if (!s.cached || !s.sha) continue;
+          const url = `/api/tts/audio/${s.sha}`;
+          let n = 0;
+          try {
+            const hit = await cache.match(url);
+            if (hit) n = Number(hit.headers.get('content-length')) || 0;
+            else {
+              const res = await fetchRetry429(url);
+              if (res && res.ok) { n = Number(res.headers.get('content-length')) || 0; await cache.put(url, res); } else { failed++; continue; }
+            }
+          } catch (_) { failed++; continue; }
+          shas.push(s.sha); sz.push(n); bytes += n;
+        }
+        passRt.busy.set(rec.id, { done: Math.min(sents.length, i + batch.length), total: sents.length });
+        schedulePassageMarks(); renderOfflinePanes();
+      }
+      let docKeys = [];
+      if (!stop && !failed) {
+        try { docKeys = await ttsSavePassageDoc(rec, sents, cache); } catch (err) { failed++; log.warn('離線段落存經文失敗', err); }
+        for (const u of ['/api/tts/status', '/api/tree', '/api/tts/silence.wav']) await fetchRetry429(u).catch(() => null);
+      }
+      const ok = !stop && !failed;
+      const p = ttsPassageUpdate(rec.id, { shas: shas.length ? shas : rec.shas, sz, bytes, docKeys: docKeys.length ? docKeys : (rec.docKeys || []), state: ok ? 'ready' : 'partial' });
+      if (!p) return;
+      if (ok) {
+        if (!quiet || !ttsWholeRec(rec.path, rec.voice)) showToast(`已存成離線朗讀・${p.n} 句 ${fmtTtsSize(ttsPassageOwnBytes(p) || bytes)}`, 'success', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
+        else showToast('已存成離線朗讀（已含在整篇下載，不另佔空間）', 'success', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
+      } else {
+        const why = stop === 'login' ? '有些句子還沒生成，登入後才能存' : stop === 'quota' ? '這一小時的生成額度用完了，稍後再補' : stop === 'unavailable' ? '朗讀服務暫時無法使用，稍後再補' : `${failed} 句沒存到，連上網路後可以補下載`;
+        showToast(`離線段落未完成：${why}`, 'warning', 6000, stop === 'login' ? { action: { label: '登入', onClick: () => openAccountAuth('login') } } : { action: { label: '查看', onClick: () => openLibrary('offline') } });
+      }
+    } catch (err) {
+      ttsPassageUpdate(rec.id, { state: 'partial' });
+      showToast(`離線段落下載失敗：${err.message}`, 'warning', 5000);
+    } finally {
+      passRt.busy.delete(rec.id);
+      ttsPassagesChanged();
+    }
+  }
+
+  /** 段落的斷句（給播放用）與經文（打開那部經用）存進離線快取，回傳存了哪些鍵。 */
+  async function ttsSavePassageDoc(rec, sents, cache) {
+    const keys = [];
+    const pk = ttsPassageKey(rec.id);
+    const meta = { v: 1, id: rec.id, path: rec.path, voice: rec.voice, sentences: sents.map(s => Object.assign({}, s, { cached: true })) };
+    await cache.put(pk, new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json; charset=utf-8' } }));
+    keys.push(pk);
+    const enc = encodeURIComponent(rec.path);
+    const save = async (href, optional) => {
+      const key = offlineCacheKey(href);
+      if (await cache.match(key)) { keys.push(key); return cache.match(key); } // 整篇或別段已經存過
+      const res = await fetchRetry429(href);
+      if (!res || !res.ok) { if (optional) return null; throw new Error(`經文存檔失敗（HTTP ${res ? res.status : '—'}）`); }
+      await cache.put(key, res.clone());
+      keys.push(key);
+      return res;
+    };
+    if (isVirtualizedFile(rec.path)) {
+      const si = await (await save(`/api/section-index?path=${enc}`)).json();
+      const chunks = (si && si.chunks) || [];
+      chunks.forEach((c, i) => {
+        const next = chunks[i + 1] ? chunks[i + 1].lineStart : Infinity;
+        c.keep = i === 0 || (c.lineStart <= rec.endLine && next > rec.line); // 第一塊＋段落所在的區塊
+      });
+      for (const c of chunks) if (c.keep) await save(`/api/render-chunk?path=${enc}&from=${c.from}&to=${c.to}`);
+    } else {
+      await save(`/api/render?path=${enc}`);
+    }
+    await save(`/api/kepan?path=${enc}`, true).catch(() => null);
+    return keys;
+  }
+
+  async function ttsPassageSentences(p) {
+    try {
+      const res = await (await caches.open(TTS_OFFLINE_CACHE)).match(ttsPassageKey(p.id));
+      if (!res) return null;
+      const m = await res.json();
+      return m && Array.isArray(m.sentences) && m.sentences.length ? m.sentences : null;
+    } catch (_) { return null; }
+  }
+
+  /** 補下載（之前沒存完的段落）。 */
+  async function ttsPassageRetry(id) {
+    const p = ttsPassages().find(x => x.id === id); if (!p) return;
+    let sents = null;
+    try {
+      const d = await ttsApi('/api/tts/resolve', { path: p.path, voice: p.voice, start: p.a, end: p.b, exact: false });
+      sents = ((d && d.sentences) || []).filter(s => s.kind !== 'skip' && s.sha);
+    } catch (err) { showToast(navigator.onLine === false ? '目前沒有網路，連上網路後再補下載' : `補下載失敗：${err.message}`, 'warning'); return; }
+    if (!sents.length) { showToast('找不到這段經文了，可能已經改版', 'warning'); return; }
+    ttsPassageUpdate(id, { state: 'loading', n: sents.length, shas: sents.map(s => s.sha), first: ttsPassageAnchor(sents[0]), last: ttsPassageAnchor(sents[sents.length - 1]) });
+    ttsPassageDownload(Object.assign({}, p, { n: sents.length }), sents, true);
+  }
+
+  async function ttsRemovePassage(id, quiet) {
+    const list = ttsPassages(); const p = list.find(x => x.id === id);
+    if (!p) return;
+    passRt.busy.delete(id);
+    const use = ttsOfflineInUse(null, id);
+    ttsSavePassages(list.filter(x => x.id !== id));
+    try {
+      const cache = await caches.open(TTS_OFFLINE_CACHE);
+      for (const s of p.shas || []) if (!use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
+      for (const k of p.docKeys || []) if (!use.docs.has(k)) await cache.delete(k);
+      await cache.delete(ttsPassageKey(id));
+    } catch (_) {}
+    if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
+    if (!quiet) showToast('已移除這段離線朗讀', 'success');
+  }
+
+  // ── 播放 ──
+  async function ttsPlayPassage(p, queue) {
+    ttsUnlock(); // 在使用者手勢內先解鎖 iOS 的 <audio>
+    const sents = await ttsPassageSentences(p);
+    if (!sents) { showToast(ttsPassageState(p) === 'loading' ? '這段還在下載，稍等一下' : '這段的離線資料不完整，請在離線清單補下載', 'warning', 4000); return; }
+    try { if (state.currentFile !== p.path) await openFile(p.path, p.line); else if (window.mdwScrollToLine) window.mdwScrollToLine(p.line); else scrollToLine(p.line); } catch (_) { return; }
+    if (state.currentFile !== p.path) return;
+    ttsRt.nextPassage = { id: p.id, name: ttsPassageName(p), heading: p.heading || '', queue: queue || null };
+    ttsSetStartMode('passage');
+    await ttsBegin(async (token) => {
+      if (token !== ttsRt.token) return -1;
+      ttsRt.items = sents.map(s => Object.assign({}, s, { cached: true }));
+      ttsRt.endIndex = ttsRt.items.length - 1; // 只念這段就停
+      ttsRt.selFrom = ttsRt.items[0].i; ttsRt.selTo = ttsRt.items[ttsRt.items.length - 1].i;
+      ttsRt.selOnly = true; ttsRt.flags = {};
+      return ttsNextPlayable(0, 1);
+    });
+    ttsRt.nextPassage = null;
+    ttsAnnounce(`播放離線段落${p.heading ? ` ${p.heading}` : ''}，${p.n} 句，播完停止`);
+  }
+
+  /** 依清單順序（經名、行號）一段接一段播。 */
+  function ttsPassageQueueAll() {
+    const list = ttsPassageSorted().filter(p => ttsPassageState(p) === 'ready');
+    if (!list.length) { showToast('還沒有存好的離線段落', 'info'); return; }
+    ttsPlayPassage(list[0], list.slice(1).map(p => p.id));
+  }
+
+  function ttsPassageSorted() {
+    const cur = state.currentFile;
+    return ttsPassages().sort((x, y) => (x.path === cur ? 0 : 1) - (y.path === cur ? 0 : 1) || ttsDocTitleOf(x.path).localeCompare(ttsDocTitleOf(y.path), 'zh-Hant') || x.path.localeCompare(y.path) || x.line - y.line);
+  }
+
+  /** ttsFinish 呼叫：段落播完的訊息，有排隊就接下一段。 */
+  function ttsPassageFinished() {
+    const P = ttsRt.passage; if (!P) return '';
+    let msg = `離線段落播完了${P.heading ? `（${P.heading}）` : ''}`;
+    const q = (P.queue || []).slice();
+    while (q.length) {
+      const next = ttsPassages().find(x => x.id === q[0] && ttsPassageState(x) === 'ready');
+      q.shift();
+      if (next) { msg += '，接著播下一段'; setTimeout(() => ttsPlayPassage(next, q), 900); break; }
+    }
+    return msg;
+  }
+
+  // ── 經文頁邊記號：段落開頭一個小耳機＋細線標到段落結尾 ──
+  function schedulePassageMarks() {
+    clearTimeout(passRt.timer);
+    passRt.timer = setTimeout(renderPassageMarks, 140);
+  }
+
+  function ensurePassageLayer(body) {
+    let layer = $('ttsPassageMarks');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'ttsPassageMarks';
+      layer.className = 'tts-pmarks';
+      layer.setAttribute('data-no-t2s', '');
+      layer.addEventListener('click', (e) => {
+        const b = e.target.closest('.tts-pmark'); if (!b) return;
+        e.preventDefault(); e.stopPropagation();
+        showPassageMenu(b);
+      });
+    }
+    if (layer.parentNode !== body.parentNode) body.parentNode.insertBefore(layer, body);
+    if (!passRt.ro && window.ResizeObserver) {
+      passRt.ro = new ResizeObserver(() => schedulePassageMarks());
+      passRt.ro.observe(body);
+      window.addEventListener('resize', schedulePassageMarks);
+    }
+    return layer;
+  }
+
+  function renderPassageMarks() {
+    const body = $('markdownBody');
+    const layer = $('ttsPassageMarks');
+    const path = state.currentFile;
+    const list = path && ttsPrefs().passageMarks && document.body.classList.contains('tts-enabled') ? ttsPassages().filter(p => p.path === path) : [];
+    if (!body || !body.parentNode || !list.length || !body.offsetParent) { if (layer) layer.textContent = ''; return; }
+    const lay = ensurePassageLayer(body);
+    const idx = buildHighlightTextIndex(body);
+    const origin = lay.getBoundingClientRect();
+    const br = body.getBoundingClientRect();
+    const areaLeft = (($('content') || body.parentNode).getBoundingClientRect()).left;
+    let html = '';
+    for (const p of list) {
+      const l1 = p.first ? ttsLocate(idx, p.first) : null;
+      if (!l1) continue; // 那一段不在畫面上（大檔還沒載入）
+      const l2 = (p.last && ttsLocate(idx, p.last)) || l1;
+      const r = hlRangeOf(idx, l1[0], Math.max(l1[1], l2[1])); if (!r) continue;
+      const rects = Array.from(r.getClientRects()).filter(x => x.height > 0);
+      if (!rects.length) continue;
+      const top = rects[0].top - origin.top;
+      const bottom = Math.max(...rects.map(x => x.bottom)) - origin.top;
+      const x = Math.max(areaLeft - origin.left + 2, br.left - origin.left - 24);
+      const st = ttsPassageState(p); const prog = passRt.busy.get(p.id);
+      const label = `離線段落：${ttsPassageName(p)}，${p.n} 句${st === 'loading' ? `，下載中${prog ? ` ${prog.done}／${prog.total}` : ''}` : st === 'partial' ? '，還沒存完' : ''}`;
+      html += `<button type="button" class="tts-pmark ${st}" data-pmark="${escHtml(p.id)}" style="left:${Math.round(x)}px;top:${Math.round(top)}px;height:${Math.max(22, Math.round(bottom - top))}px" aria-label="${escHtml(label)}" title="${escHtml(label)}">`
+        + `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4" height="6.5" rx="1.5"/><rect x="17" y="14" width="4" height="6.5" rx="1.5"/></svg><i aria-hidden="true"></i></button>`;
+    }
+    lay.innerHTML = html;
+  }
+
+  function hidePassageMenu() { if (passRt.menu) passRt.menu.hidden = true; }
+
+  function showPassageMenu(btn) {
+    const p = ttsPassages().find(x => x.id === btn.getAttribute('data-pmark')); if (!p) return;
+    let m = passRt.menu;
+    if (!m) {
+      m = passRt.menu = document.createElement('div');
+      m.className = 'tts-pmenu'; m.setAttribute('role', 'menu'); m.hidden = true;
+      document.body.appendChild(m);
+      m.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-pm]'); if (!b) return;
+        const q = ttsPassages().find(x => x.id === m.dataset.id);
+        hidePassageMenu();
+        if (!q) return;
+        if (b.dataset.pm === 'play') ttsPlayPassage(q);
+        else if (b.dataset.pm === 'retry') ttsPassageRetry(q.id);
+        else if (b.dataset.pm === 'list') openLibrary('offline');
+        else if (b.dataset.pm === 'del') ttsRemovePassage(q.id);
+      });
+      document.addEventListener('pointerdown', (e) => { if (!m.hidden && !m.contains(e.target) && !e.target.closest('.tts-pmark')) hidePassageMenu(); }, true);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !m.hidden) hidePassageMenu(); });
+    }
+    const st = ttsPassageState(p);
+    m.dataset.id = p.id;
+    m.innerHTML = `<div class="tts-pmenu-head">${escHtml(p.heading || ttsDocTitleOf(p.path))}・${p.n} 句${st === 'loading' ? '・下載中' : ''}</div>`
+      + (st === 'partial' ? '<button type="button" role="menuitem" data-pm="retry">補下載</button>' : `<button type="button" role="menuitem" data-pm="play"${st === 'loading' ? ' disabled' : ''}>▶ 播放這段</button>`)
+      + '<button type="button" role="menuitem" data-pm="list">離線清單</button><button type="button" role="menuitem" data-pm="del">移除離線檔</button>';
+    m.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const w = m.offsetWidth; const h = m.offsetHeight;
+    m.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
+    m.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, r.top + 24))}px`;
+    const first = m.querySelector('button:not([disabled])'); if (first) first.focus({ preventScroll: true });
+  }
+
+  // ── 「離線」分頁：整篇與段落、空間用量 ──
+  function offlineEntries() {
+    const groups = new Map();
+    const add = (path) => { if (!groups.has(path)) groups.set(path, { path, title: ttsDocTitleOf(path), whole: [], parts: [] }); return groups.get(path); };
+    const voiceName = (id) => { const v = ttsVoices().find(x => x.id === id); return v ? v.name : id; };
+    for (const [k, r] of Object.entries(ttsOfflineMap())) {
+      const i = k.indexOf('|'); if (i < 0) continue;
+      add(k.slice(i + 1)).whole.push({ key: k, voice: k.slice(0, i), voiceName: voiceName(k.slice(0, i)), r });
+    }
+    for (const p of ttsPassageSorted()) add(p.path).parts.push(p);
+    const cur = state.currentFile;
+    return [...groups.values()].sort((x, y) => (x.path === cur ? 0 : 1) - (y.path === cur ? 0 : 1) || x.title.localeCompare(y.title, 'zh-Hant'));
+  }
+
+  function offlineCount() { return Object.keys(ttsOfflineMap()).length + ttsPassages().length; }
+
+  function updateOfflineCounts() {
+    const n = offlineCount();
+    for (const id of ['spCountOffline', 'libraryCountOffline']) { const el = $(id); if (el) el.textContent = n ? String(n) : ''; }
+  }
+
+  function offlinePaneHosts() {
+    const out = [];
+    const sp = $('notesPanelOffline'); if (sp && !sp.hidden) out.push(sp);
+    const dr = $('libraryOfflinePane'); if (dr && !dr.hidden) out.push(dr);
+    return out;
+  }
+
+  function renderOfflinePanes() { for (const h of offlinePaneHosts()) renderOfflinePane(h); }
+
+  const OFFL_PLAY = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8v10.4a.6.6 0 00.9.52l8.6-5.2a.6.6 0 000-1.04L4.9 2.28A.6.6 0 004 2.8z"/></svg>';
+
+  function renderOfflinePane(host) {
+    const groups = offlineEntries();
+    const open = host.dataset.open || '';
+    let wholeBytes = 0; let partBytes = 0; let nWhole = 0; let nPart = 0;
+    for (const g of groups) {
+      for (const w of g.whole) { wholeBytes += w.r.bytes || 0; nWhole++; }
+      for (const p of g.parts) { partBytes += ttsPassageOwnBytes(p); nPart++; }
+    }
+    if (!groups.length) {
+      host.innerHTML = `<div class="offl-empty"><p>還沒有離線朗讀。</p><p>選一段經文，在選字彈窗的「更多」按「存成離線朗讀」；或在朗讀面板「離線收聽」下載整篇。存好的內容沒有網路也能聽。</p></div>`;
+      return;
+    }
+    const total = wholeBytes + partBytes;
+    const pct = (n) => total ? Math.max(n ? 2 : 0, Math.round(n / total * 100)) : 0;
+    let html = `<div class="offl-store"><div class="offl-store-top"><span>已用 <b>${fmtTtsSize(total || 1)}</b></span><small id="offlQuota-${host.id}"></small></div>`
+      + `<div class="offl-meter" aria-hidden="true"><b class="w" style="width:${pct(wholeBytes)}%"></b><b class="p" style="width:${pct(partBytes)}%"></b></div>`
+      + `<div class="offl-legend">${nWhole ? `<span><i class="w"></i>整篇 ${nWhole} 部・${fmtTtsSize(wholeBytes || 1)}</span>` : ''}${nPart ? `<span><i class="p"></i>段落 ${nPart} 段・${partBytes ? fmtTtsSize(partBytes) : '含在整篇'}</span>` : ''}</div></div>`;
+    for (const g of groups) {
+      const sub = [g.whole.length ? '整篇' : '', g.parts.length ? `${g.parts.length} 段` : ''].filter(Boolean).join('＋');
+      html += `<div class="offl-group"><h3 class="offl-gt" title="${escHtml(g.path)}">${escHtml(g.title)}${g.path === state.currentFile ? '<span class="offl-here">本篇</span>' : ''}</h3><small>${escHtml(sub)}</small></div>`;
+      for (const w of g.whole) {
+        const rid = `w:${w.key}`; const isOpen = open === rid;
+        const partial = !Array.isArray(w.r.docKeys);
+        html += `<div class="offl-row${isOpen ? ' open' : ''}"><button type="button" class="offl-play" data-offl="play-whole" data-k="${escHtml(w.key)}" aria-label="從頭播放 ${escHtml(g.title)}（整篇）">${OFFL_PLAY}</button>`
+          + `<button type="button" class="offl-main" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}"><span class="offl-q"><span class="offl-badge">整篇</span>${escHtml(g.title)}</span>`
+          + `<span class="offl-m">${(w.r.shas || []).length} 句・${escHtml(w.voiceName)}・${fmtTtsSize(w.r.bytes || 1)}${partial ? '・經文沒存' : ''}</span></button>`
+          + `<button type="button" class="offl-more" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}" aria-label="更多：${escHtml(g.title)} 整篇">⋯</button>`
+          + (isOpen ? `<div class="offl-acts"><button type="button" data-offl="open" data-path="${escHtml(g.path)}">到經文</button><button type="button" data-offl="del-whole" data-k="${escHtml(w.key)}" class="danger">移除整篇</button></div>` : '')
+          + '</div>';
+      }
+      for (const p of g.parts) {
+        const rid = `p:${p.id}`; const isOpen = open === rid;
+        const st = ttsPassageState(p); const prog = passRt.busy.get(p.id);
+        const own = ttsPassageOwnBytes(p);
+        const inWhole = st === 'ready' && !!ttsWholeRec(p.path, p.voice) && own === 0;
+        const vn = p.voiceName || p.voice;
+        const meta = [p.heading, `${p.n} 句`, vn,
+          st === 'loading' ? `下載中 ${prog ? `${prog.done}／${prog.total}` : ''}` : st === 'partial' ? '還沒存完' : (inWhole ? '含在整篇' : fmtTtsSize(own || 1))].filter(Boolean).join('・');
+        html += `<div class="offl-row ${st}${isOpen ? ' open' : ''}"><button type="button" class="offl-play" data-offl="${st === 'partial' ? 'retry' : 'play'}" data-id="${escHtml(p.id)}"${st === 'loading' ? ' disabled' : ''} aria-label="${st === 'partial' ? '補下載' : '播放'}：${escHtml(ttsPassageName(p))}">${st === 'partial' ? '↻' : OFFL_PLAY}</button>`
+          + `<button type="button" class="offl-main" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}"><span class="offl-q">${escHtml(ttsPassageName(p))}</span><span class="offl-m">${escHtml(meta)}</span></button>`
+          + `<button type="button" class="offl-more" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}" aria-label="更多：${escHtml(ttsPassageName(p))}">⋯</button>`
+          + (isOpen ? `<div class="offl-acts"><button type="button" data-offl="goto" data-id="${escHtml(p.id)}">到經文</button><button type="button" data-offl="rename" data-id="${escHtml(p.id)}">改名</button>`
+            + (ttsWholeRec(p.path, p.voice) ? '' : `<button type="button" data-offl="whole" data-path="${escHtml(p.path)}">改存整篇</button>`)
+            + (st === 'partial' ? `<button type="button" data-offl="retry" data-id="${escHtml(p.id)}">補下載</button>` : '')
+            + `<button type="button" data-offl="del" data-id="${escHtml(p.id)}" class="danger">移除</button></div>` : '')
+          + '</div>';
+      }
+    }
+    html += `<div class="offl-foot">${nPart > 1 ? `<button type="button" class="offl-btn primary" data-offl="queue">${OFFL_PLAY}連續播放全部段落</button>` : ''}<button type="button" class="offl-btn" data-offl="clear">全部移除</button></div>`;
+    host.innerHTML = html;
+    if (navigator.storage && navigator.storage.estimate) {
+      navigator.storage.estimate().then((est) => {
+        const el = document.getElementById(`offlQuota-${host.id}`);
+        if (el && est && est.quota) el.textContent = `裝置可用約 ${fmtTtsSize(Math.max(0, est.quota - (est.usage || 0)))}`;
+      }).catch(() => {});
+    }
+  }
+
+  async function onOfflinePaneClick(e) {
+    const host = e.currentTarget;
+    const b = e.target.closest('[data-offl]'); if (!b || b.disabled) return;
+    const act = b.dataset.offl; const id = b.dataset.id;
+    const p = id ? ttsPassages().find(x => x.id === id) : null;
+    const leave = () => { if (isLibraryDrawerOpen()) closeLibrary(false); };
+    if (act === 'more') {
+      host.dataset.open = host.dataset.open === b.dataset.k ? '' : b.dataset.k;
+      renderOfflinePane(host);
+      const nb = host.querySelector(`.offl-more[data-k="${CSS.escape(b.dataset.k)}"]`); if (nb) nb.focus({ preventScroll: true });
+      return;
+    }
+    if (act === 'play' && p) { leave(); return ttsPlayPassage(p); }
+    if (act === 'retry' && p) return ttsPassageRetry(p.id);
+    if (act === 'goto' && p) { leave(); return openFile(p.path, p.line); }
+    if (act === 'open') { leave(); return openFile(b.dataset.path); }
+    if (act === 'play-whole') {
+      const k = b.dataset.k; const path = k.slice(k.indexOf('|') + 1);
+      leave(); ttsUnlock();
+      try { if (state.currentFile !== path) await openFile(path); } catch (_) { return; }
+      if (state.currentFile === path) { ttsSetStartMode('offline'); ttsStartFromLine(1); }
+      return;
+    }
+    if (act === 'rename' && p) {
+      const name = prompt('段落名稱（清單上顯示的文字）', ttsPassageName(p));
+      if (name === null) return;
+      ttsPassageUpdate(p.id, { name: name.trim().slice(0, 60) });
+      return;
+    }
+    if (act === 'whole') {
+      const path = b.dataset.path; leave();
+      try { if (state.currentFile !== path) await openFile(path); } catch (_) { return; }
+      if (state.currentFile === path) ttsDownloadOffline(path);
+      return;
+    }
+    if (act === 'del' && p) { host.dataset.open = ''; return ttsRemovePassage(p.id); }
+    if (act === 'del-whole') {
+      const k = b.dataset.k; const i = k.indexOf('|');
+      host.dataset.open = '';
+      await ttsRemoveOffline(k.slice(i + 1), k.slice(0, i));
+      ttsPassagesChanged();
+      return;
+    }
+    if (act === 'queue') { leave(); return ttsPassageQueueAll(); }
+    if (act === 'clear') {
+      const n = offlineCount();
+      if (!confirm(`確定要移除這台裝置上全部 ${n} 項離線朗讀？之後要聽需要網路。`)) return;
+      for (const q of ttsPassages()) await ttsRemovePassage(q.id, true);
+      for (const k of Object.keys(ttsOfflineMap())) { const i = k.indexOf('|'); await ttsRemoveOffline(k.slice(i + 1), k.slice(0, i), true); }
+      ttsPassagesChanged();
+      showToast('已移除全部離線朗讀', 'success');
+    }
+  }
+
+  function setupOfflinePassages() {
+    for (const id of ['notesPanelOffline', 'libraryOfflinePane']) { const el = $(id); if (el) el.addEventListener('click', onOfflinePaneClick); }
+    updateOfflineCounts();
+    // 另一個分頁存了或移除了段落
+    window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEYS.TTS_PASSAGES || e.key === STORAGE_KEYS.TTS_OFFLINE) ttsPassagesChanged(); });
+    // 重新整理時還在「下載中」的段落：其實已經停了，改成「還沒存完」
+    const list = ttsPassages();
+    if (list.some(p => p.state === 'loading')) { list.forEach(p => { if (p.state === 'loading') p.state = 'partial'; }); storage.setJson(STORAGE_KEYS.TTS_PASSAGES, list); }
   }
 
   function syncTtsSettings() {
@@ -15769,6 +16401,7 @@
     $('settingTtsFollow').checked = p.follow; $('settingTtsFocusFollow').checked = p.focusFollow;
     $('settingTtsContinue').checked = p.continueNext; $('settingTtsShortcuts').checked = p.shortcuts;
     $('settingTtsSelContinue').checked = p.selContinue; $('settingTtsExact').checked = p.exact;
+    if ($('settingTtsPassageMarks')) $('settingTtsPassageMarks').checked = p.passageMarks;
   }
 
   /** 大綱每一列加「朗讀本節」（hover／focus 才明顯；觸控一直可見）。 */
@@ -15804,6 +16437,8 @@
     prefChk('settingTtsFollow', 'follow'); prefChk('settingTtsFocusFollow', 'focusFollow');
     prefChk('settingTtsContinue', 'continueNext'); prefChk('settingTtsShortcuts', 'shortcuts');
     prefChk('settingTtsSelContinue', 'selContinue'); prefChk('settingTtsExact', 'exact');
+    prefChk('settingTtsPassageMarks', 'passageMarks');
+    on('settingTtsPassageMarks', 'change', () => renderPassageMarks());
     on('settingTtsContinue', 'change', (e) => { if (e.target.checked) ttsTrack('feature', { key: 'continue-next' }); });
     on('settingTtsFollow', 'change', (e) => { if (e.target.checked) ttsBackToPosition(); });
     on('ttsChantClose', 'click', () => closeTtsChant());
@@ -15811,6 +16446,7 @@
     on('ttsChantPrevBtn', 'click', () => ttsStep(-1));
     on('ttsChantNextBtn', 'click', () => ttsStep(1));
     on('ttsOfflineBtn', 'click', () => ttsDownloadOffline());
+    on('ttsOfflineParts', 'click', () => openLibrary('offline'));
     on('ttsOfflineCancel', 'click', () => {
       ttsRt.offlineToken = (ttsRt.offlineToken || 0) + 1; ttsRt.offlineBusy = false;
       if (ttsRt.offlineCtl) { try { ttsRt.offlineCtl.abort(); } catch (_) {} ttsRt.offlineCtl = null; }
@@ -16979,6 +17615,7 @@
         <p>選一部經按「從頭讀誦」，或展開後從某一品、某一卷開始。可以關掉螢幕，在背景繼續聽。</p>
         ${ttsOk ? '' : '<p class="listen-warn" role="note">這個網站目前沒有開啟朗讀，只能看經文。</p>'}</header>
       ${resumeHtml}
+      ${ttsOk && offlineCount() ? `<button type="button" class="listen-offline-link" data-listen-act="offline"><span aria-hidden="true">${LISTEN_ICON.phones}</span>我的離線（${offlineCount()}）<span aria-hidden="true">›</span></button>` : ''}
       ${cats.length > 1 ? `<div class="listen-filter" role="group" aria-label="依分類篩選">
         <button type="button" data-listen-filter="all" aria-pressed="${listenRt.filter === 'all'}">全部</button>
         ${cats.map(c => `<button type="button" data-listen-filter="${escHtml(c.id)}" aria-pressed="${listenRt.filter === c.id}">${escHtml(c.name)}</button>`).join('')}
@@ -17041,6 +17678,7 @@
         a11yAnnounce(`${cat ? cat.name : '全部'}，${n} 部經`);
         return;
       }
+      if (t.dataset.listenAct === 'offline') { openLibrary('offline'); return; }
       const li = t.closest('[data-listen-id]');
       const id = (t.dataset.listenId) || (li && li.dataset.listenId);
       const item = id && listenRt.data.items.find(x => x.id === id);
@@ -25336,6 +25974,7 @@
     $('userMenuFontInc').addEventListener('click', () => applyFontSize(state.fontSize + 1));
     $('userMenuLibraryBtn').addEventListener('click', userMenuAction(() => openLibrary()));
     setupLibrary();
+    setupOfflinePassages();
 
     $('userMenuLoginBtn').addEventListener('click', userMenuAction(() => openAccountAuth('login')));
     $('userMenuRegisterBtn').addEventListener('click', userMenuAction(() => openAccountAuth('register')));
@@ -25356,7 +25995,7 @@
     const saved = storage.getJson(STORAGE_KEYS.LIBRARY_PREFS, null) || {};
     return {
       // 手機抽屜的本篇筆記排第一；第一次打開（沒存過分頁）就從筆記開始
-      tab: saved.tab === 'recent' || saved.tab === 'bookmarks' ? saved.tab : 'notes',
+      tab: saved.tab === 'recent' || saved.tab === 'bookmarks' || saved.tab === 'offline' ? saved.tab : 'notes',
       sort: saved.sort === 'name' ? 'name' : 'new',
       collapsed: (saved.collapsed && typeof saved.collapsed === 'object') ? saved.collapsed : {},
       // 書籤下的劃重點清單哪些是展開的（以檔案路徑為 key）
@@ -25452,21 +26091,30 @@
     const recent = state.recentFiles || [];
     // 本篇筆記分頁只在手機抽屜裡有（寬螢幕由側欄自己的分頁管）
     const isNotes = notesBodyInDrawer && libraryUi.tab === 'notes';
-    const isBm = !isNotes && libraryUi.tab !== 'recent';
+    const isOffline = libraryUi.tab === 'offline';
+    const isBm = !isNotes && !isOffline && libraryUi.tab !== 'recent';
     $('libraryCountBookmarks').textContent = bookmarks.length;
     $('libraryCountRecent').textContent = recent.length;
     if ($('spCountBookmarks')) $('spCountBookmarks').textContent = bookmarks.length || '';
     if ($('spCountRecent')) $('spCountRecent').textContent = recent.length || '';
-    for (const [id, on] of [['libraryTabNotes', isNotes], ['libraryTabBookmarks', isBm], ['libraryTabRecent', !isNotes && !isBm]]) {
+    for (const [id, on] of [['libraryTabNotes', isNotes], ['libraryTabBookmarks', isBm], ['libraryTabRecent', !isNotes && !isBm && !isOffline], ['libraryTabOffline', isOffline]]) {
       const t = $(id);
       if (!t) continue;
       t.setAttribute('aria-selected', on ? 'true' : 'false');
       t.tabIndex = on ? 0 : -1;
     }
     const drawerEl = $('libraryDrawer');
-    if (drawerEl) drawerEl.classList.toggle('is-notes', isNotes);
+    if (drawerEl) { drawerEl.classList.toggle('is-notes', isNotes); drawerEl.classList.toggle('is-offline', isOffline); }
     const notesPane = $('libraryNotesPane');
     if (notesPane) notesPane.hidden = !isNotes;
+    const offPane = $('libraryOfflinePane');
+    if (offPane) offPane.hidden = !isOffline || libraryBodyInPanel;
+    if (isOffline) {
+      // 寬螢幕：側欄有自己的離線分頁，抽屜這份不畫
+      if (!libraryBodyInPanel) renderOfflinePane(offPane);
+      else if (notesPanel.open && notesPanel.tab === 'offline') renderOfflinePanes();
+      return;
+    }
     if (isNotes) {
       notesPanel.key = '';
       renderNotesPanel(true);
@@ -25580,7 +26228,8 @@
     // 寬螢幕：書籤與歷程在右側欄
     if (libraryBodyInPanel && notesPanelAllowed()) {
       openSidePanel(tab || libraryUi.tab || 'bookmarks');
-      if (!isMobileBrowser()) setTimeout(() => { const f = $('libraryFilter'); if (f) f.focus({ preventScroll: true }); }, 30);
+      if (notesPanel.tab === 'offline') setTimeout(() => { const t = $('spTabOffline'); if (t) t.focus({ preventScroll: true }); }, 30);
+      else if (!isMobileBrowser()) setTimeout(() => { const f = $('libraryFilter'); if (f) f.focus({ preventScroll: true }); }, 30);
       return;
     }
     const drawer = $('libraryDrawer');
@@ -25600,8 +26249,8 @@
       if (libraryUi.tab === 'notes') { notesPanel.here = null; syncNotesPanelHere(); }
     });
     // 觸控裝置不自動聚焦篩選框，免得一打開就跳出鍵盤
-    const tabId = { notes: 'libraryTabNotes', bookmarks: 'libraryTabBookmarks', recent: 'libraryTabRecent' }[libraryUi.tab] || 'libraryTabBookmarks';
-    const target = isMobileBrowser() || libraryUi.tab === 'notes' ? $(tabId) : $('libraryFilter');
+    const tabId = { notes: 'libraryTabNotes', bookmarks: 'libraryTabBookmarks', recent: 'libraryTabRecent', offline: 'libraryTabOffline' }[libraryUi.tab] || 'libraryTabBookmarks';
+    const target = isMobileBrowser() || libraryUi.tab === 'notes' || libraryUi.tab === 'offline' ? $(tabId) : $('libraryFilter');
     setTimeout(() => target && target.focus({ preventScroll: true }), 30);
   }
 
@@ -28054,6 +28703,7 @@
     note: SEL_ICON('<path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/>'),
     find: SEL_ICON('<path d="M3.5 2.5h6l3 3v8h-9z"/><circle cx="7.5" cy="9" r="2"/><path d="M9 10.5l1.5 1.5"/>'),
     speak: SEL_ICON('<path d="M2.5 6.2v3.6h2.4L8.2 12.6V3.4L4.9 6.2z"/><path d="M10.4 5.8a3.2 3.2 0 010 4.4M12.2 4a5.8 5.8 0 010 8"/>'),
+    offline: SEL_ICON('<path d="M3 10V8a5 5 0 0110 0v2"/><rect x="2.5" y="9.5" width="2.6" height="4" rx="1"/><rect x="10.9" y="9.5" width="2.6" height="4" rx="1"/><path d="M8 4.8v4.4M6.4 7.7L8 9.3l1.6-1.6"/>'),
   };
 
   /**
@@ -28454,6 +29104,9 @@
           <button type="button" id="selectionHlCopyBtn" class="hl-edit-only" title="複製劃線文字">
             ${SEL_ICONS.copy}<span>複製</span>
           </button>
+          <button type="button" id="selectionHlOfflineBtn" class="hl-edit-only" title="把這處劃線存成離線朗讀">
+            ${SEL_ICONS.offline}<span>離線</span>
+          </button>
           <button type="button" id="selectionHlRemoveBtn" class="hl-edit-only" title="取消這處劃線">
             ${SEL_ICONS.remove}<span>取消劃線</span>
           </button>
@@ -28479,6 +29132,7 @@
         </div>
         <div class="sel-more-menu" id="selectionMoreMenu" role="menu" hidden>
           <button type="button" role="menuitem" id="selectionHlNoteNewBtn">${SEL_ICONS.note}<span>劃線並寫筆記</span><small class="sel-more-hint" id="selectionHlNoteNewHint" hidden></small></button>
+          <button type="button" role="menuitem" id="selectionOfflineBtn">${SEL_ICONS.offline}<span>存成離線朗讀</span></button>
           <div class="sel-more-sep"></div>
           <button type="button" role="menuitem" id="selectionCardBtn">${SEL_ICONS.card}<span>製作早安圖</span><small class="sel-more-hint" id="selectionCardHint" hidden></small></button>
           <div class="sel-more-sep" id="selectionCardSep"></div>
@@ -28784,6 +29438,18 @@
     $('selectionHlCopyBtn').addEventListener('click', () => {
       if (editHighlightId) copyHighlightText(editHighlightId);
       hidePopup();
+    });
+    // 存成離線朗讀：選取的這段，或點到的這處劃線
+    $('selectionOfflineBtn').addEventListener('click', () => {
+      const r = currentRange;
+      hidePopup();
+      if (r) ttsPassageFromRange(r);
+    });
+    $('selectionHlOfflineBtn').addEventListener('click', () => {
+      const id = editHighlightId;
+      hidePopup();
+      const r = id ? paintedRangeOf(id) : null;
+      if (r) ttsPassageFromRange(r);
     });
     $('selectionHlRemoveBtn').addEventListener('click', () => {
       if (editHighlightId) removeHighlight(editHighlightId);
