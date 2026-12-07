@@ -45,9 +45,9 @@ test('外觀要小巧的目標用透明 ::after 擴大點擊區', () => {
   }
 });
 
-test('主題色票加上名稱後本身就有 60×54，不再需要透明外框', () => {
+test('主題色票加上名稱後本身就有 54×54（9 個含「自動」排 5 欄），不再需要透明外框', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
-  assert.match(css, /\.user-menu-theme \{[^}]*width: 60px;[^}]*min-height: 54px;/);
+  assert.match(css, /\.user-menu-theme \{[^}]*width: 54px;[^}]*min-height: 54px;/);
 });
 
 test('虛擬捲動列高與 CSS 一致：觸控時 44', () => {

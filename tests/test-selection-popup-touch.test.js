@@ -176,7 +176,7 @@ describe('選字彈窗「更多」：iPhone 觸控實測', () => {
     const ctx = await browser.newContext({ ...pw.devices['iPhone 13'], serviceWorkers: 'block' });
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#markdownBody p');
+    await page.waitForSelector('#markdownBody > p');
     await page.touchscreen.tap(30, 300);
     await page.evaluate((delay) => {
       const w = document.createTreeWalker(document.getElementById('markdownBody'), NodeFilter.SHOW_TEXT);

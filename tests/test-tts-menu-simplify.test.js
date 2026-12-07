@@ -30,8 +30,9 @@ test('方向鍵略過收起的「更多…」，有選取文字時自動展開',
 
 test('主題色票下方顯示名稱', () => {
   const names = html.match(/<span class="user-menu-theme-name" aria-hidden="true">[^<]+<\/span>/g) || [];
-  assert.equal(names.length, 8);
+  assert.equal(names.length, 9);
   assert.ok(names.some(n => n.includes('素紙')));
+  assert.ok(names.some(n => n.includes('自動')));
 });
 
 test('聽經頁標題膠囊顯示「聽經」', () => {

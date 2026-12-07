@@ -168,6 +168,7 @@
             <div class="user-menu-row">
               <span class="user-menu-label">主題</span>
               <div class="user-menu-themes" id="userMenuThemeGroup" role="group" aria-label="閱讀主題">
+                <button type="button" class="user-menu-theme" data-value="auto" aria-pressed="false" title="自動：跟隨系統深淺色（淺色用素紙、深色用夜藍）" aria-label="自動，跟隨系統深淺色"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">自動</span></button>
                 <button type="button" class="user-menu-theme" data-value="obsidian-light" aria-pressed="false" title="霧灰 Mist" aria-label="霧灰 Mist"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">霧灰</span></button>
                 <button type="button" class="user-menu-theme" data-value="paper" aria-pressed="false" title="素紙 Paper" aria-label="素紙 Paper"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">素紙</span></button>
                 <button type="button" class="user-menu-theme" data-value="moon" aria-pressed="false" title="月白 Moon" aria-label="月白 Moon"><span class="swatch"></span><span class="user-menu-theme-name" aria-hidden="true">月白</span></button>
@@ -190,6 +191,9 @@
             <!-- 專注模式：原本在右上角，移進選單（手機寬度不提供，見 style.css）。Alt Z 也能進入，Esc 離開 -->
             <button type="button" class="user-menu-item focus-mode-btn" id="focusModeBtn" title="專注模式（Alt Z 進入，Esc 離開）">
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></span><span>專注模式</span><small>Esc 離開</small>
+            </button>
+            <button type="button" class="user-menu-item shortcuts-menu-btn" id="userMenuShortcutsBtn" aria-haspopup="dialog" title="鍵盤快捷鍵一覽（按 ? 也能打開）">
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></span><span>鍵盤快捷鍵</span><small>?</small>
             </button>
             <button type="button" class="user-menu-item" id="userMenuLibraryBtn" aria-haspopup="dialog" aria-controls="libraryDrawer">
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span><span>書籤與歷程</span><span class="user-menu-count" id="userMenuLibraryCount"></span>
@@ -732,6 +736,7 @@
   <!-- User Settings & Preferences Menu Modal -->
   <div class="modal-overlay" id="userSettingsOverlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="userSettingsTitle">
     <div class="modal-card user-settings-card">
+      <button type="button" class="sheet-grabber" id="userSettingsGrabber" aria-label="收起偏好設定" title="往下滑或點一下收起"><span aria-hidden="true"></span></button>
       <div class="modal-header">
         <span class="modal-icon">⚙️</span>
         <h2 id="userSettingsTitle">偏好設定與閱讀管理</h2>
@@ -759,16 +764,7 @@
               <span class="setting-title">閱讀主題</span>
               <span class="setting-desc">切換專屬配色風格 </span>
             </div>
-            <select id="settingThemeSelect" class="setting-select" aria-label="閱讀主題">
-              <option value="obsidian-dark">🌌 夜藍 Night</option>
-              <option value="obsidian-light">🌫️ 霧灰 Mist</option>
-              <option value="paper">📜 素紙 Paper</option>
-              <option value="moon">🌕 月白 Moon</option>
-              <option value="bamboo">🎋 竹青 Bamboo</option>
-              <option value="solarized">🌿 苔夜 Moss</option>
-              <option value="zen">🍵 禪風 Zen</option>
-              <option value="gruvbox">🍂 Gruvbox</option>
-            </select>
+            <div class="user-menu-themes setting-theme-group" id="settingThemeGroup" role="group" aria-label="閱讀主題"></div>
           </div>
 
           <!-- Font Size -->
@@ -791,8 +787,8 @@
               <span class="setting-desc">內文對齊呈現方式</span>
             </div>
             <div class="segmented-control" id="settingTextAlignGroup">
-              <button type="button" class="segment-btn active" data-value="justify">兩端對齊 (justify)</button>
-              <button type="button" class="segment-btn" data-value="left">靠左對齊 (left)</button>
+              <button type="button" class="segment-btn active" data-value="justify">兩端對齊</button>
+              <button type="button" class="segment-btn" data-value="left">靠左對齊</button>
             </div>
           </div>
 
@@ -803,9 +799,9 @@
               <span class="setting-desc">經文行與行之間的垂直間距</span>
             </div>
             <div class="segmented-control" id="settingLineHeightGroup">
-              <button type="button" class="segment-btn" data-value="1.6">標準 (1.6)</button>
-              <button type="button" class="segment-btn active" data-value="1.8">舒適 (1.8)</button>
-              <button type="button" class="segment-btn" data-value="2.0">寬鬆 (2.0)</button>
+              <button type="button" class="segment-btn" data-value="1.6">標準</button>
+              <button type="button" class="segment-btn active" data-value="1.8">舒適</button>
+              <button type="button" class="segment-btn" data-value="2.0">寬鬆</button>
             </div>
           </div>
 
@@ -1430,11 +1426,11 @@
           <div class="admin-tab-pane" id="adminPaneOverview" style="display: none;">
             <div class="admin-overview">
               <section class="ov-card" id="ovTodoCard">
-                <h3 class="ov-title">🚩 待辦 <span class="ov-sub" id="ovTodoSub"></span></h3>
+                <h3 class="ov-title">待辦 <span class="ov-sub" id="ovTodoSub"></span></h3>
                 <div class="ov-todo-list" id="ovTodoList"><div class="ov-empty">載入中…</div></div>
               </section>
               <section class="ov-card ov-pregen" id="ovPregenCard" aria-labelledby="ovPregenTitle" hidden>
-                <h3 class="ov-title" id="ovPregenTitle">🔊 朗讀預先生成 <span class="ov-sub" id="ovPregenSub"></span>
+                <h3 class="ov-title" id="ovPregenTitle">朗讀預先生成 <span class="ov-sub" id="ovPregenSub"></span>
                   <span class="ov-pregen-all" id="ovPregenAll"></span>
                   <button type="button" class="ov-link" data-goto-page="tts">朗讀 ›</button></h3>
                 <div class="ov-pregen-list" id="ovPregenList" aria-live="polite"></div>
@@ -1447,16 +1443,16 @@
               </div>
               <div class="ov-row">
                 <section class="ov-card" data-web-only>
-                  <h3 class="ov-title">📈 近 7 天閱讀 <button type="button" class="ov-link" data-goto-page="analytics">數據分析 ›</button></h3>
+                  <h3 class="ov-title">近 7 天閱讀 <button type="button" class="ov-link" data-goto-page="analytics">數據分析 ›</button></h3>
                   <div class="ov-trend" id="ovTrend"></div>
                 </section>
                 <section class="ov-card">
-                  <h3 class="ov-title">🖥️ 系統健康 <button type="button" class="ov-link" data-goto-page="hardware">系統狀態 ›</button></h3>
+                  <h3 class="ov-title">系統健康 <button type="button" class="ov-link" data-goto-page="hardware">系統狀態 ›</button></h3>
                   <div class="ov-health" id="ovHealth"><div class="ov-empty">載入中…</div></div>
                 </section>
               </div>
               <section class="ov-card">
-                <h3 class="ov-title">🧭 各頁狀態</h3>
+                <h3 class="ov-title">各頁狀態</h3>
                 <div class="ov-pages" id="ovPages"></div>
               </section>
             </div>
@@ -1529,14 +1525,15 @@
                   <div class="form-group half">
                     <label for="settingsTheme">預設閱讀主題</label>
                     <select id="settingsTheme" class="theme-select-inline">
-                      <option value="obsidian-dark">🌌 夜藍 Night</option>
-                      <option value="obsidian-light">🌫️ 霧灰 Mist</option>
-                      <option value="paper">📜 素紙 Paper</option>
-                      <option value="moon">🌕 月白 Moon</option>
-                      <option value="bamboo">🎋 竹青 Bamboo</option>
-                      <option value="solarized">🌿 苔夜 Moss</option>
-                      <option value="zen">🍵 禪風 Zen</option>
-                      <option value="gruvbox">🍂 Gruvbox</option>
+                      <option value="auto">自動（跟隨系統：淺色素紙、深色夜藍）</option>
+                      <option value="obsidian-dark">夜藍 Night</option>
+                      <option value="obsidian-light">霧灰 Mist</option>
+                      <option value="paper">素紙 Paper</option>
+                      <option value="moon">月白 Moon</option>
+                      <option value="bamboo">竹青 Bamboo</option>
+                      <option value="solarized">苔夜 Moss</option>
+                      <option value="zen">禪風 Zen</option>
+                      <option value="gruvbox">Gruvbox</option>
                     </select>
                   </div>
                 </div>
@@ -2936,7 +2933,7 @@
               <datalist id="adminTtsPathList"></datalist>
               <!-- 聽經目錄一次全部預先生成（app.js §21.8 ttsLcGen；POST /api/admin/tts/jobs/estimate → /jobs scope=listen:catalog） -->
               <section class="tts-lcgen" id="adminTtsLcGen" aria-labelledby="adminTtsLcGenTitle">
-                <h4 id="adminTtsLcGenTitle">🎧 聽經目錄</h4>
+                <h4 id="adminTtsLcGenTitle">聽經目錄</h4>
                 <p class="field-hint">首頁「聽經」裡顯示中的每一部經（節錄的只生成那一段），一次排入預先生成。已經生成的句子會跳過，所以也可以用來補齊快取被清掉的句子。標「未開放」的音色讀者還看不到，可以先生成好再到音色表開放。</p>
                 <fieldset class="tts-lcgen-voices" id="adminTtsLcVoices"><legend>音色</legend></fieldset>
                 <div class="tts-lcgen-row">
@@ -2947,7 +2944,7 @@
               </section>
               <!-- 不預先生成的經論（settings.tts.pregenExclude；app.js §21.8b ttsExclude）：單篇或整個資料夾，預先生成、聽經目錄、讀音訂正補生成都跳過 -->
               <section class="tts-lcgen tts-ex" id="adminTtsExclude" aria-labelledby="adminTtsExcludeTitle">
-                <h4 id="adminTtsExcludeTitle">🚫 不預先生成的經論<span id="adminTtsExcludeCount" class="tts-ex-count"></span></h4>
+                <h4 id="adminTtsExcludeTitle">不預先生成的經論<span id="adminTtsExcludeCount" class="tts-ex-count"></span></h4>
                 <p class="field-hint">列在這裡的經（或整個資料夾）在預先生成、聽經目錄一次生成、讀音訂正後補生成時都會跳過；已經排隊或暫停中的工作做到它時也會跳過。讀者打開這部經時照樣可以即時朗讀，已經生成的音檔不會刪除。</p>
                 <div class="tts-ex-search">
                   <input type="search" id="adminTtsExcludeInput" data-no-dirty autocomplete="off" placeholder="搜尋經名或路徑" aria-label="搜尋要排除的經或資料夾" aria-describedby="adminTtsExcludeTitle" aria-controls="adminTtsExcludeResults">
@@ -3081,7 +3078,7 @@
 
           <!-- Trend Chart Section -->
           <div class="analytics-section">
-            <h3 class="analytics-section-title">📈 全站流量與檢索動態趨勢圖</h3>
+            <h3 class="analytics-section-title">全站流量與檢索動態趨勢圖</h3>
             <div class="analytics-chart-wrapper" id="analyticsTrendChartWrapper" style="position: relative;">
               <div class="search-loading"><div class="spinner"></div><span>繪製圖表中…</span></div>
             </div>
@@ -3089,14 +3086,14 @@
 
           <!-- 朗讀（TTS）：匿名彙總，資料來自 tts.db（app.js loadTtsAnalytics） -->
           <div class="analytics-section tts-analytics" id="analyticsTts" hidden>
-            <h3 class="analytics-section-title">🔊 朗讀（TTS）</h3>
+            <h3 class="analytics-section-title">朗讀（TTS）</h3>
             <p class="field-hint tts-analytics-note">匿名彙總：只記啟動方式、音色、收聽時間、功能與熱門文件，不記帳號、IP 或選取的文字；「收聽人數」以每日更換的隨機鹽去重。</p>
             <div id="analyticsTtsBody"></div>
           </div>
 
           <!-- Popular Files Table -->
           <div class="analytics-section">
-            <h3 class="analytics-section-title">🔥 熱門閱讀筆記 Top 50</h3>
+            <h3 class="analytics-section-title">熱門閱讀筆記 Top 50</h3>
             <div class="analytics-table-wrapper">
               <table class="analytics-table">
                 <thead>
@@ -3117,7 +3114,7 @@
 
           <!-- 早安圖（每日經句分享卡）：事件定義見 lib/share-stats.js -->
           <div class="analytics-section" id="analyticsShareCardSection">
-            <h3 class="analytics-section-title">🌅 早安圖分享</h3>
+            <h3 class="analytics-section-title">早安圖分享</h3>
             <div class="analytics-cards-grid analytics-share-cards">
               <div class="analytics-card">
                 <div class="analytics-card-icon">🖼️</div>
@@ -3247,7 +3244,7 @@
           <!-- Dictionary Lookups & Searches -->
           <div class="analytics-grid-two">
             <div class="analytics-section">
-              <h3 class="analytics-section-title">🔥 熱門查詢辭條 Top 50</h3>
+              <h3 class="analytics-section-title">熱門查詢辭條 Top 50</h3>
               <div class="analytics-table-wrapper">
                 <table class="analytics-table">
                   <thead>
@@ -3268,7 +3265,7 @@
             </div>
 
             <div class="analytics-section">
-              <h3 class="analytics-section-title">📖 熱門辭典搜尋</h3>
+              <h3 class="analytics-section-title">熱門辭典搜尋</h3>
               <div class="analytics-table-wrapper">
                 <table class="analytics-table">
                   <thead>
@@ -3290,7 +3287,7 @@
           <!-- Top Searches & Top IPs Grid -->
           <div class="analytics-grid-two">
             <div class="analytics-section">
-              <h3 class="analytics-section-title">🔍 熱門搜尋關鍵字</h3>
+              <h3 class="analytics-section-title">熱門搜尋關鍵字</h3>
               <div class="analytics-table-wrapper">
                 <table class="analytics-table">
                   <thead>
@@ -3309,7 +3306,7 @@
             </div>
 
             <div class="analytics-section">
-              <h3 class="analytics-section-title">🌐 訪客 IP 存取統計</h3>
+              <h3 class="analytics-section-title">訪客 IP 存取統計</h3>
               <div class="analytics-table-wrapper">
                 <table class="analytics-table">
                   <thead>
@@ -3396,7 +3393,7 @@
 
                 <!-- 早安圖圖庫明細：上傳或改圖後，在這裡確認伺服器真的讀到了 -->
                 <details class="share-pics" id="shareCardPics">
-                  <summary>🖼 早安圖圖庫明細（確認上傳與修改有沒有生效）</summary>
+                  <summary>早安圖圖庫明細（確認上傳與修改有沒有生效）</summary>
                   <div class="share-pics-body">
                     <div class="share-pics-toolbar">
                       <button type="button" class="modal-btn secondary-btn" id="shareCardPicsRescan">重新掃描</button>
@@ -3769,6 +3766,14 @@
   <span id="a11yLive" class="tts-sr-only" role="status" aria-live="polite"></span>
   <!-- Toast 堆疊（app.js §16）：一般 toast 在上、需要按的提示（新版本）固定在最下面，
        位置由 layoutToastStack() 避開朗讀列、前後科膠囊、後台儲存列與螢幕鍵盤。 -->
+  <!-- 手機底部分頁列（≤768）：經藏／搜尋／聽經／我的。往下捲收起、往上捲出現；朗讀中讓位給播放列。 -->
+  <nav class="mobile-tabbar" id="mobileTabBar" aria-label="主要分頁" hidden>
+    <button type="button" class="mobile-tab" data-mtab="files" aria-label="經藏：經論目錄"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>經藏</span></button>
+    <button type="button" class="mobile-tab" data-mtab="search" aria-label="搜尋：全文搜尋"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>搜尋</span></button>
+    <button type="button" class="mobile-tab" data-mtab="listen" aria-label="聽經：聽經目錄"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></svg><span>聽經</span></button>
+    <button type="button" class="mobile-tab" data-mtab="library" aria-label="我的：書籤、筆記與歷程"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 21l-6-4.5L6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></svg><span>我的</span></button>
+  </nav>
+
   <div id="toastStack" class="toast-stack">
     <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
     <div id="toastActions" class="toast-actions"></div>
