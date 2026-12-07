@@ -16,6 +16,8 @@ tests/logs/
 # 朗讀（TTS）音檔快取與讀音字典（非 Docker 執行時在程式目錄）
 tts-cache/
 tts-lexicon.txt
+# 公告說明文章（非 Docker 執行時預設在 config.json 旁；Docker 在 ./data/announcement-articles）
+announcement-articles/
 .DS_Store
 .agents
 md/*
