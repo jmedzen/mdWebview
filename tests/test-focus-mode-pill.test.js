@@ -36,7 +36,9 @@ describe('專注模式 pill：靜態檢查', () => {
   });
 
   test('pill 有 hover／focus-visible 樣式與 44px 點擊區', () => {
-    assert.match(CSS, /\.focus-mode-pill:hover,\s*\n\.focus-mode-pill:focus-visible\s*\{/);
+    // 滑過改由全站共用的 B+ 規則（style.css §39）負責；鍵盤聚焦仍有自己的樣式
+    assert.match(CSS, /\n\.focus-mode-pill:focus-visible\s*\{/);
+    assert.match(CSS.slice(CSS.indexOf('§39 全站按鈕滑過效果')), /\n  \.focus-mode-pill,\n/);
     assert.match(CSS, /\.focus-mode-pill::before\s*\{[^}]*height:\s*44px/);
   });
 
