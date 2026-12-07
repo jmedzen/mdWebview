@@ -4430,9 +4430,10 @@
     extractFolders(nodes);
     folders.sort((a, b) => a.path.localeCompare(b.path, 'zh-TW'));
 
-    let html = '<option value="">📁 所有資料夾 (全庫搜尋)</option>';
-    html += '<option value="__FILENAME_ONLY__">🏷️ 全庫檔名搜尋 (僅比對檔名)</option>';
-    html += '<option value="__CURRENT_FILE__">📄 本頁搜尋 (僅限目前開啟檔案)</option>';
+    // 選單文字精簡（側欄窄、要跟「只搜本頁」擠同一列）；跟結果頁的範圍選單同名
+    let html = '<option value="">📁 所有資料夾</option>';
+    html += '<option value="__FILENAME_ONLY__">🏷️ 只比對經名</option>';
+    html += '<option value="__CURRENT_FILE__">📄 只搜本頁</option>';
     folders.forEach(f => {
       const depth = (f.path.match(/\//g) || []).length;
       const indent = depth > 0 ? '&nbsp;&nbsp;'.repeat(depth) + '└ ' : '';
@@ -4811,6 +4812,12 @@
     }
     const input = $('globalSearchInput');
     if (input) input.placeholder = on ? '搜尋本頁…' : '搜尋所有檔案…';
+    // 範圍選單跟藥丸在同一列：本頁那一項寫出經名，不要兩邊都只寫「只搜本頁」
+    const opt = sel && sel.querySelector('option[value="__CURRENT_FILE__"]');
+    if (opt) {
+      const name = state.currentFile ? String(state.currentFile).split('/').pop().replace(/\.md$/i, '') : '';
+      opt.textContent = name ? `📄 本頁：${name}` : '📄 只搜本頁';
+    }
   }
 
   /** 展開某個樹節點列的所有上層資料夾，讓它在檔案樹中可見。 */
@@ -8161,13 +8168,15 @@
     // items above the viewport are identical, so restoring keeps the user in place).
     const prevScrollTop = container.scrollTop;
     const inThisPage = $('searchFolderSelect') && $('searchFolderSelect').value === '__CURRENT_FILE__';
-    const parts = [`<div class="search-status">${inThisPage ? '本頁' : ''}找到 ${data.total} 個結果${data.capped ? '（已達上限）' : ''}</div>`];
+    const hasMore = data.nextStart !== null && data.nextStart !== undefined;
+    const capTxt = hasMore ? '，還有更多' : (data.capped ? '（已達上限）' : '');
+    const parts = [`<div class="search-status"><span class="search-status-t">${inThisPage ? '本頁' : ''}找到 ${data.total}${hasMore ? '+' : ''} 個結果${capTxt}</span></div>`];
     if (!inThisPage) parts.push(`<button type="button" class="search-open-page" data-srp-open>${SRP_ICON.expand}<span>在主畫面看全部結果</span></button>`);
     parts.push(myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : '')));
     // 第一次畫出結果時念出筆數（「顯示更多」不重念）
     if (data !== state._a11yAnnouncedSearch) {
       state._a11yAnnouncedSearch = data;
-      a11yAnnounce(`找到 ${data.total} 個結果${data.capped ? '，已達上限' : ''}，按向下鍵進入結果`);
+      a11yAnnounce(`找到 ${data.total} 個結果${hasMore ? '，還有更多' : (data.capped ? '，已達上限' : '')}，按向下鍵進入結果`);
     }
     parts.push('<div class="search-result-tree">');
 
@@ -8248,11 +8257,27 @@
     }
 
     container.innerHTML = parts.join('');
+    // 排序、全部收合只在側欄列出結果時才有用：放進「找到 N 個結果」這一列的右邊
+    const tools = searchListToolsEl();
+    const st = container.querySelector('.search-status');
+    if (tools && st) { tools.hidden = false; st.classList.add('has-tools'); st.appendChild(tools); }
     if (prevScrollTop > 0) container.scrollTop = prevScrollTop;
   }
 
+  /** 側欄結果清單的排序／全部收合（index.html #searchListTools；每次畫清單時搬進狀態列，節點與事件不重建）。 */
+  var _searchListTools = null; // var：初始化時就可能用到，不受 let 暫時死區影響
+  function searchListToolsEl() {
+    if (!_searchListTools) _searchListTools = document.getElementById('searchListTools');
+    return _searchListTools;
+  }
+  /** #searchListTools 裡的元件：側欄換成別的內容時整列會暫時離開文件，用 $() 找不到，從保留的節點找。 */
+  function searchListPart(id) {
+    const tools = searchListToolsEl();
+    return (tools && tools.querySelector('#' + id)) || document.getElementById(id);
+  }
+
   function searchCollapseAll() {
-    const btn = $('searchCollapseAllBtn');
+    const btn = searchListPart('searchCollapseAllBtn');
     const bodies = $$('.search-result-group-body', $('searchResults'));
     const anyExpanded = Array.from(bodies).some(el => !el.classList.contains('collapsed'));
 
@@ -8309,9 +8334,9 @@
   function setSearchSort(sort) {
     if (!SEARCH_SORTS.some(x => x[0] === sort)) return;
     state.searchSort = sort;
-    const dd = $('searchSortDropdown');
+    const dd = searchListPart('searchSortDropdown');
     if (dd) $$('.sort-option', dd).forEach(o => o.classList.toggle('active', o.getAttribute('data-sort') === sort));
-    if ($('searchSortLabel')) $('searchSortLabel').textContent = searchSortShort(sort);
+    const lbl = searchListPart('searchSortLabel'); if (lbl) lbl.textContent = searchSortShort(sort);
     if (srp.visible) srpResort();
   }
   const srp = {
@@ -8421,6 +8446,9 @@
       srp.cur = -1;
       srp.rendered = 0;
       srp.scrollTop = 0;
+      srp.pages = 1;
+      srp.loadingMore = false;
+      srp.loadMoreError = '';
     }
     state.lastSearchData = data;
     const q = data.query || '';
@@ -8440,7 +8468,7 @@
     }
     if (!restore) {
       a11yAnnounce(data.results.length
-        ? `找到 ${data.total} 處，在 ${srp.groups.length} 部經${data.capped ? '，已達上限' : ''}`
+        ? `找到 ${data.total} 處，在 ${srp.groups.length} 部經${srpHasMore(data) ? '，還有更多，頁底可以載入更多' : ''}`
         : '沒有找到結果');
     }
   }
@@ -8513,12 +8541,13 @@
     const q = d.query || '';
     const total = d.results.length;
     const chips = srpFolderChips(d, srp.folder);
-    const plus = d.capped ? '+' : '';
+    const more = srpHasMore(d);
+    const plus = more ? '+' : '';
     const stat = total
       ? `<b>${total.toLocaleString()}${plus}</b> 處 · <b>${srp.groups.length.toLocaleString()}</b> 部`
       : '沒有找到';
-    const capNote = d.capped
-      ? `<p class="srp-cap" role="note">已達上限，只列出前 ${total.toLocaleString()} 處。${chips.length ? '點下方資料夾可縮小範圍，看到該資料夾的全部結果。' : '換一個資料夾或多打幾個字可以縮小範圍。'}</p>` : '';
+    const capNote = more
+      ? `<p class="srp-cap" role="note">已列出前 ${total.toLocaleString()} 處，還有更多。到頁底按「載入更多」接著列${chips.length ? '，或點下方資料夾縮小範圍' : '，或換一個資料夾、多打幾個字縮小範圍'}。</p>` : '';
     const sortOpts = SEARCH_SORTS.map(([v, l]) => `<option value="${v}"${state.searchSort === v ? ' selected' : ''}>${l}</option>`).join('');
     let chipHtml = '';
     if (chips.length || srp.folder) {
@@ -8604,17 +8633,22 @@
     const rest = g.items.length - k;
     const shut = srpIsCollapsed(g.file);
     const name = escHtml(g.fileName);
+    // 這部經處數超過每經上限（250）：伺服器只給了前面幾處，標出來並可就地載入本經全部
+    const cut = srpFileCut(g.file);
+    const cutNote = cut && (rest <= 0 || srp.expanded.has(g.file))
+      ? `<div class="srp-cut" role="note"><span>這部經處數很多，只列出前 ${g.items.length.toLocaleString()} 處。</span><button type="button" class="srp-cut-btn" data-srp-file-all="${idx}" aria-label="載入《${name}》全部各處">載入本經全部</button></div>` : '';
     return `<section class="srp-group${shut ? ' shut' : ''}" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
       <header class="srp-gh">
         <button type="button" class="srp-gtog" data-srp-toggle="${idx}" aria-expanded="${shut ? 'false' : 'true'}" aria-controls="srpGb${idx}" aria-label="${shut ? '展開' : '收合'}《${name}》">${SRP_ICON.caret}</button>
         <h2 class="srp-gt" id="srpG${idx}">${name}</h2>
-        <span class="srp-gc">${g.items.length.toLocaleString()} 處</span>
+        <span class="srp-gc">${g.items.length.toLocaleString()}${cut ? '+' : ''} 處</span>
         ${dir ? `<span class="srp-gp">${escHtml(dir)}</span>` : ''}
         <button type="button" class="srp-gopen" data-srp-open-file="${idx}" aria-label="打開《${name}》，到第一處">打開本經 ›</button>
       </header>
       <div class="srp-gb" id="srpGb${idx}"${shut ? ' hidden' : ''}>
       ${hits}
-      ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示《${name}》其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()} 處 ▾</button>` : ''}
+      ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示《${name}》其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()}${cut ? '+' : ''} 處 ▾</button>` : ''}
+      ${cutNote}
       </div>
     </section>`;
   }
@@ -8811,12 +8845,119 @@
       srpMarkClip(list);
     }
     const more = $('srpMore');
-    if (more) {
-      more.textContent = srp.rendered < srp.groups.length
-        ? `已顯示 ${srp.rendered.toLocaleString()}／${srp.groups.length.toLocaleString()} 部，往下捲會再載入`
-        : (srp.groups.length > SRP_GROUP_BATCH ? `已列出全部 ${srp.groups.length.toLocaleString()} 部` : '');
-    }
+    if (more) more.innerHTML = srpFooterHtml();
     srpWatch();
+  }
+
+  /** 伺服器還有沒列出的結果（全庫一次最多約 1,500 處，「載入更多」接著列下一批）。 */
+  function srpHasMore(d) { return !!d && d.nextStart !== null && d.nextStart !== undefined; }
+  /** 這部經是不是被每經上限截掉（只列出前 250 處）。 */
+  function srpFileCut(file) { const d = srp.data; return !!(d && Array.isArray(d.truncatedFiles) && d.truncatedFiles.includes(file)); }
+
+  /** 頁底：還沒畫完的分組往下捲自動畫；全部畫完了、伺服器還有，就給「載入更多」鈕。 */
+  function srpFooterHtml() {
+    const d = srp.data;
+    if (!d) return '';
+    if (srp.rendered < srp.groups.length) return `已顯示 ${srp.rendered.toLocaleString()}／${srp.groups.length.toLocaleString()} 部，往下捲會再載入`;
+    if (srp.loadingMore) return '<span class="srp-more-busy" role="status"><span class="spinner"></span>正在載入更多…</span>';
+    if (srpHasMore(d)) {
+      return `<p class="srp-more-note">已列出前 ${d.results.length.toLocaleString()} 處（${srp.groups.length.toLocaleString()} 部），還有更多</p>`
+        + (srp.loadMoreError ? `<p class="srp-more-err" role="alert">${escHtml(srp.loadMoreError)}</p>` : '')
+        + `<button type="button" class="srp-loadmore" data-srp-load-more>${srp.loadMoreError ? '重試載入更多' : '載入更多'}</button>`;
+    }
+    return srp.groups.length > SRP_GROUP_BATCH || d.start > 0 || srp.pages > 1 ? `已列出全部 ${d.results.length.toLocaleString()} 處（${srp.groups.length.toLocaleString()} 部）` : '';
+  }
+
+  /** 同一個搜尋接著要下一批（start＝上一批的 nextStart；可帶 folder／ctx 覆寫）。 */
+  function srpSearchUrl(d, extra = {}) {
+    const folder = extra.folder !== undefined ? extra.folder : (srp.folder || '');
+    let u = `/api/search?q=${encodeURIComponent(d.query || '')}&folder=${encodeURIComponent(folder)}&variants=${d.variants ? 1 : 0}&mode=${d.mode === 'loose' ? 'loose' : 'strict'}`;
+    if (extra.start) u += `&start=${encodeURIComponent(extra.start)}`;
+    if (extra.ctx) u += '&ctx=1';
+    return u;
+  }
+
+  /** 「載入更多」：向伺服器要下一批（約 1,500 處），接在後面；已畫好的不動，停在原處。 */
+  async function srpLoadMore() {
+    const d = srp.data;
+    if (!d || !srpHasMore(d) || srp.loadingMore) return;
+    srp.loadingMore = true;
+    srp.loadMoreError = '';
+    const more = $('srpMore'); if (more) more.innerHTML = srpFooterHtml();
+    const before = srp.groups.length;
+    try {
+      const res = await fetch(srpSearchUrl(d, { start: d.nextStart }));
+      if (!res.ok) throw await httpError(res, '載入更多失敗');
+      const next = await res.json();
+      if (srp.data !== d) return; // 等的時候換了搜尋
+      const known = new Set(d.results.map(r => r.file));
+      const add = (next.results || []).filter(r => !known.has(r.file));
+      d.results.push(...add);
+      d.total = d.results.length;
+      d.nextStart = next.nextStart === undefined ? null : next.nextStart;
+      d.capped = srpHasMore(d);
+      d.truncatedFiles = Array.from(new Set([...(d.truncatedFiles || []), ...(next.truncatedFiles || [])]));
+      srp.pages = (srp.pages || 1) + 1;
+      srp.loadingMore = false;
+      const content = $('content');
+      const keep = content ? content.scrollTop : 0;
+      srp.groups = srpGroupResults(d);
+      if (srp.io) { srp.io.disconnect(); srp.io = null; }
+      if (srp.spy) { srp.spy.disconnect(); srp.spy = null; }
+      renderSearchView();
+      srpRenderSidebarToc();
+      if (content) content.scrollTop = keep;
+      // 相關度排序：新的接在後面，焦點移到新來的第一部（排序過的就留在原處）
+      if (state.searchSort === 'relevance' && srp.groups.length > before) {
+        srpRenderMore(before + SRP_GROUP_BATCH);
+        const sec = document.querySelector(`#srpList .srp-group[data-g="${before}"]`);
+        const el = sec && (sec.querySelector('.srp-hit') || sec.querySelector('.srp-gtog'));
+        if (el) el.focus({ preventScroll: true });
+      }
+      a11yAnnounce(`又載入 ${add.length.toLocaleString()} 處，共 ${d.results.length.toLocaleString()} 處、${srp.groups.length.toLocaleString()} 部${srpHasMore(d) ? '，還有更多' : '，已全部列出'}`);
+    } catch (err) {
+      srp.loadingMore = false;
+      srp.loadMoreError = classifyLoadError(err) === 'offline' ? '目前沒有網路，連上後再試一次。' : '載入失敗：' + (err.message || err);
+      const m = $('srpMore'); if (m) m.innerHTML = srpFooterHtml();
+    }
+  }
+
+  /** 「載入本經全部」：這部經超過每經上限時，單獨搜這一部（單檔上限 5,000 處），就地換上全部各處。 */
+  async function srpLoadFileAll(i) {
+    const d = srp.data, g = srp.groups[i];
+    if (!d || !g) return;
+    const btn = document.querySelector(`#srpList [data-srp-file-all="${i}"]`);
+    if (btn) { btn.disabled = true; btn.textContent = '載入中…'; }
+    try {
+      const res = await fetch(srpSearchUrl(d, { folder: g.file, ctx: true }));
+      if (!res.ok) throw await httpError(res, '載入失敗');
+      const one = await res.json();
+      if (srp.data !== d) return;
+      const items = (one.results || []).filter(r => r.file === g.file);
+      if (!items.length) throw new Error('沒有拿到結果');
+      // 換掉這部經原本的各處，位置不變（相關度順序靠的是第一次出現的位置）
+      const at = d.results.findIndex(r => r.file === g.file);
+      const rest = d.results.filter(r => r.file !== g.file);
+      rest.splice(at < 0 ? rest.length : at, 0, ...items);
+      d.results = rest;
+      d.total = d.results.length;
+      if (!one.capped) d.truncatedFiles = (d.truncatedFiles || []).filter(f => f !== g.file);
+      g.items = items;
+      srp.expanded.add(g.file);
+      const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+      if (sec) {
+        sec.outerHTML = srpGroupHtml(g, i, searchHiliter(d));
+        const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+        if (fresh) { srpMarkClip(fresh); if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); } }
+      }
+      const stat = $('srpStat');
+      if (stat) { const b = stat.querySelector('b'); if (b) b.textContent = d.results.length.toLocaleString() + (srpHasMore(d) ? '+' : ''); }
+      srpRenderSidebarToc();
+      a11yAnnounce(`《${g.fileName}》已列出全部 ${items.length.toLocaleString()} 處${one.capped ? '（單部上限）' : ''}`);
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = '重試載入本經全部'; }
+      showToast('載入失敗：' + (err.message || err), 'error');
+    }
   }
 
   /** 捲到底自動載入下一批；同時讓側欄結果目錄跟著亮起目前這一部。 */
@@ -8871,10 +9012,10 @@
     const many = order.length > 1 || (order.length === 1 && order[0] !== '');
     const items = order.map(k => {
       const rows = byDir.get(k).map(([g, i]) =>
-        `<button type="button" class="srp-toc-item" data-srp-jump="${i}"><span class="srp-toc-t">${escHtml(g.fileName)}</span><span class="srp-toc-n">${g.items.length.toLocaleString()}</span></button>`).join('');
+        `<button type="button" class="srp-toc-item" data-srp-jump="${i}"><span class="srp-toc-t">${escHtml(g.fileName)}</span><span class="srp-toc-n">${g.items.length.toLocaleString()}${srpFileCut(g.file) ? '+' : ''}</span></button>`).join('');
       return (many && k ? `<div class="srp-toc-h">${escHtml(folderDisplayName(k))}</div>` : '') + rows;
     }).join('');
-    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()} 處${d.capped ? '（已達上限）' : ''}</div>
+    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()}${srpHasMore(d) ? '+' : ''} 處${srpHasMore(d) ? '，還有更多' : ''}</div>
       <div class="srp-toc" role="list">${items}</div>
       ${srp.groups.length > LIMIT ? `<p class="srp-toc-tip">其餘 ${(srp.groups.length - LIMIT).toLocaleString()} 部請在主畫面往下捲</p>` : ''}`;
   }
@@ -9015,10 +9156,12 @@
         }, 200);
       });
       root.addEventListener('click', (e) => {
-        const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-folder],[data-srp-close],[data-srp-mode],[data-srp-density],[data-srp-collapse-all],[data-srp-sheet],[data-srp-toggle],[data-srp-open-file],.srp-gh');
+        const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-load-more],[data-srp-file-all],[data-srp-folder],[data-srp-close],[data-srp-mode],[data-srp-density],[data-srp-collapse-all],[data-srp-sheet],[data-srp-toggle],[data-srp-open-file],.srp-gh');
         if (!t) return;
         if (t.classList.contains('srp-hit')) { srpOpenHit(t.getAttribute('data-file'), t.getAttribute('data-line')); return; }
         if (t.hasAttribute('data-srp-expand')) { srpExpandGroup(Number(t.getAttribute('data-srp-expand'))); return; }
+        if (t.hasAttribute('data-srp-load-more')) { srpLoadMore(); return; }
+        if (t.hasAttribute('data-srp-file-all')) { srpLoadFileAll(Number(t.getAttribute('data-srp-file-all'))); return; }
         if (t.hasAttribute('data-srp-folder')) { srpRunSearch(srp.data && srp.data.query, t.getAttribute('data-srp-folder')); return; }
         if (t.hasAttribute('data-srp-close')) { srpEscape(); return; }
         if (t.hasAttribute('data-srp-mode')) { setSearchMode(t.getAttribute('data-srp-mode')); return; }
@@ -18121,7 +18264,7 @@
     $('fileSortBtn').addEventListener('click', (e) => {
       e.stopPropagation();
       $('fileSortDropdown').classList.toggle('open');
-      $('searchSortDropdown').classList.remove('open');
+      searchListPart('searchSortDropdown').classList.remove('open');
     });
     $$('.sort-option', $('fileSortDropdown')).forEach(opt => {
       opt.addEventListener('click', () => {
@@ -18185,14 +18328,14 @@
     // ── Search Sort Dropdown ──
     $('searchSortBtn').addEventListener('click', (e) => {
       e.stopPropagation();
-      $('searchSortDropdown').classList.toggle('open');
+      searchListPart('searchSortDropdown').classList.toggle('open');
       $('fileSortDropdown').classList.remove('open');
     });
-    $$('.sort-option', $('searchSortDropdown')).forEach(opt => {
+    $$('.sort-option', searchListPart('searchSortDropdown')).forEach(opt => {
       opt.addEventListener('click', () => {
         const sort = opt.getAttribute('data-sort');
         setSearchSort(sort);
-        $('searchSortDropdown').classList.remove('open');
+        searchListPart('searchSortDropdown').classList.remove('open');
         // Re-render with new sort (if we have data)
         if (state.lastSearchData) renderSearchResults(state.lastSearchData);
       });
@@ -18208,7 +18351,7 @@
     }
 
     // ── Search Collapse All ──
-    $('searchCollapseAllBtn').addEventListener('click', searchCollapseAll);
+    searchListPart('searchCollapseAllBtn').addEventListener('click', searchCollapseAll);
 
     // ── TOC Collapse All ──
     $('tocCollapseAllBtn').addEventListener('click', tocCollapseAll);
@@ -18241,7 +18384,7 @@
     // ── Close dropdowns on outside click ──
     document.addEventListener('click', () => {
       $('fileSortDropdown').classList.remove('open');
-      $('searchSortDropdown').classList.remove('open');
+      searchListPart('searchSortDropdown').classList.remove('open');
     });
 
     // ── Theme ──

@@ -3813,7 +3813,11 @@ async function handleSearch(req, res, query) {
   }
 
   const targetFolder = query.folder ? query.folder.trim().replace(/^\/+|\/+$/g, '') : '';
-  const cacheKey = `${mode}::${variants ? 'v' : 'x'}::${targetFolder}::${q}`;
+  // 「載入更多」：start＝從第幾個候選檔接著掃（上一頁回傳的 nextStart）；ctx=1＝單檔搜尋也給長上下文（結果頁「載入本經其餘各處」）
+  const rawStart = Number(query.start);
+  const startAt = Number.isFinite(rawStart) && rawStart > 0 ? Math.floor(rawStart) : 0;
+  const wantCtx = query.ctx === '1';
+  const cacheKey = `${mode}::${variants ? 'v' : 'x'}::${targetFolder}::${startAt}::${wantCtx ? 'c' : ''}::${q}`;
   const cached = searchCache.get(cacheKey);
   if (cached && (Date.now() - cached.time) < 60000) {
     searchMetrics.totalQueries++;
@@ -3905,6 +3909,8 @@ async function handleSearch(req, res, query) {
 
     const isSingleFile = files.length === 1;
     let stoppedEarly = false;
+    let nextStart = null;        // 還有沒掃的檔：下一頁的 start
+    const truncatedFiles = [];   // 這一頁裡處數超過每經上限（250）、只列出前面的經
     const MAX_RESULTS = isSingleFile ? 5000 : 1500;
     const MAX_FILE_MATCHES = isSingleFile ? 5000 : 250;
 
@@ -3972,26 +3978,44 @@ async function handleSearch(req, res, query) {
         if (!g) { g = { fullPath: u.fullPath, units: [] }; byFile.set(u.fullPath, g); }
         g.units.push(u);
       }
-      const scanTasks = Array.from(byFile.values());
+      // 候選檔照固定順序排（索引段落順序／檔案樹順序），「載入更多」才能用「第幾個檔」當游標接著掃
+      const allTasks = Array.from(byFile.values());
+      const scanTasks = startAt > 0 ? allTasks.slice(startAt) : allTasks;
       const concurrency = Math.max(1, Math.min(os.cpus().length - 1, 8));
 
-      // 結果滿 MAX_RESULTS 就不再派新檔案（過去會把所有候選檔掃完，「如來」要讀 5,233 個檔、1.1 GB）
+      // 結果滿 MAX_RESULTS 就不再派新檔案（過去會把所有候選檔掃完，「如來」要讀 5,233 個檔、1.1 GB）。
+      // 檔案依序派出、派出的都會跑完，所以跑完的一定是前面連續的一段；結果在「檔」的邊界切齊：
+      // 某部經的處數不會被拆到兩頁，下一頁從 nextStart（下一個檔）接著掃。
+      const perTask = new Array(scanTasks.length);
+      const taskIdx = new Map(scanTasks.map((t, i) => [t, i]));
+      let collected = 0;
       await runIndexWorkerPool(scanTasks,
-        (task) => ({ type: 'search-scan', payload: { fullPath: task.fullPath, units: task.units, terms, maxProximityDist, maxPerFile: MAX_FILE_MATCHES, ignorePunct: mode === 'loose', variants, ctx: !isSingleFile } }),
-        (result) => {
-          for (const m of result.matches) {
-            if (results.length >= MAX_RESULTS) { stoppedEarly = true; break; }
-            results.push({ file: m.file, fileName: m.fileName, headword: m.headword, entryIndex: m.entryIndex, line: m.line, snippet: m.snippet, ctx: m.ctx, ctxAt: m.ctxAt, sec: m.sec || undefined });
-          }
+        (task) => ({ type: 'search-scan', payload: { fullPath: task.fullPath, units: task.units, terms, maxProximityDist, maxPerFile: MAX_FILE_MATCHES, ignorePunct: mode === 'loose', variants, ctx: !isSingleFile || wantCtx } }),
+        (result, task) => {
+          perTask[taskIdx.get(task)] = result;
+          collected += result.matches.length;
         },
         concurrency,
-        () => results.length >= MAX_RESULTS);
-      if (results.length >= MAX_RESULTS) stoppedEarly = true;
+        () => collected >= MAX_RESULTS);
+      for (let i = 0; i < scanTasks.length; i++) {
+        const r = perTask[i];
+        if (!r) { nextStart = startAt + i; break; } // 還沒派出的檔：下一頁從這裡接著
+        for (const m of r.matches) {
+          if (isSingleFile && results.length >= MAX_RESULTS) { stoppedEarly = true; break; }
+          results.push({ file: m.file, fileName: m.fileName, headword: m.headword, entryIndex: m.entryIndex, line: m.line, snippet: m.snippet, ctx: m.ctx, ctxAt: m.ctxAt, sec: m.sec || undefined });
+        }
+        if (r.truncated && r.matches.length && !isSingleFile) truncatedFiles.push(r.matches[0].file);
+        if (isSingleFile && r.truncated) stoppedEarly = true;
+        if (!isSingleFile && results.length >= MAX_RESULTS && i < scanTasks.length - 1) { nextStart = startAt + i + 1; break; }
+      }
+      if (nextStart !== null) stoppedEarly = true;
+      const fileOrder = new Map();
+      for (const r of results) if (!fileOrder.has(r.file)) fileOrder.set(r.file, fileOrder.size);
 
       // Post-processing: deduplicate adjacent matches in same file (within 2 lines).
-      // Parallel workers produce non-deterministic order, so sort by (file, line) first.
+      // 依（檔案順序, 行）排好再去重，順序跟分頁一致。
       if (terms.length > 1 && results.length > 1) {
-        results.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file.localeCompare(b.file)));
+        results.sort((a, b) => (a.file === b.file ? a.line - b.line : fileOrder.get(a.file) - fileOrder.get(b.file)));
         const deduped = [results[0]];
         for (let di = 1; di < results.length; di++) {
           const prev = deduped[deduped.length - 1];
@@ -4010,7 +4034,7 @@ async function handleSearch(req, res, query) {
     searchMetrics.totalSearchTimeMs += searchDuration;
     searchMetrics.lastSearchTimeMs = searchDuration;
 
-    const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: stoppedEarly || results.length >= MAX_RESULTS };
+    const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: stoppedEarly || (isFilenameOnly && results.length >= MAX_RESULTS), start: startAt, nextStart, truncatedFiles, perFileLimit: MAX_FILE_MATCHES };
     if (searchCache.size >= SEARCH_CACHE_MAX) {
       const oldestKey = searchCache.keys().next().value;
       searchCache.delete(oldestKey);

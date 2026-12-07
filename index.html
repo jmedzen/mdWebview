@@ -281,23 +281,12 @@
         </div>
 
         <!-- Search Panel -->
+        <!-- 2026-12-07 側欄重新排版：標題列只留比對方式；搜尋框在最上；範圍選單與「只搜本頁」同一列；
+             排序、全部收合只在側欄列出結果時出現，放在「找到 N 個結果」那一列（#searchListTools，app.js 搬進去） -->
         <div class="sidebar-panel" id="panelSearch" role="tabpanel" aria-labelledby="sidebarTab-search" data-panel="search">
           <div class="panel-header">
             <h3>全文搜尋</h3>
             <div class="panel-actions">
-              <!-- Sort By -->
-              <div class="panel-action-group" id="searchSortGroup">
-                <button class="panel-action-btn" id="searchSortBtn" title="排序方式">
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 2.5a.5.5 0 00-1 0v8.793l-1.146-1.147a.5.5 0 00-.708.708l2 1.999.007.007a.497.497 0 00.7-.006l2-2a.5.5 0 00-.707-.708L3.5 11.293V2.5zm3.5 1a.5.5 0 000 1h7a.5.5 0 000-1h-7zm0 3a.5.5 0 000 1h5a.5.5 0 000-1h-5zm0 3a.5.5 0 000 1h3a.5.5 0 000-1h-3z"/></svg>
-                  <span class="panel-action-label" id="searchSortLabel">相關度</span>
-                </button>
-                <div class="sort-dropdown" id="searchSortDropdown">
-                  <button class="sort-option active" data-sort="relevance">相關度</button>
-                  <button class="sort-option" data-sort="file-asc">經名</button>
-                  <button class="sort-option" data-sort="file-desc">經名倒序</button>
-                  <button class="sort-option" data-sort="count-desc">處數多的在前</button>
-                </div>
-              </div>
               <!-- Search Match Mode (Loose ≈ vs Strict =) -->
               <button class="panel-action-btn active" id="searchModeBtn" title="寬鬆比對：已忽略標點、空白與換行（點擊切換為精確比對）" aria-pressed="true" aria-label="搜尋比對模式">
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -305,27 +294,44 @@
                   <path d="M2.5 10c1.8-2 3.8-2 5.5 0s3.8 2 5.5 0"/>
                 </svg>
               </button>
-              <!-- Collapse All -->
-              <button class="panel-action-btn" id="searchCollapseAllBtn" title="摺疊全部">
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5L8 6.5L13 3.5"/><path d="M3 12.5L8 9.5L13 12.5"/></svg>
-              </button>
             </div>
           </div>
-          <div class="search-folder-wrapper">
-            <select id="searchFolderSelect" class="search-folder-select" title="選擇搜尋目錄範圍">
-              <option value="">📁 所有資料夾 (全庫搜尋)</option>
-              <option value="__FILENAME_ONLY__">🏷️ 全庫檔名搜尋 (僅比對檔名)</option>
-            </select>
-          </div>
           <div class="search-input-wrapper">
-            <input type="text" id="globalSearchInput" placeholder="搜尋所有檔案…" class="search-input" autocomplete="off">
-            <button id="globalSearchBtn" class="search-go-btn" title="搜尋">
+            <input type="text" id="globalSearchInput" placeholder="搜尋所有檔案…" class="search-input" autocomplete="off" enterkeyhint="search">
+            <button id="globalSearchBtn" class="search-go-btn" title="搜尋" aria-label="搜尋">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                 <path fill-rule="evenodd" d="M11.5 7a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z"/>
               </svg>
             </button>
           </div>
-          <button type="button" id="searchThisPageBtn" class="search-this-page-btn" hidden>只搜本頁</button>
+          <div class="search-scope-row">
+            <div class="search-folder-wrapper">
+              <select id="searchFolderSelect" class="search-folder-select" title="選擇搜尋範圍" aria-label="搜尋範圍">
+                <option value="">📁 所有資料夾</option>
+                <option value="__FILENAME_ONLY__">🏷️ 只比對經名</option>
+              </select>
+            </div>
+            <button type="button" id="searchThisPageBtn" class="search-this-page-btn" hidden>只搜本頁</button>
+          </div>
+          <div class="search-list-tools" id="searchListTools" hidden>
+            <!-- Sort By -->
+            <div class="panel-action-group" id="searchSortGroup">
+              <button class="panel-action-btn" id="searchSortBtn" title="排序方式" aria-haspopup="true">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 2.5a.5.5 0 00-1 0v8.793l-1.146-1.147a.5.5 0 00-.708.708l2 1.999.007.007a.497.497 0 00.7-.006l2-2a.5.5 0 00-.707-.708L3.5 11.293V2.5zm3.5 1a.5.5 0 000 1h7a.5.5 0 000-1h-7zm0 3a.5.5 0 000 1h5a.5.5 0 000-1h-5zm0 3a.5.5 0 000 1h3a.5.5 0 000-1h-3z"/></svg>
+                <span class="panel-action-label" id="searchSortLabel">相關度</span>
+              </button>
+              <div class="sort-dropdown" id="searchSortDropdown">
+                <button class="sort-option active" data-sort="relevance">相關度</button>
+                <button class="sort-option" data-sort="file-asc">經名</button>
+                <button class="sort-option" data-sort="file-desc">經名倒序</button>
+                <button class="sort-option" data-sort="count-desc">處數多的在前</button>
+              </div>
+            </div>
+            <!-- Collapse All -->
+            <button class="panel-action-btn" id="searchCollapseAllBtn" title="摺疊全部" aria-label="摺疊全部">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5L8 6.5L13 3.5"/><path d="M3 12.5L8 9.5L13 12.5"/></svg>
+            </button>
+          </div>
           <div class="search-results" id="searchResults">
             <div class="panel-placeholder search-start">
               <span class="panel-placeholder-icon">🔍</span>
