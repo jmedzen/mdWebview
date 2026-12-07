@@ -3205,6 +3205,12 @@
       if (e.target === ov) { closeAnnouncementArticle(); return; }
       const other = e.target.closest('[data-article]');
       if (other) { openAnnouncementArticle(other.dataset.article); return; }
+      // 說明文章裡的截圖：點一下全螢幕放大（可縮放、拖曳）
+      const img = e.target.closest('#annArticleBody img');
+      if (img && !img.closest('a[href]')) {
+        openMediaLightbox(img.currentSrc || img.src, img.getAttribute('alt') || '');
+        return;
+      }
       const a = e.target.closest('#annArticleBody a[href]');
       if (!a) return;
       const t = annArticleInternalTarget(a);
@@ -3215,7 +3221,10 @@
       openFile(t.file, t.line);
     });
     ov.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); closeAnnouncementArticle(); }
+      if (e.key === 'Escape') {
+        if (window.mediaLightboxState && window.mediaLightboxState.isOpen) return; // 先關放大的圖
+        e.stopPropagation(); closeAnnouncementArticle();
+      }
     });
     $('annArticleCopy').addEventListener('click', () => {
       if (annArticle.id) copyShareText(`${$('annArticleTitle').textContent}\n${announcementArticleUrl(annArticle.id)}`, '已複製連結');
