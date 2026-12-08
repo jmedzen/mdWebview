@@ -215,6 +215,9 @@ describe('離線段落：選一段存下來、斷網播放', () => {
       // 再下載整篇：段落改顯示「含在整篇」；移除整篇後段落的音檔還在
       await page.evaluate(() => document.querySelector('[data-tts-act="panel"]') && document.querySelector('[data-tts-act="panel"]').click());
       await page.evaluate(() => { const b = document.getElementById('ttsOfflineBtn'); b.hidden = false; b.click(); });
+      await page.waitForSelector('.tts-psheet-wrap:not([hidden]) [data-ps="ok"]', { timeout: 20000 }); // 整篇也用同款確認面板
+      assert.match(await page.evaluate(() => document.querySelector('.tts-psheet').innerText), /整篇存成離線朗讀/);
+      await page.click('.tts-psheet [data-ps="ok"]');
       await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('mdWebview-tts-offline') || '{}')).length === 1 && /離線可聽/.test(document.getElementById('ttsOfflineInfo').textContent), null, { timeout: 90000 });
       assert.match(await page.evaluate(() => document.getElementById('ttsOfflineParts').textContent), /本篇另有 1 段離線段落/);
       await page.evaluate(() => { const b = document.getElementById('ttsOfflineRemove'); b.hidden = false; b.click(); });
