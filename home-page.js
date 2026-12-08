@@ -824,7 +824,7 @@
         const cur = Number(results.dataset.active || -1);
         if (e.key === 'ArrowDown' && n) { e.preventDefault(); setHomeSearchActive((cur + 1) % n); }
         else if (e.key === 'ArrowUp' && n) { e.preventDefault(); setHomeSearchActive(cur <= 0 ? n - 1 : cur - 1); }
-        else if (e.key === 'Escape') { closeHomeSearchResults(); input.blur(); }
+        else if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); closeHomeSearchResults(); input.blur(); }
       });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -850,6 +850,7 @@
         if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
         const welcome = $('welcomeScreen');
         if (!welcome || welcome.offsetParent === null) return;
+        if (e.defaultPrevented || (window.MdwGlobalKeys && window.MdwGlobalKeys.anyDialogOpen())) return;
         e.preventDefault();
         input.focus();
       });

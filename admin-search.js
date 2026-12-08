@@ -167,7 +167,7 @@
     $('adminSearchBtn').addEventListener('click', openAdminSearch);
     input.addEventListener('input', () => { adminSearchActive = 0; renderAdminSearch(); });
     input.addEventListener('keydown', (e) => {
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229) return; // Safari 選字確認時 isComposing 已是 false
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const n = adminSearchResults.length;

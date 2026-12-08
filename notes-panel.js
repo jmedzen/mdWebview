@@ -325,6 +325,7 @@
     document.addEventListener('keydown', (e) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyN') return;
       if (btn.hidden || isTtsTypingTarget(e.target)) return;
+      if ((window.MdwGlobalKeys && window.MdwGlobalKeys.anyDialogOpen())) return; // 對話框開著時不作用
       e.preventDefault();
       toggleNotesPanel();
       if (notesPanel.open) {

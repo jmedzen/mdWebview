@@ -310,18 +310,24 @@ npm test       # 執行 tests/ 裡的所有測試
 
 | 快速鍵 / 網址 | 功能 |
 | :--- | :--- |
+| <kbd>?</kbd> | 打開鍵盤快捷鍵一覽（右上角選單也有；以 App 內一覽為準） |
+| <kbd>/</kbd> | 首頁：跳到搜尋框 |
 | <kbd>Ctrl</kbd> + <kbd>F</kbd> 或 <kbd>Cmd</kbd> + <kbd>F</kbd> | 在這一篇裡找字 |
-| <kbd>Esc</kbd> | 關閉搜尋框或設定視窗 |
 | <kbd>Enter</kbd> / <kbd>Shift</kbd> + <kbd>Enter</kbd> | 跳到下一個 / 上一個找到的字 |
-| <kbd>Ctrl</kbd> + <kbd>+</kbd> 或 <kbd>Cmd</kbd> + <kbd>+</kbd> | 字放大 |
-| <kbd>Ctrl</kbd> + <kbd>-</kbd> 或 <kbd>Cmd</kbd> + <kbd>-</kbd> | 字縮小 |
-| <kbd>Alt</kbd> + <kbd>R</kbd> | 朗讀：播放／暫停（Mac 為 <kbd>Option</kbd>） |
+| <kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd>（Mac 為 <kbd>Cmd</kbd>） | 字放大 / 縮小 / 回到預設 |
+| <kbd>Esc</kbd> | 關閉最上層的視窗、面板、選單或搜尋框（一次一層） |
+| <kbd>Alt</kbd> + <kbd>N</kbd> | 打開側欄（本篇筆記・書籤・歷程）（Mac 為 <kbd>Option</kbd>，下同） |
+| <kbd>Alt</kbd> + <kbd>Z</kbd> | 專注模式（<kbd>Esc</kbd> 離開） |
+| <kbd>Alt</kbd> + <kbd>M</kbd> 或選單鍵 | 選取文字後，把焦點移進選字小選單（給鍵盤與螢幕閱讀器） |
+| <kbd>Ctrl</kbd> + <kbd>Enter</kbd>（Mac 為 <kbd>Cmd</kbd>） | 筆記框：存好並關閉 |
+| <kbd>Alt</kbd> + <kbd>R</kbd> | 朗讀：播放／暫停 |
 | <kbd>Alt</kbd> + <kbd>←</kbd> / <kbd>→</kbd> | 朗讀：上一句／下一句 |
-| <kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | 朗讀：語速加快／放慢 |
-| <kbd>Alt</kbd> + <kbd>M</kbd> | 選取文字後，把焦點移進選字小選單（給鍵盤與螢幕閱讀器） |
+| <kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | 朗讀：語速加快／放慢（朗讀這組可在偏好設定關閉） |
 | <kbd>M</kbd> | 打開整頁心智圖（有科判開科判，沒有就用大綱） |
 | <kbd>[</kbd> / <kbd>]</kbd> | 科判：前一科／後一科（心智圖裡是上一科／下一科） |
-| <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | 心智圖：放大／縮小／回到 100% |
+| <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | 心智圖、看大圖：放大／縮小／回到 100% |
+| <kbd>↑</kbd> <kbd>↓</kbd> 或 <kbd>J</kbd> <kbd>K</kbd>、<kbd>N</kbd> <kbd>P</kbd> | 全文搜尋結果頁：上一筆／下一筆、下一部／上一部經 |
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> / <kbd>S</kbd>（Mac 為 <kbd>Cmd</kbd>） | 後台：搜尋設定 / 儲存目前頁面 |
 | `/F<14 碼>L<行號>` | 某篇經論某一行的短分享連結（由「分享」按鈕產生），打開後跳到那一行；結尾多一個 `M`（科判）或 `O`（大綱）會直接打開心智圖 |
 | `/D<14 碼>` | 整個資料夾的短分享連結，打開資料夾總覽 |
 | `?dir=資料夾路徑` | 打開資料夾總覽（空白＝最上層） |
