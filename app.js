@@ -15164,6 +15164,7 @@
       const est = all.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR) * TTS_BYTES_PER_MS, 0);
       const missing = all.filter(s => !s.cached).length;
       if (!confirm(`下載「${ttsDocTitleOf(path)}」共 ${all.length} 句，約 ${fmtTtsSize(est)}。${missing ? `其中 ${missing} 句還沒生成，要先生成，可能需要一段時間。` : ''}要開始嗎？`)) return;
+      ttsRequestPersistentStorage();
       const cache = await caches.open(TTS_OFFLINE_CACHE);
       let done = 0, bytes = 0, failed = 0;
       for (let i = 0; i < all.length; i += 8) {
@@ -15471,6 +15472,7 @@
   /** 下載（或補下載）一段：生成 → 音檔 → 斷句 → 經文。sents：這段的句子（有 i、sha、text…）。 */
   async function ttsPassageDownload(rec, sents, quiet) {
     if (passRt.busy.has(rec.id)) return;
+    ttsRequestPersistentStorage();
     passRt.busy.set(rec.id, { done: 0, total: sents.length });
     ttsPassagesChanged();
     if (!ttsRt.offlineListener) ttsRt.offlineListener = ttsListenerId('o');
@@ -15581,6 +15583,18 @@
     if (!sents.length) { showToast('找不到這段經文了，可能已經改版', 'warning'); return; }
     ttsPassageUpdate(id, { state: 'loading', n: sents.length, shas: sents.map(s => s.sha), first: ttsPassageAnchor(sents[0]), last: ttsPassageAnchor(sents[sents.length - 1]) });
     ttsPassageDownload(Object.assign({}, p, { n: sents.length }), sents, true);
+  }
+
+  /**
+   * 請瀏覽器把離線朗讀當成「持久儲存」：沒有網路很久、手機空間吃緊時，瀏覽器才不會自己清掉
+   * （沒持久化的網站資料，空間不足時可能被整批刪除）。只問一次結果；瀏覽器不給也照常存。
+   */
+  function ttsRequestPersistentStorage() {
+    try {
+      if (passRt.persistAsked || !navigator.storage || !navigator.storage.persist) return;
+      passRt.persistAsked = true;
+      navigator.storage.persisted().then(ok => ok || navigator.storage.persist()).catch(() => {});
+    } catch (_) {}
   }
 
   /** 停掉正在進行的整篇下載（段落下載看到清單裡沒有自己就會停）。 */

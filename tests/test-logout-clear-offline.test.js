@@ -25,6 +25,11 @@ describe('登出清除離線朗讀：結構', () => {
     assert.match(fn, /ttsCancelOfflineDownload\(\)/);
     assert.doesNotMatch(fn, /THEME|FONT_SIZE|TTS_PREFS/);
   });
+  test('存離線（整篇、段落）時請瀏覽器持久保存，長期沒網路、空間吃緊也不被自動清掉', () => {
+    assert.match(app, /navigator\.storage\.persisted\(\)\.then\(ok => ok \|\| navigator\.storage\.persist\(\)\)/);
+    assert.match(app, /ttsRequestPersistentStorage\(\);\s*const cache = await caches\.open\(TTS_OFFLINE_CACHE\);\s*let done = 0/);
+    assert.match(app, /if \(passRt\.busy\.has\(rec\.id\)\) return;\s*ttsRequestPersistentStorage\(\);/);
+  });
   test('只有明確登出才清：登入過期（onApiUnauthorized）不清', () => {
     const fn = app.slice(app.indexOf('async function onApiUnauthorized'), app.indexOf('async function onApiUnauthorized') + 2500);
     assert.doesNotMatch(fn, /ttsClearAllOffline/);
@@ -201,6 +206,24 @@ describe('登出清除離線朗讀：瀏覽器', () => {
       assert.ok(await page.evaluate(() => [...document.querySelectorAll('#toastStack *')].some(n => /離線朗讀也已清除/.test(n.textContent))));
       if (SHOT_DIR) { await page.waitForTimeout(700); await page.screenshot({ path: path.join(SHOT_DIR, 'desk-2-after-toast.png') }); }
       assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
+
+  test('登入過期（長時間沒網路、沒按登出）：離線內容都還在', { skip, timeout: 90000 }, async (t) => {
+    const h = await setup(t); if (!h) return;
+    const { page, ctx } = h;
+    try {
+      await ctx.clearCookies(); // 跟伺服器的登入狀態沒了（過期）
+      await ctx.setOffline(true);
+      await page.waitForTimeout(500);
+      await ctx.setOffline(false);
+      await page.reload();
+      await page.waitForSelector('#markdownBody p');
+      await page.waitForTimeout(1500);
+      const left = await leftovers(page);
+      assert.equal(left.me, null);
+      assert.ok(left.passages && left.whole && left.cache, JSON.stringify(left));
+      assert.equal(await page.evaluate(async () => !!(await (await caches.open('mdwebview-tts-offline-v1')).match('/api/tts/audio/a1'))), true);
     } finally { await ctx.close(); }
   });
 
