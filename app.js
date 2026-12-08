@@ -13412,6 +13412,7 @@
     document.body.classList.toggle('tts-enabled', !!(ttsRt.status.enabled && ttsVoices().length));
     renderTtsVoiceOptions();
     syncTtsSettings();
+    renderOfflinePanes(); // 「把本篇整篇存成離線」要看朗讀有沒有開放
     return ttsRt.status;
   }
 
@@ -15141,7 +15142,7 @@
     else if (!busy) ttsRt.offlineMsg = '';
     const parts = path ? ttsPassages().filter(p => p.path === path).length : 0;
     const pl = $('ttsOfflineParts');
-    if (pl) { pl.hidden = !parts; pl.textContent = parts ? `本篇另有 ${parts} 段離線段落 ›` : ''; }
+    if (pl) { pl.hidden = !parts && !rec; pl.textContent = parts ? `本篇另有 ${parts} 段離線段落 ›` : rec ? '在「離線」分頁管理 ›' : ''; }
     $('ttsOfflineInfo').textContent = ttsRt.offlineMsg || (partial ? '之前只下載了音檔，按「下載」補存經文，斷網才打得開' : rec ? `已下載 ${fmtTtsSize(rec.bytes)}・${rec.shas.length} 句，離線可聽` : '下載整篇（目前音色），沒有網路也能聽');
   }
 
@@ -15156,6 +15157,9 @@
     if (!ttsRt.offlineListener) ttsRt.offlineListener = ttsListenerId('o'); // 跟播放分開：換音色不影響下載
     ttsRt.offlineCtl = new AbortController();
     ttsRt.offlineBusy = true; renderTtsOffline('正在整理這一篇的句子…');
+    // 進度也顯示在「離線」分頁（整篇下載跟段落放在一起管理）
+    ttsRt.offlineJob = { token, path, voice: v.id, title: ttsDocTitleOf(path), done: 0, total: 0, bytes: 0 };
+    renderOfflinePanes();
     try {
       const manifest = {};
       const all = await ttsAllSentences(path, token, manifest);
@@ -15163,8 +15167,17 @@
       if (!all.length) { renderTtsOffline('這一篇沒有可朗讀的文字。'); return; }
       const est = all.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR) * TTS_BYTES_PER_MS, 0);
       const missing = all.filter(s => !s.cached).length;
-      if (!confirm(`下載「${ttsDocTitleOf(path)}」共 ${all.length} 句，約 ${fmtTtsSize(est)}。${missing ? `其中 ${missing} 句還沒生成，要先生成，可能需要一段時間。` : ''}要開始嗎？`)) return;
+      const go = await passageSheet({
+        title: '整篇存成離線朗讀',
+        rows: [['範圍', `${ttsDocTitleOf(path)}・全篇 ${all.length} 句`], ['音色', v.name], ['大小', `約 ${fmtTtsSize(est)}`]]
+          .concat(missing ? [['生成', `${missing} 句還沒生成，要先生成，可能需要一段時間`]] : []),
+        note: '存在這台裝置，沒有網路也能聽。下載進度和管理都在「離線」分頁。',
+        ok: '開始下載'
+      });
+      if (!go || token !== ttsRt.offlineToken) return;
       ttsRequestPersistentStorage();
+      ttsRt.offlineJob.total = all.length; renderOfflinePanes();
+      showToast('開始下載整篇，進度在「離線」分頁', 'info', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
       const cache = await caches.open(TTS_OFFLINE_CACHE);
       let done = 0, bytes = 0, failed = 0;
       for (let i = 0; i < all.length; i += 8) {
@@ -15194,6 +15207,7 @@
           done++;
         }
         renderTtsOffline(`已下載 ${done}／${all.length} 句（${fmtTtsSize(bytes)}）…`);
+        if (ttsRt.offlineJob && ttsRt.offlineJob.token === token) { Object.assign(ttsRt.offlineJob, { done, bytes }); renderOfflinePanes(); }
       }
       // 經文、科判、斷句表：斷網後要打開這一篇、照斷句朗讀都靠它們
       let docKeys = null;
@@ -15211,13 +15225,15 @@
       ttsRt.offlineBusy = false;
       renderTtsOffline(failed ? `下載完成，但有 ${failed} 句失敗（${fmtTtsSize(bytes)}）。可以再按一次補下載。` : '');
       // 下載要好幾分鐘，面板可能早就關了：用 toast（同時會被螢幕閱讀器念出）告知結果。
-      showToast(failed ? `離線下載未完成：${failed} 句失敗，可以再按一次補下載` : '已下載整篇，沒有網路也能收聽', failed ? 'warning' : 'success', failed ? 5000 : 3500);
+      ttsRt.offlineJob = null;
+      showToast(failed ? `離線下載未完成：${failed} 句失敗，可以再按一次補下載` : '已下載整篇，沒有網路也能收聽', failed ? 'warning' : 'success', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
       ttsPassagesChanged(); // 離線清單、段落「含在整篇」
     } catch (err) {
       if (token !== ttsRt.offlineToken) return; // 使用者按了取消：中斷的請求不算失敗
       renderTtsOffline(`下載失敗：${err.message}`);
     } finally {
       if (token === ttsRt.offlineToken && ttsRt.offlineBusy) { ttsRt.offlineBusy = false; renderTtsOffline(ttsRt.offlineMsg); }
+      if (ttsRt.offlineJob && ttsRt.offlineJob.token === token) { ttsRt.offlineJob = null; renderOfflinePanes(); }
     }
   }
 
@@ -15333,7 +15349,7 @@
             <blockquote class="tts-psheet-quote"></blockquote>
             <dl class="tts-psheet-kv"></dl>
             <p class="tts-psheet-note" role="note"></p>
-            <div class="tts-psheet-btns"><button type="button" class="tts-psheet-btn" data-ps="no">取消</button><button type="button" class="tts-psheet-btn primary" data-ps="ok"></button></div>
+            <div class="tts-psheet-btns"><button type="button" class="tts-psheet-btn" data-ps="no">取消</button><button type="button" class="tts-psheet-btn" data-ps="alt" hidden></button><button type="button" class="tts-psheet-btn primary" data-ps="ok"></button></div>
           </div>`;
         document.body.appendChild(el);
       }
@@ -15344,6 +15360,7 @@
       const note = el.querySelector('.tts-psheet-note'); note.textContent = o.note || ''; note.hidden = !o.note;
       const ok = el.querySelector('[data-ps="ok"]'); ok.textContent = o.ok || '存下來'; ok.hidden = o.ok === null;
       el.querySelector('[data-ps="no"]').textContent = o.cancel || '取消';
+      const alt = el.querySelector('[data-ps="alt"]'); alt.textContent = o.alt || ''; alt.hidden = !o.alt; // 第三個選擇（例如「改存整篇」）
       el.hidden = false;
       requestAnimationFrame(() => el.classList.add('open'));
       const done = (v, how) => {
@@ -15355,7 +15372,7 @@
       };
       const onClick = (e) => {
         if (e.target.classList.contains('tts-psheet-scrim')) return done(false, 'scrim');
-        const b = e.target.closest('[data-ps]'); if (b) done(b.dataset.ps === 'ok');
+        const b = e.target.closest('[data-ps]'); if (b) done(b.dataset.ps === 'ok', b.dataset.ps === 'alt' ? 'alt' : '');
       };
       const onKey = (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false, 'scrim'); }
@@ -15437,8 +15454,10 @@
         quote: text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text,
         rows: [['範圍', `${where}・${play.length} 句${d.flags && d.flags.extended ? '（已補成完整句子）' : ''}`], ['音色', v.name], ['大小', `約 ${fmtTtsSize(ms * TTS_BYTES_PER_MS)}・約 ${fmtTtsSecs(ms)}`]]
           .concat(missing ? [['生成', `${missing} 句還沒生成，要先生成（約 ${fmtTtsSecs(missing * 9000)}）`]] : []),
-        note: '存在這台裝置，沒有網路也能聽。換音色請先在朗讀面板換。'
+        note: '存在這台裝置，沒有網路也能聽。換音色請先在朗讀面板換。',
+        alt: whole ? '' : '改存整篇'
       });
+      if (!ok && passRt.sheetChoice === 'alt') { const sl = window.getSelection(); if (sl) sl.removeAllRanges(); ttsDownloadOffline(path); return; }
       if (!ok) return;
     }
     const sel = window.getSelection(); if (sel) sel.removeAllRanges();
@@ -15600,6 +15619,7 @@
   /** 停掉正在進行的整篇下載（段落下載看到清單裡沒有自己就會停）。 */
   function ttsCancelOfflineDownload() {
     ttsRt.offlineToken = (ttsRt.offlineToken || 0) + 1; ttsRt.offlineBusy = false;
+    if (ttsRt.offlineJob) { ttsRt.offlineJob = null; renderOfflinePanes(); }
     if (ttsRt.offlineCtl) { try { ttsRt.offlineCtl.abort(); } catch (_) {} ttsRt.offlineCtl = null; }
     if (ttsRt.offlineListener) ttsCancelServer(ttsRt.offlineListener, ttsRt.offlineToken); // 還沒生成的句子不再排在 audio.cpp 前面
   }
@@ -15836,6 +15856,8 @@
   }
 
   function renderPassageMarks() {
+    // 換了一篇：離線分頁的「本篇」標記與「把本篇整篇存成離線」跟著換
+    if (passRt.paneFile !== state.currentFile) { passRt.paneFile = state.currentFile; renderOfflinePanes(); }
     const body = $('markdownBody');
     const layer = $('ttsPassageMarks');
     const path = state.currentFile;
@@ -15936,6 +15958,24 @@
 
   const OFFL_DL = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>';
 
+  /**
+   * 離線分頁最上面：整篇下載的進度（可取消），或「把本篇整篇存成離線」按鈕。
+   * 整篇和段落都在這裡管理，不必再到朗讀面板找。
+   */
+  function offlinePaneTop() {
+    const job = ttsRt.offlineJob;
+    if (job) {
+      const prog = job.total ? `已下載 ${job.done}／${job.total} 句${job.bytes ? `・${fmtTtsSize(job.bytes)}` : ''}` : '正在整理句子…';
+      const pct = job.total ? Math.round(job.done / job.total * 100) : 0;
+      return `<div class="offl-job" role="status"><div class="offl-job-top"><span class="offl-q"><span class="offl-badge">整篇</span>${escHtml(job.title)}</span><button type="button" class="offl-btn" data-offl="cancel-whole">取消</button></div>`
+        + `<div class="offl-meter" aria-hidden="true"><b class="w" style="width:${pct}%"></b></div><small>${escHtml(prog)}</small></div>`;
+    }
+    const path = state.currentFile;
+    if (!path || /^dict:/.test(path) || !window.caches || !ttsEnabled()) return '';
+    const v = ttsVoice(); if (!v || ttsWholeRec(path, v.id)) return '';
+    return `<div class="offl-add"><button type="button" class="offl-btn primary" data-offl="add-whole">${OFFL_DL}把本篇整篇存成離線</button><small>${escHtml(ttsDocTitleOf(path))}・${escHtml(v.name)}</small></div>`;
+  }
+
   function renderOfflinePane(host) {
     const groups = offlineEntries();
     const open = host.dataset.open || '';
@@ -15944,13 +15984,16 @@
       for (const w of g.whole) { wholeBytes += w.r.bytes || 0; nWhole++; }
       for (const p of g.parts) { partBytes += ttsPassageOwnBytes(p); nPart++; }
     }
+    const top = offlinePaneTop();
     if (!groups.length) {
-      host.innerHTML = `<div class="offl-empty"><p>還沒有離線朗讀。</p><p>選一段經文，在選字彈窗的「更多」按「存成離線朗讀」；或在朗讀面板「離線收聽」下載整篇。存好的內容沒有網路也能聽。</p></div>`;
+      const hint = ttsRt.offlineJob ? '下載完成後會列在這裡，沒有網路也能聽。'
+        : `${top ? '按上面的按鈕把這部經整篇存下來；或選' : '打開一部經，在這裡把整篇存成離線；或選'}一段經文，在選字彈窗的「更多」按「存成離線朗讀」。存好的內容沒有網路也能聽。`;
+      host.innerHTML = `${top}<div class="offl-empty"><p>${ttsRt.offlineJob ? '正在下載整篇。' : '還沒有離線朗讀。'}</p><p>${hint}</p></div>`;
       return;
     }
     const total = wholeBytes + partBytes;
     const pct = (n) => total ? Math.max(n ? 2 : 0, Math.round(n / total * 100)) : 0;
-    let html = `<div class="offl-store"><div class="offl-store-top"><span>已用 <b>${fmtTtsSize(total || 1)}</b></span><small id="offlQuota-${host.id}"></small></div>`
+    let html = top + `<div class="offl-store"><div class="offl-store-top"><span>已用 <b>${fmtTtsSize(total || 1)}</b></span><small id="offlQuota-${host.id}"></small></div>`
       + `<div class="offl-meter" aria-hidden="true"><b class="w" style="width:${pct(wholeBytes)}%"></b><b class="p" style="width:${pct(partBytes)}%"></b></div>`
       + `<div class="offl-legend">${nWhole ? `<span><i class="w"></i>整篇 ${nWhole} 部・${fmtTtsSize(wholeBytes || 1)}</span>` : ''}${nPart ? `<span><i class="p"></i>段落 ${nPart} 段・${partBytes ? fmtTtsSize(partBytes) : '含在整篇'}</span>` : ''}</div></div>`;
     for (const g of groups) {
@@ -16041,6 +16084,8 @@
       return;
     }
     if (act === 'queue') { leave(); return ttsPassageQueueAll(); }
+    if (act === 'add-whole') { if (state.currentFile) ttsDownloadOffline(state.currentFile); return; }
+    if (act === 'cancel-whole') { ttsCancelOfflineDownload(); renderTtsOffline('已取消下載。'); renderOfflinePanes(); return; }
     if (act === 'clear') {
       const n = offlineCount();
       if (!confirm(`確定要移除這台裝置上全部 ${n} 項離線朗讀？之後要聽需要網路。`)) return;

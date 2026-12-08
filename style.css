@@ -16727,6 +16727,13 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
 }
 .offl-acts button { display: inline-flex; align-items: center; gap: 5px; }
 .offl-acts button.danger { color: var(--error, #b3261e); }
+/* 離線分頁最上面：把本篇整篇存成離線／整篇下載進度 */
+.offl-add { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border-bottom: 1px solid var(--border-color); }
+.offl-add small { font-size: 12px; color: var(--text-muted); }
+.offl-job { padding: 12px 14px 10px; border-bottom: 1px solid var(--border-color); }
+.offl-job-top { display: flex; align-items: center; gap: 8px; }
+.offl-job-top .offl-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offl-job small { font-size: 12px; color: var(--text-muted); }
 .offl-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px; border-top: 1px solid var(--border-color); }
 .offl-btn.primary { display: inline-flex; align-items: center; gap: 6px; background: var(--tts-accent); border-color: var(--tts-accent); color: var(--tts-on-accent); font-weight: 600; }
 .offl-foot .offl-btn:last-child { margin-left: auto; color: var(--text-muted); }

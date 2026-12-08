@@ -27,7 +27,7 @@ describe('登出清除離線朗讀：結構', () => {
   });
   test('存離線（整篇、段落）時請瀏覽器持久保存，長期沒網路、空間吃緊也不被自動清掉', () => {
     assert.match(app, /navigator\.storage\.persisted\(\)\.then\(ok => ok \|\| navigator\.storage\.persist\(\)\)/);
-    assert.match(app, /ttsRequestPersistentStorage\(\);\s*const cache = await caches\.open\(TTS_OFFLINE_CACHE\);\s*let done = 0/);
+    assert.match(app, /ttsRequestPersistentStorage\(\);\s*ttsRt\.offlineJob\.total = all\.length;[\s\S]{0,400}const cache = await caches\.open\(TTS_OFFLINE_CACHE\);\s*let done = 0/);
     assert.match(app, /if \(passRt\.busy\.has\(rec\.id\)\) return;\s*ttsRequestPersistentStorage\(\);/);
   });
   test('只有明確登出才清：登入過期（onApiUnauthorized）不清', () => {
