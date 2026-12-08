@@ -455,7 +455,7 @@ describe('F11 — 單次 URL 解碼', () => {
 // ── F12：層級與 query 截斷標記 ──────────────────────────────────────────────
 describe('F12 — 層級降級與截斷標記', () => {
   test('建置中止與冷快取讀取失敗已降為 WARN', () => {
-    const src = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
+    const src = require('./helpers/server-src').readServerSrc();
     assert.doesNotMatch(src, /Logger\.info\('Index', `\[Build #\$\{buildId\}\] Aborted/);
     assert.match(src, /Logger\.warn\('Index', `\[Build #\$\{buildId\}\] Aborted during initial directory scan/);
     assert.match(src, /Logger\.warn\('Index', 'Failed to read binary search index cache'/);

@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const app = require('./helpers/frontend-src').readFrontendSrc();
 const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
 
 test('兩顆按鈕都是 type=button，圖示是 SVG，不再用 emoji', () => {

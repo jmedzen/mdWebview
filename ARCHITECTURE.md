@@ -86,6 +86,8 @@
 | `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
 | `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js`、`admin-announce.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
+| `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
+| `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
 | `kepan-sidebar.js` | 瀏覽器 | 科判側欄（`window.MdwKepan`，見 §20） |
 | `kepan-mindmap.js` | 瀏覽器＋Node 測試 | 整頁心智圖：科判樹或大綱標題（`window.MdwMindmap`；上半部純函式供 Node 測試 require，見 §20.1） |
 | `tts-segment.js` | 瀏覽器＋Node 共用 | 朗讀的標準斷句、章節後備、選取吸附（純函式，`MdwTtsSegment`；見 §24） |
@@ -878,6 +880,10 @@ flowchart TD
 | `lib/folder-card.js` | 分享資料夾的圖：`/api/folder-card.jpg?dir=&size=og\|portrait`（1200×630 連結預覽、1080×1350 目錄卡片含 QR），用早安圖同一套 @napi-rs/canvas 與字型 | `SIZES`, `normalizeSize`, `render`, `draw`, `available` |
 | `lib/share-card-draw.js` | 早安圖真正畫圖的那一段（v4.24.0）：背景圖解碼快取、`bg` 變體縮圖（第一次用到就縮成剛好蓋滿 1620×2025 存到 `bgDir`，重開機後沿用）、畫圖＋JPEG 編碼。給 Worker 與主執行緒備援共用 | `createDrawer`, `bgVariantSize`, `bgVariantName`, `writeAtomic`, `lruGet`, `lruSet` |
 | `lib/share-card-render-worker.js` | 早安圖的畫圖工作執行緒（v4.24.0）：`ShareCard.draw` 是同步的，8 張壓在主執行緒會讓全站卡 0.4–1.6 秒，搬到這裡後主執行緒只收發訊息；v4.30.0 起 Worker 是按需開的執行緒池（`SHARE_CARD_WORKERS`，預設可用核心數 − 1、上限 4，Docker 有 CPU 限制時跟著縮），8 張預覽可多條並行；每條各留一份背景圖解碼快取（約 100MB） | （Worker 入口，無具名導出） |
+| `lib/section-index.js` | 章節索引引擎（從 `server.js` §11 拆出，2026-12）：`getSectionIndex`、二進位磁碟快取、去抖寫入、`sectionIndexMetrics`。`server.js` 啟動時 `create(deps)` 一次，同名函式轉接 | `create` → `getSectionIndex`、`sectionIndexCache`、`dictSectionIndexCache`、`sectionIndexMetrics`、`sectionIndexBinLoaded`（getter）等 |
+| `lib/dict-index.js` | 辭典索引與 API（從 `server.js` §13 拆出，2026-12）：`buildDictIndexAsync`、二進位快取、`handleDictHeadwords`、`handleDictSearch`；`dictIndex` 以 getter 給 `server.js` 讀 | `create` → `dictIndex`（getter）、`buildDictIndexAsync`、`handleDictHeadwords`、`handleDictSearch` 等 |
+| `lib/share-card-api.js` | 每日經文與早安圖 API（從 `server.js` §18 拆出，2026-12）：每日經文（`collectDailyVerses`、`handleDailyVerseApi`）、早安圖（`handleShareCardImage`、`handlePicCard`、事件統計）、經文短連結與經句分享（`handleShortFileRedirect`、`handleCreateShareQuote`…），共 19 個函式 | `create` → 各 `handle*`、`collectDailyVerses`、`withVerseId`、`sendIndexWithShareOg` |
+| `lib/folder-api.js` | 資料夾總覽 API（從 `server.js` 拆出，2026-12）：`/D` 資料夾短連結、資料夾分享連結、`/api/folder-card.jpg`、右側預覽摘要 | `create` → `handleShortDirRedirect`、`handleDirShareLink`、`handleFolderCard`、`handleFileBrief` |
 | `lib/share-card-server.js` | 早安圖伺服器端：`pic-card/` 背景圖庫遞迴掃描（每分鐘最多重掃一次）、依「經句＋日期」雜湊挑圖、`@napi-rs/canvas` 延遲載入（失敗＝不能畫，回 503）、字型註冊、成品磁碟快取與 Worker 管理 | `picDir`, `fontDirs`, `listPics`, `describePics`, `readImageSize`, `pickPic`, `resolvePic`, `isRealPicPath`, `available`, `status`, `render`, `cacheDir`, `cacheStatus`, `shutdown`, `decodeCount` |
 | `lib/share-stats.js` | 早安圖事件定義與統計彙整：事件寫成 `tag = 'ShareCard'` 的結構化日誌、聚合成趨勢列；不記帳號與問候語 | `TREND_FIELDS`, `SHARE_TAG`, `SHARE_EVENTS`, `CLIENT_EVENTS`, `SEND_EVENTS`, `ERROR_STAGES`, `sanitizeShareFields`, `shareFieldsOf`, `isShareServerEntry`, `shareKeysOf`, `summarizeShareMap`, `emptyShareSummary`, `withVerseTexts`, `emptyTrendRow`, `addEventToTrendRow`, `addShareMapToTrendRow`, `emptyHourBins` |
 | `lib/tts.js` | 朗讀（§24）：audio.cpp 代理與健康檢查、優先佇列與 single-flight、回應驗證、ffmpeg 後製、文件斷句的記憶體快取、限額、`/api/tts/*` 與 `/api/admin/tts/*` 路由 | `init`, `start`, `stop`, `isTtsRoute`, `handle`, `getSettings` |
@@ -912,6 +918,8 @@ flowchart TD
 | `§19.5` | 5,240 | 396 | 後台維護：重建索引／辭典、改密碼、路徑診斷、重建 sitemap、清快取 |
 | `§20` | 5,636 | 905 | HTTP Server 建立與主路由分派（46 條 `pathname` 比對） |
 
+> **2026-12 拆檔**：§11 章節索引搬到 `lib/section-index.js`、§13 辭典索引搬到 `lib/dict-index.js`、§18 的每日經文／早安圖／經句分享 API 搬到 `lib/share-card-api.js`、資料夾總覽 API 搬到 `lib/folder-api.js`；`server.js` 剩約 5,100 行，原位置只留 `create(...)` 與同名轉接函式。上表行號是拆檔前的值。
+>
 > **編號非遞增**：實際排列為 §6 → §7 → §8 → §9 → §10 → §14 → §12 → §11 → §13 → §15 → §18 → §19 → §19.5 → §20。
 > 原因為 §11／§12／§13 是後來插入的大型引擎（章節索引、全文索引、辭典索引），為避免搬動既有程式碼而就地插入。`§12` 的標記位置只放狀態常數，函式本體在 `§12 (續)`。
 

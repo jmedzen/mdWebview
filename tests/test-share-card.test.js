@@ -17,7 +17,7 @@ const home = require('../lib/home');
 const sc = require('../lib/share-card-server');
 const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
+const serverJs = require('./helpers/server-src').readServerSrc();
 const dockerfile = fs.readFileSync(path.join(ROOT_DIR, 'Dockerfile'), 'utf8');
 const swJs = fs.readFileSync(path.join(ROOT_DIR, 'sw.js'), 'utf8');
 

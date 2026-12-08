@@ -64,7 +64,14 @@ describe('app.js 留下的轉接', () => {
     'folder-view.js': ['folderIndexName', 'folderDisplayName', 'openFolderView', 'closeFolderView', 'setupFolderView'],
     'reader-footer.js': ['markManualDocNav', 'refreshReaderFooter', 'renderReaderFooter', 'updateReaderFooterFav', 'setupReaderFooter'],
     'listen-view.js': ['listenLoad', 'listenPlay', 'renderListenView', 'openListenView', 'closeListenView', 'setupListen'],
-    'prefs-backup.js': ['exportUserPreferences', 'exportLibraryMarkdown', 'importUserPreferences']
+    'prefs-backup.js': ['exportUserPreferences', 'exportLibraryMarkdown', 'importUserPreferences'],
+    'suggest-list.js': ['fetchSuggestList', 'resolveSuggestPath'],
+    'library-lists.js': ['addRecentFile', 'updateRecentProgress', 'renderRecentFilesList', 'toggleBookmark', 'updateBookmarkButtonUI', 'renderBookmarksList'],
+    'panel-resize.js': ['setupResizeHandle', 'setupDictResizeHandle', 'setupNotesResizeHandle', 'syncFooterToggleInputs'],
+    'keyboard-avoid.js': ['setupKeyboardAvoidance'],
+    'ui-icons.js': ['setupEmojiIconSwap'],
+    'shortcuts-help.js': ['setupShortcutsHelp'],
+    'mobile-tab-bar.js': ['setupMobileTabBar']
   };
   for (const [f, names] of Object.entries(wrappers)) {
     test(f, () => {

@@ -29,7 +29,7 @@ test('INDEX_DIR 預設在 MDW_USER_DATA/index，可用 INDEX_DIR 覆寫', () => 
 });
 
 test('server.js 的索引快取路徑都在 INDEX_DIR，不在 LOG_DIR', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const src = require('./helpers/server-src').readServerSrc();
   for (const name of INDEX_CACHE_FILES) {
     assert.ok(src.includes(`path.join(INDEX_DIR, '${name}')`), `${name} 應寫在 INDEX_DIR`);
     assert.ok(!src.includes(`path.join(LOG_DIR, '${name}')`), `${name} 不應再寫在 LOG_DIR`);

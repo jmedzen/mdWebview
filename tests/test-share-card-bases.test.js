@@ -15,7 +15,7 @@ const ShareCard = require('../share-card.js');
 const sc = require('../lib/share-card-server');
 const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
+const serverJs = require('./helpers/server-src').readServerSrc();
 
 function lum(hex) {
   const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)

@@ -94,7 +94,7 @@ describe('全文搜尋與 Bigram 倒排索引演算法測試', () => {
 
   test('搜尋查詢不再改寫為繁體：三個搜尋 API 皆以 isVariantSearch 決定字組比對', () => {
     // 行為測試見 tests/test-search-variants.test.js（isVariantSearch 與端對端查詢）
-    const src = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+    const src = require('./helpers/server-src').readServerSrc();
     assert.doesNotMatch(src, /toTraditional|require\('\.\/s2t'\)/);
     for (const fn of ['handleSearch', 'handleSearchFile', 'handleDictSearch']) {
       const i = src.indexOf(`async function ${fn}(`);

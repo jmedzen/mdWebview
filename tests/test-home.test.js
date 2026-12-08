@@ -13,7 +13,7 @@ const home = require('../lib/home');
 const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 const styleCss = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
-const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
+const serverJs = require('./helpers/server-src').readServerSrc();
 
 // 從 app.js 取出首頁的日期／經句小工具，獨立執行
 function loadHomeHelpers() {

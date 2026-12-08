@@ -6,7 +6,7 @@
    §0  Globals & State           LRU cache, Web Worker, state{}
    §1  Init & Boot Hooks         loadSettings, initUI, URL params
    §2  Site Name & Footer        updateSiteNameUI, updateWelcomeFooter
-   §3  Suggest List              fetchSuggestList, renderSuggestList
+   §3  Suggest List              → suggest-list.js
    §4  Home                      → home-page.js（首頁）、home-share.js（每日經句分享、早安圖）
    §5  File Tree                 buildTree, renderTree, sortTree
    §6  Markdown Viewer           openFile, virtualized rendering, footnotes
@@ -21,18 +21,18 @@
    §13 Font Size                 changeFontSize, persistFontSize
    §14 Text/Layout Preferences   textAlign, lineHeight, maxWidth, readProgress
    §14b Library Sync             → library-sync-client.js（書籤與歷程跨裝置同步）
-   §15 Recent Files              recentFiles (localStorage, max 20)
+   §15 Recent Files              → library-lists.js（最近閱讀列表）
    §16 Toast Notifications       → toast.js
    §16.5 PWA Install Prompt      → pwa-install.js
-   §17 Bookmarks                 bookmarks (localStorage)
+   §17 Bookmarks                 → library-lists.js（加入書籤、書籤列表；劃重點 §17b 仍在這裡）
    §17d Listen Catalog           → listen-view.js（聽經目錄）
    §17e Folder Overview          → folder-view.js（資料夾總覽）
    §17f Reader Footer            → reader-footer.js（卷終頁尾）
    §18 Read Progress             autoSaveProgress, restoreProgress
    §18.5 Preferences Backup      → prefs-backup.js
-   §19 Sidebar Resize            drag-to-resize sidebar width
+   §19 Sidebar Resize            → panel-resize.js
    §20 Event Listeners           setupEventListeners — keyboard, click, popstate wiring
-   §20a Keyboard Avoidance       iOS 螢幕鍵盤：html.kb-open + 焦點欄位捲到鍵盤上方
+   §20a Keyboard Avoidance       → keyboard-avoid.js（iOS 螢幕鍵盤避讓）
    §21 Admin Panel               settings UI, analytics, logs
        §21.1 面板開關與髒值追蹤      closeAdminModal, setAdminDirty
        §21.2 帳號與設定維護          password, backup/restore, diagnostics
@@ -42,7 +42,7 @@
        §21.6 設定表單與 SEO          setupAdminTabEvents, loadSeoSettings
        §21.7 使用者帳號              initAccounts, 登入／註冊、我的帳號、後台使用者與帳號系統
        §21.8 朗讀（TTS）後台         → admin-tts.js
-   §22 Utilities                 escHtml, formatDate, helpers
+   §22 Utilities                 escHtml, formatDate, helpers（介面圖示、快捷鍵一覽、手機分頁列 → ui-icons.js、shortcuts-help.js、mobile-tab-bar.js）
    §23 Boot Entry                DOMContentLoaded → init()
 
    ── 拆出去的獨立檔案（index.html 在 app.js 之前載入）──────────────
@@ -72,6 +72,13 @@
    reader-footer.js    卷終頁尾（原 §17f）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
+   suggest-list.js     首頁推薦清單（原 §3）
+   library-lists.js    最近閱讀與書籤列表（原 §15、§17）
+   panel-resize.js     側欄拖拉寬度（原 §19）
+   keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
+   ui-icons.js         介面線條圖示（原 §22 一段）
+   shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
+   mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    kepan-sidebar.js、kepan-mindmap.js、highlights.js、share-card.js、library-sync.js
    拆檔規則：ARCHITECTURE.md「前端拆檔」
    ================================================================ */
@@ -2135,124 +2142,16 @@
   }
 
   // ═══════════════════════════════════════════════════════════
-  // §3 SUGGEST LIST (Homepage Recommend & Hot)
+  // §3 SUGGEST LIST (Homepage Recommend & Hot) → 已搬到 suggest-list.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-
-  /**
-   * 從 /api/suggest-list 取得首頁資料（推薦、每日一詞、每日經文、公告），更新首頁與設定頁的推薦清單。
-   * 失敗時保留上一次的內容，首頁只是少了這幾塊，不影響閱讀。
-   */
-  async function fetchSuggestList() {
-    try {
-      const res = await fetch('/api/suggest-list');
-      if (!res.ok) return;
-      const data = await res.json();
-      const items = data.items || [];
-      state._homeData = data;
-      if (data.suggestListUpdatedAt) {
-        appConfig.suggestListUpdatedAt = data.suggestListUpdatedAt;
-      }
-      if (data.announcement) {
-        appConfig.announcement = data.announcement;
-        appConfig.enableAnnouncement = !!data.announcement.enabled;
-        appConfig.announcementMessage = data.announcement.message || '';
-        appConfig.announcementUpdatedAt = data.announcement.updatedAt || 0;
-      }
-      renderSuggestList(items, data.enabled !== false);
-      renderHome();
-    } catch (_) {}
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _suggestListMod = null;
+  function suggestListMod() {
+    if (!_suggestListMod) _suggestListMod = window.MdwSuggestList.create({ $, appConfig, escHtml, openFile, renderHome, state, wikilinkIndex });
+    return _suggestListMod;
   }
-
-  function resolveSuggestPath(rawPath) {
-    if (!rawPath) return '';
-    if (rawPath.startsWith('dict:')) return rawPath;
-    // Normalize slashes and trim spaces around path segments
-    const cleanPath = rawPath
-      .replace(/\\/g, '/')
-      .split('/')
-      .map(s => s.trim())
-      .filter(Boolean)
-      .join('/');
-
-    if (!cleanPath) return '';
-
-    const cleanNoExt = cleanPath.replace(/\.md$/i, '').trim();
-    const baseName = cleanNoExt.split('/').pop().trim();
-
-    // Try lookup in wikilinkIndex
-    const resolved =
-      wikilinkIndex.get(cleanPath) ||
-      wikilinkIndex.get(cleanPath.toLowerCase()) ||
-      wikilinkIndex.get(cleanNoExt) ||
-      wikilinkIndex.get(cleanNoExt.toLowerCase()) ||
-      wikilinkIndex.get(baseName) ||
-      wikilinkIndex.get(baseName.toLowerCase());
-
-    if (resolved) return resolved;
-
-    // Fallback: append .md if missing
-    return cleanPath.endsWith('.md') ? cleanPath : cleanPath + '.md';
-  }
-
-  function renderSuggestList(items, showOnHomepage = true) {
-    state._cachedSuggestItems = items || [];
-    state._suggestOnHome = showOnHomepage;
-    // 首頁的「今日推薦」與「每日一詞」由 renderHome 分開畫；這裡只負責設定頁的完整清單
-    renderSuggestListToElement($('menuSuggestList'), items, true);
-  }
-
-  function renderSuggestListToElement(list, items, closeOverlayOnClick = false) {
-    if (!list) return;
-    if (!items || items.length === 0) {
-      list.innerHTML = '<div class="list-empty-hint">尚無推薦或熱門經論</div>';
-      return;
-    }
-    const frag = document.createDocumentFragment();
-    for (const item of items) {
-      const li = document.createElement('li');
-      li.className = 'suggest-item';
-      const targetPath = resolveSuggestPath(item.path);
-      li.title = targetPath || item.path || '';
-
-      const isDict = item.type === 'dict';
-      const isHot = item.type === 'hot';
-
-      const icon = document.createElement('span');
-      icon.className = 'suggest-item-icon';
-      icon.textContent = isDict ? '📖' : (isHot ? '✨' : '🪷');
-
-      const name = document.createElement('span');
-      name.className = 'suggest-item-name';
-      if (isDict) {
-        name.innerHTML = `<span class="suggest-dict-word">${escHtml(item.fileName)}</span>` +
-          (item.dictName ? ` <span class="suggest-dict-source">(${escHtml(item.dictName)})</span>` : '');
-      } else {
-        name.textContent = item.fileName || item.path;
-      }
-
-      const badge = document.createElement('span');
-      badge.className = 'suggest-item-badge ' + (isDict ? 'suggest-badge-dict' : (isHot ? 'suggest-badge-hot' : 'suggest-badge-admin'));
-      badge.textContent = isDict ? '單詞' : (isHot ? '熱門' : '推薦');
-
-      li.appendChild(icon);
-      li.appendChild(name);
-      li.appendChild(badge);
-
-      li.addEventListener('click', () => {
-        const pathToOpen = resolveSuggestPath(item.path);
-        if (pathToOpen) {
-          openFile(pathToOpen, item.line || null);
-          if (closeOverlayOnClick) {
-            const overlay = $('userSettingsOverlay');
-            if (overlay) overlay.style.display = 'none';
-          }
-        }
-      });
-      frag.appendChild(li);
-    }
-    list.innerHTML = '';
-    list.appendChild(frag);
-  }
+  function fetchSuggestList(...args) { return suggestListMod().fetchSuggestList(...args); }
+  function resolveSuggestPath(...args) { return suggestListMod().resolveSuggestPath(...args); }
 
   // ═══════════════════════════════════════════════════════════
   // §4 HOME（首頁） → 已搬到 home-page.js（2026-12）
@@ -8080,125 +7979,21 @@
 
   const librarySnap = { b: new Map(), h: new Map(), l: new Map() };
   // ═══════════════════════════════════════════════════════════
-  // §15 RECENT FILES (Top 20)
+  // §15 RECENT FILES／§17 BOOKMARKS → 已搬到 library-lists.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-  function addRecentFile(filePath, title) {
-    if (!filePath) return;
-    const cleanPath = filePath.startsWith('dict:') ? filePath.slice(5) : filePath;
-    const fileName = title || cleanPath.split('/').pop().replace(/\.md$/, '');
-    let list = state.recentFiles || [];
-    const prev = list.find(item => item.filePath === filePath);
-    list = list.filter(item => item.filePath !== filePath);
-    const entry = {
-      filePath,
-      fileName,
-      time: new Date().toLocaleString(activeLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      ts: Date.now()
-    };
-    // 沿用上次讀到的位置，直到這次捲動後由 saveReadProgress 更新
-    if (prev && typeof prev.pct === 'number') { entry.pct = prev.pct; entry.line = prev.line || null; }
-    list.unshift(entry);
-    if (list.length > 20) {
-      // 超過 20 筆被擠掉的舊紀錄不算「刪除」，不要同步成墓碑
-      for (const dropped of list.slice(20)) librarySnap.h.delete(dropped.filePath);
-      list = list.slice(0, 20);
-    }
-    state.recentFiles = list;
-    persistLibrary('h');
-    renderRecentFilesList();
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _libraryListsMod = null;
+  function libraryListsMod() {
+    if (!_libraryListsMod) _libraryListsMod = window.MdwLibraryLists.create({ $, HL, activeLocale, buildHighlightTextIndex, confirmRemoveBookmarkHighlights, isLibraryOpen, isVirtualMode, librarySnap, libraryUi, log, persistLibrary, removeHighlightsOfFiles, renderHomeContinue, renderLibrary, showToast, state, updateLibraryCount, updateReaderFooterFav });
+    return _libraryListsMod;
   }
-
-  /** 目前開著的這一篇、第 line 行的閱讀位置定位資料；大檔（分段載入）或取不到時回傳 null。 */
-  function readingAnchorForLine(filePath, line) {
-    if (!HL || !line || filePath !== state.currentFile || isVirtualMode()) return null;
-    const body = $('markdownBody');
-    if (!body) return null;
-    const idx = buildHighlightTextIndex(body);
-    // 簡體顯示時文字節點可能被切開，不記
-    if (idx.conv || !idx.text) return null;
-    return HL.makeReadingAnchor(idx.text, idx.lineStarts, line);
-  }
-
-  /**
-   * 開啟檔案前要跳到 line 時：若這個行號正是某本書籤記的位置、且帶有定位文字，
-   * 就用文字在目前的經文裡重新找，經文改過行數或標點時仍回到原處。找不到沿用原行號。
-   */
-  function resolveBookmarkLine(filePath, line) {
-    try {
-      if (!HL || !line) return line;
-      const bm = (state.bookmarks || []).find(b => b.filePath === filePath);
-      if (!bm || !bm.a || bm.line !== line || isVirtualMode()) return line;
-      const body = $('markdownBody');
-      if (!body) return line;
-      const idx = buildHighlightTextIndex(body);
-      if (idx.conv || !idx.text) return line;
-      const found = HL.resolveReadingLine(idx.text, idx.lineStarts, bm, bm.a);
-      if (found && found !== line) log.info(`書籤位置已依文字重新定位：第 ${line} 行 → 第 ${found} 行`);
-      return found || line;
-    } catch (_) { return line; }
-  }
-
-  /**
-   * 目前讀到哪一科／哪一節（2026-12-02 審計 #15）：書籤與歷程上寫「讀到 丙二 跡門正說」，比百分比好認。
-   * 有科判用科判，沒有就用畫面頂端之前最近的標題；都沒有回傳空字串。只記在本機（不隨帳號同步）。
-   */
-  function readingSectionLabel() {
-    try {
-      const K = window.MdwKepan && window.MdwKepan._state;
-      if (K && K.N && K.hereId && K.N[K.hereId] && document.body.classList.contains('has-kepan')) {
-        const n = K.N[K.hereId];
-        return `${n.m} ${String(n.t || '').replace(/[（(〔【［\[]分[^）)〕】］\]]*[）)〕】］\]]\s*$/, '')}`.slice(0, 40);
-      }
-      const content = $('content'), body = $('markdownBody');
-      if (!content || !body) return '';
-      const top = content.getBoundingClientRect().top + 8;
-      let best = '';
-      for (const h of body.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-        if (h.getBoundingClientRect().top > top) break;
-        best = h.textContent.trim();
-      }
-      return best.slice(0, 40);
-    } catch (_) { return ''; }
-  }
-
-  /** 把目前讀到的位置（百分比、行號）記在最近閱讀那一筆上，給「書籤與歷程」顯示與跳回。 */
-  function updateRecentProgress(filePath, pct, line) {
-    const where = readingSectionLabel();
-    const bm = (state.bookmarks || []).find(i => i.filePath === filePath);
-    if (bm && where && bm.where !== where) {
-      bm.where = where;
-      if (bm.pct === pct && bm.line === (line || null)) { persistLibrary('b', { progressOnly: true }); if (isLibraryOpen() && libraryUi.tab === 'bookmarks') renderLibrary(); }
-    }
-    if (bm && !(bm.pct === pct && bm.line === (line || null))) {
-      bm.pct = pct;
-      bm.line = line || null;
-      // 記下這一行開頭的字，經文日後修改（含改標點）時用來找回位置
-      const a = readingAnchorForLine(filePath, line);
-      if (a) bm.a = a; else delete bm.a;
-      bm.ts = Date.now();
-      persistLibrary('b', { progressOnly: true });
-      if (isLibraryOpen() && libraryUi.tab === 'bookmarks') renderLibrary();
-    }
-    const item = (state.recentFiles || []).find(i => i.filePath === filePath);
-    if (!item) return;
-    if (where && item.where !== where) {
-      item.where = where;
-      if (item.pct === pct && item.line === line) { persistLibrary('h', { progressOnly: true }); if (isLibraryOpen() && libraryUi.tab === 'recent') renderLibrary(); }
-    }
-    if (item.pct === pct && item.line === line) return;
-    item.pct = pct;
-    item.line = line || null;
-    item.ts = Date.now();
-    persistLibrary('h', { progressOnly: true });
-    if (isLibraryOpen() && libraryUi.tab === 'recent') renderLibrary();
-  }
-
-  /** 歷程有變動時，若「書籤與歷程」抽屜開著就重畫。 */
-  function renderRecentFilesList() {
-    if (isLibraryOpen()) renderLibrary();
-    // 首頁開著時（例如登入後同步回來），「繼續閱讀」跟著更新
-    if (!state.currentFile) renderHomeContinue();
-  }
+  function addRecentFile(...args) { return libraryListsMod().addRecentFile(...args); }
+  function resolveBookmarkLine(...args) { return libraryListsMod().resolveBookmarkLine(...args); }
+  function updateRecentProgress(...args) { return libraryListsMod().updateRecentProgress(...args); }
+  function renderRecentFilesList(...args) { return libraryListsMod().renderRecentFilesList(...args); }
+  function toggleBookmark(...args) { return libraryListsMod().toggleBookmark(...args); }
+  function updateBookmarkButtonUI(...args) { return libraryListsMod().updateBookmarkButtonUI(...args); }
+  function renderBookmarksList(...args) { return libraryListsMod().renderBookmarksList(...args); }
 
   // ═══════════════════════════════════════════════════════════
   // §16 TOAST NOTIFICATIONS → 已搬到 toast.js（2026-12）
@@ -8208,75 +8003,6 @@
   function showToast(msg, type, duration, opts) { return window.MdwToast.showToast(msg, type, duration, opts); }
   function layoutToastStack() { return window.MdwToast.layoutToastStack(); }
 
-
-  // ═══════════════════════════════════════════════════════════
-  // §17 BOOKMARKS (localStorage)
-  // ═══════════════════════════════════════════════════════════
-  function toggleBookmark(filePath, title) {
-    if (!filePath) {
-      showToast('⚠️ 請先開啟一本經文檔案', 'warning');
-      return false;
-    }
-    const fileName = title || filePath.split('/').pop().replace(/\.md$/, '');
-    let list = state.bookmarks || [];
-    const idx = list.findIndex(item => item.filePath === filePath);
-    let isBookmarked = false;
-
-    if (idx >= 0) {
-      if (!confirmRemoveBookmarkHighlights([filePath])) return true;
-      list.splice(idx, 1);
-      removeHighlightsOfFiles([filePath]);
-      isBookmarked = false;
-      showToast('🗑️ 已從書籤移除', 'success');
-    } else {
-      const seen = (state.recentFiles || []).find(r => r.filePath === filePath);
-      const entry = {
-        filePath,
-        fileName,
-        time: new Date().toLocaleDateString(activeLocale()),
-        ts: Date.now()
-      };
-      // 加書籤時帶入目前已讀的位置
-      if (seen && typeof seen.pct === 'number') { entry.pct = seen.pct; entry.line = seen.line || null; }
-      list.unshift(entry);
-      isBookmarked = true;
-      showToast('已新增至書籤', 'success');
-    }
-
-    state.bookmarks = list;
-    persistLibrary('b');
-    renderBookmarksList();
-    updateBookmarkButtonUI(filePath);
-    return isBookmarked;
-  }
-
-  function updateBookmarkButtonUI(filePath) {
-    if (filePath === state.currentFile) updateReaderFooterFav(filePath);
-    const btn = $('bookmarkBtn');
-    const lbl = $('bookmarkLabel');
-    if (!btn) return;
-
-    const list = state.bookmarks || [];
-    const isBookmarked = list.some(item => item.filePath === filePath);
-
-    if (isBookmarked) {
-      btn.classList.add('bookmarked');
-      btn.setAttribute('aria-pressed', 'true');
-      if (lbl) lbl.textContent = '已加書籤';
-      btn.title = '取消書籤';
-    } else {
-      btn.classList.remove('bookmarked');
-      btn.setAttribute('aria-pressed', 'false');
-      if (lbl) lbl.textContent = '加書籤';
-      btn.title = '加入書籤與最愛';
-    }
-  }
-
-  /** 書籤有變動時更新選單上的書籤數，抽屜開著就重畫。 */
-  function renderBookmarksList() {
-    if (isLibraryOpen()) renderLibrary();
-    updateLibraryCount();
-  }
 
   // ═══════════════════════════════════════════════════════════
   // §17b HIGHLIGHTS（劃重點：朱筆底線，隸屬書籤）
@@ -13158,196 +12884,19 @@
   function importUserPreferences(...args) { return prefsBackupMod().importUserPreferences(...args); }
 
   // ═══════════════════════════════════════════════════════════
-  // §19 SIDEBAR RESIZE
-  // 三個側欄（左：檔案／搜尋／大綱；右：辭典；右：本篇筆記・書籤・歷程）共用一套拖拉把手：
-  //   - Pointer Events：滑鼠、觸控（iPad）、觸控筆都能拖；setPointerCapture 拖出把手也跟得上
-  //   - 鍵盤：把手是 role="separator"，Tab 得到，←／→ 每次 16px、Shift 加大、Home／End 到最窄／最寬
-  //   - 雙擊回到預設寬度
-  //   - 寬度記在 localStorage（mdw-panel-widths-v1），重開網頁沿用；手機（≤768）不套用
+  // §19 SIDEBAR RESIZE → 已搬到 panel-resize.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-
-  const PANEL_WIDTHS_KEY = 'mdw-panel-widths-v1';
-  const PANEL_RESIZE = {
-    left:  { min: 220, max: 500, def: 300 },
-    dict:  { min: 240, max: 560, def: 380 },
-    notes: { min: 260, max: 560, def: 340 }
-  };
-
-  function loadPanelWidths() {
-    try {
-      const o = JSON.parse(localStorage.getItem(PANEL_WIDTHS_KEY) || '{}');
-      return (o && typeof o === 'object') ? o : {};
-    } catch (_) { return {}; }
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _panelResizeMod = null;
+  function panelResizeMod() {
+    if (!_panelResizeMod) _panelResizeMod = window.MdwPanelResize.create({ $, state });
+    return _panelResizeMod;
   }
-
-  /** 已存的寬度（夾在範圍內）；沒存過回傳 null。 */
-  function savedPanelWidth(name) {
-    const lim = PANEL_RESIZE[name];
-    const w = Number(loadPanelWidths()[name]);
-    return (lim && Number.isFinite(w) && w > 0) ? Math.round(Math.max(lim.min, Math.min(lim.max, w))) : null;
-  }
-
-  function savePanelWidth(name, w) {
-    const o = loadPanelWidths();
-    if (w == null) delete o[name]; else o[name] = Math.round(w);
-    try { localStorage.setItem(PANEL_WIDTHS_KEY, JSON.stringify(o)); } catch (_) { /* 私密模式 */ }
-  }
-
-  /** 右側欄（本篇筆記・書籤・歷程）的寬度：記住的寬度或預設 340。 */
-  function notesPanelWidth() {
-    return savedPanelWidth('notes') || PANEL_RESIZE.notes.def;
-  }
-
-  /** 套用記住的寬度（窄螢幕不套用，交給手機版 CSS）。 */
-  function applySavedPanelWidths() {
-    const narrow = window.innerWidth <= 768;
-    const left = $('sidebar');
-    const lw = savedPanelWidth('left');
-    if (left) left.style.width = (!narrow && lw) ? lw + 'px' : '';
-    const nw = savedPanelWidth('notes');
-    const np = $('notesPanel');
-    if (np) np.style.setProperty('--np-width', (nw || PANEL_RESIZE.notes.def) + 'px');
-    const dw = savedPanelWidth('dict');
-    if (dw) state.dictSidebarWidth = dw;
-  }
-
-  /**
-   * 把一個把手接到一個側欄。
-   * @param {object} o
-   * @param {string} o.name        PANEL_RESIZE 的 key，也是存檔用的名字
-   * @param {HTMLElement} o.handle
-   * @param {HTMLElement} o.panel
-   * @param {number} o.dir         1＝往右拖變寬（左側欄），-1＝往左拖變寬（右側欄）
-   * @param {Function} o.apply     (w|null) => void，套用寬度；null＝回預設
-   * @param {Function} [o.enabled] () => boolean，側欄收起時不能拖
-   */
-  function attachPanelResize(o) {
-    const { name, handle, panel, dir, apply } = o;
-    const lim = PANEL_RESIZE[name];
-    if (!handle || !panel || !lim) return;
-    const enabled = o.enabled || (() => !panel.classList.contains('collapsed'));
-    handle.setAttribute('role', 'separator');
-    handle.setAttribute('aria-orientation', 'vertical');
-    handle.setAttribute('aria-valuemin', String(lim.min));
-    handle.setAttribute('aria-valuemax', String(lim.max));
-    if (!handle.hasAttribute('tabindex')) handle.tabIndex = 0;
-    if (!handle.title) handle.title = '拖拉調整寬度（雙擊回到預設）';
-    const clamp = (w) => Math.round(Math.max(lim.min, Math.min(lim.max, w)));
-    const syncAria = () => {
-      const w = Math.round(panel.getBoundingClientRect().width) || savedPanelWidth(name) || lim.def;
-      handle.setAttribute('aria-valuenow', String(w));
-      handle.setAttribute('aria-valuetext', `${w} 像素`);
-    };
-    const set = (w, persist) => {
-      const v = w == null ? null : clamp(w);
-      apply(v);
-      if (persist) savePanelWidth(name, v);
-      syncAria();
-    };
-    let drag = null;
-    const end = (e) => {
-      if (!drag) return;
-      try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
-      savePanelWidth(name, drag.last);
-      drag = null;
-      handle.classList.remove('active');
-      document.body.classList.remove('panel-resizing');
-      syncAria();
-    };
-    handle.addEventListener('pointerdown', (e) => {
-      if (!enabled() || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      drag = { x: e.clientX, w: panel.getBoundingClientRect().width, last: null };
-      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
-      handle.classList.add('active');
-      document.body.classList.add('panel-resizing');
-      e.preventDefault();
-    });
-    handle.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      drag.last = clamp(drag.w + (e.clientX - drag.x) * dir);
-      apply(drag.last);
-    });
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
-    handle.addEventListener('lostpointercapture', end);
-    handle.addEventListener('dblclick', () => { if (enabled()) set(null, true); });
-    handle.addEventListener('keydown', (e) => {
-      if (!enabled()) return;
-      const cur = panel.getBoundingClientRect().width;
-      const step = e.shiftKey ? 64 : 16;
-      let w = null;
-      // 方向鍵照把手移動的方向：→ 把手往右
-      if (e.key === 'ArrowRight') w = cur + step * dir;
-      else if (e.key === 'ArrowLeft') w = cur - step * dir;
-      else if (e.key === 'Home') w = lim.min;
-      else if (e.key === 'End') w = lim.max;
-      else if (e.key === 'Enter') { e.preventDefault(); set(null, true); return; }
-      else return;
-      e.preventDefault();
-      set(w, true);
-    });
-    handle.addEventListener('focus', syncAria);
-    syncAria();
-  }
-
-  function setupResizeHandle() {
-    applySavedPanelWidths();
-    const sidebar = $('sidebar');
-    attachPanelResize({
-      name: 'left', handle: $('resizeHandle'), panel: sidebar, dir: 1,
-      apply: (w) => { sidebar.style.width = w ? w + 'px' : ''; }
-    });
-    handleLabel('resizeHandle', '調整左側欄寬度');
-  }
-
-  function setupDictResizeHandle() {
-    const sidebar = $('dictSidebar');
-    attachPanelResize({
-      name: 'dict', handle: $('dictResizeHandle'), panel: sidebar, dir: -1,
-      apply: (w) => { state.dictSidebarWidth = w; sidebar.style.width = w ? w + 'px' : ''; }
-    });
-    handleLabel('dictResizeHandle', '調整辭典寬度');
-  }
-
-  function setupNotesResizeHandle() {
-    const panel = $('notesPanel');
-    attachPanelResize({
-      name: 'notes', handle: $('notesResizeHandle'), panel, dir: -1,
-      apply: (w) => { panel.style.setProperty('--np-width', (w || PANEL_RESIZE.notes.def) + 'px'); }
-    });
-    handleLabel('notesResizeHandle', '調整書籤與歷程側欄寬度');
-  }
-
-  function handleLabel(id, label) {
-    const h = $(id);
-    if (h && !h.hasAttribute('aria-label')) h.setAttribute('aria-label', label);
-  }
-
-  // ── Settings Form Toggle Interactions ──
-  function syncFooterToggleInputs() {
-    const versionToggle = $('settingsEnableVersion');
-    const versionInput = $('settingsVersion');
-    if (versionToggle && versionInput) {
-      versionInput.disabled = !versionToggle.checked;
-    }
-    const downloadToggle = $('settingsEnableDownload');
-    const downloadInput = $('settingsDownloadUrl');
-    if (downloadToggle && downloadInput) {
-      downloadInput.disabled = !downloadToggle.checked;
-    }
-    const dictToggle = $('settingsEnableDictionary');
-    const dictInput = $('settingsDictionaryPath');
-    if (dictToggle && dictInput) {
-      dictInput.disabled = !dictToggle.checked;
-    }
-    const announcementToggle = $('settingsEnableAnnouncement');
-    const announcementInput = $('settingsAnnouncementMessage');
-    const announcementCount = $('settingsAnnouncementCollapsed');
-    if (announcementToggle && announcementInput) {
-      announcementInput.disabled = !announcementToggle.checked;
-      if (announcementCount) announcementCount.disabled = !announcementToggle.checked;
-    }
-  }
+  function notesPanelWidth(...args) { return panelResizeMod().notesPanelWidth(...args); }
+  function setupResizeHandle(...args) { return panelResizeMod().setupResizeHandle(...args); }
+  function setupDictResizeHandle(...args) { return panelResizeMod().setupDictResizeHandle(...args); }
+  function setupNotesResizeHandle(...args) { return panelResizeMod().setupNotesResizeHandle(...args); }
+  function syncFooterToggleInputs(...args) { return panelResizeMod().syncFooterToggleInputs(...args); }
 
   // ═══════════════════════════════════════════════════════════
   // §6.5 MEDIA LIGHTBOX → 已搬到 media-lightbox.js（2026-12，拆檔第一步）
@@ -13447,114 +12996,15 @@
   };
 
   // ═══════════════════════════════════════════════════════════
-  // §20a 螢幕鍵盤避讓（iPad／iPhone）
-  //
-  // iOS Safari 跳出螢幕鍵盤時不縮小版面（innerHeight、100dvh 都不變），
-  // 只縮小 visualViewport。後台與各種對話框都是 position: fixed 滿版、
-  // 裡面再自己捲動，Safari 自動捲動找不到該捲哪一層，於是鍵盤直接蓋住
-  // 正在輸入的欄位（例如讀音校正的自訂字典）。
-  //
-  // 做法：鍵盤打開時在 <html> 加上 .kb-open，並把可見範圍寫進
-  // --kb-vv-top／--kb-vv-height；CSS 讓後台與對話框只佔可見範圍
-  // （style.css §20a）。接著把焦點欄位捲進每一層可捲動容器的可見區。
-  // Android Chrome 預設會縮小版面，innerHeight 跟著變小，不會觸發這裡。
+  // §20a 螢幕鍵盤避讓（iPad／iPhone） → 已搬到 keyboard-avoid.js（2026-12）
   // ═══════════════════════════════════════════════════════════
-
-  const KB_MIN_HEIGHT = 120; // 比這小的差距當成網址列／預測列，不算鍵盤
-  const KB_REVEAL_MARGIN = 16;
-  const NON_TEXT_INPUT_RE = /^(checkbox|radio|range|button|submit|reset|file|color|image|hidden)$/i;
-
-  /** 會叫出螢幕鍵盤的欄位（select 在 iPad 是彈出選單，不算）。 */
-  function isKeyboardField(el) {
-    if (!el || el === document.body) return false;
-    if (el.isContentEditable) return true;
-    if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
-    if (el.tagName === 'INPUT') return !NON_TEXT_INPUT_RE.test(el.type) && !el.readOnly && !el.disabled;
-    return false;
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _keyboardAvoidMod = null;
+  function keyboardAvoidMod() {
+    if (!_keyboardAvoidMod) _keyboardAvoidMod = window.MdwKeyboardAvoid.create({  });
+    return _keyboardAvoidMod;
   }
-
-  function isScrollableY(el) {
-    if (el.scrollHeight <= el.clientHeight + 1) return false;
-    const oy = getComputedStyle(el).overflowY;
-    return oy === 'auto' || oy === 'scroll';
-  }
-
-  /** 把欄位捲進每一層捲動容器、且在鍵盤上方的可見區。 */
-  function revealKeyboardField(el) {
-    const vv = window.visualViewport;
-    if (!vv || !el || !el.isConnected) return;
-    const viewTop = vv.offsetTop;
-    const viewBottom = vv.offsetTop + vv.height;
-    for (let box = el.parentElement; box && box !== document.documentElement; box = box.parentElement) {
-      if (!isScrollableY(box)) continue;
-      const br = box.getBoundingClientRect();
-      const top = Math.max(br.top, viewTop) + KB_REVEAL_MARGIN;
-      const bottom = Math.min(br.bottom, viewBottom) - KB_REVEAL_MARGIN;
-      if (bottom - top < 40) continue;
-      const r = el.getBoundingClientRect();
-      let delta = 0;
-      if (r.height > bottom - top) {
-        // 比可見區還高的 textarea：頂端對齊，游標那一行由 Safari 在框內自己捲
-        delta = r.top - top;
-      } else if (r.bottom > bottom) {
-        delta = r.bottom - bottom;
-      } else if (r.top < top) {
-        delta = r.top - top;
-      }
-      if (Math.abs(delta) >= 1) box.scrollTop += delta;
-    }
-  }
-
-  function setupKeyboardAvoidance() {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const root = document.documentElement;
-    let open = false;
-    let lastHeight = 0;
-    let frame = 0;
-    let revealTimer = 0;
-
-    const scheduleReveal = (delay) => {
-      clearTimeout(revealTimer);
-      revealTimer = setTimeout(() => {
-        if (open && isKeyboardField(document.activeElement)) revealKeyboardField(document.activeElement);
-      }, delay);
-    };
-
-    const update = () => {
-      frame = 0;
-      const active = document.activeElement;
-      const kbHeight = window.innerHeight - vv.height;
-      const zoomed = Math.abs((vv.scale || 1) - 1) > 0.05; // 雙指放大也會縮小 visualViewport
-      const nowOpen = !zoomed && kbHeight > KB_MIN_HEIGHT && isKeyboardField(active);
-      if (nowOpen) {
-        root.style.setProperty('--kb-vv-top', `${Math.round(vv.offsetTop)}px`);
-        root.style.setProperty('--kb-vv-height', `${Math.round(vv.height)}px`);
-      }
-      if (nowOpen !== open) {
-        open = nowOpen;
-        root.classList.toggle('kb-open', open);
-        if (!open) {
-          root.style.removeProperty('--kb-vv-top');
-          root.style.removeProperty('--kb-vv-height');
-        }
-      }
-      // 鍵盤剛打開，或高度明顯改變（切換輸入法、收起預測列）才重新對位，
-      // 避免使用者自己捲動時被拉回去
-      if (open && Math.abs(vv.height - lastHeight) > 40) scheduleReveal(60);
-      lastHeight = open ? vv.height : 0;
-    };
-    const queue = () => { if (!frame) frame = requestAnimationFrame(update); };
-
-    vv.addEventListener('resize', queue);
-    vv.addEventListener('scroll', queue);
-    document.addEventListener('focusin', (e) => {
-      queue();
-      // 鍵盤已經開著時換到下一個欄位，版面不會再變，要自己捲過去
-      if (open && isKeyboardField(e.target)) scheduleReveal(60);
-    });
-    document.addEventListener('focusout', () => setTimeout(queue, 0));
-  }
+  function setupKeyboardAvoidance(...args) { return keyboardAvoidMod().setupKeyboardAvoidance(...args); }
 
   // ═══════════════════════════════════════════════════════════
   // §20 EVENT LISTENERS (全站事件綁定：鍵盤、側邊欄、搜尋、排序、捲動…)
@@ -18177,235 +17627,38 @@
    */
   // 手機：頁頂（麵包屑＋經名）還在畫面上時，標題列的經名膠囊先藏起來，捲過頁頂才出現，
   // 避免一屏同時出現兩三次經名。只在有打開經文時作用（首頁、資料夾總覽等不受影響）。
-  // ── 介面圖示：一套 1.7px 線條 SVG，顏色跟著 currentColor（取代介面上的 emoji 圖示）──
-  // emoji 在 Windows／Android／iPhone 長得不同、也不隨主題變色。這裡把「圖示位置」上的 emoji
-  // 換成同一套線條圖示；訊息文字（toast 等）裡的 emoji 不動。蓮花是品牌標誌，保留。
-  const UI_ICON_PATHS = {
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
-    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
-    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
-    headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>',
-    type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
-    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
-    layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 16h18"/>',
-    bug: '<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 7V5M9 5l1 2M15 5l-1 2M4 11h4M16 11h4M4 17l4-2M20 17l-4-2"/>',
-    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
-    database: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
-    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
-    chart: '<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>',
-    book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/>',
-    list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/>',
-    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
-    inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
-    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
-    speaker: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
-    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
-    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-    key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3M14 8l2 2"/>',
-    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
-    rocket: '<path d="M12 15l-3-3a13 13 0 0 1 9-9c0 4-1.5 7-6 9z"/><path d="M9 12H5l2-4h4M12 15v4l4-2v-4"/><path d="M6 16c-1.5 1-2 3-2 4 1 0 3-.5 4-2"/>',
-    alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5v.01"/>',
-    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
-    folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
-    tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
-    pin: '<path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/>',
-    trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-    ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
-    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
-    server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
-    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-    pages: '<path d="M8 3h9a2 2 0 0 1 2 2v13"/><rect x="4" y="6" width="12" height="15" rx="2"/>',
-    megaphone: '<path d="M3 10v4h3l7 4V6L6 10z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
-    map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
-    zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
-    brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3 3 3 0 0 1-3-3"/>',
-    ticket: '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
-    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/>',
-    send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
-    flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7 15h10"/>',
-    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
-    ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
-    books: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16 5l3.5-1 3 15.5-3.5 1z"/>',
-    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
-    upload: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
-    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-    flame: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>',
-    sunrise: '<path d="M3 18h18M6 14a6 6 0 0 1 12 0M12 3v4M5 8l1.5 1.5M19 8l-1.5 1.5"/>',
-    flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
-    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
-  };
-  const EMOJI_TO_ICON = {
-    '⚙️': 'gear', '⚙': 'gear', '✉️': 'mail', '🌐': 'globe', '🎧': 'headphones', '🎨': 'type', '🏠': 'home', '🏡': 'layout',
-    '🐞': 'bug', '👤': 'user', '👥': 'users', '💾': 'database', '📄': 'file', '📊': 'chart', '📖': 'book', '📜': 'list',
-    '📝': 'edit', '📬': 'inbox', '📲': 'phone', '🔊': 'speaker', '🔍': 'search', '🔎': 'search', '🔐': 'lock', '🔑': 'key',
-    '🖥️': 'monitor', '🖥': 'monitor', '🚀': 'rocket', '🚨': 'alert', '🛡️': 'shield', '📂': 'folder', '📁': 'folder',
-    '🏷️': 'tag', '📌': 'pin', '📈': 'trend', '🚫': 'ban', '🧾': 'receipt', '🗄️': 'server', '👀': 'eye', '👁️': 'eye',
-    '📑': 'pages', '📢': 'megaphone', '📱': 'phone', '🗺️': 'map', '⚡': 'zap', '🧠': 'brain', '🎟️': 'ticket', '🤖': 'bot',
-    '📨': 'send', '🧪': 'flask', '🎙️': 'mic', '📏': 'ruler', '📚': 'books', '🖼️': 'image', '📤': 'upload', '🔗': 'link',
-    '⚠️': 'alert', '🔥': 'flame', '🌅': 'sunrise', '🚩': 'flag', '🧭': 'compass',
-  };
-  function uiIconSvg(name, size = 18) {
-    const d = UI_ICON_PATHS[name];
-    if (!d) return '';
-    return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+  // ═══════════════════════════════════════════════════════════
+  // §22 介面圖示（emoji 換成線條圖示） → 已搬到 ui-icons.js（2026-12）
+  // ═══════════════════════════════════════════════════════════
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _uiIconsMod = null;
+  function uiIconsMod() {
+    if (!_uiIconsMod) _uiIconsMod = window.MdwUiIcons.create({ $ });
+    return _uiIconsMod;
   }
-  const ICON_SLOT_SEL = '.admin-nav-icon, .config-card-icon, .analytics-card-icon, .card-icon, .suggest-section-icon, .panel-placeholder-icon, .status-icon, .install-card-icon, .modal-icon, .active-file-icon, .placeholder-icon, .search-result-file-icon, .admin-side-brand > span[aria-hidden], .admin-search-btn > span[aria-hidden]';
-  function swapEmojiIcons(root) {
-    if (!root || !root.querySelectorAll) return;
-    const slots = root.matches && root.matches(ICON_SLOT_SEL) ? [root] : [];
-    root.querySelectorAll(ICON_SLOT_SEL).forEach(el => slots.push(el));
-    for (const el of slots) {
-      if (el.firstElementChild) continue;
-      const name = EMOJI_TO_ICON[(el.textContent || '').trim()];
-      if (!name) continue;
-      const big = el.classList.contains('modal-icon') ? 22 : (el.classList.contains('placeholder-icon') || el.classList.contains('panel-placeholder-icon')) ? 28 : 18;
-      el.innerHTML = uiIconSvg(name, big);
-      el.classList.add('has-ui-icon');
-    }
-  }
-  function setupEmojiIconSwap() {
-    swapEmojiIcons(document.body);
-    // 經名膠囊、側欄（搜尋提示、結果）、後台會重畫：只看這幾區新加進來的節點
-    const mo = new MutationObserver((recs) => {
-      for (const r of recs) r.addedNodes.forEach(n => { if (n.nodeType === 1) swapEmojiIcons(n); });
-    });
-    ['headerActiveFile', 'sidebar', 'adminShell'].forEach(id => { const el = $(id); if (el) mo.observe(el, { childList: true, subtree: true }); });
-  }
+  function setupEmojiIconSwap(...args) { return uiIconsMod().setupEmojiIconSwap(...args); }
 
-  // 鍵盤快捷鍵一覽：按 ?（不在輸入框時）或從選單打開。內容依目前的實際按鍵整理。
-  const SHORTCUT_GROUPS = [
-    ['閱讀', [
-      ['/', '首頁：跳到搜尋框'],
-      ['Ctrl/⌘ F', '在本頁搜尋'],
-      ['Ctrl/⌘ +／−', '放大／縮小字級'],
-      ['Alt N', '打開側欄（本篇筆記・書籤・歷程）'],
-      ['Alt Z', '專注模式（Esc 離開）'],
-      ['Alt M', '選取文字後，進入選取工具列'],
-      ['Esc', '關閉面板、選單或搜尋列'],
-    ]],
-    ['朗讀', [
-      ['Alt R', '開始／暫停朗讀'],
-      ['Alt ← →', '上一句／下一句'],
-      ['Alt ↑ ↓', '語速快一點／慢一點'],
-    ]],
-    ['心智圖', [
-      ['[ ]', '上一節／下一節'],
-      ['＋ −', '放大／縮小'],
-    ]],
-    ['後台', [
-      ['Ctrl/⌘ K', '搜尋設定、使用者'],
-      ['Ctrl/⌘ S', '儲存目前頁面的設定'],
-    ]],
-  ];
-  let shortcutsEl = null;
-  let shortcutsReturn = null;
-  function openShortcutsHelp() {
-    if (!shortcutsEl) {
-      const isApple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
-      const k = (t) => (isApple ? t.replace(/Ctrl\/⌘/g, '⌘').replace(/Alt /g, '⌥ ') : t.replace(/Ctrl\/⌘/g, 'Ctrl'));
-      shortcutsEl = document.createElement('div');
-      shortcutsEl.className = 'modal-overlay shortcuts-overlay';
-      shortcutsEl.setAttribute('role', 'dialog');
-      shortcutsEl.setAttribute('aria-modal', 'true');
-      shortcutsEl.setAttribute('aria-labelledby', 'shortcutsTitle');
-      shortcutsEl.innerHTML = `<div class="modal-card shortcuts-card">
-        <div class="modal-header"><h2 id="shortcutsTitle">鍵盤快捷鍵</h2>
-          <button type="button" class="modal-close-btn" data-sc-close aria-label="關閉快捷鍵一覽" title="關閉（Esc）"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3.72 3.72a.75.75 0 011.06 0L8 6.94l3.22-3.22a.75.75 0 111.06 1.06L9.06 8l3.22 3.22a.75.75 0 11-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 01-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 010-1.06z"/></svg></button>
-        </div>
-        <div class="shortcuts-body">${SHORTCUT_GROUPS.map(([g, rows]) => `<section><h3>${escHtml(g)}</h3><dl>${rows.map(([key, what]) => `<dt><kbd>${escHtml(k(key))}</kbd></dt><dd>${escHtml(what)}</dd>`).join('')}</dl></section>`).join('')}</div>
-      </div>`;
-      document.body.appendChild(shortcutsEl);
-      shortcutsEl.addEventListener('click', (e) => { if (e.target === shortcutsEl || e.target.closest('[data-sc-close]')) closeShortcutsHelp(); });
-      shortcutsEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeShortcutsHelp(); }
-        else if (e.key === 'Tab') { e.preventDefault(); shortcutsEl.querySelector('[data-sc-close]').focus(); }
-      });
-    }
-    shortcutsReturn = document.activeElement;
-    shortcutsEl.style.display = 'flex';
-    shortcutsEl.querySelector('[data-sc-close]').focus({ preventScroll: true });
+  // ═══════════════════════════════════════════════════════════
+  // §22 鍵盤快捷鍵一覽 → 已搬到 shortcuts-help.js（2026-12）
+  // ═══════════════════════════════════════════════════════════
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _shortcutsHelpMod = null;
+  function shortcutsHelpMod() {
+    if (!_shortcutsHelpMod) _shortcutsHelpMod = window.MdwShortcutsHelp.create({ $, escHtml, userMenuAction });
+    return _shortcutsHelpMod;
   }
-  function closeShortcutsHelp() {
-    if (!shortcutsEl) return;
-    shortcutsEl.style.display = 'none';
-    if (shortcutsReturn && shortcutsReturn.focus) shortcutsReturn.focus({ preventScroll: true });
-  }
-  function setupShortcutsHelp() {
-    const btn = $('userMenuShortcutsBtn');
-    if (btn) btn.addEventListener('click', userMenuAction(() => openShortcutsHelp()));
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-      const t = e.target;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      e.preventDefault();
-      openShortcutsHelp();
-    });
-  }
+  function setupShortcutsHelp(...args) { return shortcutsHelpMod().setupShortcutsHelp(...args); }
 
-  // 手機底部分頁列：經藏／搜尋／聽經／我的。
-  // 顯示規則：≤768；不在朗讀中、鍵盤沒開；閱讀區往下捲收起、往上捲或接近頂端出現。
-  function setupMobileTabBar() {
-    const bar = $('mobileTabBar');
-    const content = $('content');
-    if (!bar || !content) return;
-    bar.hidden = false;
-    const mq = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
-    let shown = true;
-    let lastY = content.scrollTop;
-    const sync = () => {
-      const narrow = mq ? mq.matches : window.innerWidth <= 768;
-      const blocked = document.body.classList.contains('tts-active') || document.documentElement.classList.contains('kb-open');
-      document.body.classList.toggle('tabbar-on', narrow && !blocked && shown);
-      syncActive();
-    };
-    const syncActive = () => {
-      const sidebar = $('sidebar');
-      const drawerOpen = sidebar && !sidebar.classList.contains('collapsed');
-      const lib = $('libraryDrawer');
-      let cur = '';
-      if (drawerOpen && state.sidebarTab === 'search') cur = 'search';
-      else if (drawerOpen) cur = 'files';
-      else if (lib && !lib.hidden && lib.classList.contains('open')) cur = 'library';
-      else if (document.body.classList.contains('listen-open')) cur = 'listen';
-      else if (document.body.classList.contains('srp-open') || ($('searchView') && !$('searchView').hidden)) cur = 'search';
-      bar.querySelectorAll('.mobile-tab').forEach(b => {
-        if (b.getAttribute('data-mtab') === cur) b.setAttribute('aria-current', 'page');
-        else b.removeAttribute('aria-current');
-      });
-    };
-    content.addEventListener('scroll', () => {
-      const y = content.scrollTop;
-      const dy = y - lastY;
-      if (y < 60) shown = true;
-      else if (dy > 8) shown = false;
-      else if (dy < -8) shown = true;
-      if (Math.abs(dy) > 8 || y < 60) lastY = y;
-      sync();
-    }, { passive: true });
-    bar.addEventListener('click', (e) => {
-      const b = e.target.closest('.mobile-tab');
-      if (!b) return;
-      const tab = b.getAttribute('data-mtab');
-      const active = b.getAttribute('aria-current') === 'page';
-      if (active && (tab === 'files' || tab === 'search')) { closeMobileSidebars(); setTimeout(sync, 0); return; }
-      if (tab === 'files') openSidebarTab('files');
-      else if (tab === 'search') openSidebarTab('search');
-      else if (tab === 'listen') { closeMobileSidebars(); openListenView(); }
-      else if (tab === 'library') { closeMobileSidebars(); openLibrary(); }
-      setTimeout(sync, 50);
-    });
-    // 其他地方開關抽屜、朗讀、鍵盤、換頁時跟著更新
-    const mo = new MutationObserver(() => sync());
-    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    const sb = $('sidebar');
-    if (sb) mo.observe(sb, { attributes: true, attributeFilter: ['class'] });
-    const lib = $('libraryDrawer');
-    if (lib) mo.observe(lib, { attributes: true, attributeFilter: ['class', 'hidden'] });
-    if (mq && mq.addEventListener) mq.addEventListener('change', sync);
-    sync();
+  // ═══════════════════════════════════════════════════════════
+  // §22 手機底部分頁列 → 已搬到 mobile-tab-bar.js（2026-12）
+  // ═══════════════════════════════════════════════════════════
+  // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
+  let _mobileTabBarMod = null;
+  function mobileTabBarMod() {
+    if (!_mobileTabBarMod) _mobileTabBarMod = window.MdwMobileTabBar.create({ $, closeMobileSidebars, openLibrary, openListenView, openSidebarTab, state });
+    return _mobileTabBarMod;
   }
+  function setupMobileTabBar(...args) { return mobileTabBarMod().setupMobileTabBar(...args); }
 
   // 手機偏好設定底部面板：點拉把或從拉把／標題列往下滑就收起
   function setupSettingsSheetSwipe() {
