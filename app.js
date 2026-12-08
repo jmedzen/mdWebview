@@ -15253,7 +15253,7 @@
   // 經文：小檔存整篇 /api/render；大檔只存段落所在的區塊（加第一塊，打開時要用）。
   // 播放：打開那部經、跳到段落開頭，只念這段就停；「連續播放全部段落」一段接一段。
   const TTS_PASSAGE_MAX = 200;       // 一段最多 200 句（約 15 分鐘）；再長就請讀者下載整篇
-  const passRt = { busy: new Map(), sheet: null, menu: null, ro: null, timer: null };
+  const passRt = { busy: new Map(), sheet: null, menu: null, ro: null, timer: null, exporting: '', sheetChoice: '' };
 
   function ttsPassages() { const a = storage.getJson(STORAGE_KEYS.TTS_PASSAGES, []); return Array.isArray(a) ? a.filter(p => p && p.id && p.path) : []; }
   function ttsSavePassages(list) { storage.setJson(STORAGE_KEYS.TTS_PASSAGES, list); ttsPassagesChanged(); }
@@ -15332,18 +15332,19 @@
       el.querySelector('[data-ps="no"]').textContent = o.cancel || '取消';
       el.hidden = false;
       requestAnimationFrame(() => el.classList.add('open'));
-      const done = (v) => {
+      const done = (v, how) => {
+        passRt.sheetChoice = how || (v ? 'ok' : 'no'); // 呼叫端要分辨「取消」和點旁邊關掉時看這個
         el.classList.remove('open'); el.hidden = true;
         el.removeEventListener('click', onClick); document.removeEventListener('keydown', onKey, true);
         if (ret && ret.focus && document.contains(ret)) { try { ret.focus({ preventScroll: true }); } catch (_) {} }
         resolve(v);
       };
       const onClick = (e) => {
-        if (e.target.classList.contains('tts-psheet-scrim')) return done(false);
+        if (e.target.classList.contains('tts-psheet-scrim')) return done(false, 'scrim');
         const b = e.target.closest('[data-ps]'); if (b) done(b.dataset.ps === 'ok');
       };
       const onKey = (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false, 'scrim'); }
         else if (e.key === 'Tab') { // 焦點只在面板裡
           const f = Array.from(el.querySelectorAll('button')).filter(b => !b.hidden);
           const i = f.indexOf(document.activeElement);
@@ -15589,6 +15590,125 @@
     ttsAnnounce(`播放離線段落${p.heading ? ` ${p.heading}` : ''}，${p.n} 句，播完停止`);
   }
 
+  // ── 離線段落「下載音檔」：多句接成一個檔 ──
+  // 只用已經存在的音檔（先找離線快取，沒有才向伺服器拿現成檔），絕不重新生成；
+  // 接檔在瀏覽器裡做（audio-join.js：m4a 直接重包裝，不重新編碼），所以斷網也能下載。
+
+  /** 句子之間的停頓，跟播放時一樣（標題前後、換偈頌較長）。 */
+  function ttsPassageGaps(list) {
+    return list.slice(0, -1).map((cur, i) => {
+      const nx = list[i + 1];
+      const block = nx.kind === 'heading' || cur.kind === 'heading' || (cur.g && cur.g !== nx.g);
+      return block ? TTS_GAP_BLOCK_MS : TTS_GAP_MS;
+    });
+  }
+
+  function ttsPassageAudioName(p) {
+    const J = window.AudioJoin;
+    const doc = ttsDocTitleOf(p.path);
+    const name = ttsPassageName(p);
+    return J.safeFileName(name.startsWith(doc) ? name : `${doc}・${name}`, 32);
+  }
+
+  /** 把一段的每句音檔讀出來，接成一個檔。回傳 { blob, name, ms, ext } */
+  async function ttsPassageBuildAudio(p, onProgress) {
+    const J = window.AudioJoin;
+    if (!J) throw new Error('接檔元件沒載入，請重新整理頁面');
+    const sents = await ttsPassageSentences(p);
+    if (!sents) throw new Error(ttsPassageState(p) === 'loading' ? '這段還在下載，稍等一下' : '這段的離線資料不完整，請先補下載');
+    const list = sents.filter(s => s.sha);
+    if (!list.length) throw new Error('這段沒有可以朗讀的句子');
+    const cache = await caches.open(TTS_OFFLINE_CACHE);
+    const clips = [];
+    for (let i = 0; i < list.length; i++) {
+      const url = `/api/tts/audio/${list[i].sha}`;
+      let res = await cache.match(url);
+      if (!res) { // 快取被清掉了：向伺服器拿現成的檔（伺服器只給已生成的，不會排生成）
+        res = await fetchRetry429(url).catch(() => null);
+        if (res && res.ok) { try { await cache.put(url, res.clone()); } catch (_) {} }
+      }
+      if (!res || !res.ok) throw new Error(`第 ${i + 1} 句的音檔不在這台裝置上${navigator.onLine === false ? '（目前沒有網路）' : ''}，請先補下載`);
+      clips.push(new Uint8Array(await res.arrayBuffer()));
+      if (onProgress && (i % 10 === 9 || i === list.length - 1)) onProgress(i + 1, list.length);
+    }
+    const gaps = ttsPassageGaps(list);
+    const v = ttsVoices().find(x => x.id === p.voice);
+    const meta = { title: ttsPassageName(p), album: ttsDocTitleOf(p.path), artist: `${state.siteName || 'mdWebview'}${v || p.voiceName ? ` · ${v ? v.name : p.voiceName}` : ''}` };
+    let out = J.joinM4a(clips, gaps, meta);
+    if (!out) out = await ttsJoinDecoded(clips, gaps); // 不是同格式的 m4a：解碼後寫 WAV
+    return { blob: new Blob([out.bytes], { type: out.type }), name: `${ttsPassageAudioName(p)}.${out.ext}`, ms: out.ms, ext: out.ext };
+  }
+
+  /** 後備：用 Web Audio 解碼每句（WAV／MP3／參數不同的 m4a），接成 24 kHz 單聲道 WAV。 */
+  async function ttsJoinDecoded(clips, gaps) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Ctx) throw new Error('這個瀏覽器不能合併音檔');
+    const rate = 24000;
+    const ctx = new Ctx(1, rate, rate);
+    const chunks = [];
+    for (const c of clips) {
+      const buf = await new Promise((resolve, reject) => {
+        const pr = ctx.decodeAudioData(c.buffer.slice(c.byteOffset, c.byteOffset + c.byteLength), resolve, reject);
+        if (pr && pr.then) pr.then(resolve, reject);
+      });
+      const ch = buf.getChannelData(0);
+      if (buf.numberOfChannels > 1) { const r = buf.getChannelData(1); const m = new Float32Array(ch.length); for (let i = 0; i < m.length; i++) m[i] = (ch[i] + r[i]) / 2; chunks.push(m); } else chunks.push(ch);
+    }
+    return window.AudioJoin.joinPcm(chunks, rate, gaps);
+  }
+
+  function ttsSaveBlobAs(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.rel = 'noopener'; a.hidden = true;
+    a.addEventListener('click', (e) => e.stopPropagation()); // 不讓全站的連結攔截（站內導覽）吃掉檔名
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  /**
+   * 「下載音檔」：桌機直接存檔；手機（能分享檔案時）先合併，再給一個「儲存／分享」按鈕，
+   * 按下去叫系統分享選單（iPhone 可選「儲存到檔案」或傳到 LINE）。
+   * 合併要一點時間，過了使用者手勢的時效 iOS 會擋分享，所以需要第二次點按。
+   */
+  async function ttsPassageSaveAudio(p) {
+    if (passRt.exporting) { showToast('正在合併另一段音檔，稍等一下', 'info'); return; }
+    passRt.exporting = p.id;
+    let res;
+    const busy = showToast(`正在合併 ${p.n} 句音檔…`, 'info', 0);
+    try {
+      res = await ttsPassageBuildAudio(p);
+    } catch (err) {
+      busy.dismiss();
+      showToast(`沒辦法下載音檔：${err.message}`, 'warning', 6000, { action: { label: '查看', onClick: () => openLibrary('offline') } });
+      return;
+    } finally { passRt.exporting = ''; }
+    busy.dismiss();
+    ttsTrack('feature', { key: 'offline-passage-audio' });
+    const file = typeof File === 'function' ? new File([res.blob], res.name, { type: res.blob.type }) : null;
+    let canShare = false;
+    try { canShare = !!(file && isPhoneOrTablet() && navigator.canShare && navigator.canShare({ files: [file] })); } catch (_) {}
+    const size = fmtTtsSize(res.blob.size);
+    if (!canShare) {
+      ttsSaveBlobAs(res.blob, res.name);
+      showToast(`已下載音檔・${fmtTtsDur(res.ms)}・${size}`, 'success', 4000);
+      return;
+    }
+    const go = await passageSheet({
+      title: '音檔準備好了', quote: res.name,
+      rows: [['長度', fmtTtsDur(res.ms)], ['大小', size], ['句數', `${p.n} 句`]],
+      note: '按「儲存／分享」後，在選單選「儲存到檔案」存在手機上，或直接傳到 LINE 等 App。',
+      ok: '儲存／分享', cancel: '改用下載'
+    });
+    if (!go) { if (passRt.sheetChoice === 'no') ttsSaveBlobAs(res.blob, res.name); return; }
+    try { await navigator.share({ files: [file], title: res.name }); }
+    catch (err) { if (err && err.name !== 'AbortError') ttsSaveBlobAs(res.blob, res.name); }
+  }
+
+  function fmtTtsDur(ms) {
+    const s = Math.max(1, Math.round((ms || 0) / 1000));
+    return s >= 3600 ? `${Math.floor(s / 3600)} 小時 ${Math.round(s % 3600 / 60)} 分` : s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
+  }
+
   /** 依清單順序（經名、行號）一段接一段播。 */
   function ttsPassageQueueAll() {
     const list = ttsPassageSorted().filter(p => ttsPassageState(p) === 'ready');
@@ -15688,6 +15808,7 @@
         if (!q) return;
         if (b.dataset.pm === 'play') ttsPlayPassage(q);
         else if (b.dataset.pm === 'retry') ttsPassageRetry(q.id);
+        else if (b.dataset.pm === 'save-audio') ttsPassageSaveAudio(q);
         else if (b.dataset.pm === 'list') openLibrary('offline');
         else if (b.dataset.pm === 'del') ttsRemovePassage(q.id);
       });
@@ -15698,6 +15819,7 @@
     m.dataset.id = p.id;
     m.innerHTML = `<div class="tts-pmenu-head">${escHtml(p.heading || ttsDocTitleOf(p.path))}・${p.n} 句${st === 'loading' ? '・下載中' : ''}</div>`
       + (st === 'partial' ? '<button type="button" role="menuitem" data-pm="retry">補下載</button>' : `<button type="button" role="menuitem" data-pm="play"${st === 'loading' ? ' disabled' : ''}>▶ 播放這段</button>`)
+      + (st === 'ready' ? '<button type="button" role="menuitem" data-pm="save-audio">下載音檔</button>' : '')
       + '<button type="button" role="menuitem" data-pm="list">離線清單</button><button type="button" role="menuitem" data-pm="del">移除離線檔</button>';
     m.hidden = false;
     const r = btn.getBoundingClientRect();
@@ -15738,6 +15860,8 @@
   function renderOfflinePanes() { for (const h of offlinePaneHosts()) renderOfflinePane(h); }
 
   const OFFL_PLAY = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8v10.4a.6.6 0 00.9.52l8.6-5.2a.6.6 0 000-1.04L4.9 2.28A.6.6 0 004 2.8z"/></svg>';
+
+  const OFFL_DL = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>';
 
   function renderOfflinePane(host) {
     const groups = offlineEntries();
@@ -15780,7 +15904,9 @@
         html += `<div class="offl-row ${st}${isOpen ? ' open' : ''}"><button type="button" class="offl-play" data-offl="${st === 'partial' ? 'retry' : 'play'}" data-id="${escHtml(p.id)}"${st === 'loading' ? ' disabled' : ''} aria-label="${st === 'partial' ? '補下載' : '播放'}：${escHtml(ttsPassageName(p))}">${st === 'partial' ? '↻' : OFFL_PLAY}</button>`
           + `<button type="button" class="offl-main" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}"><span class="offl-q">${escHtml(ttsPassageName(p))}</span><span class="offl-m">${escHtml(meta)}</span></button>`
           + `<button type="button" class="offl-more" data-offl="more" data-k="${escHtml(rid)}" aria-expanded="${isOpen}" aria-label="更多：${escHtml(ttsPassageName(p))}">⋯</button>`
-          + (isOpen ? `<div class="offl-acts"><button type="button" data-offl="goto" data-id="${escHtml(p.id)}">到經文</button><button type="button" data-offl="rename" data-id="${escHtml(p.id)}">改名</button>`
+          + (isOpen ? `<div class="offl-acts"><button type="button" data-offl="goto" data-id="${escHtml(p.id)}">到經文</button>`
+            + (st === 'ready' ? `<button type="button" data-offl="save-audio" data-id="${escHtml(p.id)}" aria-label="下載音檔：${escHtml(ttsPassageName(p))}（${p.n} 句合成一個檔）">${OFFL_DL}下載音檔</button>` : '')
+            + `<button type="button" data-offl="rename" data-id="${escHtml(p.id)}">改名</button>`
             + (ttsWholeRec(p.path, p.voice) ? '' : `<button type="button" data-offl="whole" data-path="${escHtml(p.path)}">改存整篇</button>`)
             + (st === 'partial' ? `<button type="button" data-offl="retry" data-id="${escHtml(p.id)}">補下載</button>` : '')
             + `<button type="button" data-offl="del" data-id="${escHtml(p.id)}" class="danger">移除</button></div>` : '')
@@ -15811,6 +15937,7 @@
     }
     if (act === 'play' && p) { leave(); return ttsPlayPassage(p); }
     if (act === 'retry' && p) return ttsPassageRetry(p.id);
+    if (act === 'save-audio' && p) return ttsPassageSaveAudio(p);
     if (act === 'goto' && p) { leave(); return openFile(p.path, p.line); }
     if (act === 'open') { leave(); return openFile(b.dataset.path); }
     if (act === 'play-whole') {
