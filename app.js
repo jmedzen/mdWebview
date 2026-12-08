@@ -13331,13 +13331,24 @@
 
   function ttsVoices() { return (ttsRt.status && ttsRt.status.voices) || []; }
 
-  function ttsVoice() {
+  /** 使用者設定的音色（這部經固定的 → 偏好 → 網站預設），不看正在播的離線段落。 */
+  function ttsPrefVoice() {
     const list = ttsVoices(); const p = ttsPrefs();
     const fixed = p.byPath[ttsRt.path || state.currentFile || ''];
     return list.find(v => v.id === fixed) || list.find(v => v.id === p.voice) || list.find(v => v.id === (ttsRt.status && ttsRt.status.defaultVoice)) || list[0] || null;
   }
 
+  /** 目前朗讀的音色：播離線段落時是那段存的音色（音檔就是那個音色生成的）。 */
+  function ttsVoice() {
+    const P = ttsRt.passage;
+    if (P && P.voice) { const v = ttsVoices().find(x => x.id === P.voice); if (v) return v; }
+    return ttsPrefVoice();
+  }
+
+  /** 播放速率（只是 playbackRate，不影響生成與快取）：離線段落有自己的語速。 */
   function ttsRate() {
+    const P = ttsRt.passage;
+    if (P && TTS_RATES.includes(P.rate)) return P.rate;
     const p = ttsPrefs(); const v = ttsVoice();
     return p.rate || (v && v.rate) || 1;
   }
@@ -14075,8 +14086,14 @@
 
   function ttsSetRate(rate) {
     const p = ttsPrefs();
-    p.rate = TTS_RATES.includes(rate) ? rate : 1;
-    saveTtsPrefs();
+    const P = ttsRt.passage;
+    if (P && TTS_RATES.includes(P.rate)) { // 播離線段落時改的是這段的語速（下次播放也用它），不動一般朗讀的設定
+      P.rate = TTS_RATES.includes(rate) ? rate : 1;
+      ttsPassageUpdate(P.id, { rate: P.rate });
+    } else {
+      p.rate = TTS_RATES.includes(rate) ? rate : 1;
+      saveTtsPrefs();
+    }
     if (ttsRt.audio) ttsRt.audio.playbackRate = ttsRate();
     renderTtsBar();
     ttsAnnounce(`語速 ${ttsRate()} 倍`);
@@ -14097,6 +14114,7 @@
     p.voice = id;
     const path = ttsRt.path || state.currentFile;
     if (path && p.byPath[path]) p.byPath[path] = id; // 這部經固定音色時，換音色就是換固定的那一個
+    if (ttsRt.passage) ttsRt.passage.voice = id; // 播離線段落時臨時換音色（要連網生成；段落存的音檔不變）
     saveTtsPrefs();
     const v = ttsVoice();
     ttsAnnounce(`${v.name}，${ttsRate()} 倍`);
@@ -15319,6 +15337,8 @@
   }
 
   // ── 確認面板（手機在下方、桌機置中） ──
+  // o.pick：標題下方的選項區（音色、語速）HTML；o.onPick(e)：選項區的 click／change；
+  // o.ready(api)：api.set({ title, rows, note, ok, okDisabled }) 可在面板開著時更新內容。
   function passageSheet(o) {
     return new Promise((resolve) => {
       let el = passRt.sheet;
@@ -15330,44 +15350,75 @@
             <div class="tts-psheet-grab" aria-hidden="true"></div>
             <h2 class="tts-psheet-title" id="ttsPsheetTitle"></h2>
             <blockquote class="tts-psheet-quote"></blockquote>
-            <dl class="tts-psheet-kv"></dl>
+            <div class="tts-psheet-pick"></div>
+            <dl class="tts-psheet-kv" aria-live="polite"></dl>
             <p class="tts-psheet-note" role="note"></p>
             <div class="tts-psheet-btns"><button type="button" class="tts-psheet-btn" data-ps="no">取消</button><button type="button" class="tts-psheet-btn primary" data-ps="ok"></button></div>
           </div>`;
         document.body.appendChild(el);
       }
       const ret = document.activeElement;
-      el.querySelector('.tts-psheet-title').textContent = o.title || '存成離線朗讀';
-      const q = el.querySelector('.tts-psheet-quote'); q.textContent = o.quote || ''; q.hidden = !o.quote;
-      el.querySelector('.tts-psheet-kv').innerHTML = (o.rows || []).map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
-      const note = el.querySelector('.tts-psheet-note'); note.textContent = o.note || ''; note.hidden = !o.note;
-      const ok = el.querySelector('[data-ps="ok"]'); ok.textContent = o.ok || '存下來'; ok.hidden = o.ok === null;
-      el.querySelector('[data-ps="no"]').textContent = o.cancel || '取消';
+      const ok = el.querySelector('[data-ps="ok"]');
+      const pick = el.querySelector('.tts-psheet-pick');
+      const paint = () => {
+        el.querySelector('.tts-psheet-title').textContent = o.title || '存成離線朗讀';
+        const q = el.querySelector('.tts-psheet-quote'); q.textContent = o.quote || ''; q.hidden = !o.quote;
+        el.querySelector('.tts-psheet-kv').innerHTML = (o.rows || []).map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
+        const note = el.querySelector('.tts-psheet-note'); note.textContent = o.note || ''; note.hidden = !o.note;
+        ok.textContent = o.ok || '存下來'; ok.hidden = o.ok === null; ok.disabled = !!o.okDisabled;
+        el.querySelector('[data-ps="no"]').textContent = o.cancel || '取消';
+      };
+      pick.innerHTML = o.pick || ''; pick.hidden = !o.pick;
+      paint();
       el.hidden = false;
       requestAnimationFrame(() => el.classList.add('open'));
       const done = (v, how) => {
         passRt.sheetChoice = how || (v ? 'ok' : 'no'); // 呼叫端要分辨「取消」和點旁邊關掉時看這個
         el.classList.remove('open'); el.hidden = true;
-        el.removeEventListener('click', onClick); document.removeEventListener('keydown', onKey, true);
+        el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); document.removeEventListener('keydown', onKey, true);
+        pick.innerHTML = ''; o.ready = null;
         if (ret && ret.focus && document.contains(ret)) { try { ret.focus({ preventScroll: true }); } catch (_) {} }
         resolve(v);
       };
       const onClick = (e) => {
         if (e.target.classList.contains('tts-psheet-scrim')) return done(false, 'scrim');
-        const b = e.target.closest('[data-ps]'); if (b) done(b.dataset.ps === 'ok');
+        if (o.onPick && pick.contains(e.target)) return o.onPick(e);
+        const b = e.target.closest('[data-ps]'); if (b && !b.disabled) done(b.dataset.ps === 'ok');
       };
+      const onChange = (e) => { if (o.onPick && pick.contains(e.target)) o.onPick(e); };
       const onKey = (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false, 'scrim'); }
-        else if (e.key === 'Tab') { // 焦點只在面板裡
-          const f = Array.from(el.querySelectorAll('button')).filter(b => !b.hidden);
+        else if (e.key === 'Tab') { // 焦點只在面板裡（同一組 radio 只算選中的那個）
+          const f = Array.from(el.querySelectorAll('button, input')).filter(b => !b.hidden && !b.disabled && b.offsetParent !== null && !(b.type === 'radio' && !b.checked));
           const i = f.indexOf(document.activeElement);
           if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
           else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
         }
       };
-      el.addEventListener('click', onClick); document.addEventListener('keydown', onKey, true);
-      setTimeout(() => (ok.hidden ? el.querySelector('[data-ps="no"]') : ok).focus({ preventScroll: true }), 30);
+      el.addEventListener('click', onClick); el.addEventListener('change', onChange); document.addEventListener('keydown', onKey, true);
+      if (o.ready) o.ready({ set: (patch) => { Object.assign(o, patch); paint(); }, root: el });
+      setTimeout(() => (ok.hidden || ok.disabled ? el.querySelector('[data-ps="no"]') : ok).focus({ preventScroll: true }), 30);
     });
+  }
+
+  // 確認面板的語速選項：常用幾段，加上目前的（如果不在裡面）
+  const TTS_PASSAGE_RATES = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+  function passageRateButtons(rate) {
+    const list = TTS_PASSAGE_RATES.includes(rate) ? TTS_PASSAGE_RATES : TTS_PASSAGE_RATES.concat(rate).sort((x, y) => x - y);
+    return list.map(r => `<button type="button" class="tts-rate-preset" data-psr="${r}" aria-pressed="${Math.abs(r - rate) < 0.001}" aria-label="${r} 倍">${r}×</button>`).join('');
+  }
+
+  /** 確認面板的音色、語速選項（沿用朗讀面板的音色膠囊與語速鍵樣式）。 */
+  function passagePickHtml(voices, voiceId, rate) {
+    const vs = voices.length > 1 ? `<fieldset class="tts-psheet-sec tts-psheet-voices-sec"><legend class="tts-psheet-sec-title">音色</legend>
+        <div class="tts-voice-cards tts-psheet-voices" role="radiogroup" aria-label="音色">${voices.map(v => `
+          <div class="tts-voice-card">
+            <label title="${escHtml(v.name)}"><input type="radio" name="ttsPsVoice" value="${escHtml(v.id)}" ${v.id === voiceId ? 'checked' : ''}>
+              <span class="tts-voice-dot" aria-hidden="true"></span><span class="tts-voice-text"><span class="tts-voice-name">${escHtml(v.name)}</span>${v.tags && v.tags.length ? `<span class="tts-voice-tags">${escHtml(v.tags.join('・'))}</span>` : ''}</span></label>
+            ${v.sample ? `<button type="button" class="tts-voice-sample" data-sample="${escHtml(v.sample)}" aria-label="試聽${escHtml(v.name)}">${TTS_ICON.play}</button>` : ''}
+          </div>`).join('')}</div></fieldset>` : '';
+    return `${vs}<div class="tts-psheet-sec" role="group" aria-labelledby="ttsPsRateTitle"><div class="tts-psheet-sec-title" id="ttsPsRateTitle">語速</div>
+      <div class="tts-rate-presets tts-psheet-rates">${passageRateButtons(rate)}</div></div>`;
   }
 
   /** 選取範圍最前面的那個小標題（品名、分節），當段落的位置說明。 */
@@ -15393,9 +15444,16 @@
     const heading = passageHeadingAt(range);
     await refreshTtsStatus(false);
     if (!ttsEnabled()) { showToast('這個網站沒有啟用朗讀', 'info'); return; }
-    const v = ttsVoice(); if (!v) return;
+    const voices = ttsVoices();
+    const v = ttsPrefVoice(); if (!v) return;
+    // 每個音色的句子各有一份音檔（sha 不同）：換音色要重問伺服器，問過的記起來
+    const resolved = new Map();
+    const resolveFor = async (voice) => {
+      if (!resolved.has(voice.id)) resolved.set(voice.id, await ttsApi('/api/tts/resolve', { path, voice: voice.id, start: a, end: b, exact: false }));
+      return resolved.get(voice.id);
+    };
     let d;
-    try { d = await ttsApi('/api/tts/resolve', { path, voice: v.id, start: a, end: b, exact: false }); }
+    try { d = await resolveFor(v); }
     catch (err) { showToast(navigator.onLine === false ? '目前沒有網路，連上網路後才能存' : `無法存成離線朗讀：${err.message}`, 'warning', 4000); return; }
     const sents = (d && d.sentences) || [];
     const play = sents.filter(s => s.kind !== 'skip' && s.sha);
@@ -15408,49 +15466,94 @@
       if (go) ttsDownloadOffline(path);
       return;
     }
-    const whole = ttsWholeRec(path, v.id);
-    const wholeSet = new Set(whole ? whole.shas : []);
-    const allIn = !!whole && play.every(s => wholeSet.has(s.sha));
-    const missing = play.filter(s => !s.cached).length;
+    /** 某個音色下這段的狀態：還沒生成幾句、是否已含在整篇下載、預估長度。 */
+    const infoFor = (voice, dd) => {
+      const pl = ((dd && dd.sentences) || []).filter(s => s.kind !== 'skip' && s.sha);
+      const whole = ttsWholeRec(path, voice.id);
+      const wholeSet = new Set(whole ? whole.shas : []);
+      return {
+        voice, d: dd, play: pl,
+        allIn: !!whole && pl.every(s => wholeSet.has(s.sha)),
+        missing: pl.filter(s => !s.cached).length,
+        ms: pl.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR), 0)
+      };
+    };
+    let cur = infoFor(v, d);
     // 訪客（後台沒開放訪客生成）：有還沒生成的句子就存不完，先講清楚，不要下載到一半才失敗。
     // 狀態快取最多 60 秒，剛登入的人可能還是舊的「login」，先強制更新一次再判斷。
-    if (missing && !allIn && ttsRt.status && ttsRt.status.generateBlocked === 'login') await refreshTtsStatus(true);
-    if (missing && !allIn && ttsRt.status && ttsRt.status.generateBlocked === 'login') {
-      const cfg = (state.account && state.account.config) || {};
-      const canRegister = cfg.registrationMode !== 'closed';
-      const join = canRegister ? '註冊或登入' : '登入';
-      const go = await passageSheet({
-        title: `需要${join}才能存這段`,
-        quote: text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text,
-        rows: [['範圍', `${heading ? `${title}・${heading}` : title}・${play.length} 句`], ['還沒生成', `${missing} 句`]],
-        note: `這段有 ${missing} 句還沒有朗讀音檔，要${canRegister ? '註冊會員並' : ''}登入後才能生成。沒登入也能存聽經目錄裡已經準備好的經文。`,
-        ok: join
-      });
-      if (go) openAccountAuth('login', { desc: '登入後再選一次那段經文，就能存成離線朗讀。' });
-      return;
-    }
-    const ms = play.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR), 0);
+    if (ttsRt.status && ttsRt.status.generateBlocked === 'login') await refreshTtsStatus(true);
+    const blocked = () => !!cur.missing && !cur.allIn && !!ttsRt.status && ttsRt.status.generateBlocked === 'login';
+    const cfg = (state.account && state.account.config) || {};
+    const canRegister = cfg.registrationMode !== 'closed';
+    const join = canRegister ? '註冊或登入' : '登入';
+    const quote = text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text;
     const where = heading ? `${title}・${heading}` : title;
-    if (!allIn) {
-      const ok = await passageSheet({
-        quote: text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text,
-        rows: [['範圍', `${where}・${play.length} 句${d.flags && d.flags.extended ? '（已補成完整句子）' : ''}`], ['音色', v.name], ['大小', `約 ${fmtTtsSize(ms * TTS_BYTES_PER_MS)}・約 ${fmtTtsSecs(ms)}`]]
-          .concat(missing ? [['生成', `${missing} 句還沒生成，要先生成（約 ${fmtTtsSecs(missing * 9000)}）`]] : []),
-        note: '存在這台裝置，沒有網路也能聽。換音色請先在朗讀面板換。'
-      });
-      if (!ok) return;
-    }
+    const prefRate = ttsPrefs().rate;
+    let rate = prefRate || v.rate || 1; let rateTouched = false; let busy = false; let seq = 0; let api = null;
+    const view = () => {
+      const range = ['範圍', `${where}・${play.length} 句${d.flags && d.flags.extended ? '（已補成完整句子）' : ''}`];
+      const voiceRow = voices.length > 1 ? [] : [['音色', cur.voice.name]]; // 只有一個音色時不放選項，寫出來就好
+      if (busy) return { title: '存成離線朗讀', rows: [range, ...voiceRow, ['大小', '計算中…']], note: '', ok: '存下來', okDisabled: true };
+      if (blocked()) {
+        return {
+          title: `需要${join}才能存這段`,
+          rows: [range, ...voiceRow, ['還沒生成', `${cur.missing} 句`]],
+          note: `這段有 ${cur.missing} 句還沒有朗讀音檔，要${canRegister ? '註冊會員並' : ''}登入後才能生成。沒登入也能存聽經目錄裡已經準備好的經文${voices.length > 1 ? '，或換一個已經準備好的音色' : ''}。`,
+          ok: join, okDisabled: false
+        };
+      }
+      return {
+        title: '存成離線朗讀',
+        rows: [range, ...voiceRow, ['大小', cur.allIn ? '已含在整篇下載，不另佔空間' : `約 ${fmtTtsSize(cur.ms * TTS_BYTES_PER_MS)}・約 ${fmtTtsSecs(cur.ms)}`]]
+          .concat(cur.missing && !cur.allIn ? [['生成', `${cur.missing} 句還沒生成，要先生成（約 ${fmtTtsSecs(cur.missing * 9000)}）`]] : []),
+        note: '存在這台裝置，沒有網路也能聽。語速只影響播放，之後在朗讀面板改也不必重新下載。',
+        ok: '存下來', okDisabled: false
+      };
+    };
+    const syncRate = (root) => { const box = root.querySelector('.tts-psheet-rates'); if (box) box.innerHTML = passageRateButtons(rate); };
+    const ok = await passageSheet(Object.assign({
+      quote,
+      pick: passagePickHtml(voices, v.id, rate),
+      ready: (x) => { api = x; },
+      onPick: async (e) => {
+        const root = api && api.root; if (!root) return;
+        if (e.type === 'click') {
+          const sb = e.target.closest('.tts-voice-sample'); if (sb) { e.preventDefault(); ttsPlaySample(sb.dataset.sample); return; }
+          const rb = e.target.closest('[data-psr]');
+          if (rb) { rate = Number(rb.dataset.psr); rateTouched = true; syncRate(root); const nb = root.querySelector(`[data-psr="${rate}"]`); if (nb) nb.focus(); }
+          return;
+        }
+        if (e.type !== 'change' || e.target.name !== 'ttsPsVoice') return;
+        const nv = voices.find(x => x.id === e.target.value); if (!nv || nv.id === cur.voice.id) return;
+        if (!rateTouched && !prefRate) { rate = nv.rate || 1; syncRate(root); } // 沒自己選語速：跟著音色的預設語速
+        const ticket = ++seq;
+        if (!resolved.has(nv.id)) { busy = true; api.set(view()); }
+        try {
+          const dd = await resolveFor(nv);
+          if (ticket !== seq) return;
+          cur = infoFor(nv, dd);
+        } catch (err) {
+          if (ticket !== seq) return;
+          const back = root.querySelector(`input[name="ttsPsVoice"][value="${CSS.escape(cur.voice.id)}"]`); if (back) back.checked = true;
+          showToast(navigator.onLine === false ? '目前沒有網路，換不了音色' : `換音色失敗：${err.message}`, 'warning', 4000);
+        }
+        busy = false; api.set(view());
+      }
+    }, view()));
+    if (!ok) return;
+    if (blocked()) { openAccountAuth('login', { desc: '登入後再選一次那段經文，就能存成離線朗讀。' }); return; }
     const sel = window.getSelection(); if (sel) sel.removeAllRanges();
+    const pl = cur.play;
     const rec = {
       id: `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-      path, title, heading, voice: v.id, voiceName: v.name, a, b,
-      line: play[0].line, endLine: play[play.length - 1].endLine || play[play.length - 1].line,
-      first: ttsPassageAnchor(play[0]), last: ttsPassageAnchor(play[play.length - 1]),
-      n: play.length, ms, text: text.slice(0, 60), shas: play.map(s => s.sha), sz: [], bytes: 0, docKeys: [], at: Date.now(), state: 'loading'
+      path, title, heading, voice: cur.voice.id, voiceName: cur.voice.name, rate: TTS_RATES.includes(rate) ? rate : 1, a, b,
+      line: pl[0].line, endLine: pl[pl.length - 1].endLine || pl[pl.length - 1].line,
+      first: ttsPassageAnchor(pl[0]), last: ttsPassageAnchor(pl[pl.length - 1]),
+      n: pl.length, ms: cur.ms, text: text.slice(0, 60), shas: pl.map(s => s.sha), sz: [], bytes: 0, docKeys: [], at: Date.now(), state: 'loading'
     };
     ttsTrack('feature', { key: 'offline-passage' });
     const list = ttsPassages(); list.push(rec); ttsSavePassages(list);
-    ttsPassageDownload(rec, play, allIn);
+    ttsPassageDownload(rec, pl, cur.allIn);
   }
 
   /** 頁邊記號定位用：句子的行號與位移（ttsLocate 用得到的欄位）。 */
@@ -15606,7 +15709,7 @@
     if (!sents) { showToast(ttsPassageState(p) === 'loading' ? '這段還在下載，稍等一下' : '這段的離線資料不完整，請在離線清單補下載', 'warning', 4000); return; }
     try { if (state.currentFile !== p.path) await openFile(p.path, p.line); else if (window.mdwScrollToLine) window.mdwScrollToLine(p.line); else scrollToLine(p.line); } catch (_) { return; }
     if (state.currentFile !== p.path) return;
-    ttsRt.nextPassage = { id: p.id, name: ttsPassageName(p), heading: p.heading || '', queue: queue || null };
+    ttsRt.nextPassage = { id: p.id, name: ttsPassageName(p), heading: p.heading || '', queue: queue || null, voice: p.voice, rate: TTS_RATES.includes(p.rate) ? p.rate : 0 };
     ttsSetStartMode('passage');
     await ttsBegin(async (token) => {
       if (token !== ttsRt.token) return -1;
@@ -15928,7 +16031,7 @@
         const st = ttsPassageState(p); const prog = passRt.busy.get(p.id);
         const own = ttsPassageOwnBytes(p);
         const inWhole = st === 'ready' && !!ttsWholeRec(p.path, p.voice) && own === 0;
-        const vn = p.voiceName || p.voice;
+        const vn = (p.voiceName || p.voice) + (TTS_RATES.includes(p.rate) && p.rate !== 1 ? ` ${p.rate}×` : '');
         const meta = [p.heading, `${p.n} 句`, vn,
           st === 'loading' ? `下載中 ${prog ? `${prog.done}／${prog.total}` : ''}` : st === 'partial' ? '還沒存完' : (inWhole ? '含在整篇' : fmtTtsSize(own || 1))].filter(Boolean).join('・');
         html += `<div class="offl-row ${st}${isOpen ? ' open' : ''}"><button type="button" class="offl-play" data-offl="${st === 'partial' ? 'retry' : 'play'}" data-id="${escHtml(p.id)}"${st === 'loading' ? ' disabled' : ''} aria-label="${st === 'partial' ? '補下載' : '播放'}：${escHtml(ttsPassageName(p))}">${st === 'partial' ? '↻' : OFFL_PLAY}</button>`
