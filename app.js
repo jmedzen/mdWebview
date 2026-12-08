@@ -7332,7 +7332,7 @@
 
     // Esc：在釋義畫面先回到查詢結果。
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || isImeKey(e) || !state.dictSidebarOpen || state.dictView !== 'entry') return;
+      if (e.key !== 'Escape' || !state.dictSidebarOpen || state.dictView !== 'entry' || isImeKey(e)) return;
       const ae = document.activeElement;
       const sidebar = $('dictSidebar');
       const inPanel = sidebar && ae && sidebar.contains(ae);
@@ -9213,7 +9213,7 @@
       // Enter：精確命中就直接開釋義
       dictSearchInput.addEventListener('keydown', async (e) => {
         // ↓：從搜尋框移到第一筆結果（之後在清單裡用 ↑↓ 移動，Enter 開啟）
-        if (e.key === 'ArrowDown' && !isImeKey(e)) {
+        if (e.key === 'ArrowDown' && !e.isComposing && e.keyCode !== 229) { // 229：Safari 選字結束後的按鍵
           const first = dictKeyNavItems()[0];
           if (first) { e.preventDefault(); first.focus(); first.scrollIntoView({ block: 'nearest' }); }
           return;
