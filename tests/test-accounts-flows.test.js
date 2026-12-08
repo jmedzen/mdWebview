@@ -744,8 +744,11 @@ describe('account flows over HTTP', () => {
     const jwt = claims => `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
 
     /** 走完 /api/auth/<provider>，回傳帶 state 的回調網址與要送的 Cookie。 */
-    async function begin(provider, { cookie = '', mode } = {}) {
-      const r = await rq(`/api/auth/${provider}${mode ? `?mode=${mode}` : ''}`, { cookie });
+    async function begin(provider, { cookie = '', mode, invite } = {}) {
+      const q = new URLSearchParams();
+      if (mode) q.set('mode', mode);
+      if (invite !== undefined) q.set('invite', invite);
+      const r = await rq(`/api/auth/${provider}${q.toString() ? `?${q}` : ''}`, { cookie });
       assert.equal(r.status, 302, r.body);
       const url = new URL(r.headers.location);
       const state = url.searchParams.get('state');
@@ -775,10 +778,10 @@ describe('account flows over HTTP', () => {
     const outcome = r => {
       assert.equal(r.status, 302, r.body);
       const q = new URL(r.headers.location, 'https://x.example').searchParams;
-      return { status: q.get('status'), code: q.get('code'), mode: q.get('mode') };
+      return { status: q.get('status'), code: q.get('code'), mode: q.get('mode'), provider: q.get('provider'), created: q.get('created') };
     };
-    async function googleLogin(profile, { cookie = '', mode } = {}) {
-      const s = await begin('google', { cookie, mode });
+    async function googleLogin(profile, { cookie = '', mode, invite } = {}) {
+      const s = await begin('google', { cookie, mode, invite });
       mockGoogle(profile)(s.nonce);
       const r = await rq(`/api/auth/google/callback?state=${encodeURIComponent(s.state)}&code=abc`, { cookie: s.cookie });
       return { r, out: outcome(r) };
@@ -920,6 +923,77 @@ describe('account flows over HTTP', () => {
       assert.equal((await googleLogin({ sub: 'g-blocked2', email: 'blocked2@example.org', email_verified: true })).out.code, 'INVITE_REQUIRED');
       assert.equal((await googleLogin({ sub: 'g-existing-id', email: 'existing-id@example.org', email_verified: true })).out.status, 'ok', 'returning user can still sign in');
       assert.equal(db.getUserByEmail('blocked@example.org'), null);
+    });
+
+    test('unregistered Google account: open mode signs up and says so; returning users are not flagged as new', async () => {
+      accounts._counters.registerByIp.clear();
+      const first = await googleLogin({ sub: 'g-guide-new', email: 'guide-new@example.org', email_verified: true });
+      assert.deepEqual([first.out.status, first.out.provider, first.out.created], ['ok', 'google', '1']);
+      const again = await googleLogin({ sub: 'g-guide-new', email: 'guide-new@example.org', email_verified: true });
+      assert.deepEqual([again.out.status, again.out.created], ['ok', null]);
+    });
+
+    test('unregistered Google account in invite / closed mode: redirect names the provider so the page can guide to sign-up', async () => {
+      accounts._counters.registerByIp.clear();
+      db.setSetting('registration.mode', 'invite');
+      try {
+        const noCode = await googleLogin({ sub: 'g-guide-inv', email: 'guide-inv@example.org', email_verified: true });
+        assert.deepEqual([noCode.out.status, noCode.out.code, noCode.out.mode, noCode.out.provider], ['error', 'INVITE_REQUIRED', 'login', 'google']);
+        assert.equal(sessionCookie(noCode.r), null);
+
+        const bad = await googleLogin({ sub: 'g-guide-inv', email: 'guide-inv@example.org', email_verified: true }, { invite: 'nope' });
+        assert.deepEqual([bad.out.code, bad.out.provider], ['INVALID_INVITE', 'google']);
+        assert.equal(db.getUserByEmail('guide-inv@example.org'), null);
+
+        const { code } = db.createInvite({ usesLeft: 1 });
+        const ok = await googleLogin({ sub: 'g-guide-inv', email: 'guide-inv@example.org', email_verified: true }, { invite: code });
+        assert.deepEqual([ok.out.status, ok.out.created], ['ok', '1']);
+        assert.ok(sessionCookie(ok.r));
+        assert.deepEqual(db.listIdentities(db.getUserByEmail('guide-inv@example.org').id).map(i => i.provider), ['google']);
+
+        // 邀請碼只用一次；已註冊的人再帶舊碼登入不會再扣、照常登入
+        const reuse = await googleLogin({ sub: 'g-guide-inv2', email: 'guide-inv2@example.org', email_verified: true }, { invite: code });
+        assert.equal(reuse.out.code, 'INVALID_INVITE');
+        const back = await googleLogin({ sub: 'g-guide-inv', email: 'guide-inv@example.org', email_verified: true }, { invite: code });
+        assert.deepEqual([back.out.status, back.out.created], ['ok', null]);
+
+        // 邀請碼要等確定是新帳號、各項檢查都過了才扣：被拒的拋棄式信箱不會用掉它
+        db.setJsonSetting('registration.disposableDomains', ['trash.example']);
+        const kept = db.createInvite({ usesLeft: 1 });
+        try {
+          assert.equal((await googleLogin({ sub: 'g-guide-trash', email: 'x@trash.example', email_verified: true }, { invite: kept.code })).out.code, 'DISPOSABLE_EMAIL');
+        } finally { db.setJsonSetting('registration.disposableDomains', []); }
+        assert.equal((await googleLogin({ sub: 'g-guide-kept', email: 'kept@example.org', email_verified: true }, { invite: kept.code })).out.status, 'ok');
+
+        db.setSetting('registration.mode', 'closed');
+        const closed = await googleLogin({ sub: 'g-guide-closed', email: 'guide-closed@example.org', email_verified: true }, { invite: 'whatever' });
+        assert.deepEqual([closed.out.code, closed.out.provider], ['REGISTRATION_CLOSED', 'google']);
+      } finally {
+        db.setSetting('registration.mode', 'open');
+        accounts._counters.registerByIp.clear();
+      }
+    });
+
+    test('invite code on link / reauth starts is ignored (only sign-in can create accounts)', async () => {
+      const cookie = await registerAndVerify('guide-linker@example.org', 'guide-linker-pass');
+      const { code } = db.createInvite({ usesLeft: 1 });
+      const r = await googleLogin({ sub: 'g-guide-linker' }, { cookie, mode: 'link', invite: code });
+      assert.deepEqual([r.out.status, r.out.mode], ['ok', 'link']);
+      // 碼沒被用掉：還能拿來註冊
+      db.setSetting('registration.mode', 'invite');
+      try {
+        accounts._counters.registerByIp.clear();
+        assert.equal((await googleLogin({ sub: 'g-guide-after-link', email: 'after-link@example.org', email_verified: true }, { invite: code })).out.status, 'ok');
+      } finally { db.setSetting('registration.mode', 'open'); }
+    });
+
+    test('password login with an unknown account gives the same generic answer as a wrong password (no account enumeration)', async () => {
+      await registerAndVerify('guide-known@example.org', 'guide-known-pass');
+      const unknown = await post('/api/auth/login', { identifier: 'nobody-here@example.org', password: 'whatever-pass' });
+      const wrong = await post('/api/auth/login', { identifier: 'guide-known@example.org', password: 'not-the-pass' });
+      assert.equal(unknown.status, 401);
+      assert.deepEqual(unknown.json, wrong.json);
+      assert.equal(unknown.json.code, 'INVALID_CREDENTIALS');
     });
 
     test('disposable email domains are refused for new social users; sign-ups are rate-limited per IP', async () => {

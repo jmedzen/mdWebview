@@ -12775,6 +12775,26 @@ html[data-display-script="hans"] {
 .account-submit {
   width: 100%;
 }
+/* 登入失敗、或第三方帳號還沒註冊：引導去註冊 */
+.account-noaccount {
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  line-height: 1.6;
+}
+.account-noaccount[hidden] { display: none; }
+.account-noaccount p { margin: 0; color: var(--text-primary); }
+.account-noaccount-actions[hidden] { display: none; }
+.account-noaccount-actions {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.account-noaccount-actions .modal-btn { flex: 1 1 auto; min-height: 44px; }
 .account-links {
   display: flex;
   flex-wrap: wrap;
