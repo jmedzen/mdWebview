@@ -12,7 +12,7 @@ const home = require('../lib/home');
 const sutraQuotes = require('../lib/sutra-quotes');
 const appJs = require('./helpers/frontend-src').readFrontendSrc(); // app.js 加上拆出的檔
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
+const serverJs = require('./helpers/server-src').readServerSrc();
 
 describe('lib/home：資料夾 .md 的經句解析', () => {
   test('含全形「｜」的行才算經句；標題、空行、一般段落、表格略過', () => {

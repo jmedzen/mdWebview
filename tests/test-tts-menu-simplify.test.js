@@ -1,11 +1,12 @@
 // 2026-12-01 UX 審查第 8 批：朗讀選單第一層精簡、主題色票顯示名稱、聽經頁膠囊顯示「聽經」。
 const { test } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const js = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const js = readFrontendSrc();
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
 const menu = html.slice(html.indexOf('id="ttsStartMenu"'), html.indexOf('<!-- 誦經模式'));

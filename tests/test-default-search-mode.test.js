@@ -1,4 +1,5 @@
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +60,7 @@ describe('全站預設搜尋模式與偏好設定測試 (Default Search Mode & P
   });
 
   test('app.js state.searchMode 初始化以 localStorage 為主、appConfig.defaultSearchMode 為 fallback', () => {
-    const appContent = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+    const appContent = readFrontendSrc();
     assert.match(
       appContent,
       /searchMode:\s*\(\(\)\s*=>\s*\{[\s\S]*?storage\.get\(STORAGE_KEYS\.SEARCH_MODE\)[\s\S]*?appConfig\.defaultSearchMode[\s\S]*?\}\)\(\)/,
@@ -68,7 +69,7 @@ describe('全站預設搜尋模式與偏好設定測試 (Default Search Mode & P
   });
 
   test('app.js 偏好備份與還原包含 searchMode 且向下相容', () => {
-    const appContent = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+    const appContent = readFrontendSrc();
     assert.match(
       appContent,
       /preferences:\s*\{[\s\S]*?searchMode:\s*state\.searchMode/,

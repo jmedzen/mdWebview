@@ -2,6 +2,7 @@
  * 首頁（晨嵐，無彈窗）：每日經文、辭典釋義摘要、問候與節氣、公告一行。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -9,10 +10,10 @@ const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const home = require('../lib/home');
-const appJs = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 const styleCss = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
-const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
+const serverJs = require('./helpers/server-src').readServerSrc();
 
 // 從 app.js 取出首頁的日期／經句小工具，獨立執行
 function loadHomeHelpers() {

@@ -15,7 +15,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 
 describe('離線聽經：結構', () => {
   const sw = read('sw.js');
-  const app = read('app.js');
+  const app = require('./helpers/frontend-src').readFrontendSrc();
 
   test('朗讀狀態、目錄、聽經目錄、解鎖用靜音檔：network-first，最後一份存在不綁版本的快取', () => {
     const list = sw.match(/const STATE_PATHS = \[([\s\S]*?)\];/)[1];

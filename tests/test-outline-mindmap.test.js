@@ -145,7 +145,7 @@ describe('接線（靜態檢查）', () => {
   });
 
   test('app.js 提供 mdwOutline、發出 mdw:outline-ready／mdw:outline-here', () => {
-    const src = read('app.js');
+    const src = require('./helpers/frontend-src').readFrontendSrc();
     assert.match(src, /window\.mdwOutline = \(\) =>/);
     assert.match(src, /new CustomEvent\('mdw:outline-ready'\)/);
     assert.match(src, /new CustomEvent\('mdw:outline-here', \{ detail: \{ file: state\.currentFile, line \} \}\)/);
@@ -163,7 +163,7 @@ describe('接線（靜態檢查）', () => {
   });
 
   test('朗讀接線：app.js 提供 mdwTts 與 mdw:tts-state，心智圖有朗讀此科與暫停／停止，統計認得 mindmap', () => {
-    const app = read('app.js'), mm = read('kepan-mindmap.js');
+    const app = require('./helpers/frontend-src').readFrontendSrc(), mm = read('kepan-mindmap.js');
     assert.match(app, /window\.mdwTts = \{/);
     assert.match(app, /new CustomEvent\('mdw:tts-state', \{ detail: d \}\)/);
     assert.match(app, /ttsUnlock\(\); \/\/ 要在點擊當下解鎖音訊/);
