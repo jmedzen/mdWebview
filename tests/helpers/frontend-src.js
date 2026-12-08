@@ -12,7 +12,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const SPLIT_FILES = [
   'toast.js', 'wikilinks.js', 'update-watcher.js', 'page-search.js',
   'media-lightbox.js', 'admin-tts.js', 'admin-listen.js', 'admin-accounts.js',
-  'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js', 'admin-announce.js'
+  'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js', 'admin-announce.js',
+  'pwa-install.js', 'home-page.js', 'home-share.js', 'search-view.js', 'library-sync-client.js',
+  'folder-view.js', 'reader-footer.js', 'listen-view.js', 'prefs-backup.js'
 ];
 
 function readFrontendSrc() {

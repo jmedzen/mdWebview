@@ -2,6 +2,7 @@
 // 每篇讀到最後：卷終＋回向偈、「接著讀」下一篇（同資料夾、依目錄樹、不含總目錄）、上一篇／本部目錄、動作列。
 // 作者手寫的「[[…|前一篇]] · [[…|目錄]] · [[…|後一篇]]」收起、改用它指定的目標；最後一篇的「後一篇」若繞回第一篇不採用。
 const { test, describe, before, after } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +25,7 @@ describe('卷終頁尾：設定與結構', () => {
     const server = read('server.js');
     assert.match(server.match(/PUBLIC_STATUS_SETTINGS = Object\.freeze\(\[([\s\S]*?)\]\)/)[1], /'readerFooterVerse'/);
     assert.match(server, /config\.settings\.readerFooterVerse = /);
-    assert.match(read('app.js'), /announcementMessage, readerFooterVerse,/);
+    assert.match(readFrontendSrc(), /announcementMessage, readerFooterVerse,/);
   });
   test('頁尾字級跟著閱讀字級（--content-font-size），不寫死 px', () => {
     const css = read('style.css');
@@ -37,7 +38,7 @@ describe('卷終頁尾：設定與結構', () => {
     assert.match(read('style.css'), /\.rf-colophon::after \{[^}]*width: min\(calc\(var\(--rf-fs\) \* 12\.75\), 37\.4vw\)/);
   });
   test('動作列：有「收藏」（＝書籤）、一列平分不折行、筆記數字是圖示角標', () => {
-    const app = read('app.js'); const css = read('style.css');
+    const app = readFrontendSrc(); const css = read('style.css');
     assert.match(app, /acts\.push\(\['fav', 'fav', '收藏'\]\)/);
     assert.match(app, /if \(act === 'fav'\) \{[\s\S]{0,200}toggleBookmark\(fp,/);
     assert.match(app, /function updateBookmarkButtonUI\(filePath\) \{\n    if \(filePath === state\.currentFile\) updateReaderFooterFav\(filePath\);/, '書籤從別處改變時，頁尾收藏也要跟著變');

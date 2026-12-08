@@ -3,6 +3,7 @@
  * share-card.js 的 QR 格子、只畫在直式、畫布放大 1.5 倍；前端開關預設關。
  */
 const fs = require('fs');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const path = require('path');
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +12,7 @@ const shareQr = require('../lib/share-qr');
 const ShareCard = require('../share-card.js');
 
 const ROOT = path.join(__dirname, '..');
-const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
 describe('lib/share-qr：短網址', () => {

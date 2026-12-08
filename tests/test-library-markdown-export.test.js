@@ -3,6 +3,7 @@
  * buildLibraryMarkdown），以及個人偏好「備份與還原」區塊的按鈕接線（靜態檢查）。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -181,7 +182,7 @@ describe('buildLibraryMarkdown', () => {
 
 describe('接線', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const app = readFrontendSrc();
 
   test('備份與還原區塊有下載 Markdown 的按鈕', () => {
     const box = html.slice(html.indexOf('id="userBackupBox"'), html.indexOf('id="installSettingsSection"'));
@@ -218,7 +219,7 @@ describe('匯出檔名', () => {
   });
 
   test('兩個個人匯出都用新檔名', () => {
-    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const app = readFrontendSrc();
     assert.match(app, /personalExportFileName\('個人偏好備份', 'json'\)/);
     assert.match(app, /personalExportFileName\(noteN \? '書籤劃線與筆記' : '書籤與劃線', 'md'\)/);
     assert.ok(!/a\.download = `mdWebview-(user-preferences|bookmarks-highlights)/.test(app));

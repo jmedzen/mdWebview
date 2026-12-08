@@ -7,6 +7,7 @@ process.env.MAIL_PROVIDER = 'log';
 process.env.SCRYPT_LN = process.env.SCRYPT_LN || '10';
 
 const { test, describe, before, after, beforeEach } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const http = require('http');
 const fs = require('fs');
@@ -522,7 +523,7 @@ describe('library sync over HTTP', () => {
 });
 
 describe('client wiring (static checks)', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const app = readFrontendSrc();
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const dockerfile = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
@@ -563,7 +564,7 @@ describe('client wiring (static checks)', () => {
   });
 
   test('push is split by size and paging/partial pushes continue quickly', () => {
-    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const app = readFrontendSrc();
     assert.match(app, /const budget = LibSync\.LIMITS\.maxPushBytes/);
     assert.match(app, /if \(r\.data\.more \|\| partial\) scheduleLibrarySync\(SYNC_MORE_DELAY_MS\);/);
     assert.match(app, /const SYNC_MORE_DELAY_MS = 1500;/);

@@ -2,6 +2,7 @@
  * 書籤的閱讀位置定位：行首文字定位（忽略標點與空白）、同步格式與接線。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -98,7 +99,7 @@ describe('wire format', () => {
     const store = fs.readFileSync(path.join(ROOT, 'lib/library-store.js'), 'utf8');
     assert.match(store, /anchor = excluded\.anchor/);
     assert.match(store, /w\.a/);
-    const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+    const app = readFrontendSrc();
     assert.match(app, /readingAnchorForLine\(filePath, line\)/);
     assert.match(app, /scrollToLine\(resolveBookmarkLine\(filePath, scrollToLineNum\)/);
     assert.match(app, /if \(isB && it\.a\) w\.a = it\.a/);

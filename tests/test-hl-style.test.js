@@ -7,6 +7,7 @@
  *   - 存在 localStorage（mdWebview-user-hlstyle），偏好設定備份／匯入一併帶上。
  */
 const { test, describe, before, after } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -14,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const APP = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const APP = readFrontendSrc();
 const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 const HTML = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 

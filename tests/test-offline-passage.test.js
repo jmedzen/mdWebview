@@ -2,6 +2,7 @@
 // 入口在選字彈窗「更多」與劃線彈窗；音檔與整篇共用（一句一檔）；頁邊耳機記號；書籤抽屜／側欄「離線」分頁管理；
 // 播放只念這段就停，可連續播放全部段落。只存這台裝置，不跟帳號同步。
 const { test, describe, before, after } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -13,7 +14,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 
 describe('離線段落：結構', () => {
-  const app = read('app.js');
+  const app = readFrontendSrc();
   const html = read('index.html');
   const css = read('style.css');
 

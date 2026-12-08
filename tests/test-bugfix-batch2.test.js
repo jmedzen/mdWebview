@@ -12,6 +12,7 @@
  *      console log lines cannot be forged with CR/LF
  */
 const { test, describe, before, after } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -64,7 +65,7 @@ describe('13. readJSONBody', () => {
 });
 
 describe('15. strict search highlight', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const src = readFrontendSrc();
   const grab = (name) => {
     const i = src.indexOf(`  function ${name}(`);
     return src.slice(i, src.indexOf('\n  }\n', i) + 4);

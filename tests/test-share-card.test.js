@@ -2,6 +2,7 @@
  * 每日經句：換一句、分享早安圖（share-card.js 繪圖、lib/share-card-server.js 圖庫與伺服器畫圖）。
  */
 const { test, describe, before, after } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -14,7 +15,7 @@ process.env.SHARE_CARD_CACHE_DIR = SC_CACHE_DIR;
 const ShareCard = require('../share-card.js');
 const home = require('../lib/home');
 const sc = require('../lib/share-card-server');
-const appJs = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
 const dockerfile = fs.readFileSync(path.join(ROOT_DIR, 'Dockerfile'), 'utf8');

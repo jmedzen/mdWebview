@@ -55,7 +55,16 @@ describe('app.js 留下的轉接', () => {
     'admin-search.js': ['openAdminSearch', 'setupAdminSearch'],
     'admin-settings.js': ['loadSuggestSettings', 'setupArticlePicker', 'updateOgLivePreview'],
     'admin-seo.js': ['loadSeoSettings', 'fetchSeoStats'],
-    'admin-accounts.js': ['loadAdminUsersTab', 'loadAdminAccountSystemTab', 'loadAdminReportsTab', 'setupAdminAccountEvents', 'refreshAdminConfigLights']
+    'admin-accounts.js': ['loadAdminUsersTab', 'loadAdminAccountSystemTab', 'loadAdminReportsTab', 'setupAdminAccountEvents', 'refreshAdminConfigLights'],
+    'pwa-install.js': ['isIOSDevice', 'isStandaloneMode', 'maybeShowInstallCard', 'setupInstallPrompt'],
+    'home-page.js': ['renderHome', 'renderHomeVerse', 'renderHomeContinue', 'homeAllFiles', 'openRandomScripture', 'renderHomeNotice', 'openAnnouncementArticle', 'setupHome'],
+    'home-share.js': ['homeVerseUrl', 'quoteCardLength', 'makeQuoteCard', 'copyShareText', 'isPhoneOrTablet', 'setupShareCard', 'takePendingQuoteCard'],
+    'search-view.js': ['setSearchSort', 'openSearchView', 'closeSearchView', 'setupSearchView', 'srpResort', 'highlightSearchTerm', 'highlightLooseSnippet'],
+    'library-sync-client.js': ['syncMeta', 'persistLibrary', 'renderSyncStatus', 'onLibraryAccountChange', 'finishLibrarySyncBeforeLogout', 'setupLibrarySync'],
+    'folder-view.js': ['folderIndexName', 'folderDisplayName', 'openFolderView', 'closeFolderView', 'setupFolderView'],
+    'reader-footer.js': ['markManualDocNav', 'refreshReaderFooter', 'renderReaderFooter', 'updateReaderFooterFav', 'setupReaderFooter'],
+    'listen-view.js': ['listenLoad', 'listenPlay', 'renderListenView', 'openListenView', 'closeListenView', 'setupListen'],
+    'prefs-backup.js': ['exportUserPreferences', 'exportLibraryMarkdown', 'importUserPreferences']
   };
   for (const [f, names] of Object.entries(wrappers)) {
     test(f, () => {

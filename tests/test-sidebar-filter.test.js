@@ -1,11 +1,12 @@
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appSrc = readFrontendSrc();
 const htmlSrc = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 const searchVariants = require('../i18n/search-variants.js');

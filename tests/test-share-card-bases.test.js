@@ -3,6 +3,7 @@
  * B 滿版不受影響、C 經籤底框跟著換、伺服器快取鍵、網址參數（奶油不寫，舊連結不變）、面板的底色選擇。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -12,7 +13,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 process.env.SHARE_CARD_CACHE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mdw-sc-bases-'));
 const ShareCard = require('../share-card.js');
 const sc = require('../lib/share-card-server');
-const appJs = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf8');
 

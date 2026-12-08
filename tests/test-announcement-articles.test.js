@@ -2,6 +2,7 @@
  * 公告說明文章：存放位置（不可在經論資料庫裡）、讀寫、公告連結、Markdown 安全、前後端接線。
  */
 const { test, describe, before, after } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -140,7 +141,7 @@ describe('前後端比對規則一致', () => {
 
 describe('接線', () => {
   const server = read('server.js');
-  const app = read('app.js');
+  const app = readFrontendSrc();
   const html = read('index.html');
   test('伺服器：讀者 API、後台 API（要管理員＋同源）、首頁公告附上 links', () => {
     assert.match(server, /pathname === '\/api\/announcement-articles' \|\| pathname\.startsWith\('\/api\/announcement-articles\/'\)/);
@@ -187,7 +188,7 @@ describe('圖片（images/ 子資料夾）', () => {
   });
   test('接線：伺服器送圖、讀者點圖放大、放大時 Esc 先關圖', () => {
     const server = read('server.js');
-    const app = read('app.js');
+    const app = readFrontendSrc();
     assert.match(server, /pathname\.startsWith\(announceArticles\.IMAGE_URL\)\) return sendAnnouncementImage/);
     assert.match(server, /'X-Content-Type-Options': 'nosniff'/);
     assert.match(app, /closest\('#annArticleBody img'\)[\s\S]{0,200}openMediaLightbox/);
