@@ -113,14 +113,15 @@ describe('前端契約', () => {
     assert.match(CSS, /\.tree-overview-btn::after \{ content: ""; position: absolute; inset: -12px -6px; \}/);
     assert.doesNotMatch(APP, /class="tree-file-count"/);
   });
-  test('總覽鈕平常跟側欄分頁同配色（淡字透明底），滑過／聚焦才是強調色底', () => {
+  test('總覽鈕平常跟側欄分頁同配色（淡字透明底），滑過／聚焦用全站 B+ 淡底（不再整顆反白）', () => {
     const CSS = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
     const rest = CSS.match(/\n\.tree-overview-btn \{([^}]*)\}/);
     assert.ok(rest, '找不到 .tree-overview-btn 規則');
     assert.match(rest[1], /color:\s*var\(--text-muted\)/);
     assert.match(rest[1], /background:\s*transparent/);
     assert.doesNotMatch(rest[1], /var\(--accent\)/, '平常不可用強調色');
-    assert.match(CSS, /\.tree-overview-btn:hover,\s*\.tree-overview-btn:focus-visible \{ background: var\(--accent\); color: var\(--bg-primary\); \}/);
+    assert.doesNotMatch(CSS, /\.tree-overview-btn:(?:hover|focus-visible)[^{]*\{[^}]*background: var\(--accent\)/);
+    assert.match(CSS, /\.tree-overview-btn:focus-visible \{ background-color: var\(--btn-hover-bg\); color: var\(--btn-hover-text\); \}/);
     assert.match(CSS, /\[data-theme="zen"\] \.tree-overview-btn \{ color: var\(--text-secondary\); \}/, 'zen 的淡字不到 AA，要改次要字色');
   });
   test('/?dir= 路由、清單是 listbox', () => {
