@@ -92,6 +92,8 @@ const {
   verifySameOrigin, isAuthenticated, getAdminUser, readJSONBody,
   isLoopbackRequest, isAuthorizedAdmin, requireAdmin
 } = require('./lib/auth');
+const { rateLimitKey } = require('./lib/rate-key');
+const searchGuard = require('./lib/search-guard');
 
 const accounts = require('./lib/accounts');
 const accountsDb = require('./lib/db');
@@ -2491,7 +2493,7 @@ async function readBodyOr413(req, res) {
 const clientErrorRate = new Map(); // ip → { t, n }
 const CLIENT_ERROR_PER_HOUR = 30;
 function clientErrorAllowed(req) {
-  const ip = getClientIP(req); const now = Date.now();
+  const ip = rateLimitKey(getClientIP(req)); const now = Date.now(); // IPv6 以 /64 網段計
   let e = clientErrorRate.get(ip);
   if (!e || now - e.t > 3600000) { e = { t: now, n: 0 }; clientErrorRate.set(ip, e); }
   if (clientErrorRate.size > 5000) {
@@ -2583,6 +2585,8 @@ async function handleSearch(req, res, query) {
   if (terms.length === 0) {
     return sendJSON(res, 400, { error: 'Missing query parameter' });
   }
+  const tooBig = searchGuard.queryProblem(q, terms);
+  if (tooBig) return sendJSON(res, 400, { error: tooBig, code: 'QUERY_TOO_LONG' });
 
   if (mode === 'loose') {
     terms = terms.map(normalizeLooseTerm).filter(Boolean);
@@ -2614,7 +2618,11 @@ async function handleSearch(req, res, query) {
       searchMetrics.totalQueries++;
       searchMetrics.cacheHits++;
       return sendJSON(res, 200, data);
-    } catch (_) {
+    } catch (err) {
+      if (err && err.code === 'SEARCH_BUSY') {
+        res.setHeader('Retry-After', String(err.retryAfter));
+        return sendJSON(res, 503, { error: '目前搜尋的人比較多，請幾秒後再試', code: 'SEARCH_BUSY', retryAfter: err.retryAfter });
+      }
       return sendJSON(res, 500, { error: 'Search failed' });
     }
   }
@@ -2626,6 +2634,7 @@ async function handleSearch(req, res, query) {
   const results = [];
   const SNIPPET_RADIUS = 60;
   const maxProximityDist = Math.max(10, parseInt(config.settings.maxProximityDistance) || 150);
+  let releaseFullScan = null;
 
   try {
     // Reuse cached tree to avoid redundant filesystem traversal
@@ -2737,6 +2746,11 @@ async function handleSearch(req, res, query) {
           };
         });
       } else {
+        // 索引沒縮小範圍、要逐檔讀整個經藏：同時只允許少數幾個，其餘請稍後再試
+        if (files.length > 1) {
+          releaseFullScan = searchGuard.tryAcquireFullScan();
+          if (!releaseFullScan) throw searchGuard.busyError();
+        }
         unitsToScan = files.map((f, i) => ({
           unitId: i,
           file: f.relPath,
@@ -2826,9 +2840,16 @@ async function handleSearch(req, res, query) {
     sendJSON(res, 200, searchData);
   } catch (err) {
     settleInflight.reject(err);
-    Logger.error('Search', `Search failed for query "${q}"`, err, req);
-    sendJSON(res, 500, { error: 'Search failed' });
+    if (err && err.code === 'SEARCH_BUSY') {
+      Logger.warn('Search', `Full-library scan busy; asked client to retry (query "${q}")`, req);
+      if (!res.headersSent) res.setHeader('Retry-After', String(err.retryAfter));
+      sendJSON(res, 503, { error: '目前搜尋的人比較多，請幾秒後再試', code: 'SEARCH_BUSY', retryAfter: err.retryAfter });
+    } else {
+      Logger.error('Search', `Search failed for query "${q}"`, err, req);
+      sendJSON(res, 500, { error: 'Search failed' });
+    }
   } finally {
+    if (releaseFullScan) releaseFullScan();
     searchInflight.delete(cacheKey);
   }
 }
@@ -4200,7 +4221,7 @@ const server = http.createServer((req, res) => {
     const isBot = isCrawlerRequest(req, query);
     const botName = getCrawlerName(req, query);
     // 爬蟲版頁面在 /api/ 限速之前處理，而 User-Agent 誰都能偽造：另外用每個 IP 的速率限制保護。
-    if (isBot && (req.method === 'GET' || req.method === 'HEAD') && !ssrGuard.allow(getClientIP(req))) {
+    if (isBot && (req.method === 'GET' || req.method === 'HEAD') && !ssrGuard.allow(rateLimitKey(getClientIP(req)))) {
       Logger.warn('RateLimit', `Crawler SSR rate limit exceeded for IP: ${getClientIP(req)} [Bot: ${botName}]`, req);
       res.writeHead(429, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' }, SECURITY_HEADERS));
       return res.end('Too Many Requests');
@@ -4305,6 +4326,7 @@ const server = http.createServer((req, res) => {
     return handleDictSearch(req, res, query);
   }
   if (pathname === '/api/dict-event' && req.method === 'POST') {
+    if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
     return handleDictEvent(req, res);
   }
   if (pathname === '/api/client-error' && req.method === 'POST') {
@@ -4317,6 +4339,7 @@ const server = http.createServer((req, res) => {
     return handleAdminErrorsClear(req, res);
   }
   if (pathname === '/api/tree-filter-event' && req.method === 'POST') {
+    if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
     return handleTreeFilterEvent(req, res);
   }
   if (pathname === '/api/dict-files' && req.method === 'GET') {
@@ -4593,6 +4616,18 @@ const server = http.createServer((req, res) => {
           code: 'FORBIDDEN_ROOT',
           field: 'dictionaryPath'
         });
+      }
+
+      // 網址（寄出的信件連結會用它）、經文目錄、辭典目錄真的要改時，要求 10 分鐘內重新驗證身分。
+      if (!IS_SINGLE_USER && !accounts.hasRecentReauthFor(req)) {
+        const sameDir = (a, b) => (a ? path.resolve(String(a)) : '') === (b ? path.resolve(String(b)) : '');
+        const changed = [];
+        if (siteUrl !== undefined && String(siteUrl).trim().replace(/\/+$/, '') !== String(config.settings.siteUrl || '')) changed.push('siteUrl');
+        if (mdRoot !== undefined && !sameDir(resolvedPath, config.settings.mdRoot)) changed.push('mdRoot');
+        if (dictionaryPath !== undefined && !sameDir(nextDictPath, config.settings.dictionaryPath)) changed.push('dictionaryPath');
+        if (changed.length) {
+          return sendJSON(res, 403, { error: '這個操作需要先重新驗證身分（10 分鐘內有效）', code: 'REAUTH_REQUIRED', fields: changed });
+        }
       }
 
       const updateSettings = () => {
