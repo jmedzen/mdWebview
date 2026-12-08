@@ -68,3 +68,18 @@ test('資料夾總覽鈕不再整顆反白（強調色實心底）', () => {
 test('實心主要按鈕保持實心，滑過只加光暈', () => {
   assert.match(block, /\.submit-btn[\s\S]*?\.tts-btn\.tts-play[\s\S]*?\):hover:not\([^)]*\)[^{]*\{\n    filter: var\(--btn-primary-hover-filter\);\n    box-shadow: 0 0 0 2px var\(--btn-hover-ring\);/);
 });
+
+test('§39b 分頁標籤與分段切換也用 B+ 淡底，目前分頁不套滑過', () => {
+  const tabs = css.slice(css.indexOf('§39b 分頁標籤與分段切換'));
+  assert.ok(tabs.length > 100, '應有 §39b');
+  for (const c of ['.sidebar-tab', '.library-tab', '.settings-tab-btn', '.dict-tab', '.segment-btn', '.analytics-range-btn',
+    '.user-menu-seg-btn', '.home-search-opt', '.srp-seg button', '.admin-active-tab', '.ann-admin-tab']) {
+    assert.ok(tabs.includes(c), `§39b 應包含 ${c}`);
+  }
+  assert.match(tabs, /@media \(hover: hover\) \{[\s\S]*?\):hover:not\(:disabled, \[disabled\], \.active, \[aria-selected="true"\], \[aria-pressed="true"\]\) \{\n    background-color: var\(--btn-hover-bg\);\n    color: var\(--btn-hover-text\);/);
+  const pre = css.slice(0, css.indexOf('§39 全站按鈕滑過效果')).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const c of ['sidebar-tab', 'library-tab', 'settings-tab-btn', 'dict-tab', 'segment-btn', 'analytics-range-btn', 'user-menu-seg-btn', 'home-search-opt']) {
+    assert.doesNotMatch(pre, new RegExp(`\\.${c}:hover`), `.${c} 不應再有自己的 :hover`);
+  }
+  assert.doesNotMatch(pre, /\.srp-seg button:hover/);
+});
