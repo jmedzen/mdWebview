@@ -12893,8 +12893,21 @@
     else if (ok && !notesPanel.open && notesPanel.wantOpen && state.currentFile && !state.dictSidebarOpen) toggleNotesPanel(true, true);
   }
 
+  /**
+   * 右側欄與手機書籤抽屜分頁上的數字（本篇筆記／書籤／歷程／離線）一律走這裡：
+   * 0 不顯示（空的 <small> 由 CSS 藏起來），超過 99 顯示「99+」，完整數字放在 title。
+   * 樣式見 style.css「.library-tab small」。
+   */
+  function setTabCount(id, n) {
+    const el = typeof id === 'string' ? $(id) : id;
+    if (!el) return;
+    const v = Math.max(0, Number(n) || 0);
+    el.textContent = v ? (v > 99 ? '99+' : String(v)) : '';
+    if (v > 99) el.title = String(v); else el.removeAttribute('title');
+  }
+
   function syncSidePanelCounts(noteN) {
-    const set = (id, v) => { const el = $(id); if (el) el.textContent = v ? String(v) : ''; };
+    const set = setTabCount;
     set('spCountNotes', noteN);
     set('libraryCountNotes', noteN);
     set('spCountBookmarks', (state.bookmarks || []).length);
@@ -15725,7 +15738,7 @@
 
   function updateOfflineCounts() {
     const n = offlineCount();
-    for (const id of ['spCountOffline', 'libraryCountOffline']) { const el = $(id); if (el) el.textContent = n ? String(n) : ''; }
+    for (const id of ['spCountOffline', 'libraryCountOffline']) setTabCount(id, n);
   }
 
   function offlinePaneHosts() {
@@ -21321,10 +21334,9 @@
     const isNotes = notesBodyInDrawer && libraryUi.tab === 'notes';
     const isOffline = libraryUi.tab === 'offline';
     const isBm = !isNotes && !isOffline && libraryUi.tab !== 'recent';
-    $('libraryCountBookmarks').textContent = bookmarks.length;
-    $('libraryCountRecent').textContent = recent.length;
-    if ($('spCountBookmarks')) $('spCountBookmarks').textContent = bookmarks.length || '';
-    if ($('spCountRecent')) $('spCountRecent').textContent = recent.length || '';
+    // 數字規則同側欄：0 不顯示、超過 99 顯示 99+（以前抽屜會顯示「0」，側欄不會）
+    for (const id of ['libraryCountBookmarks', 'spCountBookmarks']) setTabCount(id, bookmarks.length);
+    for (const id of ['libraryCountRecent', 'spCountRecent']) setTabCount(id, recent.length);
     for (const [id, on] of [['libraryTabNotes', isNotes], ['libraryTabBookmarks', isBm], ['libraryTabRecent', !isNotes && !isBm && !isOffline], ['libraryTabOffline', isOffline]]) {
       const t = $(id);
       if (!t) continue;
