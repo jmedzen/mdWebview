@@ -15583,6 +15583,35 @@
     ttsPassageDownload(Object.assign({}, p, { n: sents.length }), sents, true);
   }
 
+  /** 停掉正在進行的整篇下載（段落下載看到清單裡沒有自己就會停）。 */
+  function ttsCancelOfflineDownload() {
+    ttsRt.offlineToken = (ttsRt.offlineToken || 0) + 1; ttsRt.offlineBusy = false;
+    if (ttsRt.offlineCtl) { try { ttsRt.offlineCtl.abort(); } catch (_) {} ttsRt.offlineCtl = null; }
+    if (ttsRt.offlineListener) ttsCancelServer(ttsRt.offlineListener, ttsRt.offlineToken); // 還沒生成的句子不再排在 audio.cpp 前面
+  }
+
+  /** 這台裝置上的離線朗讀：段落幾段、整篇幾篇（登出前的提示用）。 */
+  function ttsOfflineCounts() {
+    return { passages: ttsPassages().length, whole: Object.keys(ttsOfflineMap()).length };
+  }
+
+  /**
+   * 登出時清掉這台裝置上的全部離線朗讀（2026-12-08 使用者要求）：段落清單、整篇下載紀錄、
+   * 離線快取裡的音檔／斷句／經文，並停掉還在跑的下載。共用裝置上下一個人就看不到。
+   * 主題、字級、朗讀偏好等設定不動；一般播放留下的朗讀快取（不是「離線」內容）也不動。
+   */
+  async function ttsClearAllOffline() {
+    ttsCancelOfflineDownload();
+    passRt.busy.clear();
+    storage.remove(STORAGE_KEYS.TTS_PASSAGES);
+    storage.remove(STORAGE_KEYS.TTS_OFFLINE);
+    try { if (window.caches) await caches.delete(TTS_OFFLINE_CACHE); } catch (_) {}
+    if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
+    ttsRt.offlineMsg = '';
+    if ($('ttsPanel') && !$('ttsPanel').hidden) renderTtsOffline('');
+    ttsPassagesChanged();
+  }
+
   async function ttsRemovePassage(id, quiet) {
     const list = ttsPassages(); const p = list.find(x => x.id === id);
     if (!p) return;
@@ -16076,12 +16105,7 @@
     on('ttsChantNextBtn', 'click', () => ttsStep(1));
     on('ttsOfflineBtn', 'click', () => ttsDownloadOffline());
     on('ttsOfflineParts', 'click', () => openLibrary('offline'));
-    on('ttsOfflineCancel', 'click', () => {
-      ttsRt.offlineToken = (ttsRt.offlineToken || 0) + 1; ttsRt.offlineBusy = false;
-      if (ttsRt.offlineCtl) { try { ttsRt.offlineCtl.abort(); } catch (_) {} ttsRt.offlineCtl = null; }
-      ttsCancelServer(ttsRt.offlineListener, ttsRt.offlineToken); // 還沒生成的句子不再排在 audio.cpp 前面
-      renderTtsOffline('已取消下載。');
-    });
+    on('ttsOfflineCancel', 'click', () => { ttsCancelOfflineDownload(); renderTtsOffline('已取消下載。'); });
     on('ttsOfflineRemove', 'click', () => ttsRemoveOffline());
     const chant = $('ttsChant');
     if (chant) chant.addEventListener('keydown', (e) => {
@@ -22591,16 +22615,29 @@
     }
   }
 
+  /** 登出前的提示文字：這台裝置有離線朗讀才需要問（沒有就直接登出）。 */
+  function logoutOfflineConfirmText(c) {
+    if (!c || (!c.passages && !c.whole)) return '';
+    const parts = [];
+    if (c.passages) parts.push(`${c.passages} 段離線段落`);
+    if (c.whole) parts.push(`${c.whole} 篇整篇下載`);
+    return `登出後，這台裝置上的離線朗讀內容（${parts.join('、')}）也會一併清除，之後要重新下載。\n\n確定要登出嗎？`;
+  }
+
   async function accountLogout() {
+    // 離線朗讀只存在這台裝置、不跟帳號同步：登出時一併清掉（共用裝置下一個人看不到），先問一聲
+    const ask = logoutOfflineConfirmText(ttsOfflineCounts());
+    if (ask && !confirm(ask)) return;
     // 先把書籤與歷程送上帳號，成功才清掉這台裝置上的本機資料
     const cleared = await finishLibrarySyncBeforeLogout();
     const hadLocal = (state.bookmarks || []).length || (state.recentFiles || []).length;
     await accountApi('/api/auth/logout', { method: 'POST', body: {} });
     setAccountUser(null);
+    if (ask) await ttsClearAllOffline();
     if (!cleared && hadLocal) showToast('目前無法同步，書籤與歷程先保留在這台裝置，下次登入時會同步', 'info', 4500);
     closeOverlay('accountSettingsOverlay');
     closeOverlay('consentOverlay');
-    showToast('👋 已登出', 'info');
+    showToast(ask ? '👋 已登出，這台裝置上的離線朗讀也已清除' : '👋 已登出', 'info');
   }
 
   // 重新驗證：有密碼的人輸入密碼；只用第三方登入的人跳去該家驗證（回來後要再按一次）。
