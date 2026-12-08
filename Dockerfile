@@ -23,7 +23,7 @@ RUN mkdir -p /app/fonts && for w in 500 700 900; do \
     done
 
 # Copy all essential application files
-COPY server.js app.js error-report.js library-sync.js highlights.js kepan-sidebar.js kepan-mindmap.js toast.js wikilinks.js update-watcher.js page-search.js media-lightbox.js admin-tts.js admin-listen.js admin-accounts.js admin-overview.js admin-monitor.js admin-analytics.js admin-search.js admin-settings.js admin-seo.js admin-errors.js admin-announce.js share-card.js tts-segment.js index.html style.css render-worker.js index-worker.js md-worker.js marked.min.js ./
+COPY server.js app.js error-report.js library-sync.js highlights.js kepan-sidebar.js kepan-mindmap.js toast.js wikilinks.js update-watcher.js page-search.js media-lightbox.js audio-join.js admin-tts.js admin-listen.js admin-accounts.js admin-overview.js admin-monitor.js admin-analytics.js admin-search.js admin-settings.js admin-seo.js admin-errors.js admin-announce.js share-card.js tts-segment.js index.html style.css render-worker.js index-worker.js md-worker.js marked.min.js ./
 COPY lib/ ./lib/
 COPY i18n/ ./i18n/
 COPY vendor/ ./vendor/
