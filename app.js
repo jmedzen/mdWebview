@@ -15412,6 +15412,23 @@
     const wholeSet = new Set(whole ? whole.shas : []);
     const allIn = !!whole && play.every(s => wholeSet.has(s.sha));
     const missing = play.filter(s => !s.cached).length;
+    // 訪客（後台沒開放訪客生成）：有還沒生成的句子就存不完，先講清楚，不要下載到一半才失敗。
+    // 狀態快取最多 60 秒，剛登入的人可能還是舊的「login」，先強制更新一次再判斷。
+    if (missing && !allIn && ttsRt.status && ttsRt.status.generateBlocked === 'login') await refreshTtsStatus(true);
+    if (missing && !allIn && ttsRt.status && ttsRt.status.generateBlocked === 'login') {
+      const cfg = (state.account && state.account.config) || {};
+      const canRegister = cfg.registrationMode !== 'closed';
+      const join = canRegister ? '註冊或登入' : '登入';
+      const go = await passageSheet({
+        title: `需要${join}才能存這段`,
+        quote: text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text,
+        rows: [['範圍', `${heading ? `${title}・${heading}` : title}・${play.length} 句`], ['還沒生成', `${missing} 句`]],
+        note: `這段有 ${missing} 句還沒有朗讀音檔，要${canRegister ? '註冊會員並' : ''}登入後才能生成。沒登入也能存聽經目錄裡已經準備好的經文。`,
+        ok: join
+      });
+      if (go) openAccountAuth('login', { desc: '登入後再選一次那段經文，就能存成離線朗讀。' });
+      return;
+    }
     const ms = play.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR), 0);
     const where = heading ? `${title}・${heading}` : title;
     if (!allIn) {
