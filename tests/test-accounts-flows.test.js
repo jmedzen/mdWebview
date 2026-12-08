@@ -8,6 +8,8 @@
 process.env.PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL || 'https://reader.example';
 process.env.MAIL_PROVIDER = 'log';
 process.env.SCRYPT_LN = process.env.SCRYPT_LN || '10';
+// 這個檔會呼叫 /api/admin/settings 儲存設定；存到暫存目錄，免得改到 repo 根目錄的 config.json（其他測試會讀它）。
+process.env.CONFIG_PATH = process.env.CONFIG_PATH || require('path').join(require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mdw-accounts-flows-')), 'config.json');
 
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -171,7 +173,7 @@ describe('account flows over HTTP', () => {
   test('lock is per account, case-insensitive; unknown usernames cannot be told from wrong passwords', async () => {
     await registerAndVerify('Case.Lock@Example.org', 'case-lock-pass');
     const wrong = await post('/api/auth/login', { identifier: 'case.lock@example.org', password: 'bad' });
-    // 2026-12-08 站長決定：查無此 Email 會帶去註冊（NO_ACCOUNT）；帳號名稱仍不透露
+    // 帳密登入一律同一句；要帶去註冊或 Google 由先填 Email 的查詢負責
     const ghost = await post('/api/auth/login', { identifier: 'no-such-username', password: 'bad' });
     assert.deepEqual([wrong.status, wrong.json], [ghost.status, ghost.json], 'same reply for wrong password and unknown username');
     assert.equal(wrong.json.code, 'INVALID_CREDENTIALS');
@@ -989,33 +991,17 @@ describe('account flows over HTTP', () => {
       } finally { db.setSetting('registration.mode', 'open'); }
     });
 
-    test('password login, unknown email: NO_ACCOUNT (go register); Gmail goes to Google; closed mode stays generic', async () => {
+    test('password login gives the same reply whether or not the account exists (the email-first lookup does the routing)', async () => {
       await registerAndVerify('guide-known@example.org', 'guide-known-pass');
       const wrong = await post('/api/auth/login', { identifier: 'guide-known@example.org', password: 'not-the-pass' });
       assert.equal(wrong.json.code, 'INVALID_CREDENTIALS', 'a known account with a wrong password stays generic');
-
-      const other = await post('/api/auth/login', { identifier: 'Nobody-Here@Example.org', password: 'whatever-pass' });
-      assert.equal(other.status, 401);
-      assert.deepEqual([other.json.code, other.json.email, other.json.registrationMode], ['NO_ACCOUNT', 'nobody-here@example.org', 'open']);
-
-      const gmail = await post('/api/auth/login', { identifier: 'Newbie@Gmail.com', password: 'whatever-pass' });
-      assert.deepEqual([gmail.json.code, gmail.json.signup, gmail.json.email], ['USE_GOOGLE', true, 'newbie@gmail.com']);
-      assert.equal((await post('/api/auth/login', { identifier: 'x@googlemail.com', password: 'p' })).json.code, 'USE_GOOGLE');
-
-      const name = await post('/api/auth/login', { identifier: 'someone', password: 'whatever-pass' });
-      assert.equal(name.json.code, 'INVALID_CREDENTIALS', 'usernames are not revealed');
-
-      db.setSetting('registration.mode', 'invite');
-      try {
-        assert.deepEqual([(await post('/api/auth/login', { identifier: 'inv@example.org', password: 'p' })).json.registrationMode], ['invite']);
-        db.setSetting('registration.mode', 'closed');
-        assert.equal((await post('/api/auth/login', { identifier: 'closed@example.org', password: 'p' })).json.code, 'INVALID_CREDENTIALS');
-        assert.equal((await post('/api/auth/login', { identifier: 'closed@gmail.com', password: 'p' })).json.code, 'INVALID_CREDENTIALS');
-      } finally { db.setSetting('registration.mode', 'open'); }
-
+      for (const id of ['Nobody-Here@Example.org', 'Newbie@Gmail.com', 'x@googlemail.com', 'someone']) {
+        const r = await post('/api/auth/login', { identifier: id, password: 'whatever-pass' });
+        assert.deepEqual([r.status, r.json], [wrong.status, wrong.json], id);
+      }
       db.setSetting('oauth.google.enabled', '0');
       try {
-        assert.equal((await post('/api/auth/login', { identifier: 'nogoogle@gmail.com', password: 'p' })).json.code, 'NO_ACCOUNT', 'Gmail falls back to email sign-up when Google is off');
+        assert.equal((await post('/api/auth/login', { identifier: 'nogoogle@gmail.com', password: 'p' })).json.code, 'INVALID_CREDENTIALS');
       } finally { db.setSetting('oauth.google.enabled', ''); }
       // 舊的管理員端點不改
       assert.equal((await post('/api/admin/login', { username: 'ghost@gmail.com', password: 'p' })).json.code, 'INVALID_CREDENTIALS');
@@ -1046,11 +1032,12 @@ describe('account flows over HTTP', () => {
       accounts._counters.lookupByIp.clear();
     });
 
-    test('password login on a Google-only account (no password) points to Google; start honours an email hint', async () => {
+    test('a Google-only account (no password) is pointed to Google by the lookup; start honours an email hint', async () => {
       accounts._counters.registerByIp.clear();
       await googleLogin({ sub: 'g-only-1', email: 'only.google@example.org', email_verified: true });
       const r = await post('/api/auth/login', { identifier: 'only.google@example.org', password: 'anything' });
-      assert.deepEqual([r.json.code, r.json.signup], ['USE_GOOGLE', false]);
+      assert.equal(r.json.code, 'INVALID_CREDENTIALS', 'login stays generic; the lookup step sends Google-only accounts to Google');
+      assert.deepEqual((await post('/api/auth/lookup', { identifier: 'only.google@example.org' })).json, { next: 'google', signup: false, email: 'only.google@example.org' });
       const start = await rq('/api/auth/google?mode=login&hint=only.google%40example.org');
       assert.equal(new URL(start.headers.location).searchParams.get('login_hint'), 'only.google@example.org');
       const bad = await rq('/api/auth/google?mode=login&hint=not-an-email');
@@ -1356,5 +1343,112 @@ describe('account flows over HTTP', () => {
     assert.ok(out.headers['set-cookie'].some(c => /^mdw_sid=;/.test(c) && /Max-Age=0/.test(c) && /HttpOnly/.test(c)));
     assert.equal((await rq('/api/me', { cookie: second })).json.user, null);
     assert.ok((await rq('/api/me', { cookie: first })).json.user, 'other devices unaffected');
+  });
+
+  // ── 限速以帳號與來源網段計、登入查詢的人機驗證、後台敏感設定的重新驗證 ─────────
+  test('failed logins by email and by username count against the same account', async () => {
+    await registerAndVerify('both-names@example.org', 'both-names-pass');
+    const u = db.getUserByEmail('both-names@example.org');
+    db.updateUser(u.id, { username: 'bothnames' });
+    try {
+      for (let i = 0; i < accounts.MAX_ATTEMPTS; i++) {
+        await post('/api/auth/login', { identifier: i % 2 ? 'bothnames' : 'both-names@example.org', password: 'bad' });
+      }
+      assert.equal(accounts.accountAttempts.get(AK('both-names@example.org')).fails, accounts.MAX_ATTEMPTS);
+      assert.equal(accounts.accountAttempts.has(AK('bothnames')), false, 'no separate counter for the username');
+      assert.equal((await post('/api/auth/login', { identifier: 'bothnames', password: 'both-names-pass' })).status, 429);
+    } finally {
+      accounts.accountAttempts.clear();
+    }
+  });
+
+  test('IPv6 sources in the same /64 share one login-failure key', () => {
+    assert.equal(accounts.attemptKey('a@example.org', '2001:db8:1:2::1'), accounts.attemptKey('a@example.org', '2001:db8:1:2:ffff::9'));
+    assert.notEqual(accounts.attemptKey('a@example.org', '2001:db8:1:2::1'), accounts.attemptKey('a@example.org', '2001:db8:1:3::1'));
+    assert.equal(accounts.attemptKey('a@example.org', '127.0.0.1'), 'a@example.org|127.0.0.1');
+  });
+
+  test('a burst of new keys does not push out a source that is still counting failures', () => {
+    const c = accounts._counters.lookupByIp;
+    c.clear();
+    try {
+      for (let i = 0; i < 5; i++) c.hit('busy-source');
+      for (let i = 0; i < 10050; i++) c.hit(`one-off-${i}`);
+      assert.equal(c.count('busy-source'), 5);
+      assert.ok(c.map.size <= 10001);
+    } finally { c.clear(); }
+  });
+
+  test('email-first lookup asks for Turnstile after a few lookups from one source when configured', async () => {
+    process.env.TURNSTILE_SITE_KEY = 'site';
+    process.env.TURNSTILE_SECRET_KEY = 'secret';
+    let mode = 'fail';
+    globalThis.fetch = async (url, opts) => {
+      if (!String(url).startsWith('https://challenges.cloudflare.com/')) return realFetch(url, opts);
+      if (mode === 'down') throw Object.assign(new Error('t'), { name: 'TimeoutError' });
+      return new Response(JSON.stringify({ success: mode === 'pass', 'error-codes': mode === 'pass' ? [] : ['invalid-input-response'], hostname: 'reader.example', action: 'login' }), { status: 200 });
+    };
+    accounts._counters.lookupByIp.clear();
+    try {
+      for (let i = 0; i < 10; i++) assert.equal((await post('/api/auth/lookup', { identifier: `free${i}@example.org` })).status, 200);
+      const need = await post('/api/auth/lookup', { identifier: 'eleventh@example.org' });
+      assert.deepEqual([need.status, need.json.code], [403, 'TURNSTILE_REQUIRED']);
+      mode = 'pass';
+      assert.equal((await post('/api/auth/lookup', { identifier: 'eleventh@example.org', turnstileToken: 'good' })).status, 200);
+      mode = 'down';
+      assert.equal((await post('/api/auth/lookup', { identifier: 'outage@example.org', turnstileToken: 'x' })).status, 200, 'an outage falls back to rate limits');
+    } finally { accounts._counters.lookupByIp.clear(); }
+  });
+
+  test('changing the site URL needs a recent re-authentication; other settings do not', async () => {
+    const cookie = await makeAdmin();
+    const admin = db.getUserByEmail('boss@example.org');
+    const { config } = require('../lib/config.js');
+    const before = config.settings.siteUrl || '';
+    staleSession(admin.id);
+    try {
+      const other = await post('/api/admin/settings', { settings: { siteName: config.settings.siteName || 'mdWebview' } }, cookie);
+      assert.equal(other.status, 200, other.body);
+      const same = await post('/api/admin/settings', { settings: { siteUrl: before } }, cookie);
+      assert.equal(same.status, 200, 'unchanged value needs nothing');
+      const changed = await post('/api/admin/settings', { settings: { siteUrl: 'https://elsewhere.example' } }, cookie);
+      assert.deepEqual([changed.status, changed.json.code, changed.json.fields], [403, 'REAUTH_REQUIRED', ['siteUrl']]);
+      assert.equal(config.settings.siteUrl || '', before, 'nothing was changed');
+      assert.equal((await post('/api/auth/reauth', { password: 'boss-password' }, cookie)).status, 200);
+      assert.equal((await post('/api/admin/settings', { settings: { siteUrl: 'https://elsewhere.example' } }, cookie)).status, 200);
+    } finally {
+      await post('/api/admin/settings', { settings: { siteUrl: before } }, cookie);
+    }
+  });
+
+  test('sending a password-reset mail to a user from the admin needs a recent re-authentication', async () => {
+    const cookie = await makeAdmin();
+    await registerAndVerify('reset-target@example.org', 'reset-target-pass');
+    const target = db.getUserByEmail('reset-target@example.org');
+    staleSession(db.getUserByEmail('boss@example.org').id);
+    const r = await post(`/api/admin/users/${target.id}/send-reset`, {}, cookie);
+    assert.deepEqual([r.status, r.json.code], [403, 'REAUTH_REQUIRED']);
+    assert.equal((await post('/api/auth/reauth', { password: 'boss-password' }, cookie)).status, 200);
+    assert.equal((await post(`/api/admin/users/${target.id}/send-reset`, {}, cookie)).status, 200);
+  });
+
+  test('password hashing queue is capped: overflow is answered with 503 busy', async () => {
+    const pw = require('../lib/password.js');
+    const gates = [];
+    const held = [];
+    for (let i = 0; i < 2 + pw.MAX_QUEUE; i++) held.push(pw._internals.withSlot(() => new Promise(r => gates.push(r))));
+    try {
+      await assert.rejects(pw._internals.withSlot(() => 1), e => e.code === 'HASH_BUSY' && e.status === 503);
+      const r = await post('/api/auth/login', { identifier: 'queue-full@example.org', password: 'whatever-pass' });
+      assert.deepEqual([r.status, r.json.code], [503, 'BUSY']);
+      assert.ok(Number(r.headers['retry-after']) > 0);
+    } finally {
+      while (pw._internals.state().running || pw._internals.state().queued || gates.length) {
+        while (gates.length) gates.shift()();
+        await new Promise(r => setImmediate(r));
+      }
+      await Promise.all(held);
+      accounts.accountAttempts.clear();
+    }
   });
 });

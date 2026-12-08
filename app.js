@@ -9821,21 +9821,20 @@
       const successEl = $('settingsSuccessMsg');
 
       try {
-        const res = await fetch('/api/admin/settings', {
+        // 改網址、經文目錄或辭典目錄時伺服器會要求 10 分鐘內重新驗證身分：withReauth 先請管理員驗證再重送
+        const r = await withReauth(() => accountApi('/api/admin/settings', {
           method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
+          body: {
             settings: {
               siteName, siteUrl, mdRoot, defaultFontSize, defaultTheme, createIfNotExists,
               enableVersion, version, enableDownload, downloadUrl, dictionaryEnabled, dictionaryPath, maxProximityDistance, defaultSearchMode, timezone,
               enableAnnouncement, announcementMessage, readerFooterVerse,
               announcementCollapsedCount: Number.isFinite(announcementCollapsedCount) ? announcementCollapsedCount : undefined
             }
-          })
-        });
-        const data = await res.json();
+          }
+        }));
+        const res = { ok: r.ok, status: r.status };
+        const data = r.data || {};
         if (!res.ok) {
           if (res.status === 404 && data.code === 'DIR_NOT_FOUND') {
             const targetLabel = data.field === 'dictionaryPath' ? '辭典目錄' : '目錄';
@@ -10451,15 +10450,9 @@
             return;
           }
 
-          const res = await fetch('/api/admin/settings', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ settings: settingsToRestore })
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || '還原設定失敗');
+          const r = await withReauth(() => accountApi('/api/admin/settings', { method: 'POST', body: { settings: settingsToRestore } }));
+          const data = r.data || {};
+          if (!r.ok) throw new Error(data.error || '還原設定失敗');
 
           showToast('✅ 設定備份已成功還原！', 'success');
           fileInput.value = '';
