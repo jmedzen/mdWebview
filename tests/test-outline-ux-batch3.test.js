@@ -10,6 +10,7 @@
  *      心智圖開著時換篇，圖過時。修法：沒有選取也收起動作列；換篇後資料不同就關掉。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,7 +18,7 @@ const KS = require('../kepan-sidebar.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const CSS = read('style.css'), SIDE = read('kepan-sidebar.js'), MM = read('kepan-mindmap.js'), APP = read('app.js');
+const CSS = read('style.css'), SIDE = read('kepan-sidebar.js'), MM = read('kepan-mindmap.js'), APP = readFrontendSrc();
 
 describe('大綱閱讀審計第三批', () => {
   test('心智圖每部書的檢視：讀回時檢查 id 範圍、最多 40 部、關閉與離開頁面時記', () => {

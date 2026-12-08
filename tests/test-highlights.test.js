@@ -7,6 +7,7 @@ process.env.MAIL_PROVIDER = 'log';
 process.env.SCRYPT_LN = process.env.SCRYPT_LN || '10';
 
 const { test, describe, before, after, beforeEach } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const http = require('http');
 const fs = require('fs');
@@ -215,7 +216,7 @@ describe('highlight sync over HTTP', () => {
 });
 
 describe('highlights client wiring (static checks)', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const app = readFrontendSrc();
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');

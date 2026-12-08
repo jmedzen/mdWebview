@@ -10,12 +10,13 @@
  * 回首頁也帶著；/?verse= 一律是首頁。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const appJs = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const appJs = readFrontendSrc();
 
 function extractFunction(source, signature) {
   const start = source.indexOf(signature);

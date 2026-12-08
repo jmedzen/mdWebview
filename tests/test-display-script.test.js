@@ -236,8 +236,8 @@ describe('繁簡顯示 2：DOM 轉換範圍', () => {
   });
 
   test('內文區清單的 id／class 都還存在於頁面或程式中（改名時提醒同步）', () => {
-    const src = ['index.html', 'app.js', 'kepan-sidebar.js', 'kepan-mindmap.js']
-      .map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+    const src = ['index.html', 'kepan-sidebar.js', 'kepan-mindmap.js']
+      .map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n') + '\n' + appSource;
     for (const id of ds._CONTENT_IDS) {
       if (id === 'recentFilesList' || id === 'bookmarksList') continue; // 舊版側欄，保留相容
       assert.ok(src.includes(`id="${id}"`) || src.includes(`'${id}'`), `找不到 #${id}`);
@@ -517,10 +517,17 @@ describe('繁簡顯示 6：搜尋與偏好整合', () => {
     assert.match(extractFunctionBody(appSource, 'function variantsParam()'), /s2tQueryEnabled\(\)/);
     assert.doesNotMatch(appSource, /[?&]s2t=/, '搜尋 API 改送 variants 參數');
     assert.doesNotMatch(appSource, /toTraditional|(?<!\.)hasSimplified\b|window\.s2t/, '不再把查詢改寫為繁體（s2t.js 已移除）');
+    // 每一處呼叫都帶 variants：直接查詢用 variantsParam()；搜尋結果頁（search-view.js）重取時沿用結果裡記下的 variants
     for (const api of ['/api/search?', '/api/dict-search?', '/api/search-file?']) {
-      const i = appSource.indexOf(api);
+      let i = appSource.indexOf(api);
       assert.ok(i > 0, api);
-      assert.match(appSource.slice(i, i + 220), /variants=\$\{variantsParam\(\)\}/, `${api} 需帶 variants`);
+      let direct = 0;
+      for (; i !== -1; i = appSource.indexOf(api, i + 1)) {
+        const call = appSource.slice(i, i + 220);
+        assert.match(call, /variants=\$\{(variantsParam\(\)|d\.variants \? 1 : 0)\}/, `${api} 需帶 variants`);
+        if (/variants=\$\{variantsParam\(\)\}/.test(call)) direct++;
+      }
+      assert.ok(direct > 0, `${api} 直接查詢要用 variantsParam()`);
     }
   });
 

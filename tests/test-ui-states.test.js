@@ -7,13 +7,14 @@
  * 其餘用原始碼比對鎖住接線，避免之後改壞又回到「載入失敗: File not found」。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
-const APP = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const APP = readFrontendSrc();
 const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
 /** 依名稱擷取 `function name(...) { ... }`（含 async），以大括號配對找結尾。 */

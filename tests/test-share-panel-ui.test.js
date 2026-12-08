@@ -3,12 +3,13 @@
  * 「傳到 LINE」是主按鈕且動作列固定在底部、換底色讓版型消失時要提示。
  */
 const { test, describe } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const appJs = readFrontendSrc();
 const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
 

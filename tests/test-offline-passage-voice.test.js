@@ -13,7 +13,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 
 describe('離線段落・音色與語速：結構', () => {
-  const app = read('app.js');
+  const app = require('./helpers/frontend-src').readFrontendSrc();
   const css = read('style.css');
   test('確認面板放音色膠囊（只列讀者可用的音色）與語速鍵，預設是目前設定', () => {
     assert.match(app, /pick: passagePickHtml\(voices, v\.id, rate\),/);

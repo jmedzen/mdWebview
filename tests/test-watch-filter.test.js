@@ -36,7 +36,7 @@ test('非 .md 檔的 rename（新增／刪除）不觸發；目錄的 rename 仍
 });
 
 test('server.js 的全庫與辭典監視器都套用這個過濾', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const src = require('./helpers/server-src').readServerSrc();
   assert.ok(src.includes('isIndexRelevantChange(mdRoot, eventType, filename)'));
   assert.ok(src.includes('isIndexRelevantChange(root, eventType, filename)'));
 });

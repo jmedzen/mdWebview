@@ -31,7 +31,7 @@ const WORKER_JS = path.join(ROOT_DIR, 'index-worker.js');
 const DICTS_DIR = path.join(ROOT_DIR, 'dicts');
 
 const appContent = fs.readFileSync(APP_JS, 'utf8');
-const serverContent = fs.readFileSync(SERVER_JS, 'utf8');
+const serverContent = require('./helpers/server-src').readServerSrc();
 const workerContent = fs.readFileSync(WORKER_JS, 'utf8');
 
 // 取得函式本體，讓斷言限定在該函式內，避免跨函式誤匹配。

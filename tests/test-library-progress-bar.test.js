@@ -13,7 +13,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appSrc = require('./helpers/frontend-src').readFrontendSrc();
 const cssSrc = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 
 /** 從 app.js 抽出指定函式的原始碼（含大括號配對，忽略字串內的括號） */

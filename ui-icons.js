@@ -1,0 +1,116 @@
+/* ================================================================
+   mdWebview — 介面線條圖示（ui-icons.js）
+
+   原 app.js §22 的一段：把介面「圖示位置」上的 emoji 換成同一套 1.7px 線條 SVG，顏色跟著主題。
+   拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 第一次用到時
+   以 create(host) 傳進來（host 列在下方 const {...} = host）。
+   ================================================================ */
+(function (root) {
+  'use strict';
+
+  function create(host) {
+    const { $ } = host;
+
+  // ── 介面圖示：一套 1.7px 線條 SVG，顏色跟著 currentColor（取代介面上的 emoji 圖示）──
+  // emoji 在 Windows／Android／iPhone 長得不同、也不隨主題變色。這裡把「圖示位置」上的 emoji
+  // 換成同一套線條圖示；訊息文字（toast 等）裡的 emoji 不動。蓮花是品牌標誌，保留。
+  const UI_ICON_PATHS = {
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>',
+    type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+    layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 16h18"/>',
+    bug: '<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 7V5M9 5l1 2M15 5l-1 2M4 11h4M16 11h4M4 17l4-2M20 17l-4-2"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+    database: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>',
+    book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/>',
+    list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+    speaker: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3M14 8l2 2"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    rocket: '<path d="M12 15l-3-3a13 13 0 0 1 9-9c0 4-1.5 7-6 9z"/><path d="M9 12H5l2-4h4M12 15v4l4-2v-4"/><path d="M6 16c-1.5 1-2 3-2 4 1 0 3-.5 4-2"/>',
+    alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.5v.01"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
+    tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+    pin: '<path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/>',
+    trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    pages: '<path d="M8 3h9a2 2 0 0 1 2 2v13"/><rect x="4" y="6" width="12" height="15" rx="2"/>',
+    megaphone: '<path d="M3 10v4h3l7 4V6L6 10z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+    map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3 3 3 0 0 1-3-3"/>',
+    ticket: '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/>',
+    send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+    flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7 15h10"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+    books: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16 5l3.5-1 3 15.5-3.5 1z"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    upload: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    flame: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>',
+    sunrise: '<path d="M3 18h18M6 14a6 6 0 0 1 12 0M12 3v4M5 8l1.5 1.5M19 8l-1.5 1.5"/>',
+    flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  };
+  const EMOJI_TO_ICON = {
+    '⚙️': 'gear', '⚙': 'gear', '✉️': 'mail', '🌐': 'globe', '🎧': 'headphones', '🎨': 'type', '🏠': 'home', '🏡': 'layout',
+    '🐞': 'bug', '👤': 'user', '👥': 'users', '💾': 'database', '📄': 'file', '📊': 'chart', '📖': 'book', '📜': 'list',
+    '📝': 'edit', '📬': 'inbox', '📲': 'phone', '🔊': 'speaker', '🔍': 'search', '🔎': 'search', '🔐': 'lock', '🔑': 'key',
+    '🖥️': 'monitor', '🖥': 'monitor', '🚀': 'rocket', '🚨': 'alert', '🛡️': 'shield', '📂': 'folder', '📁': 'folder',
+    '🏷️': 'tag', '📌': 'pin', '📈': 'trend', '🚫': 'ban', '🧾': 'receipt', '🗄️': 'server', '👀': 'eye', '👁️': 'eye',
+    '📑': 'pages', '📢': 'megaphone', '📱': 'phone', '🗺️': 'map', '⚡': 'zap', '🧠': 'brain', '🎟️': 'ticket', '🤖': 'bot',
+    '📨': 'send', '🧪': 'flask', '🎙️': 'mic', '📏': 'ruler', '📚': 'books', '🖼️': 'image', '📤': 'upload', '🔗': 'link',
+    '⚠️': 'alert', '🔥': 'flame', '🌅': 'sunrise', '🚩': 'flag', '🧭': 'compass',
+  };
+  function uiIconSvg(name, size = 18) {
+    const d = UI_ICON_PATHS[name];
+    if (!d) return '';
+    return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+  }
+  const ICON_SLOT_SEL = '.admin-nav-icon, .config-card-icon, .analytics-card-icon, .card-icon, .suggest-section-icon, .panel-placeholder-icon, .status-icon, .install-card-icon, .modal-icon, .active-file-icon, .placeholder-icon, .search-result-file-icon, .admin-side-brand > span[aria-hidden], .admin-search-btn > span[aria-hidden]';
+  function swapEmojiIcons(root) {
+    if (!root || !root.querySelectorAll) return;
+    const slots = root.matches && root.matches(ICON_SLOT_SEL) ? [root] : [];
+    root.querySelectorAll(ICON_SLOT_SEL).forEach(el => slots.push(el));
+    for (const el of slots) {
+      if (el.firstElementChild) continue;
+      const name = EMOJI_TO_ICON[(el.textContent || '').trim()];
+      if (!name) continue;
+      const big = el.classList.contains('modal-icon') ? 22 : (el.classList.contains('placeholder-icon') || el.classList.contains('panel-placeholder-icon')) ? 28 : 18;
+      el.innerHTML = uiIconSvg(name, big);
+      el.classList.add('has-ui-icon');
+    }
+  }
+  function setupEmojiIconSwap() {
+    swapEmojiIcons(document.body);
+    // 經名膠囊、側欄（搜尋提示、結果）、後台會重畫：只看這幾區新加進來的節點
+    const mo = new MutationObserver((recs) => {
+      for (const r of recs) r.addedNodes.forEach(n => { if (n.nodeType === 1) swapEmojiIcons(n); });
+    });
+    ['headerActiveFile', 'sidebar', 'adminShell'].forEach(id => { const el = $(id); if (el) mo.observe(el, { childList: true, subtree: true }); });
+  }
+
+    return { setupEmojiIconSwap };
+  }
+
+  const api = { create };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.MdwUiIcons = api;
+})(typeof window !== 'undefined' ? window : globalThis);

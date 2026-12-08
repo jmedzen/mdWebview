@@ -20,7 +20,7 @@ const { resolveTestMdRoot } = require('./helpers/md-root');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const HTML = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const APP_JS = require('./helpers/frontend-src').readFrontendSrc();
 const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 
 const COUNT_IDS = ['spCountNotes', 'spCountBookmarks', 'spCountRecent', 'spCountOffline',

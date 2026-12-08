@@ -8,6 +8,7 @@
  *   6. 伺服器：/D 轉址、/?dir= 的 og 標籤、/api/file-brief 擋路徑穿越
  */
 const { test, describe, after } = require('node:test');
+const { readFrontendSrc } = require('./helpers/frontend-src');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -17,7 +18,7 @@ const { spawn } = require('child_process');
 
 const fo = require('../lib/folder-overview.js');
 const ROOT = path.resolve(__dirname, '..');
-const APP = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const APP = readFrontendSrc();
 
 describe('isIndexName：手作總目錄', () => {
   test('是總目錄', () => {

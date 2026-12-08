@@ -21,7 +21,7 @@ const path = require('node:path');
 const net = require('node:net');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const APP_JS = require('./helpers/frontend-src').readFrontendSrc();
 const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 const HTML = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 
