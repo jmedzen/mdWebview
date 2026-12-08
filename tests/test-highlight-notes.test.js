@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const APP = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const APP = require('./helpers/frontend-src').readFrontendSrc();
 const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 const HL = require('../highlights.js');
 

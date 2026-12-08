@@ -14,7 +14,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 const SHOT_DIR = process.env.MDW_SHOT_DIR || '';
 
 describe('登出清除離線朗讀：結構', () => {
-  const app = read('app.js');
+  const app = require('./helpers/frontend-src').readFrontendSrc();
   test('登出前有離線內容才確認；確認後清掉段落、整篇紀錄與離線快取', () => {
     assert.match(app, /const ask = logoutOfflineConfirmText\(ttsOfflineCounts\(\)\);\s*if \(ask && !confirm\(ask\)\) return;/);
     assert.match(app, /setAccountUser\(null\);\s*if \(ask\) await ttsClearAllOffline\(\);/);

@@ -71,7 +71,11 @@ describe('app.js 留下的轉接', () => {
     'keyboard-avoid.js': ['setupKeyboardAvoidance'],
     'ui-icons.js': ['setupEmojiIconSwap'],
     'shortcuts-help.js': ['setupShortcutsHelp'],
-    'mobile-tab-bar.js': ['setupMobileTabBar']
+    'mobile-tab-bar.js': ['setupMobileTabBar'],
+    'highlight-ui.js': ['setupHighlights', 'setHlShowEditPopup', 'openNoteEditor', 'paintedRangeOf'],
+    'notes-panel.js': ['setupNotesPanel', 'toggleNotesPanel', 'renderLibrary', 'isLibraryDrawerOpen'],
+    'tts-player.js': ['ttsEnabled', 'ttsStartFromLine', 'renderHomeResume'],
+    'account-ui.js': ['initAccounts', 'setupUserMenu', 'updateUserMenu', 'accountApi']
   };
   for (const [f, names] of Object.entries(wrappers)) {
     test(f, () => {

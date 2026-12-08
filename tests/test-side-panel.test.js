@@ -20,7 +20,7 @@ const { resolveTestMdRoot } = require('./helpers/md-root');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const HTML = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-const APP_JS = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const APP_JS = require('./helpers/frontend-src').readFrontendSrc();
 
 describe('右上角整合：靜態檢查', () => {
   test('右上角不再有專注模式鈕；專注模式在使用者選單裡', () => {

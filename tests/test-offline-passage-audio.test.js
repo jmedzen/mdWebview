@@ -114,7 +114,7 @@ describe('audio-join.js：接檔', () => {
 });
 
 describe('離線段落「下載音檔」：結構', () => {
-  const app = read('app.js');
+  const app = require('./helpers/frontend-src').readFrontendSrc();
   test('離線清單與頁邊記號選單都有「下載音檔」，只在存好的段落出現', () => {
     assert.match(app, /\(st === 'ready' \? `<button type="button" data-offl="save-audio"/);
     assert.match(app, /\(st === 'ready' \? '<button type="button" role="menuitem" data-pm="save-audio">下載音檔<\/button>' : ''\)/);

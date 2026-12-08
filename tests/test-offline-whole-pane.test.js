@@ -15,7 +15,7 @@ const SHOT_DIR = process.env.MDW_SHOT_DIR || '';
 const shot = (page, name) => SHOT_DIR ? page.screenshot({ path: path.join(SHOT_DIR, name) }) : null;
 
 describe('整篇離線放進離線分頁：結構', () => {
-  const app = read('app.js');
+  const app = require('./helpers/frontend-src').readFrontendSrc();
   test('離線分頁上方：下載中顯示進度＋取消，否則「把本篇整篇存成離線」', () => {
     assert.match(app, /data-offl="cancel-whole">取消<\/button>/);
     assert.match(app, /data-offl="add-whole">\$\{OFFL_DL\}把本篇整篇存成離線<\/button>/);

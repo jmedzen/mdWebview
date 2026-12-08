@@ -12,7 +12,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 
 describe('離線段落・訪客：結構', () => {
-  const app = read('app.js');
+  const app = require('./helpers/frontend-src').readFrontendSrc();
   test('有還沒生成的句子、且訪客不能生成：先提示註冊或登入，不開始下載', () => {
     assert.match(app, /if \(ttsRt\.status && ttsRt\.status\.generateBlocked === 'login'\) await refreshTtsStatus\(true\);/);
     assert.match(app, /const blocked = \(\) => !!cur\.missing && !cur\.allIn && !!ttsRt\.status && ttsRt\.status\.generateBlocked === 'login';/);
