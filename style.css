@@ -12271,10 +12271,24 @@ html[data-display-script="hans"] {
   font-weight: 600;
   cursor: pointer;
 }
+/* 分頁數字（右側欄、手機書籤抽屜共用；2026-12-08 統一）：
+   一律是小圓角膠囊，字色跟著分頁走（平常、滑過、目前分頁都同色），底色是字色的淡色，
+   所以每個主題、每種狀態都不必另外配色。0 不顯示、超過 99 顯示 99+（app.js setTabCount）。 */
 .library-tab small {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
   margin-left: 5px;
-  color: var(--text-secondary);
-  font-weight: 400;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: 1px;
   font-variant-numeric: tabular-nums;
 }
 .library-tab[aria-selected="true"] {
@@ -16144,8 +16158,12 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 @media (max-width: 768px) { .notes-panel { display: none; } }
 .np-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 0 4px; border-bottom: 1px solid var(--border); }
 /* 側欄分頁（本篇筆記／書籤／歷程）：沿用書籤抽屜的 .library-tab 外觀；底線由 .np-head 畫 */
-.notes-panel .sp-tabs { flex: 1; min-width: 0; padding: 0 4px; border-bottom: 0; gap: 2px; }
-.notes-panel .sp-tabs .library-tab { padding: 8px 10px; white-space: nowrap; }
+.notes-panel .sp-tabs { flex: 1; min-width: 0; padding: 0 2px; border-bottom: 0; gap: 0; }
+/* 分頁加了數字膠囊後較寬：左右留白收小；側欄拖到很窄時分頁列可左右捲，不再把關閉鈕擠出去 */
+.notes-panel .sp-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.notes-panel .sp-tabs::-webkit-scrollbar { display: none; }
+.notes-panel .sp-tabs .library-tab { flex-shrink: 0; padding: 8px 5px; white-space: nowrap; }
+.notes-panel .sp-tabs .library-tab small { min-width: 16px; height: 16px; margin-left: 3px; padding: 0 4px; border-radius: 8px; line-height: 16px; }
 .notes-panel .sp-tabs .library-tab small:empty { display: none; }
 .notes-panel .library-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
 .sp-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -16485,7 +16503,8 @@ body.srp-sheet-on { overflow: hidden; }
 #selectionOfflineBtn, #selectionHlOfflineBtn, .tts-offline-tab { display: none; }
 body.tts-enabled #selectionOfflineBtn { display: flex; }
 body.tts-enabled .selection-share-popup.hl-edit #selectionHlOfflineBtn { display: flex; }
-body.tts-enabled .tts-offline-tab { display: inline-flex; }
+/* inline-block 和其他分頁一樣（以前 inline-flex 讓「離線」旁的數字浮到右上角） */
+body.tts-enabled .tts-offline-tab { display: inline-block; }
 
 .tts-pmarks { position: relative; height: 0; width: 100%; z-index: 3; pointer-events: none; }
 .tts-pmark {
