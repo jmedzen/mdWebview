@@ -16626,6 +16626,16 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
   font-size: 16px;
   line-height: 1.8;
 }
+/* 存成離線朗讀：音色、語速選項（沿用朗讀面板的音色膠囊與語速鍵） */
+.tts-psheet-pick[hidden] { display: none; }
+.tts-psheet-pick { display: flex; flex-direction: column; gap: 12px; margin: 0 0 14px; }
+.tts-psheet-sec { margin: 0; padding: 0; border: 0; min-width: 0; }
+.tts-psheet-sec-title { display: block; padding: 0; margin: 0 0 6px; font-size: 14px; color: var(--text-muted); }
+.tts-psheet-voices { flex-wrap: wrap; overflow: visible; padding: 2px; margin: -2px; }
+.tts-psheet-voices .tts-voice-card label { padding: 0 14px; }
+.tts-psheet-voices .tts-voice-card:has(.tts-voice-sample) label { padding-right: 4px; }
+.tts-psheet-rates { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+.tts-psheet-rates .tts-rate-preset { padding: 0 2px; }
 .tts-psheet-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0 0 10px; font-size: 14px; }
 .tts-psheet-kv dt { color: var(--text-muted); }
 .tts-psheet-kv dd { margin: 0; }

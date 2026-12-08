@@ -28,8 +28,9 @@ describe('整篇離線放進離線分頁：結構', () => {
     assert.match(fn, /'已下載整篇，沒有網路也能收聽'[^\n]*openLibrary\('offline'\)/);
   });
   test('存段落的面板有「改存整篇」', () => {
-    assert.match(app, /alt: whole \? '' : '改存整篇'/);
-    assert.match(app, /if \(!ok && passRt\.sheetChoice === 'alt'\) \{[^\n]*ttsDownloadOffline\(path\); return; \}/);
+    assert.match(app, /alt: cur\.hasWhole \? '' : '改存整篇'/);
+    assert.match(app, /ttsDownloadOffline\(path, cur\.voice\.id\)/); // 改存整篇用面板選的音色
+    assert.match(app, /if \(!ok && passRt\.sheetChoice === 'alt'\) \{[^\n]*ttsDownloadOffline\(path, cur\.voice\.id\); return; \}/);
   });
 });
 

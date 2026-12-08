@@ -26,7 +26,7 @@ describe('離線段落：結構', () => {
 
   test('存的是完整句子（exact:false），一段最多 200 句，太長改建議下載整篇', () => {
     assert.match(app, /const TTS_PASSAGE_MAX = 200;/);
-    assert.match(app, /ttsApi\('\/api\/tts\/resolve', \{ path, voice: v\.id, start: a, end: b, exact: false \}\)/);
+    assert.match(app, /ttsApi\('\/api\/tts\/resolve', \{ path, voice: voice\.id, start: a, end: b, exact: false \}\)/);
     assert.match(app, /ok: '下載整篇' \}\);\s*if \(go\) ttsDownloadOffline\(path\);/);
   });
 
