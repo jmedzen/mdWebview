@@ -719,7 +719,8 @@ describe('換音色／停止時不讓舊的生成繼續排在 audio.cpp 前面',
   test('離線下載用自己的 listener，取消時中斷並通知伺服器', () => {
     assert.match(ttsSection, /ttsRt\.offlineListener = ttsListenerId\('o'\)/);
     assert.match(ttsSection, /listener: ttsRt\.offlineListener, gen: token \|\| 0 \}, ttsRt\.offlineCtl && ttsRt\.offlineCtl\.signal/);
-    const cancel = app.slice(app.indexOf("on('ttsOfflineCancel'"), app.indexOf("on('ttsOfflineCancel'") + 600);
+    assert.match(app, /on\('ttsOfflineCancel', 'click', \(\) => \{ ttsCancelOfflineDownload\(\);/);
+    const cancel = app.slice(app.indexOf('function ttsCancelOfflineDownload'), app.indexOf('function ttsCancelOfflineDownload') + 700);
     assert.match(cancel, /offlineCtl\.abort\(\)/);
     assert.match(cancel, /ttsCancelServer\(ttsRt\.offlineListener, ttsRt\.offlineToken\)/);
   });
