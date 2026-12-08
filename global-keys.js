@@ -70,7 +70,7 @@
       document.addEventListener('keydown', (e) => {
         const mod = e.metaKey || e.ctrlKey;
         // ⌘K／Ctrl+K：後台開著時打開後台搜尋
-        if (mod && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
           if (shown($('adminSettingsOverlay'))) {
             e.preventDefault();
             if (isAdminSearchOpen()) closeAdminSearch(); else openAdminSearch();
