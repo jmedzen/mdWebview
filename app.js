@@ -21135,8 +21135,8 @@
   // 只是畫面用的快照（/api/me）。單機模式沒有帳號，整段功能隱藏。
   // ═══════════════════════════════════════════════════════════
   const PROVIDER_LABELS = { google: 'Google', facebook: 'Facebook', apple: 'Apple' };
-  const ACCOUNT_URL_PARAMS = ['auth', 'token', 'status', 'mode', 'code'];
-  const authUi = { view: 'login', openedAt: 0, resetToken: '', turnstileWidget: null, turnstileToken: '', needTurnstile: false, pendingReauth: null, afterLogin: '' };
+  const ACCOUNT_URL_PARAMS = ['auth', 'token', 'status', 'mode', 'code', 'provider', 'created'];
+  const authUi = { view: 'login', loginStep: 'email', lookedUp: '', openedAt: 0, resetToken: '', turnstileWidget: null, turnstileToken: '', needTurnstile: false, pendingReauth: null, afterLogin: '' };
 
   /** JSON 請求；回傳 { ok, status, data }，不丟出例外（網路錯誤時 status 為 0）。 */
   async function accountApi(url, { method = 'GET', body } = {}) {
@@ -21933,6 +21933,7 @@
     EMAIL_IN_USE: '這個 Email 已有帳號。請先用密碼登入，再到「我的帳號」綁定',
     REGISTRATION_CLOSED: '目前暫停開放註冊',
     INVITE_REQUIRED: '目前採邀請制，請用邀請碼以 Email 註冊',
+    INVALID_INVITE: '邀請碼無效或已用完',
     RATE_LIMITED: '註冊人數過多，請稍後再試',
     DISPOSABLE_EMAIL: '不接受這個信箱網域',
     ACCOUNT_DISABLED: '這個帳號已被停用'
@@ -21963,13 +21964,126 @@
         } else if (p.mode === 'reauth') {
           showToast('✅ 已重新驗證身分，請再執行一次剛才的操作', 'success', 4000);
           openAccountSettings();
+        } else if (p.created === '1') {
+          showToast(`✅ 已用 ${PROVIDER_LABELS[p.provider] || '第三方帳號'} 註冊新帳號並登入，歡迎！`, 'success', 4500);
         } else {
           showToast('✅ 已登入', 'success');
         }
+      } else if (p.mode === 'login' && NEEDS_SIGNUP_CODES.has(p.code)) {
+        guideOAuthSignup(p.provider, p.code);
       } else {
         showToast(`❌ ${OAUTH_ERRORS[p.code] || '第三方登入失敗'}`, 'error', 4500);
       }
     }
+  }
+
+  // 第三方帳號在本站還沒有帳號、又不能自動建立（邀請制／暫停註冊／邀請碼不對）：
+  // 不只跳一句錯誤就結束，而是打開註冊（或登入）卡片，說清楚為什麼、下一步怎麼做。
+  const NEEDS_SIGNUP_CODES = new Set(['INVITE_REQUIRED', 'INVALID_INVITE', 'REGISTRATION_CLOSED']);
+
+  function guideOAuthSignup(provider, code) {
+    const label = PROVIDER_LABELS[provider] || '第三方';
+    if (code === 'REGISTRATION_CLOSED') {
+      openAccountAuth('login');
+      showNoAccountHint({
+        text: `這個 ${label} 帳號還沒有在本站註冊，而本站目前暫停開放註冊，所以無法登入。已經有本站帳號的話，請改用 Email 與密碼登入。`,
+        register: false,
+        forgot: false
+      });
+      return;
+    }
+    openAccountAuth('register');
+    showBox($('accountAuthError'), code === 'INVALID_INVITE'
+      ? '邀請碼無效或已用完，請確認後再試一次。'
+      : `這個 ${label} 帳號還沒有註冊。本站目前採邀請制：請先填入邀請碼，再按上方「使用 ${label} 註冊」；也可以用 Email 註冊。`);
+    const invite = $('accountInviteCode');
+    if (invite && !invite.closest('[hidden]')) setTimeout(() => invite.focus(), 60);
+  }
+
+  /** 登入卡片上的「還沒有帳號嗎？」說明框。opts 為 null 時收起；register/forgot 為 false 時不顯示該按鈕。 */
+  function showNoAccountHint(opts) {
+    const box = $('accountNoAccount');
+    if (!box) return;
+    if (!opts) { box.hidden = true; return; }
+    $('accountNoAccountText').textContent = opts.text;
+    $('accountNoAccountRegister').hidden = opts.register === false;
+    $('accountNoAccountForgot').hidden = opts.forgot === false;
+    box.querySelector('.account-noaccount-actions').hidden = opts.register === false && opts.forgot === false;
+    box.hidden = false;
+  }
+
+  /**
+   * 帳密登入回「帳號或密碼錯誤」時的說明。伺服器刻意不說是帳號不存在還是密碼錯
+   * （防止有人拿登入框試出誰有帳號），所以這段話兩種情況都照顧到。
+   */
+  function noAccountHintText() {
+    const cfg = state.account.config || {};
+    const closed = cfg.registrationMode === 'closed';
+    const providers = (cfg.providers || []).map(id => PROVIDER_LABELS[id] || id);
+    const parts = [closed
+      ? '可能是帳號名稱或密碼打錯了。本站目前暫停開放註冊；如果已經有帳號，可以重設密碼。'
+      : '第一次來嗎？要先註冊才能登入。已經註冊過的話，可能是密碼打錯了。'];
+    if (providers.length) parts.push(`用 ${providers.join('、')} 登入過的，請按上方「使用 ${providers[0]} 繼續」。`);
+    return { text: parts.join(''), register: !closed };
+  }
+
+  /**
+   * 帳密登入填了本站沒有的 Gmail（或只綁 Google 的帳號）：直接帶去 Google。
+   * 邀請制要先填邀請碼，所以改成切到註冊卡片、說明要怎麼做。
+   */
+  function guidePasswordToGoogle(data) {
+    const email = data.email || '';
+    if (data.signup && data.registrationMode === 'invite') {
+      gotoAuthViewWithInput('register');
+      showBox($('accountAuthError'), '這個 Gmail 還沒有在本站註冊。本站目前採邀請制：請先填入邀請碼，再按上方「使用 Google 註冊」。');
+      return;
+    }
+    showBox($('accountAuthSuccess'), data.signup
+      ? '這個 Gmail 還沒有在本站註冊，正在帶你用 Google 註冊…'
+      : '這個帳號是用 Google 登入的，正在帶你到 Google…');
+    $('accountAuthSubmit').disabled = true;
+    const url = `/api/auth/google?mode=login${email ? `&hint=${encodeURIComponent(email)}` : ''}`;
+    setTimeout(() => { window.location.href = url; }, 1200);
+  }
+
+  /** 本站沒有這個 Email：換到註冊卡片，Email（與已填的密碼）帶過去，說清楚為什麼換了畫面。 */
+  function guideToRegister(data) {
+    gotoAuthViewWithInput('register');
+    showBox($('accountAuthSuccess'), data.registrationMode === 'invite'
+      ? '這個 Email 還沒註冊，已為你切到註冊。本站採邀請制，請填入邀請碼，再設定密碼後按「建立帳號」。'
+      : '這個 Email 還沒註冊，已為你切到註冊。設定密碼後按「建立帳號」就完成。');
+  }
+
+  /**
+   * 登入卡片分兩步：email（只有 Email 一格，按「繼續」）→ password（有這個帳號，再填密碼）。
+   * 密碼欄一直在頁面上（只是收起），瀏覽器的密碼自動填入仍然有效。
+   */
+  function setLoginStep(step) {
+    authUi.loginStep = step;
+    const pwGroup = $('accountPassword').closest('.form-group');
+    if (authUi.view !== 'login') { if (pwGroup) pwGroup.classList.remove('is-collapsed'); return; }
+    if (pwGroup) pwGroup.classList.toggle('is-collapsed', step === 'email');
+    $('accountAuthSubmit').textContent = step === 'email' ? '繼續' : '登入';
+    if (step === 'email') authUi.lookedUp = '';
+  }
+
+  /** 從登入卡片帶著剛填的 Email（與密碼）切到註冊或忘記密碼，游標停在下一個要填的地方。 */
+  function gotoAuthViewWithInput(view) {
+    const ident = $('accountEmail').value.trim();
+    const pw = $('accountPassword').value;
+    const isEmail = ident.includes('@');
+    setAuthView(view);
+    // 註冊、忘記密碼都只收 Email：帳號名稱不帶過去，免得一送出就被說格式不對
+    $('accountEmail').value = isEmail ? ident : '';
+    if (view === 'register' && pw) $('accountPassword').value = pw;
+    let next = $('accountEmail');
+    if (view === 'register' && isEmail) {
+      const invite = $('accountInviteCode');
+      if (!pw) next = $('accountPassword');
+      else if (invite && !invite.closest('[hidden]')) next = invite;
+      else next = $('accountAuthSubmit');
+    }
+    if (next) setTimeout(() => next.focus(), 30);
   }
 
   // ── 登入／註冊卡片 ──
@@ -22003,6 +22117,7 @@
     });
     $('accountAuthTitle').textContent = AUTH_VIEWS[view].title;
     $('accountAuthSubmit').textContent = AUTH_VIEWS[view].submit;
+    setLoginStep('email');
     $('accountEmailLabel').textContent = view === 'login' ? 'Email 或帳號名稱' : 'Email';
     $('accountEmail').type = view === 'login' ? 'text' : 'email';
     const pw = $('accountPassword');
@@ -22012,7 +22127,7 @@
     pw.placeholder = view === 'login' ? '' : `至少 ${cfg.passwordMinLength || 8} 個字元`;
 
     const descs = {
-      login: '登入後，管理員可以進入後台；之後的版本會在這裡同步你的書籤與閱讀進度。',
+      login: '輸入 Email 繼續：已有帳號就登入，還沒有的話會直接幫你註冊。',
       register: cfg.registrationPaused ? '註冊功能尚未設定完成，請稍後再來。' : '用 Email 註冊，我們會寄一封驗證信給你。',
       forgot: '輸入註冊時的 Email，我們會寄一封重設密碼的連結（1 小時內有效）。',
       resend: '輸入註冊時的 Email，我們會再寄一次驗證信。',
@@ -22029,7 +22144,8 @@
     const gotoRegister = $('accountGotoRegister');
     if (gotoRegister && view === 'login') gotoRegister.hidden = cfg.registrationMode === 'closed';
 
-    renderProviderButtons($('accountProviders'), 'login', view === 'login' || view === 'register');
+    renderProviderButtons($('accountProviders'), 'login', view === 'login' || view === 'register', view === 'register');
+    showNoAccountHint(null);
     $('accountProvidersDivider').hidden = $('accountProviders').hidden;
     showBox($('accountAuthError'), '');
     showBox($('accountAuthSuccess'), '');
@@ -22037,16 +22153,32 @@
     updateTurnstile();
   }
 
-  function renderProviderButtons(container, mode, visible = true) {
+  function renderProviderButtons(container, mode, visible = true, signup = false) {
     if (!container) return;
-    const providers = ((state.account.config && state.account.config.providers) || []);
+    const cfg = state.account.config || {};
+    const providers = cfg.providers || [];
     container.innerHTML = '';
     container.hidden = !visible || providers.length === 0;
     for (const id of providers) {
       const a = document.createElement('a');
       a.className = `modal-btn secondary-btn provider-btn provider-${id}`;
       a.href = `/api/auth/${id}?mode=${mode}`;
-      a.textContent = mode === 'reauth' ? `用 ${PROVIDER_LABELS[id] || id} 驗證` : `使用 ${PROVIDER_LABELS[id] || id} 繼續`;
+      const label = PROVIDER_LABELS[id] || id;
+      a.textContent = mode === 'reauth' ? `用 ${label} 驗證` : (signup ? `使用 ${label} 註冊` : `使用 ${label} 繼續`);
+      // 邀請制：用第三方註冊也要邀請碼，帶在網址上交給伺服器，確定是新帳號才會用掉。
+      if (signup && cfg.registrationMode === 'invite') {
+        a.addEventListener('click', (e) => {
+          const input = $('accountInviteCode');
+          const code = input ? input.value.trim() : '';
+          if (!code) {
+            e.preventDefault();
+            setFieldError(input, `請先填入邀請碼，再按「使用 ${label} 註冊」`);
+            if (input) input.focus();
+            return;
+          }
+          a.href = `/api/auth/${id}?mode=${mode}&invite=${encodeURIComponent(code)}`;
+        });
+      }
       container.appendChild(a);
     }
   }
@@ -22193,6 +22325,7 @@
         return '';
       }
       case 'accountPassword':
+        if (view === 'login' && authUi.loginStep === 'email') return '';
         if (!v) return onlyIfFilled ? '' : '請輸入密碼';
         if (view !== 'login' && v.length < min) return `密碼至少要 ${min} 個字元（目前 ${v.length} 個）`;
         return '';
@@ -22253,6 +22386,30 @@
     btn.disabled = true;
     let r;
     try {
+      if (view === 'login' && (authUi.loginStep === 'email' || authUi.lookedUp !== email)) {
+        // 第一步：只看 Email。有帳號才問密碼；沒有就直接帶去註冊（Gmail 去 Google）
+        const look = await accountApi('/api/auth/lookup', { method: 'POST', body: { identifier: email } });
+        if (!look.ok) { showBox(errorEl, look.data.error || '發生錯誤，請稍後再試'); return; }
+        const next = look.data.next;
+        if (next === 'password') {
+          authUi.lookedUp = email;
+          setLoginStep('password');
+          // 瀏覽器已自動填好密碼：直接登入，不用再按一次
+          if (!password) { setTimeout(() => $('accountPassword').focus(), 30); return; }
+        } else {
+          if (next === 'google') guidePasswordToGoogle(look.data);
+          else if (next === 'register') guideToRegister(look.data);
+          else if (next === 'closed') {
+            showBox(errorEl, look.data.reason === 'paused'
+              ? '這個 Email 還沒有在本站註冊，註冊功能尚未設定完成，請稍後再來。'
+              : '這個 Email 還沒有在本站註冊，本站目前暫停開放註冊。');
+          } else {
+            showBox(errorEl, '找不到這個帳號名稱。請改填 Email；還沒有帳號的話，填 Email 就能直接註冊。');
+            setFieldError($('accountEmail'), '找不到這個帳號名稱');
+          }
+          return;
+        }
+      }
       if (view === 'login') {
         r = await accountApi('/api/auth/login', { method: 'POST', body: { identifier: email, password, turnstileToken: authUi.turnstileToken } });
         if (r.ok) {
@@ -22281,6 +22438,25 @@
         if (r.data.code === 'TURNSTILE_REQUIRED') {
           authUi.needTurnstile = true;
           updateTurnstile();
+        }
+        if (r.data.code === 'USE_GOOGLE') {
+          guidePasswordToGoogle(r.data);
+          return;
+        }
+        if (r.data.code === 'NO_ACCOUNT') {
+          guideToRegister(r.data);
+          return;
+        }
+        if (r.data.code === 'INVALID_CREDENTIALS') {
+          // 先查過 Email、確定有這個帳號：就是密碼錯
+          if (authUi.loginStep === 'password') {
+            showBox(errorEl, '密碼不對，請再試一次；忘記了可以按「忘記密碼？」重設。');
+            $('accountPassword').select();
+          } else {
+            showBox(errorEl, r.data.error || '帳號或密碼錯誤');
+            showNoAccountHint(noAccountHintText());
+          }
+          return;
         }
       } else if (view === 'register') {
         r = await accountApi('/api/auth/register', {
@@ -22467,6 +22643,14 @@
     $('accountAuthForm').addEventListener('submit', (e) => { e.preventDefault(); submitAccountAuth(); });
     setupAuthFieldValidation();
     $$('#accountAuthOverlay [data-goto]').forEach(b => b.addEventListener('click', () => setAuthView(b.getAttribute('data-goto'))));
+    $('accountNoAccountRegister').addEventListener('click', () => gotoAuthViewWithInput('register'));
+    $('accountEmail').addEventListener('input', () => {
+      if (authUi.view === 'login' && authUi.loginStep === 'password' && $('accountEmail').value.trim() !== authUi.lookedUp) {
+        setLoginStep('email');
+        showBox($('accountAuthError'), '');
+      }
+    });
+    $('accountNoAccountForgot').addEventListener('click', () => gotoAuthViewWithInput('forgot'));
     $('accountAuthDoneOk').addEventListener('click', () => closeOverlay('accountAuthOverlay'));
     $('accountAuthDoneLogin').addEventListener('click', () => setAuthView('login'));
     $('accountAuthDoneResend').addEventListener('click', () => setAuthView('resend'));
