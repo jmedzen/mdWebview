@@ -179,6 +179,8 @@ describe('離線聽經：下載整篇後斷網', () => {
       await page.click('[data-tts-act="panel"]');
       await page.waitForSelector('#ttsOfflineBtn:not([hidden])', { timeout: 15000 });
       await page.click('#ttsOfflineBtn');
+      await page.waitForSelector('.tts-psheet-wrap:not([hidden]) [data-ps="ok"]', { timeout: 20000 }); // 下載前的確認面板
+      await page.click('.tts-psheet [data-ps="ok"]');
       await page.waitForFunction(() => /離線可聽/.test(document.getElementById('ttsOfflineInfo').textContent), null, { timeout: 90000 });
       const rec = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mdWebview-tts-offline')))[0]);
       assert.ok(rec.docKeys.some((k) => k.startsWith('/api/render?')), `應存經文：${rec.docKeys}`);

@@ -14,9 +14,10 @@ const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 describe('離線段落・訪客：結構', () => {
   const app = read('app.js');
   test('有還沒生成的句子、且訪客不能生成：先提示註冊或登入，不開始下載', () => {
-    assert.match(app, /if \(missing && !allIn && ttsRt\.status && ttsRt\.status\.generateBlocked === 'login'\) await refreshTtsStatus\(true\);/);
+    assert.match(app, /if \(ttsRt\.status && ttsRt\.status\.generateBlocked === 'login'\) await refreshTtsStatus\(true\);/);
+    assert.match(app, /const blocked = \(\) => !!cur\.missing && !cur\.allIn && !!ttsRt\.status && ttsRt\.status\.generateBlocked === 'login';/);
     assert.match(app, /title: `需要\$\{join\}才能存這段`/);
-    assert.match(app, /if \(go\) openAccountAuth\('login', \{ desc: '登入後再選一次那段經文，就能存成離線朗讀。' \}\);\s*return;/);
+    assert.match(app, /if \(blocked\(\)\) \{ openAccountAuth\('login', \{ desc: '登入後再選一次那段經文，就能存成離線朗讀。' \}\); return; \}/);
   });
 });
 
