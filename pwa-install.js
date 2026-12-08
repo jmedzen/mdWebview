@@ -314,9 +314,9 @@
 
     // Esc 關閉教學（它是 Modal，理應支援鍵盤退出）。
     document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       const overlay = $('installGuideOverlay');
-      if (overlay && overlay.style.display === 'flex') closeInstallGuide();
+      if (overlay && overlay.style.display === 'flex') { e.preventDefault(); closeInstallGuide(); }
     });
 
     // 已安裝（standalone）者直接顯示「已安裝」而非引導。

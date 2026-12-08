@@ -853,8 +853,16 @@
     try {
       if (view === 'login' && (authUi.loginStep === 'email' || authUi.lookedUp !== email)) {
         // 第一步：只看 Email。有帳號才問密碼；沒有就直接帶去註冊（Gmail 去 Google）
-        const look = await accountApi('/api/auth/lookup', { method: 'POST', body: { identifier: email } });
-        if (!look.ok) { showBox(errorEl, look.data.error || '發生錯誤，請稍後再試'); return; }
+        const look = await accountApi('/api/auth/lookup', { method: 'POST', body: { identifier: email, turnstileToken: authUi.turnstileToken } });
+        if (!look.ok) {
+          // 同一來源查太多次：伺服器改要求人機驗證，顯示驗證框後再按一次
+          if (look.data.code === 'TURNSTILE_REQUIRED' && !authUi.needTurnstile) {
+            authUi.needTurnstile = true;
+            updateTurnstile();
+          }
+          showBox(errorEl, look.data.error || '發生錯誤，請稍後再試');
+          return;
+        }
         const next = look.data.next;
         if (next === 'password') {
           authUi.lookedUp = email;
@@ -1200,6 +1208,18 @@
       if (r.ok) setAccountUser(r.data.user);
     });
     $('consentLogoutBtn').addEventListener('click', accountLogout);
+
+    // Esc 關閉：登入／註冊、我的帳號直接關；重新驗證等同按「取消」。
+    // 同意條款（consentOverlay）刻意不給 Esc：只能「同意」或「登出」，不能略過。
+    // 由上而下：重新驗證可能疊在「我的帳號」上面，先關它
+    const escClose = [['reauthOverlay', () => finishReauth(false)], ['accountAuthOverlay', () => closeOverlay('accountAuthOverlay')], ['accountSettingsOverlay', () => closeOverlay('accountSettingsOverlay')]];
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      const hit = escClose.find(([id]) => { const ov = $(id); return ov && ov.style.display === 'flex'; });
+      if (!hit) return;
+      e.preventDefault();
+      hit[1]();
+    });
   }
 
     return { accountApi, withReauth, fmtDateTime, showBox, accountsEnabled, updateUserMenu, updateUserMenuScript, updateUserMenuTheme, isUserMenuOpen, closeUserMenu, userMenuAction, setupUserMenu, initAccounts, updateLegalLinks, onApiUnauthorized, refreshAccountMe, setAccountUser, openAccountAuth, loadTurnstile, openAccountSettings };

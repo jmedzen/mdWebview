@@ -908,7 +908,7 @@
     });
     $('adminTtsExcludeInput').addEventListener('input', renderTtsExcludeResults);
     $('adminTtsExcludeInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('adminTtsExcludeAddBtn').click(); }
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('adminTtsExcludeAddBtn').click(); }
       else if (e.key === 'ArrowDown') { const b = document.querySelector('#adminTtsExcludeResults .tts-ex-pick'); if (b) { e.preventDefault(); b.focus(); } }
       else if (e.key === 'Escape' && e.target.value) { e.target.value = ''; renderTtsExcludeResults(); }
     });

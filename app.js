@@ -31,7 +31,7 @@
    §18 Read Progress             autoSaveProgress, restoreProgress
    §18.5 Preferences Backup      → prefs-backup.js
    §19 Sidebar Resize            → panel-resize.js
-   §20 Event Listeners           setupEventListeners — keyboard, click, popstate wiring
+   §20 Event Listeners           setupEventListeners — click, popstate wiring（全站快捷鍵 → global-keys.js）
    §20a Keyboard Avoidance       → keyboard-avoid.js（iOS 螢幕鍵盤避讓）
    §21 Admin Panel               settings UI, analytics, logs
        §21.1 面板開關與髒值追蹤      closeAdminModal, setAdminDirty
@@ -78,6 +78,7 @@
    keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
+   global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
@@ -152,6 +153,8 @@
     TTS_OFFLINE: 'mdWebview-tts-offline',
     // 存成離線朗讀的段落（選一段經文；只存在這台裝置）：[{ id, path, voice, a, b, line, endLine, n, shas, bytes, … }]
     TTS_PASSAGES: 'mdWebview-tts-passages',
+    // 下載到一半（取消、失敗、關掉分頁）已存進離線快取的音檔：{ '<鍵>': { shas, at } }，留 7 天供補下載沿用，過期由孤兒掃除刪掉
+    TTS_OFFLINE_PARTIAL: 'mdWebview-tts-offline-partial',
     // 最後一次拿到的朗讀狀態（音色清單）：斷網開機時朗讀鈕才不會整個消失
     TTS_STATUS_LAST: 'mdWebview-tts-status-last',
     TTS_RESUME: 'mdWebview-tts-resume',          // 朗讀：每篇上次聽到哪一句（「從上次位置繼續」）
@@ -6118,6 +6121,8 @@
     if (!sidebar) return;
     const isNarrow = isMobileBrowser() || window.innerWidth <= 768;
     const shouldOpen = typeof force === 'boolean' ? force : !state.dictSidebarOpen;
+    // 關閉時焦點若在面板裡，關掉後送回辭典按鈕（不然焦點留在收起的面板裡）
+    const hadFocus = !shouldOpen && sidebar.contains(document.activeElement);
     state.dictSidebarOpen = shouldOpen;
     sidebar.classList.toggle('collapsed', !shouldOpen);
     if (shouldOpen && notesPanel.open) toggleNotesPanel(false);
@@ -6147,6 +6152,8 @@
       sidebar.classList.remove('sheet-expanded');
       stopDictPolling();
       clearDictLookupHighlight();
+      const tb = $('dictToggleBtn');
+      if (hadFocus && tb && tb.getClientRects().length) tb.focus({ preventScroll: true });
     }
     const handle = $('dictResizeHandle');
     if (handle) handle.style.display = (shouldOpen && !isNarrow) ? 'block' : 'none';
@@ -7327,7 +7334,7 @@
 
     // Esc：在釋義畫面先回到查詢結果。
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !state.dictSidebarOpen || state.dictView !== 'entry') return;
+      if (e.key !== 'Escape' || !state.dictSidebarOpen || state.dictView !== 'entry' || isImeKey(e)) return;
       const ae = document.activeElement;
       const sidebar = $('dictSidebar');
       const inPanel = sidebar && ae && sidebar.contains(ae);
@@ -8201,6 +8208,7 @@
     if (!_readerFooterMod) _readerFooterMod = window.MdwReaderFooter.create({ $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex });
     return _readerFooterMod;
   }
+  function goAdjacentDoc(...args) { return readerFooterMod().goAdjacentDoc(...args); }
   function markManualDocNav(...args) { return readerFooterMod().markManualDocNav(...args); }
   function refreshReaderFooter(...args) { return readerFooterMod().refreshReaderFooter(...args); }
   function renderReaderFooter(...args) { return readerFooterMod().renderReaderFooter(...args); }
@@ -8926,7 +8934,7 @@
         }
       });
       searchInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !isImeKey(e)) { // 注音選字按 Enter 不送出
           e.preventDefault();
           searchFromSidebar();
         }
@@ -8999,6 +9007,7 @@
       debouncedPageSearch(e.target.value);
     });
     $('pageSearchInput').addEventListener('keydown', (e) => {
+      if (isImeKey(e)) return; // 選字中的 Enter／Esc 留給輸入法
       if (e.key === 'Enter') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -9007,7 +9016,8 @@
           navigatePageSearch(1);
         }
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault(); // 一次只關搜尋列，不連帶離開專注模式、關辭典
         closePageSearch();
       }
     });
@@ -9132,6 +9142,7 @@
       document.addEventListener('keydown', (e) => {
         if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyZ') return;
         if (focusModeNarrowMq.matches || isTtsTypingTarget(e.target)) return;
+        if (anyDialogOpen()) return; // 對話框開著時不作用
         e.preventDefault();
         if (document.body.classList.contains('focus-mode')) exitFocusMode();
         else enterFocusMode();
@@ -9144,7 +9155,7 @@
         });
       }
       document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (e.key !== 'Escape' || e.defaultPrevented || isImeKey(e)) return;
         if (!document.body.classList.contains('focus-mode')) return;
         exitFocusMode({ restoreFocus: true });
         e.preventDefault();
@@ -9154,7 +9165,13 @@
     // ── Dictionary Lookup Panel ──
     const dictToggleBtn = $('dictToggleBtn');
     if (dictToggleBtn) {
-      dictToggleBtn.addEventListener('click', () => toggleDictSidebar());
+      dictToggleBtn.addEventListener('click', () => {
+        toggleDictSidebar();
+        // 桌機打開時焦點進搜尋框，可以直接打字（觸控裝置不搶焦點，免得跳出螢幕鍵盤）
+        const fine = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+        // 停在釋義畫面時不移焦點：一聚焦搜尋框就會切回查詢結果
+        if (state.dictSidebarOpen && state.dictView !== 'entry' && fine && !isMobileBrowser()) $('dictSearchInput')?.focus({ preventScroll: true });
+      });
     }
     const dictSidebarClose = $('dictSidebarClose');
     if (dictSidebarClose) {
@@ -9199,12 +9216,12 @@
       // Enter：精確命中就直接開釋義
       dictSearchInput.addEventListener('keydown', async (e) => {
         // ↓：從搜尋框移到第一筆結果（之後在清單裡用 ↑↓ 移動，Enter 開啟）
-        if (e.key === 'ArrowDown' && !e.isComposing) {
+        if (e.key === 'ArrowDown' && !e.isComposing && e.keyCode !== 229) { // 229：Safari 選字結束後的按鍵
           const first = dictKeyNavItems()[0];
           if (first) { e.preventDefault(); first.focus(); first.scrollIntoView({ block: 'nearest' }); }
           return;
         }
-        if (e.key !== 'Enter' || e.isComposing) return;
+        if (e.key !== 'Enter' || isImeKey(e)) return;
         e.preventDefault();
         const q = dictSearchInput.value.trim();
         if (!q) return;
@@ -9446,88 +9463,8 @@
       });
     }
 
-    // ── Keyboard shortcuts ──
-    document.addEventListener('keydown', (e) => {
-      // ⌘K／Ctrl+K：後台開著時打開後台搜尋
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
-        const ov = $('adminSettingsOverlay');
-        if (ov && ov.style.display === 'flex') {
-          e.preventDefault();
-          if (isAdminSearchOpen()) closeAdminSearch(); else openAdminSearch();
-          return;
-        }
-      }
-      // ESC key → Exit open modals / settings overlays / search bar
-      if (e.key === 'Escape') {
-        if (isAdminSearchOpen()) {
-          closeAdminSearch();
-          return;
-        }
-        if (isUserMenuOpen()) {
-          closeUserMenu(true);
-          return;
-        }
-        if (isLibraryOpen()) {
-          closeLibrary();
-          return;
-        }
-        const adminOverlay = $('adminSettingsOverlay');
-        if (adminOverlay && adminOverlay.style.display !== 'none' && adminOverlay.style.display !== '') {
-          closeAdminModal();
-          return;
-        }
-        const userOverlay = $('userSettingsOverlay');
-        if (userOverlay && userOverlay.style.display !== 'none' && userOverlay.style.display !== '') {
-          closeUserSettingsModal();
-          return;
-        }
-        const setupOverlay = $('adminSetupOverlay');
-        if (setupOverlay && setupOverlay.style.display !== 'none' && setupOverlay.style.display !== '') {
-          setupOverlay.style.display = 'none';
-          return;
-        }
-        const pageSearch = $('pageSearchBar');
-        if (pageSearch && pageSearch.classList.contains('visible')) {
-          closePageSearch();
-          return;
-        }
-        if (state.dictSidebarOpen) {
-          toggleDictSidebar(false);
-          return;
-        }
-        if ((isMobileBrowser() || window.innerWidth <= 768) && !$('sidebar')?.classList.contains('collapsed')) {
-          closeMobileSidebars();
-          return;
-        }
-      }
-
-      // Ctrl/Cmd + F → page search
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-        if (state.currentFile) {
-          e.preventDefault();
-          openPageSearch();
-        }
-      }
-      // Ctrl/Cmd + +/= → increase font
-      if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
-        e.preventDefault();
-        applyFontSize(state.fontSize + 1);
-      }
-      // Ctrl/Cmd + - → decrease font
-      if ((e.ctrlKey || e.metaKey) && e.key === '-') {
-        e.preventDefault();
-        applyFontSize(state.fontSize - 1);
-      }
-
-      // Ctrl/Cmd + S → Quick save in Admin Settings Modal
-      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
-        const adminOverlay = $('adminSettingsOverlay');
-        if (adminOverlay && adminOverlay.style.display !== 'none' && adminOverlay.style.display !== '') {
-          e.preventDefault();
-          saveAdminCurrentPage();
-        }
-      }
-    });
+    // ── Keyboard shortcuts（Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S）→ global-keys.js ──
+    setupGlobalKeys();
 
     // Modal backdrop click exit listener
     ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay'].forEach(id => {
@@ -9547,23 +9484,13 @@
       }
     });
 
-    // ── Back to top ──
+    // ── 閱讀進度；回到頂部按鈕（顯示／點擊）已搬到 reader-footer.js setupBackToTop ──
     const backToTop = $('backToTop');
     const contentEl = $('content');
-    let scrollRafPending = false;
     contentEl.addEventListener('scroll', () => {
       if (state.currentFile) {
         saveReadProgress(state.currentFile);
       }
-      if (scrollRafPending) return;
-      scrollRafPending = true;
-      requestAnimationFrame(() => {
-        backToTop.classList.toggle('visible', contentEl.scrollTop > 400);
-        scrollRafPending = false;
-      });
-    });
-    backToTop.addEventListener('click', () => {
-      contentEl.scrollTo({ top: 0, behavior: smoothBehavior() });
     });
     setupReaderFooter(contentEl, backToTop);
 
@@ -9894,21 +9821,20 @@
       const successEl = $('settingsSuccessMsg');
 
       try {
-        const res = await fetch('/api/admin/settings', {
+        // 改網址、經文目錄或辭典目錄時伺服器會要求 10 分鐘內重新驗證身分：withReauth 先請管理員驗證再重送
+        const r = await withReauth(() => accountApi('/api/admin/settings', {
           method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
+          body: {
             settings: {
               siteName, siteUrl, mdRoot, defaultFontSize, defaultTheme, createIfNotExists,
               enableVersion, version, enableDownload, downloadUrl, dictionaryEnabled, dictionaryPath, maxProximityDistance, defaultSearchMode, timezone,
               enableAnnouncement, announcementMessage, readerFooterVerse,
               announcementCollapsedCount: Number.isFinite(announcementCollapsedCount) ? announcementCollapsedCount : undefined
             }
-          })
-        });
-        const data = await res.json();
+          }
+        }));
+        const res = { ok: r.ok, status: r.status };
+        const data = r.data || {};
         if (!res.ok) {
           if (res.status === 404 && data.code === 'DIR_NOT_FOUND') {
             const targetLabel = data.field === 'dictionaryPath' ? '辭典目錄' : '目錄';
@@ -10524,15 +10450,9 @@
             return;
           }
 
-          const res = await fetch('/api/admin/settings', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ settings: settingsToRestore })
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || '還原設定失敗');
+          const r = await withReauth(() => accountApi('/api/admin/settings', { method: 'POST', body: { settings: settingsToRestore } }));
+          const data = r.data || {};
+          if (!r.ok) throw new Error(data.error || '還原設定失敗');
 
           showToast('✅ 設定備份已成功還原！', 'success');
           fileInput.value = '';
@@ -11631,6 +11551,23 @@
   }
   function setupShortcutsHelp(...args) { return shortcutsHelpMod().setupShortcutsHelp(...args); }
 
+  // 全站鍵盤快捷鍵 → 已搬到 global-keys.js（2026-12）
+  let _globalKeysMod = null;
+  function globalKeysMod() {
+    if (!_globalKeysMod) _globalKeysMod = window.MdwGlobalKeys.create({
+      $, state, isMobileBrowser, isAdminSearchOpen, openAdminSearch, closeAdminSearch,
+      isUserMenuOpen, closeUserMenu, isLibraryOpen, closeLibrary, closeAdminModal, closeUserSettingsModal,
+      openPageSearch, closePageSearch, toggleDictSidebar, closeMobileSidebars, applyFontSize, saveAdminCurrentPage,
+      openSidebarTab, goAdjacentDoc,
+    });
+    return _globalKeysMod;
+  }
+  function setupGlobalKeys(...args) { return globalKeysMod().setupGlobalKeys(...args); }
+  /** 中文輸入法選字中的按鍵（global-keys.js） */
+  function isImeKey(e) { return window.MdwGlobalKeys.isImeKey(e); }
+  /** 有 aria-modal 對話框開著（global-keys.js） */
+  function anyDialogOpen() { return window.MdwGlobalKeys.anyDialogOpen(); }
+
   // ═══════════════════════════════════════════════════════════
   // §22 手機底部分頁列 → 已搬到 mobile-tab-bar.js（2026-12）
   // ═══════════════════════════════════════════════════════════
@@ -12598,15 +12535,16 @@
         }
         return;
       }
-      if (e.key === 'Escape' && visible) {
+      if (e.key === 'Escape' && visible && !isImeKey(e)) {
         const hadFocus = popup.contains(document.activeElement);
+        e.preventDefault(); // 一次只收選字工具列，不連帶關掉其他面板
         hidePopup();
         if (hadFocus && selectionReturnEl && selectionReturnEl.isConnected) {
           if (!selectionReturnEl.hasAttribute('tabindex')) selectionReturnEl.setAttribute('tabindex', '-1');
           selectionReturnEl.focus({ preventScroll: true });
         }
       }
-    });
+    }, true); // capture：選字工具列浮在最上層，Esc 要比全站的 Esc 處理早一步
 
     // Close popup on mousedown anywhere else
     document.addEventListener('mousedown', (e) => {

@@ -532,7 +532,7 @@
       if (!box.hidden && !box.contains(e.target) && e.target !== btn) setHelp(false);
     }, true);
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !box.hidden) { setHelp(false); btn.focus(); }
+      if (e.key === 'Escape' && !box.hidden && !e.defaultPrevented) { e.preventDefault(); setHelp(false); btn.focus(); }
     });
   }
 
@@ -1253,10 +1253,12 @@
     // 鍵盤 [ ／ ]：前一科／後一科（v4.27.9；不在輸入框、不帶修飾鍵時）
     document.addEventListener('keydown', e => {
       if (e.key !== '[' && e.key !== ']') return;
-      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return;
+      if (window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled()) return; // 偏好設定關了單鍵快捷鍵
       if (!document.body.classList.contains('has-kepan')) return;
       const t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if ((window.MdwGlobalKeys && window.MdwGlobalKeys.anyDialogOpen())) return;   // 心智圖或其他對話框開著時不作用
       e.preventDefault();
       step(e.key === '[' ? 'prev' : 'next');
     });

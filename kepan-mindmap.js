@@ -1453,7 +1453,7 @@
     const sIn = $('mmSearch');
     let sT = 0;
     sIn.addEventListener('input', () => { clearTimeout(sT); sT = setTimeout(() => search(sIn.value), 200); });
-    sIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); nextHit(); } });
+    sIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); nextHit(); } });
 
     // 點科：單擊選取；兩下（350ms 內）有子科就展開／收起，末端科就閱讀。手機雙點走同一條路
     let lastTap = { id: -1, t: 0 };
@@ -1549,10 +1549,14 @@
 
     // 鍵盤：↑↓ 同層、← 收起或回上層、→ 展開或進下層、Enter 閱讀、空白鍵 展開收起、[ ] 上一科／下一科、Esc 關閉
     M.el.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); escape(); return; }
+      if (e.key === 'Escape') {
+        if (e.isComposing || e.keyCode === 229) return;   // 搜尋框選字中的 Esc 是取消選字
+        e.preventDefault(); e.stopPropagation(); escape(); return;
+      }
       const t = e.target;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (e.key === '[' || e.key === ']') { e.preventDefault(); step(e.key === '[' ? -1 : 1); return; }
+      // stopPropagation：不讓 kepan-sidebar.js 全站的 [ ] 也收到，免得後面的閱讀區跟著跳一科
+      if ((e.key === '[' || e.key === ']') && !(window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled())) { e.preventDefault(); e.stopPropagation(); step(e.key === '[' ? -1 : 1); return; }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !M.outline) {
         if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1); return; }
         if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(-1); return; }
@@ -1662,9 +1666,11 @@
   window.addEventListener('pagehide', () => { if (M.on) rememberBook(); });
   document.addEventListener('keydown', e => {
     if (e.key !== 'm' && e.key !== 'M') return;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || M.on) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || M.on || e.defaultPrevented) return;
+    if (window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled()) return; // 偏好設定關了單鍵快捷鍵
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if ((window.MdwGlobalKeys && window.MdwGlobalKeys.anyDialogOpen())) return;   // 有對話框開著時不在後面開心智圖
     if (!pickSource('')) return;
     e.preventDefault();
     open();

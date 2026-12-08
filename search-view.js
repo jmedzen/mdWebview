@@ -903,6 +903,8 @@
         const hits = Array.from(root.querySelectorAll('.srp-hit')).filter(el => el.offsetParent); // 收合的經不算
         const at = hits.indexOf(document.activeElement);
         const k = e.key;
+        // J K N P 是單鍵快捷鍵，偏好設定關掉時不作用；↑ ↓ 照常
+        if ((k === 'j' || k === 'k' || k === 'n' || k === 'p') && window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled()) return;
         if (k === 'ArrowDown' || k === 'j' || k === 'ArrowUp' || k === 'k') {
           if (!hits.length) return;
           e.preventDefault();

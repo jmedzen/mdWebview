@@ -538,13 +538,15 @@
             <span class="kepan-nav-sep" aria-hidden="true"></span>
             <button type="button" class="entry-nav-btn kepan-nav-btn" id="kepanNext" title="後一科"><span class="kepan-nav-name">後一科</span><span class="kepan-nav-arrow" aria-hidden="true">→</span></button>
           </nav>
-          <button class="back-to-top" id="backToTop" title="回到頂部" aria-label="回到頂部">↑</button>
           <div class="entry-nav" id="entryNav" style="display:none">
             <button class="entry-nav-btn" id="entryNavPrev" title="前一條">← 前一條</button>
             <span class="entry-nav-label" id="entryNavLabel"></span>
             <button class="entry-nav-btn" id="entryNavNext" title="後一條">後一條 →</button>
           </div>
         </div>
+
+        <!-- 回到頂部：放在 #contentWrapper 外面，經文和全文搜尋結果頁共用（reader-footer.js setupBackToTop） -->
+        <button class="back-to-top" id="backToTop" title="回到頂部" aria-label="回到頂部">↑</button>
 
         <!-- Loading Overlay -->
         <div class="content-loading" id="contentLoading" style="display:none">
@@ -876,6 +878,18 @@
             </div>
             <label class="toggle-switch" for="settingAutoReadProgressCheck" title="自動恢復上次閱讀進度">
               <input type="checkbox" id="settingAutoReadProgressCheck" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- 單鍵快捷鍵總開關（global-keys.js；只存在這台裝置） -->
+          <div class="setting-item-row toggle-row">
+            <div class="setting-item-label">
+              <span class="setting-title">單鍵快捷鍵</span>
+              <span class="setting-desc">不按 Ctrl／Alt 的單鍵：? 快捷鍵一覽、/ 跳到搜尋、M 心智圖、[ ] 前後一科、全文搜尋結果的 J K N P。常誤觸或用語音輸入時可以關掉</span>
+            </div>
+            <label class="toggle-switch" for="settingSingleKeysCheck" title="單鍵快捷鍵">
+              <input type="checkbox" id="settingSingleKeysCheck" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -3023,7 +3037,6 @@
             <button type="button" class="analytics-range-btn" data-range="allTime">全部</button>
           </div>
           <div class="analytics-actions">
-            <span class="analytics-clean-badge">🛡️ 純淨數據（已過濾爬蟲）</span>
             <input type="text" id="analyticsTableFilterInput" class="admin-table-filter" placeholder="🔍 快速篩選文章 / 詞條 / 關鍵字...">
             <button type="button" id="analyticsExportCsvBtn" class="modal-btn submit-btn small-btn">📥 匯出 CSV</button>
             <button type="button" id="analyticsExportJsonBtn" class="modal-btn cancel-btn small-btn">📥 匯出 JSON</button>
@@ -3821,6 +3834,7 @@
   <script src="keyboard-avoid.js?v=__APP_VERSION__" defer></script>
   <script src="ui-icons.js?v=__APP_VERSION__" defer></script>
   <script src="shortcuts-help.js?v=__APP_VERSION__" defer></script>
+  <script src="global-keys.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>
   <script src="notes-panel.js?v=__APP_VERSION__" defer></script>

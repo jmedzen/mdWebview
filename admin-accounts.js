@@ -275,7 +275,7 @@
     }
     if (u.sessions.length) add('強制登出', async () => done(await accountApi(`/api/admin/users/${u.id}/logout`, { method: 'POST', body: {} }), '已登出所有裝置'));
     if (u.email && !u.emailVerified) add('重寄驗證信', async () => done(await accountApi(`/api/admin/users/${u.id}/resend-verification`, { method: 'POST', body: {} }), '已寄出驗證信'));
-    if (u.email) add('寄重設密碼信', async () => done(await accountApi(`/api/admin/users/${u.id}/send-reset`, { method: 'POST', body: {} }), '已寄出重設密碼信'));
+    if (u.email) add('寄重設密碼信', async () => done(await withReauth(() => accountApi(`/api/admin/users/${u.id}/send-reset`, { method: 'POST', body: {} })), '已寄出重設密碼信'));
     for (const p of u.providers || []) {
       add(`解除 ${PROVIDER_LABELS[p] || p}`, async () => {
         if (!confirm(`解除這個帳號的 ${PROVIDER_LABELS[p] || p} 登入？`)) return;

@@ -158,6 +158,24 @@ describe('/api/media Range and oversized-body handling over HTTP', () => {
     }
   });
 
+  test('analytics beacons refuse a foreign Origin; same-origin and no-Origin requests still count', async () => {
+    for (const route of ['/api/tree-filter-event', '/api/dict-event']) {
+      const body = JSON.stringify(route === '/api/dict-event' ? { kind: 'lookup', headword: '心', file: 'x.md' } : { query: '心經', matches: 1 });
+      const evil = await request(route, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body });
+      assert.equal(evil.statusCode, 403, route);
+      const same = await request(route, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: baseUrl }, body });
+      assert.equal(same.statusCode, 200, route);
+    }
+  });
+
+  test('search refuses an over-long query with 400 and a readable message', async () => {
+    const r = await request(`/api/search?q=${encodeURIComponent('心'.repeat(501))}`);
+    assert.equal(r.statusCode, 400);
+    assert.equal(JSON.parse(r.body.toString()).code, 'QUERY_TOO_LONG');
+    const many = await request(`/api/search?q=${encodeURIComponent(Array.from({ length: 21 }, (_, i) => `詞${i}`).join(' '))}`);
+    assert.equal(many.statusCode, 400);
+  });
+
   test('a normal small body is still accepted', async () => {
     const r = await request('/api/tree-filter-event', {
       method: 'POST',
