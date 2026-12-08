@@ -166,8 +166,8 @@ describe('沒有權限、登入過期', () => {
 });
 
 describe('表單即時檢查', () => {
-  function fieldCtx(view) {
-    const ctx = { state: { account: { config: { passwordMinLength: 8 } } } };
+  function fieldCtx(view, loginStep = 'password') {
+    const ctx = { state: { account: { config: { passwordMinLength: 8 } } }, authUi: { loginStep } };
     vm.createContext(ctx);
     vm.runInContext(`const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\n${extractFn('authFieldProblem')}\nthis.authFieldProblem = authFieldProblem;`, ctx);
     const input = (id, value, type = 'text') => ({ id, value, type, checked: !!value, closest: () => null });
@@ -188,6 +188,11 @@ describe('表單即時檢查', () => {
     assert.match(p('accountEmail', ''), /請輸入 Email 或帳號名稱/);
     assert.match(p('accountPassword', ''), /請輸入密碼/);
     assert.equal(p('accountPassword', '1'), '', '登入不檢查長度');
+  });
+  test('登入第一步（只填 Email）：密碼欄收起，不要求密碼', () => {
+    const p = fieldCtx('login', 'email');
+    assert.equal(p('accountPassword', ''), '');
+    assert.match(p('accountEmail', ''), /請輸入 Email 或帳號名稱/);
   });
   test('送出前先檢查，錯誤顯示在欄位下方並設 aria-invalid', () => {
     assert.match(extractFn('submitAccountAuth'), /if \(!validateAuthForm\(view\)\) return;/);
