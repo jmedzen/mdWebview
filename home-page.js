@@ -846,6 +846,7 @@
       // 首頁上按「/」直接到搜尋框
       document.addEventListener('keydown', (e) => {
         if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || state.currentFile) return;
+        if (window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled()) return; // 偏好設定關了單鍵快捷鍵
         const t = e.target;
         if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
         const welcome = $('welcomeScreen');

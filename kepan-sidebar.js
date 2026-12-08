@@ -1254,6 +1254,7 @@
     document.addEventListener('keydown', e => {
       if (e.key !== '[' && e.key !== ']') return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return;
+      if (window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled()) return; // 偏好設定關了單鍵快捷鍵
       if (!document.body.classList.contains('has-kepan')) return;
       const t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;

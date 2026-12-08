@@ -56,6 +56,8 @@
           displayScript: normalizeDisplayScript(state.displayScript) || normalizeDisplayScript(storage.get(STORAGE_KEYS.DISPLAY_SCRIPT)) || 'hant',
           autoReadProgress: state.autoReadProgress !== undefined ? state.autoReadProgress : (storage.get(STORAGE_KEYS.READ_PROGRESS_ENABLED) !== 'false'),
           searchMode: state.searchMode,
+          // 單鍵快捷鍵總開關（global-keys.js）
+          singleKeys: !window.MdwGlobalKeys || window.MdwGlobalKeys.singleKeysEnabled(),
           // 朗讀：音色、語速、跟讀捲動、快捷鍵、只讀我選的字
           tts: Object.assign({}, ttsPrefs())
         },
@@ -227,6 +229,11 @@
         }
         if (typeof pref.autoReadProgress === 'boolean') {
           applyAutoReadProgress(pref.autoReadProgress, true);
+        }
+        if (typeof pref.singleKeys === 'boolean' && window.MdwGlobalKeys) {
+          window.MdwGlobalKeys.setSingleKeysEnabled(pref.singleKeys);
+          const chk = document.getElementById('settingSingleKeysCheck');
+          if (chk) chk.checked = pref.singleKeys;
         }
         if (pref.searchMode === 'loose' || pref.searchMode === 'strict') {
           setSearchMode(pref.searchMode, { rerun: false });

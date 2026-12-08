@@ -1556,7 +1556,7 @@
       const t = e.target;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       // stopPropagation：不讓 kepan-sidebar.js 全站的 [ ] 也收到，免得後面的閱讀區跟著跳一科
-      if (e.key === '[' || e.key === ']') { e.preventDefault(); e.stopPropagation(); step(e.key === '[' ? -1 : 1); return; }
+      if ((e.key === '[' || e.key === ']') && !(window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled())) { e.preventDefault(); e.stopPropagation(); step(e.key === '[' ? -1 : 1); return; }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !M.outline) {
         if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1); return; }
         if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(-1); return; }
@@ -1667,6 +1667,7 @@
   document.addEventListener('keydown', e => {
     if (e.key !== 'm' && e.key !== 'M') return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || M.on || e.defaultPrevented) return;
+    if (window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled()) return; // 偏好設定關了單鍵快捷鍵
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if ((window.MdwGlobalKeys && window.MdwGlobalKeys.anyDialogOpen())) return;   // 有對話框開著時不在後面開心智圖

@@ -78,7 +78,7 @@
    keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
-   global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S（原 §20 一段）
+   global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
@@ -8206,6 +8206,7 @@
     if (!_readerFooterMod) _readerFooterMod = window.MdwReaderFooter.create({ $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex });
     return _readerFooterMod;
   }
+  function goAdjacentDoc(...args) { return readerFooterMod().goAdjacentDoc(...args); }
   function markManualDocNav(...args) { return readerFooterMod().markManualDocNav(...args); }
   function refreshReaderFooter(...args) { return readerFooterMod().refreshReaderFooter(...args); }
   function renderReaderFooter(...args) { return readerFooterMod().renderReaderFooter(...args); }
@@ -11572,6 +11573,7 @@
       $, state, isMobileBrowser, isAdminSearchOpen, openAdminSearch, closeAdminSearch,
       isUserMenuOpen, closeUserMenu, isLibraryOpen, closeLibrary, closeAdminModal, closeUserSettingsModal,
       openPageSearch, closePageSearch, toggleDictSidebar, closeMobileSidebars, applyFontSize, saveAdminCurrentPage,
+      openSidebarTab, goAdjacentDoc,
     });
     return _globalKeysMod;
   }

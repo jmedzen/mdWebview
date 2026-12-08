@@ -103,6 +103,19 @@
     return { dir: sib.dir, node: sib.node, total: sib.files.length, prev, next, nextIdx, toc: known(m && m.toc), isIndex };
   }
 
+  /** 鍵盤 Alt PageUp／PageDown：開上一篇／下一篇（和頁尾按鈕同一個目標）。沒有就提示。 */
+  function goAdjacentDoc(step) {
+    if (!state.currentFile) return false;
+    const model = readerFooterModel(state.currentFile);
+    const target = model && (step < 0 ? model.prev : model.next);
+    if (!target) {
+      showToast(step < 0 ? '這已經是第一篇' : '這已經是最後一篇', 'info');
+      return false;
+    }
+    openFile(target);
+    return true;
+  }
+
   function refreshReaderFooter() {
     if (state.currentFile) renderReaderFooter(state.currentFile);
   }
@@ -244,7 +257,7 @@
     }
   }
 
-    return { markManualDocNav, refreshReaderFooter, renderReaderFooter, updateReaderFooterFav, setupReaderFooter };
+    return { goAdjacentDoc, markManualDocNav, refreshReaderFooter, renderReaderFooter, updateReaderFooterFav, setupReaderFooter };
   }
 
   const api = { create };

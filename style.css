@@ -17554,3 +17554,6 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
   /* 底線式分頁：淡底只圓上兩角，貼齊底線 */
   :is(.sidebar-tab, .library-tab):hover:not(.active, [aria-selected="true"]) { border-radius: 6px 6px 0 0; }
 }
+
+/* ── 鍵盤快捷鍵一覽：單鍵快捷鍵總開關的說明（shortcuts-help.js，2026-12） ── */
+.shortcuts-note { margin: 14px 0 0; font-size: 12px; color: var(--text-muted); }
