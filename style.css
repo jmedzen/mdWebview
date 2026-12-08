@@ -12795,6 +12795,14 @@ html[data-display-script="hans"] {
   gap: 8px 16px;
 }
 .account-noaccount-actions .modal-btn { flex: 1 1 auto; min-height: 44px; }
+.account-noaccount-actions .modal-btn[hidden] { display: none; }
+.account-noaccount-actions a.modal-btn {
+  flex-basis: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
 .account-links {
   display: flex;
   flex-wrap: wrap;
