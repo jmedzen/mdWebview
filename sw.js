@@ -46,6 +46,7 @@ const SHELL_ASSETS = [
   '/keyboard-avoid.js',
   '/ui-icons.js',
   '/shortcuts-help.js',
+  '/global-keys.js',
   '/mobile-tab-bar.js',
   '/highlight-ui.js',
   '/notes-panel.js',

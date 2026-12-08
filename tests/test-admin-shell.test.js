@@ -139,7 +139,8 @@ describe('後台外框與導覽', () => {
     assert.match(app, /kind: 'card'/);
     assert.match(app, /kind: 'field'/);
     assert.match(app, /\(e\.metaKey \|\| e\.ctrlKey\) && !e\.altKey && \(e\.key === 'k' \|\| e\.key === 'K'\)/);
-    assert.match(app, /if \(e\.key === 'Escape'\) \{\s*if \(isAdminSearchOpen\(\)\) \{\s*closeAdminSearch\(\);/);
+    // Esc 由 global-keys.js 的 onEscape 處理：第一個檢查的就是後台搜尋
+    assert.match(app, /function onEscape\(e\) \{\s*if \(e\.defaultPrevented \|\| isImeKey\(e\)\) return;\s*const done = [^\n]*\n\s*if \(isAdminSearchOpen\(\)\) \{ closeAdminSearch\(\);/);
   });
 
   test('儲存列：換頁不消失、有未儲存的分頁不重新載入', () => {

@@ -341,24 +341,24 @@
       }
     }, { passive: false });
 
-    // 鍵盤監聽（Esc 關閉、+ 放大、- 縮小、0 重設）
+    // 鍵盤監聽（Esc 關閉、+ 放大、- 縮小、0 重設；帶不帶 Ctrl/⌘ 都一樣）
+    // 用 window 的 capture：燈箱在最上層，按鍵只給燈箱，不會連帶關掉後面的面板或改到全站字級。
     window.addEventListener('keydown', (e) => {
-      if (!mediaLightboxState.isOpen) return;
-
+      if (!mediaLightboxState.isOpen || e.altKey) return;
+      let handled = true;
       if (e.key === 'Escape') {
-        e.preventDefault();
         closeMediaLightbox();
       } else if (e.key === '+' || e.key === '=') {
-        e.preventDefault();
         zoomLightboxAt(mediaLightboxState.scale * 1.25, undefined, undefined, 180);
       } else if (e.key === '-' || e.key === '_') {
-        e.preventDefault();
         zoomLightboxAt(mediaLightboxState.scale * 0.8, undefined, undefined, 180);
       } else if (e.key === '0') {
-        e.preventDefault();
         resetLightboxZoom(200);
+      } else {
+        handled = false;
       }
-    });
+      if (handled) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
   }
 
   // 掛載到 window 供全域與測試調用
