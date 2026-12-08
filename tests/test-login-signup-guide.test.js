@@ -150,6 +150,15 @@ describe('註冊引導：瀏覽器實測', () => {
     return { ctx, page };
   }
 
+  async function submitLogin(page, identifier, password) {
+    await page.click('#userMenuBtn');
+    await page.click('#userMenuLoginBtn');
+    await page.waitForSelector('#accountAuthOverlay', { state: 'visible' });
+    await page.fill('#accountEmail', identifier);
+    await page.fill('#accountPassword', password);
+    await page.click('#accountAuthSubmit');
+  }
+
   async function failLogin(page, identifier, password) {
     await page.click('#userMenuBtn');
     await page.click('#userMenuLoginBtn');
@@ -160,22 +169,52 @@ describe('註冊引導：瀏覽器實測', () => {
     await page.waitForSelector('#accountNoAccount', { state: 'visible', timeout: 5000 }).catch(async (e) => { throw new Error(`no hint; error box: ${await page.textContent('#accountAuthError')}`); });
   }
 
-  test('帳密登入找不到帳號：顯示說明框，按「註冊新帳號」帶著 Email 與密碼切到註冊', { skip }, async (t) => {
+  test('帳密登入查無此 Email：直接換到註冊卡片，Email 與密碼帶過去', { skip }, async (t) => {
     regMode = 'open';
     const h = await open(t); if (!h) return;
     try {
-      await failLogin(h.page, 'newcomer@example.org', 'newcomer-pass-1');
-      assert.match(await h.page.textContent('#accountAuthError'), /帳號或密碼錯誤/);
-      const text = await h.page.textContent('#accountNoAccountText');
-      assert.match(text, /第一次來嗎？要先註冊才能登入/);
-      assert.match(text, /使用 Google 繼續/);
-      assert.equal(await h.page.isVisible('#accountNoAccountRegister'), true);
-      await h.page.click('#accountNoAccountRegister');
-      assert.equal(await h.page.getAttribute('#accountAuthOverlay .account-card', 'data-view'), 'register');
+      await submitLogin(h.page, 'newcomer@example.org', 'newcomer-pass-1');
+      await h.page.waitForSelector('#accountAuthOverlay .account-card[data-view="register"]', { timeout: 5000 });
+      assert.match(await h.page.textContent('#accountAuthSuccess'), /這個 Email 還沒有在本站註冊，已幫你換到註冊/);
       assert.equal(await h.page.inputValue('#accountEmail'), 'newcomer@example.org');
       assert.equal(await h.page.inputValue('#accountPassword'), 'newcomer-pass-1');
       assert.equal(await h.page.isVisible('#accountNoAccount'), false);
       assert.match(await h.page.textContent('#accountProviders'), /使用 Google 註冊/);
+    } finally { await h.ctx.close(); }
+  });
+
+  test('帳密登入填本站沒有的 Gmail：直接帶去 Google，並預選這個帳號', { skip }, async (t) => {
+    regMode = 'open';
+    const h = await open(t); if (!h) return;
+    try {
+      // 攔下前往 Google 的導向，不真的連出去
+      await h.ctx.route('**/api/auth/google?**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>google</p>' }));
+      const [req] = await Promise.all([
+        h.page.waitForRequest(r => r.url().includes('/api/auth/google?'), { timeout: 6000 }),
+        (async () => {
+          await submitLogin(h.page, 'Newbie@gmail.com', 'whatever-pass');
+          await h.page.waitForSelector('#accountAuthSuccess', { state: 'visible' });
+          assert.match(await h.page.textContent('#accountAuthSuccess'), /這個 Gmail 還沒有在本站註冊，正在帶你用 Google 註冊/);
+        })()
+      ]);
+      const u = new URL(req.url());
+      assert.equal(u.searchParams.get('mode'), 'login');
+      assert.equal(u.searchParams.get('hint'), 'newbie@gmail.com');
+    } finally { await h.ctx.close(); }
+  });
+
+  test('帳密登入（帳號名稱）失敗：說明框，按「註冊新帳號」帶著密碼切到註冊', { skip }, async (t) => {
+    regMode = 'open';
+    const h = await open(t); if (!h) return;
+    try {
+      await failLogin(h.page, 'someone', 'newcomer-pass-1');
+      assert.match(await h.page.textContent('#accountAuthError'), /帳號或密碼錯誤/);
+      const text = await h.page.textContent('#accountNoAccountText');
+      assert.match(text, /第一次來嗎？要先註冊才能登入/);
+      assert.match(text, /使用 Google 繼續/);
+      await h.page.click('#accountNoAccountRegister');
+      assert.equal(await h.page.getAttribute('#accountAuthOverlay .account-card', 'data-view'), 'register');
+      assert.equal(await h.page.inputValue('#accountPassword'), 'newcomer-pass-1');
     } finally { await h.ctx.close(); }
   });
 
@@ -194,7 +233,7 @@ describe('註冊引導：瀏覽器實測', () => {
     regMode = 'closed';
     const h = await open(t); if (!h) return;
     try {
-      await failLogin(h.page, 'x@example.org', 'whatever-pass');
+      await failLogin(h.page, 'someone-else', 'whatever-pass');
       assert.match(await h.page.textContent('#accountNoAccountText'), /暫停開放註冊/);
       assert.equal(await h.page.isVisible('#accountNoAccountRegister'), false);
       assert.equal(await h.page.isVisible('#accountNoAccountForgot'), true);

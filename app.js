@@ -22010,6 +22010,25 @@
     return { text: parts.join(''), register: !closed };
   }
 
+  /**
+   * 帳密登入填了本站沒有的 Gmail（或只綁 Google 的帳號）：直接帶去 Google。
+   * 邀請制要先填邀請碼，所以改成切到註冊卡片、說明要怎麼做。
+   */
+  function guidePasswordToGoogle(data) {
+    const email = data.email || '';
+    if (data.signup && data.registrationMode === 'invite') {
+      gotoAuthViewWithInput('register');
+      showBox($('accountAuthError'), '這個 Gmail 還沒有在本站註冊。本站目前採邀請制：請先填入邀請碼，再按上方「使用 Google 註冊」。');
+      return;
+    }
+    showBox($('accountAuthSuccess'), data.signup
+      ? '這個 Gmail 還沒有在本站註冊，正在帶你用 Google 註冊…'
+      : '這個帳號是用 Google 登入的，正在帶你到 Google…');
+    $('accountAuthSubmit').disabled = true;
+    const url = `/api/auth/google?mode=login${email ? `&hint=${encodeURIComponent(email)}` : ''}`;
+    setTimeout(() => { window.location.href = url; }, 1200);
+  }
+
   /** 從登入卡片帶著剛填的 Email（與密碼）切到註冊或忘記密碼，游標停在下一個要填的地方。 */
   function gotoAuthViewWithInput(view) {
     const ident = $('accountEmail').value.trim();
@@ -22355,6 +22374,18 @@
         if (r.data.code === 'TURNSTILE_REQUIRED') {
           authUi.needTurnstile = true;
           updateTurnstile();
+        }
+        if (r.data.code === 'USE_GOOGLE') {
+          guidePasswordToGoogle(r.data);
+          return;
+        }
+        if (r.data.code === 'NO_ACCOUNT') {
+          // 登入與註冊合一：查無此 Email 就直接換到註冊卡片，Email 和密碼都帶過去
+          gotoAuthViewWithInput('register');
+          showBox($('accountAuthSuccess'), r.data.registrationMode === 'invite'
+            ? '這個 Email 還沒有在本站註冊，已幫你換到註冊。本站採邀請制，請填入邀請碼後按「建立帳號」。'
+            : '這個 Email 還沒有在本站註冊，已幫你換到註冊。確認密碼後按「建立帳號」即可。');
+          return;
         }
         if (r.data.code === 'INVALID_CREDENTIALS') {
           showBox(errorEl, r.data.error || '帳號或密碼錯誤');
