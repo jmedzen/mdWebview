@@ -1939,6 +1939,8 @@
             return;
           }
         }
+        // 先記下這批要存的句子，再寫進快取：中途停掉時它們不會變成沒有紀錄、刪不到的孤兒
+        ttsPartialAdd(ttsOfflineKey(path, v.id), batch.filter(s => s.cached && s.sha).map(s => s.sha));
         for (const s of batch) {
           if (!s.cached || !s.sha) continue;
           const url = `/api/tts/audio/${s.sha}`;
@@ -1967,6 +1969,7 @@
       map[ttsOfflineKey(path, v.id)] = { shas: all.filter(s => s.cached).map(s => s.sha), bytes, at: Date.now(), docKeys: docKeys || [] };
       storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
       if (failed) { delete map[ttsOfflineKey(path, v.id)]; storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map); }
+      else ttsPartialDrop(ttsOfflineKey(path, v.id)); // 完整紀錄已寫入，不必再當「下載到一半」保留
       ttsRt.offlineBusy = false;
       renderTtsOffline(failed ? `下載完成，但有 ${failed} 句失敗（${fmtTtsSize(bytes)}）。可以再按一次補下載。` : '');
       // 下載要好幾分鐘，面板可能早就關了：用 toast（同時會被螢幕閱讀器念出）告知結果。
@@ -2010,6 +2013,7 @@
     const use = ttsOfflineInUse(key, null); // 同一篇別的音色、離線段落還要用的音檔與經文
     delete map[key];
     storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
+    ttsPartialDrop(key);
     try {
       const cache = await caches.open(TTS_OFFLINE_CACHE);
       for (const s of rec.shas) if (!use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
@@ -2062,7 +2066,62 @@
       for (const s of p.shas || []) shas.add(s);
       for (const d of p.docKeys || []) docs.add(d);
     }
+    const now = Date.now();
+    for (const [k, r] of Object.entries(ttsPartialMap())) {
+      if (k === skipWhole || k === 'p:' + skipPassage || !r || now - (r.at || 0) > TTS_PARTIAL_KEEP_MS) continue;
+      for (const s of r.shas || []) shas.add(s);
+    }
     return { shas, docs };
+  }
+
+  // ── 下載到一半的音檔與孤兒掃除（記憶體／儲存空間審計 #3，2026-12） ──
+  //
+  // 離線快取（TTS_OFFLINE_CACHE）只在按「移除」時刪紀錄裡列出的句子。以前整篇下載的紀錄要到全部下載完才寫，
+  // 中途取消、額度用完、有句子失敗或關掉分頁，已下載的音檔就沒有紀錄指著它，永遠佔著空間。
+  // 現在每批寫入前先記到 TTS_OFFLINE_PARTIAL（7 天內再下載同一篇會沿用），App 開啟後閒置時把
+  // 沒有任何紀錄（整篇、段落、7 天內的下載到一半）用到的音檔刪掉。只掃音檔，不動經文與斷句。
+  const TTS_PARTIAL_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+  function ttsPartialMap() {
+    const m = storage.getJson(STORAGE_KEYS.TTS_OFFLINE_PARTIAL, {});
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  }
+  function ttsPartialAdd(key, shas) {
+    if (!key || !shas || !shas.length) return;
+    const m = ttsPartialMap();
+    const set = new Set((m[key] && m[key].shas) || []);
+    for (const s of shas) if (s) set.add(s);
+    m[key] = { shas: [...set], at: Date.now() };
+    storage.setJson(STORAGE_KEYS.TTS_OFFLINE_PARTIAL, m);
+  }
+  function ttsPartialDrop(key) {
+    const m = ttsPartialMap();
+    if (!m[key]) return null;
+    const r = m[key]; delete m[key];
+    storage.setJson(STORAGE_KEYS.TTS_OFFLINE_PARTIAL, m);
+    return r;
+  }
+
+  /** 刪掉離線快取裡沒有任何紀錄用到的音檔；這個分頁正在下載時不做。回傳刪了幾個。 */
+  async function ttsSweepOfflineOrphans() {
+    if (!window.caches || ttsRt.offlineBusy || passRt.busy.size) return 0;
+    const m = ttsPartialMap(); const now = Date.now(); let changed = false;
+    for (const [k, r] of Object.entries(m)) if (!r || now - (r.at || 0) > TTS_PARTIAL_KEEP_MS) { delete m[k]; changed = true; }
+    if (changed) storage.setJson(STORAGE_KEYS.TTS_OFFLINE_PARTIAL, m);
+    const cache = await caches.open(TTS_OFFLINE_CACHE);
+    const reqs = await cache.keys();
+    // 先列快取、再讀紀錄：別的分頁正在下載的句子是「先記紀錄、再寫快取」，列得到就一定讀得到它的紀錄
+    const use = ttsOfflineInUse(null, null);
+    let n = 0;
+    for (const req of reqs) {
+      let sha = '';
+      try { const u = new URL(req.url); if (u.pathname.startsWith('/api/tts/audio/')) sha = u.pathname.slice('/api/tts/audio/'.length); } catch (_) {}
+      if (!sha || use.shas.has(sha)) continue;
+      if (ttsRt.offlineBusy || passRt.busy.size) break; // 掃到一半開始下載了：剩下的下次再掃
+      try { if (await cache.delete(req)) n++; } catch (_) {}
+    }
+    if (n) log.info(`離線快取：清掉 ${n} 個沒有紀錄的音檔`);
+    return n;
   }
 
   /** 段落在這台裝置實際多佔的空間：和整篇下載共用的句子不算。 */
@@ -2338,6 +2397,7 @@
           if (bad) { stop = bad; break; }
           for (const s of need) if (got.get(s) !== 'ready') failed++;
         }
+        ttsPartialAdd('p:' + rec.id, batch.filter(s => s.cached && s.sha).map(s => s.sha));
         for (const s of batch) {
           if (!s.cached || !s.sha) continue;
           const url = `/api/tts/audio/${s.sha}`;
@@ -2362,6 +2422,7 @@
       }
       const ok = !stop && !failed;
       const p = ttsPassageUpdate(rec.id, { shas: shas.length ? shas : rec.shas, sz, bytes, docKeys: docKeys.length ? docKeys : (rec.docKeys || []), state: ok ? 'ready' : 'partial' });
+      if (p && ok) ttsPartialDrop('p:' + rec.id); // 句子都記進段落紀錄了
       if (!p) return;
       if (ok) {
         if (!quiet || !ttsWholeRec(rec.path, rec.voice)) showToast(`已存成離線朗讀・${p.n} 句 ${fmtTtsSize(ttsPassageOwnBytes(p) || bytes)}`, 'success', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
@@ -2468,6 +2529,7 @@
     passRt.busy.clear();
     storage.remove(STORAGE_KEYS.TTS_PASSAGES);
     storage.remove(STORAGE_KEYS.TTS_OFFLINE);
+    storage.remove(STORAGE_KEYS.TTS_OFFLINE_PARTIAL);
     try { if (window.caches) await caches.delete(TTS_OFFLINE_CACHE); } catch (_) {}
     if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
     ttsRt.offlineMsg = '';
@@ -2481,9 +2543,11 @@
     passRt.busy.delete(id);
     const use = ttsOfflineInUse(null, id);
     ttsSavePassages(list.filter(x => x.id !== id));
+    const part = ttsPartialDrop('p:' + id);
+    const mine = new Set([...(p.shas || []), ...((part && part.shas) || [])]);
     try {
       const cache = await caches.open(TTS_OFFLINE_CACHE);
-      for (const s of p.shas || []) if (!use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
+      for (const s of mine) if (s && !use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
       for (const k of p.docKeys || []) if (!use.docs.has(k)) await cache.delete(k);
       await cache.delete(ttsPassageKey(id));
     } catch (_) {}
@@ -2933,6 +2997,11 @@
     // 重新整理時還在「下載中」的段落：其實已經停了，改成「還沒存完」
     const list = ttsPassages();
     if (list.some(p => p.state === 'loading')) { list.forEach(p => { if (p.state === 'loading') p.state = 'partial'; }); storage.setJson(STORAGE_KEYS.TTS_PASSAGES, list); }
+    // 開啟後閒置時清一次沒有紀錄的離線音檔（不搶開經的頻寬與 I/O）
+    if (window.caches) {
+      const sweep = () => { ttsSweepOfflineOrphans().catch(() => {}); };
+      setTimeout(() => { if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(sweep, { timeout: 10000 }); else sweep(); }, 20000);
+    }
   }
 
   function syncTtsSettings() {

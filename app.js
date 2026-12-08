@@ -153,6 +153,8 @@
     TTS_OFFLINE: 'mdWebview-tts-offline',
     // 存成離線朗讀的段落（選一段經文；只存在這台裝置）：[{ id, path, voice, a, b, line, endLine, n, shas, bytes, … }]
     TTS_PASSAGES: 'mdWebview-tts-passages',
+    // 下載到一半（取消、失敗、關掉分頁）已存進離線快取的音檔：{ '<鍵>': { shas, at } }，留 7 天供補下載沿用，過期由孤兒掃除刪掉
+    TTS_OFFLINE_PARTIAL: 'mdWebview-tts-offline-partial',
     // 最後一次拿到的朗讀狀態（音色清單）：斷網開機時朗讀鈕才不會整個消失
     TTS_STATUS_LAST: 'mdWebview-tts-status-last',
     TTS_RESUME: 'mdWebview-tts-resume',          // 朗讀：每篇上次聽到哪一句（「從上次位置繼續」）

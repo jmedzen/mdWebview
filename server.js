@@ -61,6 +61,7 @@ const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
 const { migrateLegacyIndexFiles } = require('./lib/index-dir');
 const { isIndexRelevantChange } = require('./lib/watch-filter');
+const treeWatch = require('./lib/tree-watch');
 const kepan = require('./lib/kepan');
 
 // ── Core Native Modules (Refactored to lib/) ───────────────────────────────
@@ -228,52 +229,11 @@ const SITEMAP_CACHE_TTL_MS = 120 * 60 * 1000; // 120 分鐘快取保護期，防
 let lastKnownBaseUrl = '';
 
 /**
- * 跨平台目錄遞迴監聽器。
- * macOS / Windows 原生支援 recursive: true；
- * Linux (如 Docker 容器) 原生 inotify 不支援遞迴，此處自動遍歷現有子目錄並分別綁定，
- * 確保在 Docker 容器內深層目錄刪除/新增檔案時，仍能即時捕獲事件。
+ * 跨平台目錄遞迴監聽器（實作在 lib/tree-watch.js；Linux 每個目錄只掛一個監聽，不會重複疊加）。
+ * 字典監聽（lib/dict-index.js）也經由 deps 用同一支。
  */
 function watchTreeRecursive(rootDir, onEvent) {
-  const watchers = [];
-  try {
-    if (process.platform === 'darwin' || process.platform === 'win32') {
-      const w = fs.watch(rootDir, { recursive: true }, onEvent);
-      watchers.push(w);
-    } else {
-      function attachWatchers(dir) {
-        try {
-          const w = fs.watch(dir, (eventType, filename) => {
-            if (filename) {
-              const full = path.join(dir, filename);
-              fs.stat(full, (err, stats) => {
-                if (!err && stats.isDirectory()) {
-                  attachWatchers(full);
-                }
-              });
-            }
-            onEvent(eventType, filename ? path.relative(rootDir, path.join(dir, filename)) : '');
-          });
-          watchers.push(w);
-          const entries = fs.readdirSync(dir, { withFileTypes: true });
-          for (const ent of entries) {
-            if (ent.isDirectory() && !ent.name.startsWith('.')) {
-              attachWatchers(path.join(dir, ent.name));
-            }
-          }
-        } catch (_) {}
-      }
-      attachWatchers(rootDir);
-    }
-  } catch (err) {
-    Logger.error('Index', 'Failed to watch directory: ' + rootDir, err);
-  }
-  return {
-    close: () => {
-      for (const w of watchers) {
-        try { w.close(); } catch (_) {}
-      }
-    }
-  };
+  return treeWatch.watchTreeRecursive(rootDir, onEvent, { logger: Logger });
 }
 
 function setupTreeWatcher() {
