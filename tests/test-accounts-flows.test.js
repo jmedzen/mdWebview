@@ -8,6 +8,8 @@
 process.env.PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL || 'https://reader.example';
 process.env.MAIL_PROVIDER = 'log';
 process.env.SCRYPT_LN = process.env.SCRYPT_LN || '10';
+// 這個檔會呼叫 /api/admin/settings 儲存設定；存到暫存目錄，免得改到 repo 根目錄的 config.json（其他測試會讀它）。
+process.env.CONFIG_PATH = process.env.CONFIG_PATH || require('path').join(require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'mdw-accounts-flows-')), 'config.json');
 
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
