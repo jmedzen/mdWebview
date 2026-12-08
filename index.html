@@ -538,13 +538,15 @@
             <span class="kepan-nav-sep" aria-hidden="true"></span>
             <button type="button" class="entry-nav-btn kepan-nav-btn" id="kepanNext" title="後一科"><span class="kepan-nav-name">後一科</span><span class="kepan-nav-arrow" aria-hidden="true">→</span></button>
           </nav>
-          <button class="back-to-top" id="backToTop" title="回到頂部" aria-label="回到頂部">↑</button>
           <div class="entry-nav" id="entryNav" style="display:none">
             <button class="entry-nav-btn" id="entryNavPrev" title="前一條">← 前一條</button>
             <span class="entry-nav-label" id="entryNavLabel"></span>
             <button class="entry-nav-btn" id="entryNavNext" title="後一條">後一條 →</button>
           </div>
         </div>
+
+        <!-- 回到頂部：放在 #contentWrapper 外面，經文和全文搜尋結果頁共用（reader-footer.js setupBackToTop） -->
+        <button class="back-to-top" id="backToTop" title="回到頂部" aria-label="回到頂部">↑</button>
 
         <!-- Loading Overlay -->
         <div class="content-loading" id="contentLoading" style="display:none">

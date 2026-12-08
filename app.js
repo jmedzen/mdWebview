@@ -9547,23 +9547,13 @@
       }
     });
 
-    // ── Back to top ──
+    // ── 閱讀進度；回到頂部按鈕（顯示／點擊）已搬到 reader-footer.js setupBackToTop ──
     const backToTop = $('backToTop');
     const contentEl = $('content');
-    let scrollRafPending = false;
     contentEl.addEventListener('scroll', () => {
       if (state.currentFile) {
         saveReadProgress(state.currentFile);
       }
-      if (scrollRafPending) return;
-      scrollRafPending = true;
-      requestAnimationFrame(() => {
-        backToTop.classList.toggle('visible', contentEl.scrollTop > 400);
-        scrollRafPending = false;
-      });
-    });
-    backToTop.addEventListener('click', () => {
-      contentEl.scrollTo({ top: 0, behavior: smoothBehavior() });
     });
     setupReaderFooter(contentEl, backToTop);
 

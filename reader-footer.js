@@ -225,8 +225,35 @@
     }
   }
 
-  /** 綁定頁尾點擊；頁尾在畫面上時藏起浮動的「回到頂部」，免得兩顆、也不壓字。 */
+  /**
+   * 浮動的「回到頂部」（原 app.js 的 Back to top，2026-12 搬來）：#content 往下捲超過 400px 才出現。
+   * 按鈕不放在 #contentWrapper 裡（index.html），所以經文和全文搜尋結果頁（/?search=）共用同一顆；
+   * 首頁、聽經目錄、資料夾總覽不顯示（和以前一樣）。
+   */
+  function backToTopApplies() {
+    if (document.body.classList.contains('search-view-open')) return true;
+    const wrapper = $('contentWrapper');
+    return !!wrapper && wrapper.style.display !== 'none';
+  }
+  function setupBackToTop(contentEl, backToTop) {
+    if (!contentEl || !backToTop) return;
+    let rafPending = false;
+    contentEl.addEventListener('scroll', () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        backToTop.classList.toggle('visible', contentEl.scrollTop > 400 && backToTopApplies());
+        rafPending = false;
+      });
+    });
+    backToTop.addEventListener('click', () => {
+      contentEl.scrollTo({ top: 0, behavior: smoothBehavior() });
+    });
+  }
+
+  /** 綁定頁尾點擊與回到頂部；頁尾在畫面上時藏起浮動的「回到頂部」，免得兩顆、也不壓字。 */
   function setupReaderFooter(contentEl, backToTop) {
+    setupBackToTop(contentEl, backToTop);
     const el = $('readerFooter');
     if (!el) return;
     el.addEventListener('click', (e) => {
