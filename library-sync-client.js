@@ -96,6 +96,18 @@
     scheduleLibrarySync(opts && opts.progressOnly ? SYNC_PROGRESS_DELAY_MS : SYNC_PUSH_DELAY_MS);
   }
 
+  /**
+   * 今日複習改了某處劃線的排程（h.rv／h.rvAt）：存回本機並記為待送出。
+   * 不動劃線的時間戳 ts，免得蓋掉另一台裝置同時改的顏色，也不會讓劃線在清單裡跳到最前面。
+   */
+  function persistHighlightReview(id) {
+    const m = syncMeta();
+    m.dl[id] = 1;
+    storage.setJson(STORAGE_KEYS.HIGHLIGHTS, state.highlights || []);
+    saveSyncMeta(m);
+    scheduleLibrarySync(SYNC_PUSH_DELAY_MS);
+  }
+
   function wireFromLocal(kind, path, m) {
     if (kind === 'l') return highlightWireFromLocal(path, m);
     const isB = kind === 'b';
@@ -119,6 +131,7 @@
     if (it && (it.ts || 0) >= tomb) {
       const w = { id, path: it.filePath, updatedAt: it.ts, line: it.line, off: it.off, q: it.q, pre: it.pre || '', suf: it.suf || '', c: it.c };
       if (typeof it.n === 'string' && it.nAt) { w.n = it.n; w.nAt = it.nAt; }
+      if (it.rv && it.rvAt) { w.rv = it.rv; w.rvAt = it.rvAt; }
       return w;
     }
     if (tomb) return { id, path: (it && it.filePath) || '-', updatedAt: tomb, deleted: true };
@@ -219,7 +232,8 @@
     const remoteL = (res.highlights || []).map(w => {
       const lh = !w.deleted && localL.get(w.id);
       const nn = lh && HL && HL.mergeNote ? HL.mergeNote(lh, w) : null;
-      return nn ? Object.assign({}, w, nn) : w;
+      const rr = lh && HL && HL.mergeReview ? HL.mergeReview(lh, w) : null;
+      return nn || rr ? Object.assign({}, w, nn || {}, rr || {}) : w;
     });
     const ml = LibSync.mergeRemote(state.highlights, m.tl, remoteL, { make: highlightFromWire, localKey: 'id', wireKey: 'id' });
     if (mb.changed) { state.bookmarks = mb.list; m.tb = mb.tombs; }
@@ -232,6 +246,12 @@
       if (w.deleted || typeof w.n !== 'string') continue;
       const h = byId.get(w.id);
       if (h && (w.nAt || 0) > (h.nAt || 0)) { h.n = w.n; h.nAt = w.nAt; notes = true; }
+    }
+    // 今日複習的排程也一樣：遠端較新就只更新排程
+    for (const w of remoteL) {
+      if (w.deleted || !w.rv) continue;
+      const h = byId.get(w.id);
+      if (h && (w.rvAt || 0) > (h.rvAt || 0)) { h.rv = w.rv; h.rvAt = w.rvAt; notes = true; }
     }
     return mb.changed || mh.changed || ml.changed || notes;
   }
@@ -269,6 +289,8 @@
           h: Object.fromEntries(body.history.map(w => [w.path, w.updatedAt])),
           l: Object.fromEntries(body.highlights.map(w => [w.id, w.updatedAt]))
         };
+        // 複習排程不動劃線的時間戳，另記送出的 rvAt：送出期間又複習過就保留待送出
+        const sentRv = Object.fromEntries(body.highlights.map(w => [w.id, w.rvAt || 0]));
         setSyncStatus('syncing');
         const r = await accountApi(SYNC_URL, { method: 'POST', body });
         if (r.status === 401) { syncRt.user = null; setSyncStatus('local'); return false; }
@@ -289,7 +311,12 @@
         for (const [kind, dirty, tombs] of [['b', m.db, m.tb], ['h', m.dh, m.th], ['l', m.dl, m.tl]]) {
           for (const p of Object.keys(sent[kind])) {
             const cur = Math.max(librarySnap[kind].get(p) || 0, tombs[p] || 0);
-            if (cur === sent[kind][p]) delete dirty[p];
+            if (cur !== sent[kind][p]) continue;
+            if (kind === 'l') {
+              const h = (state.highlights || []).find(i => i.id === p);
+              if (h && (h.rvAt || 0) !== sentRv[p]) continue;
+            }
+            delete dirty[p];
           }
         }
         const changed = applyRemoteLibrary(r.data, m);
@@ -384,6 +411,7 @@
     storage.remove(STORAGE_KEYS.RECENT_FILES);
     storage.remove(STORAGE_KEYS.HIGHLIGHTS);
     storage.remove(STORAGE_KEYS.HIGHLIGHTS_LOST);
+    if (STORAGE_KEYS.REVIEW_TODAY) storage.remove(STORAGE_KEYS.REVIEW_TODAY);
     storage.remove(STORAGE_KEYS.LAST_READ_PROGRESS);
     storage.remove(STORAGE_KEYS.SYNC_META);
     syncMetaMemory = null;
@@ -425,7 +453,7 @@
     });
   }
 
-    return { syncMeta, persistLibrary, renderSyncStatus, onLibraryAccountChange, finishLibrarySyncBeforeLogout, setupLibrarySync };
+    return { syncMeta, persistLibrary, persistHighlightReview, renderSyncStatus, onLibraryAccountChange, finishLibrarySyncBeforeLogout, setupLibrarySync };
   }
 
   const api = { create };

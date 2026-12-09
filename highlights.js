@@ -14,6 +14,7 @@
  * 線上格式（同步用）：{ id, path, updatedAt, deleted?, line, off, q, pre, suf, c, n?, nAt? }
  *   n：個人筆記（純文字，最多 LIMITS.maxNote 字；'' 表示刪除筆記），nAt：筆記最後修改時間。
  *   沒帶 n＝不動筆記（舊版前端送來的改色不會清掉筆記）。筆記與劃線各自比新舊（見 mergeNote）。
+ *   rv?, rvAt?：今日複習的排程與修改時間，規則同筆記（見 cleanReview／mergeReview）。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -82,7 +83,37 @@
       const nt = Number(raw.nAt);
       out.nAt = Number.isFinite(nt) && nt > 0 ? Math.min(Math.floor(nt), now + LIMITS.maxClockSkewMs) : updatedAt;
     }
+    const rv = cleanReview(raw.rv);
+    if (rv) {
+      out.rv = rv;
+      const rt = Number(raw.rvAt);
+      out.rvAt = Number.isFinite(rt) && rt > 0 ? Math.min(Math.floor(rt), now + LIMITS.maxClockSkewMs) : updatedAt;
+    }
     return out;
+  }
+
+  /**
+   * 今日複習的排程：{ d: 'YYYY-MM-DD' 下次該複習的日子, s: 第幾階（0–9）, x?: 1 不再複習 }。
+   * 跟筆記一樣另存、各自比新舊（rvAt），沒帶 rv＝不動排程（舊版前端不會清掉）。無效時回傳 null。
+   */
+  function cleanReview(v) {
+    if (!v || typeof v !== 'object') return null;
+    const d = typeof v.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.d) ? v.d : '';
+    if (!d) return null;
+    const s = cleanInt(v.s, 0);
+    const out = { d, s: s === null ? 0 : Math.min(s, 9) };
+    if (v.x === 1 || v.x === true) out.x = 1;
+    return out;
+  }
+
+  /** 一處劃線的複習排程：rvAt 較新者勝；沒有 rv 的一方不算。回傳 { rv, rvAt } 或 null。 */
+  function mergeReview(a, b) {
+    const ha = !!(a && a.rv);
+    const hb = !!(b && b.rv);
+    if (!ha && !hb) return null;
+    if (!hb) return { rv: a.rv, rvAt: a.rvAt || 0 };
+    if (!ha) return { rv: b.rv, rvAt: b.rvAt || 0 };
+    return (b.rvAt || 0) > (a.rvAt || 0) ? { rv: b.rv, rvAt: b.rvAt || 0 } : { rv: a.rv, rvAt: a.rvAt || 0 };
   }
 
   /** 筆記文字：統一換行、去掉控制字元與頭尾空白，最多 maxNote 字（以字元計，不切斷罕見字）。 */
@@ -730,7 +761,7 @@
   }
 
   return {
-    LIMITS, COLORS, newId, normalizeWire, cleanNote, noteLength, notesTotal, mergeNote, lineAt, lineStart, trimRange, makeAnchor,
+    LIMITS, COLORS, newId, normalizeWire, cleanNote, noteLength, notesTotal, mergeNote, cleanReview, mergeReview, lineAt, lineStart, trimRange, makeAnchor,
     contextScore, approxSearch, locate, makeReadingAnchor, resolveReadingLine, cleanReadingAnchor, sutraNumber, findMovedFile,
     EXPORT, plainLine, plainTextOfMarkdown, buildExcerpts, buildLibraryMarkdown,
     safeFileNamePart, exportFileName

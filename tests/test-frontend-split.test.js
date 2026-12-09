@@ -76,7 +76,8 @@ describe('app.js 留下的轉接', () => {
     'highlight-ui.js': ['setupHighlights', 'setHlShowEditPopup', 'openNoteEditor', 'paintedRangeOf'],
     'notes-panel.js': ['setupNotesPanel', 'toggleNotesPanel', 'renderLibrary', 'isLibraryDrawerOpen'],
     'tts-player.js': ['ttsEnabled', 'ttsStartFromLine', 'renderHomeResume'],
-    'account-ui.js': ['initAccounts', 'setupUserMenu', 'updateUserMenu', 'accountApi']
+    'account-ui.js': ['initAccounts', 'setupUserMenu', 'updateUserMenu', 'accountApi'],
+    'review-cards.js': ['renderHomeReview', 'closeReviewFocus']
   };
   for (const [f, names] of Object.entries(wrappers)) {
     test(f, () => {

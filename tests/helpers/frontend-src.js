@@ -16,7 +16,7 @@ const SPLIT_FILES = [
   'pwa-install.js', 'home-page.js', 'home-share.js', 'search-view.js', 'library-sync-client.js',
   'folder-view.js', 'reader-footer.js', 'listen-view.js', 'prefs-backup.js',
   'suggest-list.js', 'library-lists.js', 'panel-resize.js', 'keyboard-avoid.js', 'ui-icons.js', 'shortcuts-help.js', 'global-keys.js', 'mobile-tab-bar.js',
-  'highlight-ui.js', 'notes-panel.js', 'tts-player.js', 'account-ui.js'
+  'highlight-ui.js', 'notes-panel.js', 'tts-player.js', 'account-ui.js', 'review-cards.js'
 ];
 
 function readFrontendSrc() {

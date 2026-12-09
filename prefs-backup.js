@@ -243,6 +243,8 @@
         if (Array.isArray(data.highlights)) {
           state.highlights = data.highlights.filter(h => h && typeof h.id === 'string' && typeof h.filePath === 'string' && typeof h.q === 'string')
             .map(h => {
+              const rv = HL && HL.cleanReview ? HL.cleanReview(h.rv) : null;
+              if (rv) { h.rv = rv; h.rvAt = Number(h.rvAt) > 0 ? Number(h.rvAt) : (h.ts || Date.now()); } else { delete h.rv; delete h.rvAt; }
               if (typeof h.n !== 'string') { delete h.n; delete h.nAt; return h; }
               h.n = HL ? HL.cleanNote(h.n) : h.n;
               h.nAt = Number(h.nAt) > 0 ? Number(h.nAt) : (h.ts || Date.now());

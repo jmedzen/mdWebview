@@ -84,6 +84,7 @@
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
    tts-player.js       朗讀播放器、離線整篇與段落（原 §17c）
    account-ui.js       登入、註冊、我的帳號、右上角整合選單（原 §21.7 前半）
+   review-cards.js     今日複習：首頁複習卡、手機全螢幕複習（排程存在劃線上，隨劃線同步）
    kepan-sidebar.js、kepan-mindmap.js、highlights.js、share-card.js、library-sync.js
    拆檔規則：ARCHITECTURE.md「前端拆檔」
    ================================================================ */
@@ -147,6 +148,8 @@
     // 劃重點（每處一筆，隨書籤同步）與「找不到原處」的標記（只存本機）
     HIGHLIGHTS: 'mdWebview-user-highlights',
     HIGHLIGHTS_LOST: 'mdWebview-highlights-lost',
+    // 今日複習：今天這一輪挑了哪幾則、做到哪裡（只存本機；排程本身存在劃線上，隨劃線同步）
+    REVIEW_TODAY: 'mdWebview-review-today',
     // 朗讀偏好：{ voice, rate, follow, shortcuts, exact }
     TTS_PREFS: 'mdWebview-tts-prefs',
     // 下載以離線收聽的經文：{ '<音色>|<路徑>': { shas, bytes, at } }
@@ -2167,7 +2170,7 @@
   // HOME_NOTICE_COLLAPSED 後台設定頁也會用，所以留在這裡宣告、傳進去。
   let _homePageMod = null;
   function homePageMod() {
-    if (!_homePageMod) _homePageMod = window.MdwHomePage.create({ $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop });
+    if (!_homePageMod) _homePageMod = window.MdwHomePage.create({ $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop });
     return _homePageMod;
   }
   function renderHome(...args) { return homePageMod().renderHome(...args); }
@@ -7983,6 +7986,7 @@
   }
   function syncMeta(...args) { return librarySyncClientMod().syncMeta(...args); }
   function persistLibrary(...args) { return librarySyncClientMod().persistLibrary(...args); }
+  function persistHighlightReview(...args) { return librarySyncClientMod().persistHighlightReview(...args); }
   function renderSyncStatus(...args) { return librarySyncClientMod().renderSyncStatus(...args); }
   function onLibraryAccountChange(...args) { return librarySyncClientMod().onLibraryAccountChange(...args); }
   function finishLibrarySyncBeforeLogout(...args) { return librarySyncClientMod().finishLibrarySyncBeforeLogout(...args); }
@@ -8181,6 +8185,28 @@
     toggle: () => ttsTogglePlay(),
     stop: () => ttsStop(),
   };
+  // ═══════════════════════════════════════════════════════════
+  // §17b2 今日複習（首頁複習卡） → review-cards.js（2026-12）
+  // ═══════════════════════════════════════════════════════════
+  // 這裡只留轉接：第一次用到才建立。聽這句＝打開原文、朗讀那一句（朗讀要在點擊當下解鎖音訊，換檔之前先做）。
+  async function listenHighlight(h) {
+    if (!h || !ttsEnabled()) return false;
+    ttsUnlock();
+    hlRt.flashId = h.id;
+    if (h.filePath !== state.currentFile) await openFile(h.filePath, h.line);
+    else scrollToLine(h.line);
+    ttsSetStartMode('sentence');
+    ttsStartFromLine(h.line, false, { one: true });
+    return true;
+  }
+  let _reviewCardsMod = null;
+  function reviewCardsMod() {
+    if (!_reviewCardsMod) _reviewCardsMod = window.MdwReviewCards.create({ $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, escHtml, hlRt, libraryTitleOf, listenHighlight, openAccountAuth, openHighlightInReader, persistHighlightReview, showToast, state, storage, ttsEnabled });
+    return _reviewCardsMod;
+  }
+  function renderHomeReview(...args) { return reviewCardsMod().renderHomeReview(...args); }
+  function closeReviewFocus(...args) { return reviewCardsMod().closeReviewFocus(...args); }
+
   // ═══════════════════════════════════════════════════════════
   // §17e FOLDER OVERVIEW（資料夾總覽） → 已搬到 folder-view.js（2026-12）
   // ═══════════════════════════════════════════════════════════
