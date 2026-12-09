@@ -72,6 +72,7 @@ describe('app.js 留下的轉接', () => {
     'ui-icons.js': ['setupEmojiIconSwap'],
     'shortcuts-help.js': ['setupShortcutsHelp'],
     'global-keys.js': ['setupGlobalKeys'],
+    'footnote-peek.js': ['handleFootnoteClick', 'setupFootnotePeek'],
     'mobile-tab-bar.js': ['setupMobileTabBar'],
     'highlight-ui.js': ['setupHighlights', 'setHlShowEditPopup', 'openNoteEditor', 'paintedRangeOf'],
     'notes-panel.js': ['setupNotesPanel', 'toggleNotesPanel', 'renderLibrary', 'isLibraryDrawerOpen'],

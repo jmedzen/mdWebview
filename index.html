@@ -894,6 +894,18 @@
             </label>
           </div>
 
+          <!-- 點註腳直接跳到篇末（footnote-peek.js；只存在這台裝置；預設關＝就地開註腳卡） -->
+          <div class="setting-item-row toggle-row">
+            <div class="setting-item-label">
+              <span class="setting-title">點註腳直接跳到篇末</span>
+              <span class="setting-desc">預設點正文的 [1] 會在原處開一張註腳卡；打開這項就照舊直接捲到篇末的註腳</span>
+            </div>
+            <label class="toggle-switch" for="settingFootnoteJumpCheck" title="點註腳直接跳到篇末">
+              <input type="checkbox" id="settingFootnoteJumpCheck">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
         </div>
 
         <!-- Tab: 朗讀（網站啟用朗讀時才顯示；與播放面板同步，app.js §17c） -->
@@ -3835,6 +3847,7 @@
   <script src="ui-icons.js?v=__APP_VERSION__" defer></script>
   <script src="shortcuts-help.js?v=__APP_VERSION__" defer></script>
   <script src="global-keys.js?v=__APP_VERSION__" defer></script>
+  <script src="footnote-peek.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>
   <script src="notes-panel.js?v=__APP_VERSION__" defer></script>

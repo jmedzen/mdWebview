@@ -78,6 +78,7 @@
    keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
+   footnote-peek.js    註腳就地預覽：點註號開卡片／底部面板、滑過預覽、到篇末（原 §20 註腳點擊一段）
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
@@ -8840,39 +8841,8 @@
         return;
       }
 
-      const refLink = e.target.closest('.footnote-ref');
-      if (refLink) {
-        e.preventDefault();
-        const targetId = refLink.getAttribute('href').substring(1);
-        const targetEl = document.getElementById(targetId);
-        if (targetEl) {
-          safeScrollToElement(targetEl, $('content'), 'center');
-          // 讓 VoiceOver 與鍵盤的焦點跟著跳到註腳，否則只有畫面捲過去、讀到的仍是原處
-          if (!targetEl.hasAttribute('tabindex')) targetEl.setAttribute('tabindex', '-1');
-          targetEl.focus({ preventScroll: true });
-          targetEl.classList.add('highlight-flash');
-          setTimeout(() => {
-            targetEl.classList.remove('highlight-flash');
-          }, 2000);
-        }
-        return;
-      }
-
-      const backLink = e.target.closest('.footnote-backlink');
-      if (backLink) {
-        e.preventDefault();
-        const targetId = backLink.getAttribute('href').substring(1);
-        const targetEl = document.getElementById(targetId);
-        if (targetEl) {
-          safeScrollToElement(targetEl, $('content'), 'center');
-          targetEl.focus({ preventScroll: true }); // 回到正文的註號（本身是連結，可聚焦）
-          targetEl.classList.add('highlight-flash');
-          setTimeout(() => {
-            targetEl.classList.remove('highlight-flash');
-          }, 2000);
-        }
-        return;
-      }
+      // ── 註腳：點註號開就地預覽卡、↩ 返回正文 → footnote-peek.js ──
+      if (handleFootnoteClick(e)) return;
 
       // ── Standard internal anchor links <a href="#..."> ──
       const anchorLink = e.target.closest('a[href^="#"]');
@@ -9465,6 +9435,9 @@
 
     // ── Keyboard shortcuts（Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S）→ global-keys.js ──
     setupGlobalKeys();
+
+    // ── 註腳就地預覽：滑過預覽、偏好設定開關 → footnote-peek.js ──
+    setupFootnotePeek();
 
     // Modal backdrop click exit listener
     ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay'].forEach(id => {
@@ -11563,6 +11536,15 @@
     return _globalKeysMod;
   }
   function setupGlobalKeys(...args) { return globalKeysMod().setupGlobalKeys(...args); }
+
+  // 註腳就地預覽 → footnote-peek.js（2026-12，原 §20 註腳點擊處理也搬過去）
+  let _footnotePeekMod = null;
+  function footnotePeekMod() {
+    if (!_footnotePeekMod) _footnotePeekMod = window.MdwFootnotePeek.create({ $, a11yAnnounce, handleWikilinkClick, safeScrollToElement, smoothBehavior });
+    return _footnotePeekMod;
+  }
+  function handleFootnoteClick(...args) { return footnotePeekMod().handleFootnoteClick(...args); }
+  function setupFootnotePeek(...args) { return footnotePeekMod().setupFootnotePeek(...args); }
   /** 中文輸入法選字中的按鍵（global-keys.js） */
   function isImeKey(e) { return window.MdwGlobalKeys.isImeKey(e); }
   /** 有 aria-modal 對話框開著（global-keys.js） */

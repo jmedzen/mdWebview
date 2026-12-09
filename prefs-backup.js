@@ -58,6 +58,8 @@
           searchMode: state.searchMode,
           // 單鍵快捷鍵總開關（global-keys.js）
           singleKeys: !window.MdwGlobalKeys || window.MdwGlobalKeys.singleKeysEnabled(),
+          // 點註腳直接跳到篇末（footnote-peek.js）
+          footnoteJump: !!(window.MdwFootnotePeek && window.MdwFootnotePeek.jumpPreferred()),
           // 朗讀：音色、語速、跟讀捲動、快捷鍵、只讀我選的字
           tts: Object.assign({}, ttsPrefs())
         },
@@ -234,6 +236,11 @@
           window.MdwGlobalKeys.setSingleKeysEnabled(pref.singleKeys);
           const chk = document.getElementById('settingSingleKeysCheck');
           if (chk) chk.checked = pref.singleKeys;
+        }
+        if (typeof pref.footnoteJump === 'boolean' && window.MdwFootnotePeek) {
+          window.MdwFootnotePeek.setJumpPreferred(pref.footnoteJump);
+          const chk = document.getElementById('settingFootnoteJumpCheck');
+          if (chk) chk.checked = pref.footnoteJump;
         }
         if (pref.searchMode === 'loose' || pref.searchMode === 'strict') {
           setSearchMode(pref.searchMode, { rerun: false });
