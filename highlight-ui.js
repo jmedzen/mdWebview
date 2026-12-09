@@ -11,7 +11,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI } = host;
+    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17b HIGHLIGHTS（劃重點：朱筆底線，隸屬書籤）
@@ -508,10 +508,12 @@
 
   /** 書籤下的劃線清單（抽屜用）。 */
   function libraryHighlightsHtml(filePath, q) {
-    const list = highlightsOf(filePath);
+    // 劃線篩選（顏色、有筆記、日期，notes-export.js）：只列符合的，並自動展開
+    const filtered = noteFilterActive();
+    const list = highlightsOf(filePath).filter(noteFilterOk);
     if (!list.length) return '';
     const matchQ = !!q && list.some(h => highlightMatches(h, q));
-    const open = !!libraryUi.hlOpen[filePath] || matchQ;
+    const open = !!libraryUi.hlOpen[filePath] || matchQ || filtered;
     const lost = list.filter(h => hlRt.lost[h.id]).length;
     const notes = list.filter(hasNote).length;
     let html = `<button type="button" class="library-hl-toggle" data-hl-toggle="${escHtml(filePath)}" aria-expanded="${open}">`

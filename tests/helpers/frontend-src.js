@@ -15,7 +15,7 @@ const SPLIT_FILES = [
   'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js', 'admin-announce.js',
   'pwa-install.js', 'home-page.js', 'home-share.js', 'search-view.js', 'library-sync-client.js',
   'folder-view.js', 'reader-footer.js', 'listen-view.js', 'prefs-backup.js',
-  'suggest-list.js', 'library-lists.js', 'panel-resize.js', 'keyboard-avoid.js', 'ui-icons.js', 'shortcuts-help.js', 'global-keys.js', 'footnote-peek.js', 'mobile-tab-bar.js',
+  'suggest-list.js', 'library-lists.js', 'panel-resize.js', 'keyboard-avoid.js', 'ui-icons.js', 'shortcuts-help.js', 'global-keys.js', 'footnote-peek.js', 'notes-export.js', 'mobile-tab-bar.js',
   'highlight-ui.js', 'notes-panel.js', 'tts-player.js', 'account-ui.js'
 ];
 
