@@ -58,6 +58,8 @@
           searchMode: state.searchMode,
           // 單鍵快捷鍵總開關（global-keys.js）
           singleKeys: !window.MdwGlobalKeys || window.MdwGlobalKeys.singleKeysEnabled(),
+          // 字型：宋體 song／黑體 hei／明體 ming（reading-font.js）
+          readingFont: window.MdwReadingFont ? window.MdwReadingFont.currentReadingFont() : 'ming',
           // 點註腳直接跳到篇末（footnote-peek.js）
           footnoteJump: !!(window.MdwFootnotePeek && window.MdwFootnotePeek.jumpPreferred()),
           // 朗讀：音色、語速、跟讀捲動、快捷鍵、只讀我選的字
@@ -248,6 +250,10 @@
         // 舊版備份沒有 displayScript：保留目前設定，不回退成繁體
         if (normalizeDisplayScript(pref.displayScript) && pref.displayScript !== state.displayScript) {
           applyDisplayScript(pref.displayScript, true);
+        }
+        // 舊版備份沒有 readingFont：保留目前字型
+        if (typeof pref.readingFont === 'string' && window.MdwReadingFont) {
+          window.MdwReadingFont.setReadingFont(pref.readingFont);
         }
         if (pref.tts && typeof pref.tts === 'object') {
           storage.setJson(STORAGE_KEYS.TTS_PREFS, pref.tts);

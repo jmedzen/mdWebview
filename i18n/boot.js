@@ -22,6 +22,15 @@
   if (l.sheet) on(); else { l.addEventListener('load', on); }
 })();
 
+// 字型（宋體／黑體／明體，reading-font.js）：在 body 解析前掛上 data-reading-font，
+// 避免先用預設的明體畫一次再換字型。值不合法就不掛（＝明體）。
+(function () {
+  var v = null;
+  try { v = localStorage.getItem('mdWebview-reading-font'); } catch (_) { /* 無痕模式等 */ }
+  if (v !== 'song' && v !== 'hei' && v !== 'ming') return;
+  try { document.documentElement.setAttribute('data-reading-font', v); } catch (_) { /* 非瀏覽器環境 */ }
+})();
+
 (function () {
   'use strict';
   var KEY = 'mdWebview-display-script';
