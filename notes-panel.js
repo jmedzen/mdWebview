@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, updateBookmarkButtonUI } = host;
+    const { $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, updateBookmarkButtonUI } = host;
 
   // ── 本篇筆記側欄（第二期，方案 B）：寬螢幕（桌機、iPad 橫向）右側列出本篇所有劃線與筆記 ──
   // 依經文順序；點卡片跳到那處劃線；捲動經文時目前讀到的那一張亮起。手機與直向平板不顯示（用書庫抽屜）。
@@ -85,7 +85,7 @@
     const pane = $('notesPanelLib');
     if (!drawer || !pane || inPanel === libraryBodyInPanel) return;
     if (!libraryBodyNodes) {
-      libraryBodyNodes = [drawer.querySelector('.library-tools'), $('libraryResumeBtn'), $('librarySyncStatus'), $('libraryList'), drawer.querySelector('.library-foot')].filter(Boolean);
+      libraryBodyNodes = [drawer.querySelector('.library-tools'), $('libraryNoteBar'), $('libraryResumeBtn'), $('librarySyncStatus'), $('libraryList'), drawer.querySelector('.library-foot')].filter(Boolean);
     }
     if (inPanel && isLibraryDrawerOpen()) closeLibrary(false);
     const host = inPanel ? pane : drawer;
@@ -216,10 +216,12 @@
     const fp = state.currentFile;
     const all = fp ? highlightsOf(fp) : [];
     const q = notesPanel.q.trim().toLowerCase();
-    const list = all.filter(h => (!notesPanel.onlyNotes || hasNote(h)) && (!q || highlightMatches(h, q)));
-    const key = `${fp}|${q}|${notesPanel.onlyNotes}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${hlRt.lost[h.id] ? 1 : 0}`).join(',')}`;
+    // 篩選（顏色、只看筆記、日期）在 notes-export.js；這裡和文字搜尋並用
+    const list = all.filter(h => noteFilterOk(h) && (!q || highlightMatches(h, q)));
+    const key = `${fp}|${q}|${noteFilterKey()}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${hlRt.lost[h.id] ? 1 : 0}`).join(',')}`;
     const noteN = all.filter(hasNote).length;
-    $('notesPanelCount').textContent = all.length ? `${all.length} 處劃線・${noteN} 則筆記` : '';
+    const shown = noteFilterActive() && list.length !== all.length ? `顯示 ${list.length}／` : '';
+    $('notesPanelCount').textContent = all.length ? `${shown}${all.length} 處劃線・${noteN} 則筆記` : '';
     if (key === notesPanel.key) { syncNotesPanelHere(); return; }
     notesPanel.key = key;
     const box = $('notesPanelList');
@@ -232,7 +234,8 @@
       return;
     }
     if (!list.length) {
-      box.innerHTML = `<div class="np-empty">${notesPanel.onlyNotes && !q ? '這一篇還沒有筆記。點已劃線處的「筆記」即可寫。' : '沒有符合的劃線或筆記。'}</div>`;
+      const onlyNotes = noteFilterNotesOnly() && !q && noteN === 0;
+      box.innerHTML = `<div class="np-empty">${onlyNotes ? '這一篇還沒有筆記。點已劃線處的「筆記」即可寫。' : (noteFilterActive() && !q ? '沒有符合篩選的劃線。' : '沒有符合的劃線或筆記。')}</div>`;
       return;
     }
     const found = list.filter(h => !hlRt.lost[h.id]);
@@ -336,12 +339,8 @@
     const input = $('notesPanelSearch');
     input.addEventListener('input', () => { notesPanel.q = input.value; renderNotesPanel(); });
     const only = $('notesPanelOnly');
-    only.addEventListener('click', () => {
-      notesPanel.onlyNotes = !notesPanel.onlyNotes;
-      only.setAttribute('aria-pressed', notesPanel.onlyNotes ? 'true' : 'false');
-      only.classList.toggle('active', notesPanel.onlyNotes);
-      renderNotesPanel();
-    });
+    // 「只看筆記」與書籤清單的「有筆記」是同一個篩選條件（notes-export.js 會同步按鈕狀態並重畫）
+    only.addEventListener('click', () => toggleNoteFilterNotes());
     $('notesPanelList').addEventListener('click', (e) => {
       const ed = e.target.closest('[data-np-edit]');
       const go = !ed && e.target.closest('[data-np-go]');
@@ -500,6 +499,10 @@
 
     const sortBtn = $('librarySortBtn');
     sortBtn.hidden = !isBm;
+    // 劃線篩選與匯出列只在書籤分頁（notes-export.js）
+    const noteBar = $('libraryNoteBar');
+    if (noteBar) noteBar.hidden = !isBm;
+    const filtered = isBm && noteFilterActive();
     sortBtn.textContent = libraryUi.sort === 'name' ? '名稱 A→Z' : '最新優先';
 
     // 繼續閱讀：上次讀到的檔案與位置
@@ -517,13 +520,15 @@
     let html = '';
     if (isBm) {
       const items = bookmarks.map((b, i) => ({ b, i }))
-        .filter(x => libraryMatches(x.b, q) || (q && highlightsOf(x.b.filePath).some(h => highlightMatches(h, q))));
+        .filter(x => libraryMatches(x.b, q) || (q && highlightsOf(x.b.filePath).some(h => highlightMatches(h, q))))
+        // 有劃線篩選時只留有符合劃線的書籤
+        .filter(x => !filtered || highlightsOf(x.b.filePath).some(h => noteFilterOk(h) && (!q || libraryMatches(x.b, q) || highlightMatches(h, q))));
       if (libraryUi.sort === 'name') {
         items.sort((x, y) => libraryTitleOf(x.b).localeCompare(libraryTitleOf(y.b), 'zh-Hant'));
       }
       if (!items.length) {
         html = bookmarks.length
-          ? `<div class="library-empty">沒有符合「${escHtml(libraryUi.q.trim())}」的書籤</div>`
+          ? (filtered && !q ? '<div class="library-empty">沒有符合篩選的劃線</div>' : `<div class="library-empty">沒有符合「${escHtml(libraryUi.q.trim())}」的書籤</div>`)
           : `<div class="library-empty">還沒有書籤。開啟經文後，點標題旁的 🔖 加書籤。</div>`;
       } else {
         const groups = new Map();
@@ -764,7 +769,7 @@
     updateLibraryCount();
   }
 
-    return { notesPanelAllowed, notesChanged, setTabCount, openSidePanel, toggleNotesPanel, setupNotesPanel, saveLibraryPrefs, isLibraryDrawerOpen, isLibraryOpen, updateLibraryCount, libraryFolderOf, libraryTitleOf, libraryProgressPct, renderLibrary, openLibrary, closeLibrary, setupLibrary };
+    return { notesPanelAllowed, notesChanged, setTabCount, openSidePanel, toggleNotesPanel, setupNotesPanel, saveLibraryPrefs, isLibraryDrawerOpen, isLibraryOpen, updateLibraryCount, libraryFolderOf, libraryTitleOf, libraryProgressPct, renderLibrary, renderNotesPanel, openLibrary, closeLibrary, setupLibrary };
   }
 
   const api = { create };

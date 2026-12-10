@@ -244,7 +244,9 @@ describe('highlights client wiring (static checks)', () => {
 
   test('every local highlight mutation goes through persistLibrary', () => {
     const direct = app.match(/storage\.setJson\(STORAGE_KEYS\.HIGHLIGHTS,/g) || [];
-    assert.equal(direct.length, 2, 'only remote merge and first-login init write directly');
+    assert.equal(direct.length, 3, 'only remote merge, first-login init and the review schedule (今日複習) write directly');
+    const rv = app.slice(app.indexOf('function persistHighlightReview('), app.indexOf('function persistHighlightReview(') + 600);
+    assert.match(rv, /storage\.setJson\(STORAGE_KEYS\.HIGHLIGHTS,/, 'the review schedule marks the highlight dirty itself (it must not bump ts)');
     assert.ok((app.match(/persistLibrary\('l'\)/g) || []).length >= 6);
   });
 
