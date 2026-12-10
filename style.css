@@ -17832,21 +17832,22 @@ html.rv-focus-open, html.rv-focus-open body { overflow: hidden; }
 /* ================================================================
    字型切換：明體、黑體、楷體（reading-font.js；右上角選單「字型」列）
    改 --cjk-serif，凡是用經文字型的地方一起換。明體＝預設（:root 的 Noto Serif TC），
-   這裡只寫黑體、楷體。罕見字：網頁字型後面緊接 mdRare（字雲 Jigmo 子集，
-   unicode-range 分塊），前面字型沒有的字一律由它補上，再往後才是系統字型。
+   這裡只寫黑體、楷體。罕見字：網頁字型後面緊接同字形的罕見字補字（黑體 mdRareHei、
+   楷體 mdRareKai，reading-font.js 選了才載入），再來是明體的 mdRare（字雲 Jigmo 子集），
+   前面字型沒有的字一律由它們補上，再往後才是系統字型。
    簡體顯示（§38）另有自己的順序，選擇器多一個屬性以蓋過 §38。
    ================================================================ */
 html[data-reading-font="hei"] {
-  --cjk-serif: 'Noto Sans TC', 'mdRare', 'PingFang TC', 'Heiti TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', 'Source Han Sans TC';
+  --cjk-serif: 'Noto Sans TC', 'mdRareHei', 'mdRare', 'PingFang TC', 'Heiti TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', 'Source Han Sans TC';
 }
 html[data-reading-font="kai"] {
-  --cjk-serif: 'LXGW WenKai TC', 'mdRare', 'Kaiti TC', 'BiauKai', 'DFKai-SB', 'STKaiti', 'Noto Serif TC';
+  --cjk-serif: 'LXGW WenKai TC', 'mdRareKai', 'mdRare', 'Kaiti TC', 'BiauKai', 'DFKai-SB', 'STKaiti', 'Noto Serif TC';
 }
 html[data-display-script="hans"][data-reading-font="hei"] {
-  --cjk-serif: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Heiti SC', 'Noto Sans TC', 'mdRare';
+  --cjk-serif: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Heiti SC', 'Noto Sans TC', 'mdRareHei', 'mdRare';
 }
 html[data-display-script="hans"][data-reading-font="kai"] {
-  --cjk-serif: 'Kaiti SC', 'STKaiti', 'KaiTi', 'LXGW WenKai TC', 'Noto Serif TC', 'mdRare';
+  --cjk-serif: 'Kaiti SC', 'STKaiti', 'KaiTi', 'LXGW WenKai TC', 'mdRareKai', 'Noto Serif TC', 'mdRare';
 }
 /* 選單按鈕的字用各自的字型（已載入的網頁字型或系統同類字型），一眼看出差別 */
 .reading-font-seg .user-menu-seg-btn[data-value="ming"] { font-family: 'Noto Serif TC', 'PMingLiU', 'mdRare', serif; }

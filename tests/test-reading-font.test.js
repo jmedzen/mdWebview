@@ -2,7 +2,8 @@
 /**
  * 字型切換：明體、黑體、楷體（reading-font.js）。
  * - 選項在右上角選單第一層
- * - 每一種字型（含簡體顯示）的 --cjk-serif 都把罕見字後備字型 mdRare 排在裡面
+ * - 每一種字型（含簡體顯示）的 --cjk-serif 都把罕見字後備字型 mdRare 排在裡面；
+ *   黑體、楷體另有同字形的補字 mdRareHei、mdRareKai 排在 mdRare 前面
  * - 開機前 boot.js 先掛 data-reading-font；切換會存下來、載入對應網頁字型
  */
 const { describe, test } = require('node:test');
@@ -54,9 +55,15 @@ describe('罕見字：每一種字型都由 mdRare 補字', () => {
       assert.ok(stack.includes('mdRare'), `${sel} 少了 mdRare：${stack.join(', ')}`);
     });
   }
-  test('繁體的黑體、楷體：mdRare 緊接在網頁字型後面，系統字型排在它之後', () => {
-    for (const sel of ['html[data-reading-font="hei"]', 'html[data-reading-font="kai"]']) {
-      assert.strictEqual(cjkSerifOf(css, sel)[1], 'mdRare', sel);
+  test('繁體的黑體、楷體：網頁字型後面緊接同字形補字，再來 mdRare，系統字型排在它們之後', () => {
+    assert.deepStrictEqual(cjkSerifOf(css, 'html[data-reading-font="hei"]').slice(1, 3), ['mdRareHei', 'mdRare']);
+    assert.deepStrictEqual(cjkSerifOf(css, 'html[data-reading-font="kai"]').slice(1, 3), ['mdRareKai', 'mdRare']);
+  });
+  test('簡體的黑體、楷體：同字形補字排在 mdRare 前面', () => {
+    for (const [sel, fam] of [['html[data-display-script="hans"][data-reading-font="hei"]', 'mdRareHei'],
+      ['html[data-display-script="hans"][data-reading-font="kai"]', 'mdRareKai']]) {
+      const stack = cjkSerifOf(css, sel);
+      assert.ok(stack.indexOf(fam) >= 0 && stack.indexOf(fam) < stack.indexOf('mdRare'), `${sel}：${stack.join(', ')}`);
     }
   });
   test('明體（預設）沿用 :root 的 Noto Serif TC + mdRare', () => {
@@ -144,6 +151,7 @@ describe('reading-font.js', () => {
     assert.strictEqual(env.attrs['data-reading-font'], 'hei');
     assert.strictEqual(env.store.get('mdWebview-reading-font'), 'hei');
     assert.ok(env.links.some(l => /Noto\+Sans\+TC/.test(l.href)));
+    assert.ok(env.links.some(l => /^\/vendor\/fonts\/rare\/rare-hei\.css\?v=/.test(l.href)), '黑體罕見字補字表');
     assert.strictEqual(env.buttons[1].a['aria-pressed'], 'true');
     assert.strictEqual(env.buttons[0].a['aria-pressed'], 'false');
     assert.strictEqual(calls.recal, 1);
@@ -156,6 +164,7 @@ describe('reading-font.js', () => {
     mod.applyReadingFont('kai');
     const kai = env.links.filter(l => /LXGW\+WenKai\+TC/.test(l.href));
     assert.strictEqual(kai.length, 1);
+    assert.strictEqual(env.links.filter(l => /rare-kai\.css/.test(l.href)).length, 1);
     assert.strictEqual(env.attrs['data-reading-font'], 'kai');
   });
 
@@ -180,5 +189,63 @@ describe('reading-font.js', () => {
     const pb = read('prefs-backup.js');
     assert.match(pb, /readingFont: window\.MdwReadingFont/);
     assert.match(pb, /MdwReadingFont\.setReadingFont\(pref\.readingFont\)/);
+  });
+});
+
+describe('黑體、楷體的罕見字補字（vendor/fonts/rare/rare-hei.css、rare-kai.css）', () => {
+  const RARE_DIR = path.join(ROOT, 'vendor', 'fonts', 'rare');
+  function faces(file) {
+    const out = [];
+    for (const m of fs.readFileSync(path.join(RARE_DIR, file), 'utf8').matchAll(/@font-face\{([^}]*)\}/g)) {
+      const body = m[1];
+      out.push({
+        family: /font-family:'([^']+)'/.exec(body)[1],
+        src: /url\('([^']+)'\)/.exec(body)[1],
+        ranges: /unicode-range:([^}]*)$/.exec(body)[1].split(',').map((r) => {
+          const [a, b] = r.trim().slice(2).split('-');
+          return [parseInt(a, 16), parseInt(b || a, 16)];
+        })
+      });
+    }
+    return out;
+  }
+  const covered = (fs_, ch) => fs_.some((f) => f.ranges.some(([a, b]) => ch.codePointAt(0) >= a && ch.codePointAt(0) <= b));
+
+  for (const [style, family] of [['hei', 'mdRareHei'], ['kai', 'mdRareKai']]) {
+    test(`rare-${style}.css：每一塊都存在、字型名稱 ${family}、沒有多餘的舊塊`, () => {
+      const list = faces(`rare-${style}.css`);
+      assert.ok(list.length >= 10, `塊數 ${list.length}`);
+      for (const f of list) {
+        assert.strictEqual(f.family, family);
+        assert.match(f.src, new RegExp(`^${style}-[\\w]+-[0-9a-f]{10}\\.woff2$`));
+        assert.ok(fs.existsSync(path.join(RARE_DIR, f.src)), `缺檔 ${f.src}`);
+      }
+      const used = new Set(list.map((f) => f.src));
+      const stray = fs.readdirSync(RARE_DIR).filter((n) => n.startsWith(style + '-') && n.endsWith('.woff2') && !used.has(n));
+      assert.deepStrictEqual(stray, []);
+    });
+  }
+
+  test('黑體涵蓋擴充 A、B、F 的常見罕見字；楷體涵蓋擴充 A、B', () => {
+    const hei = faces('rare-hei.css');
+    const kai = faces('rare-kai.css');
+    for (const ch of ['䟽', '𤦲', '𦦨', '𭋸']) assert.ok(covered(hei, ch), `黑體 ${ch}`);
+    for (const ch of ['䟽', '𤦲', '𦦨']) assert.ok(covered(kai, ch), `楷體 ${ch}`);
+  });
+
+  test('分塊檔名帶雜湊 → 伺服器回 immutable 快取', () => {
+    const { staticCacheControl } = require('../lib/static-cache.js');
+    for (const f of [faces('rare-hei.css')[0].src, faces('rare-kai.css')[0].src]) {
+      assert.match(String(staticCacheControl(`/vendor/fonts/rare/${f}`, '.woff2')), /immutable/, f);
+    }
+  });
+
+  test('Service Worker 預快取兩張補字表；授權檔在', () => {
+    const sw = read('sw.js');
+    assert.ok(sw.includes("'/vendor/fonts/rare/rare-hei.css'"));
+    assert.ok(sw.includes("'/vendor/fonts/rare/rare-kai.css'"));
+    const lic = fs.readFileSync(path.join(RARE_DIR, 'LICENSE-OFL-hei-kai.txt'), 'utf8');
+    assert.match(lic, /SIL OPEN FONT LICENSE Version 1\.1/);
+    for (const name of ['Chiron Hei HK', 'Plangothic', 'TW-Kai']) assert.ok(lic.includes(name), name);
   });
 });
