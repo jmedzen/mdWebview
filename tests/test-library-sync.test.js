@@ -411,6 +411,43 @@ describe('library sync over HTTP', () => {
     assert.equal(r.json.highlights.find(x => x.id === 'n2').n.length, hl.LIMITS.maxNote);
   });
 
+  test('highlight review schedule (今日複習): sync, keep when absent, newer schedule wins, delete with the highlight', async () => {
+    const a = await signup('sync-review-a@example.org');
+    const t = Date.now() - 60000;
+    const base = { id: 'rv1', path: 'a.md', line: 1, off: 0, q: '應無所住而生其心', c: 'r' };
+    let r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t, rv: { d: '2026-12-11', s: 1 }, rvAt: t })] });
+    assert.equal(r.json.rejected, 0);
+    let got = r.json.highlights.find(x => x.id === 'rv1');
+    assert.deepEqual(got.rv, { d: '2026-12-11', s: 1 });
+    assert.equal(got.rvAt, t);
+    // 舊版前端：沒帶 rv 的改色不會清掉排程
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 1, c: 'y' })] });
+    got = r.json.highlights.find(x => x.id === 'rv1');
+    assert.equal(got.c, 'y');
+    assert.deepEqual(got.rv, { d: '2026-12-11', s: 1 });
+    // 劃線本身較舊、排程較新（複習不動劃線時間戳）：只更新排程，顏色不被蓋回去
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t, c: 'r', rv: { d: '2026-12-14', s: 2 }, rvAt: t + 5 })] });
+    got = r.json.highlights.find(x => x.id === 'rv1');
+    assert.equal(got.c, 'y');
+    assert.deepEqual(got.rv, { d: '2026-12-14', s: 2 });
+    // 較舊的排程不收
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t, rv: { d: '2026-12-10', s: 0 }, rvAt: t + 2 })] });
+    got = r.json.highlights.find(x => x.id === 'rv1');
+    assert.deepEqual(got.rv, { d: '2026-12-14', s: 2 });
+    // 不再複習
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 1, c: 'y', rv: { d: '2026-12-14', s: 2, x: 1 }, rvAt: t + 6 })] });
+    assert.equal(r.json.highlights.find(x => x.id === 'rv1').rv.x, 1);
+    // 壞資料：日期格式不對就當沒帶
+    r = await push(a, { cursor: 0, highlights: [Object.assign({}, base, { updatedAt: t + 1, c: 'y', rv: { d: 'tomorrow', s: 3 }, rvAt: t + 9 })] });
+    assert.equal(r.json.highlights.find(x => x.id === 'rv1').rv.x, 1);
+    // 刪除劃線：排程一起清掉
+    await push(a, { cursor: 0, highlights: [{ id: 'rv1', path: 'a.md', updatedAt: t + 10, deleted: true }] });
+    const row = db.getDb().prepare('SELECT review, review_at, deleted_at FROM highlights WHERE id = ?').get('rv1');
+    assert.ok(row.deleted_at);
+    assert.equal(row.review, null);
+    assert.equal(row.review_at, null);
+  });
+
   test('highlight notes merge field by field: recolor elsewhere never drops a newer note', async () => {
     const a = await signup('sync-note-merge@example.org');
     const t = Date.now() - 60000;

@@ -36,6 +36,7 @@
   function highlightFromWire(w) {
     const h = { id: w.id, filePath: w.path, line: w.line, off: w.off, q: w.q, pre: w.pre || '', suf: w.suf || '', c: w.c, ts: w.updatedAt };
     if (typeof w.n === 'string') { h.n = w.n; h.nAt = w.nAt || w.updatedAt; }
+    if (w.rv) { h.rv = w.rv; h.rvAt = w.rvAt || w.updatedAt; }
     return h;
   }
 

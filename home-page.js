@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop } = host;
+    const { $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §4 HOME（首頁）
@@ -282,6 +282,10 @@
    * 最近讀的那本插著一條書籤絲帶。指到哪本，右側就說明哪本；點書脊直接打開。
    */
   function renderHomeContinue() {
+    // 今日複習卡在書架下面，跟著書架一起更新（劃線或同步變了都會走到這裡）
+    if (typeof renderHomeReview === 'function') {
+      try { renderHomeReview(); } catch (err) { console.warn('[home] 今日複習', err); }
+    }
     const box = $('homeContinue');
     const shelf = $('homeShelf');
     if (!box || !shelf) return;
@@ -326,7 +330,7 @@
 
   /** 第一屏底下的「向下」提示：下面沒有書架、公告、今日內容時就不顯示。 */
   function homeBelowTarget() {
-    for (const id of ['homeContinue', 'homeNotice', 'homeColumns']) {
+    for (const id of ['homeContinue', 'homeReview', 'homeNotice', 'homeColumns']) {
       const el = $(id);
       if (el && !el.hidden) return el;
     }
