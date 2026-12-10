@@ -1,14 +1,16 @@
 /* ================================================================
-   mdWebview — 字型切換：宋體、黑體、明體（reading-font.js）
+   mdWebview — 字型切換：明體、黑體、楷體（reading-font.js）
 
    右上角整合選單第一層的「字型」列。改的是 --cjk-serif（正文、標題、側欄等所有
    用到經文字型的地方），樣式在 style.css 檔尾「字型切換」一段。
    - 明體（預設）：Noto Serif TC（思源宋體台灣版，教育部標準字形），就是原本的字型。
-   - 宋體：Chiron Sung HK（昭源宋體，SIL OFL，Google Fonts），傳承字形、筆畫較有古籍
-     刻本味；選了才載入它的樣式表。
    - 黑體：Noto Sans TC（思源黑體台灣版，SIL OFL，Google Fonts）；載入前先用系統的
      蘋方、微軟正黑體。
-   - 簡體顯示另有各自的系統字型順序（宋体：宋体-简、SimSun；黑体：苹方-简、微软雅黑）。
+   - 楷體：LXGW WenKai TC（霞鶩文楷 TC，SIL OFL，Google Fonts），最貼近經本；載入前先用
+     系統的楷體（標楷體、楷體-繁）。
+   - 黑體、楷體的網頁字型選了才載入樣式表。
+   - 簡體顯示另有各自的系統字型順序（黑体：苹方-简、微软雅黑；楷体：楷体-简、KaiTi）。
+   - 舊版曾有「宋體」（song）：存過的值一律當成明體（台灣的明體就是大陸說的宋體）。
 
    罕見字：三種字型的順序都是「網頁字型 → mdRare → 其他後備」。mdRare 是本站
    從字雲 Jigmo 取的罕見字子集（vendor/fonts/rare/，以 unicode-range 分塊），
@@ -25,9 +27,9 @@
   const STORAGE_KEY = 'mdWebview-reading-font';
   const DEFAULT_FONT = 'ming';
   const FONTS = {
-    song: { label: '宋體', css: 'https://fonts.googleapis.com/css2?family=Chiron+Sung+HK:wght@400;700&display=swap' },
+    ming: { label: '明體', css: '' }, // Noto Serif TC 已由 index.html 的 webFontsCss 載入
     hei: { label: '黑體', css: 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap' },
-    ming: { label: '明體', css: '' } // Noto Serif TC 已由 index.html 的 webFontsCss 載入
+    kai: { label: '楷體', css: 'https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap' }
   };
 
   function normalizeReadingFont(v) {
@@ -44,7 +46,7 @@
     return v || storedReadingFont();
   }
 
-  /** 選了宋體或黑體才載入那套網頁字型的樣式表（Google Fonts 已依 unicode-range 分塊，只下載頁面用到的塊） */
+  /** 選了黑體或楷體才載入那套網頁字型的樣式表（Google Fonts 已依 unicode-range 分塊，只下載頁面用到的塊） */
   function ensureFontCss(v) {
     const doc = root.document;
     const css = FONTS[v] && FONTS[v].css;

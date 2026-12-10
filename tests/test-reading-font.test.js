@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 字型切換：宋體、黑體、明體（reading-font.js）。
+ * 字型切換：明體、黑體、楷體（reading-font.js）。
  * - 選項在右上角選單第一層
  * - 每一種字型（含簡體顯示）的 --cjk-serif 都把罕見字後備字型 mdRare 排在裡面
  * - 開機前 boot.js 先掛 data-reading-font；切換會存下來、載入對應網頁字型
@@ -22,7 +22,7 @@ function cjkSerifOf(css, selector) {
 
 describe('選單', () => {
   const html = read('index.html');
-  test('字型列在使用者選單第一層，三個選項依序是宋體、黑體、明體', () => {
+  test('字型列在使用者選單第一層，三個選項依序是明體、黑體、楷體', () => {
     const panel = html.slice(html.indexOf('id="userMenuPanel"'), html.indexOf('id="userMenuLogoutBtn"'));
     const i = panel.indexOf('id="userMenuReadingFontGroup"');
     assert.ok(i > 0, '選單裡要有字型列');
@@ -30,7 +30,7 @@ describe('選單', () => {
     assert.ok(i < panel.indexOf('id="focusModeBtn"'));
     const group = panel.slice(i, panel.indexOf('</div>', i));
     const values = [...group.matchAll(/data-value="(\w+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2]]);
-    assert.deepStrictEqual(values, [['song', '宋體'], ['hei', '黑體'], ['ming', '明體']]);
+    assert.deepStrictEqual(values, [['ming', '明體'], ['hei', '黑體'], ['kai', '楷體']]);
   });
   test('reading-font.js 在 app.js 之前載入', () => {
     const a = html.indexOf('src="reading-font.js');
@@ -41,9 +41,9 @@ describe('選單', () => {
 describe('罕見字：每一種字型都由 mdRare 補字', () => {
   const css = read('style.css');
   const cases = {
-    'html[data-reading-font="song"]': 'Chiron Sung HK',
     'html[data-reading-font="hei"]': 'Noto Sans TC',
-    'html[data-display-script="hans"][data-reading-font="song"]': 'Songti SC',
+    'html[data-reading-font="kai"]': 'LXGW WenKai TC',
+    'html[data-display-script="hans"][data-reading-font="kai"]': 'Kaiti SC',
     'html[data-display-script="hans"][data-reading-font="hei"]': 'PingFang SC'
   };
   for (const [sel, first] of Object.entries(cases)) {
@@ -54,15 +54,15 @@ describe('罕見字：每一種字型都由 mdRare 補字', () => {
       assert.ok(stack.includes('mdRare'), `${sel} 少了 mdRare：${stack.join(', ')}`);
     });
   }
-  test('繁體的宋體、黑體：mdRare 緊接在網頁字型後面，系統字型排在它之後', () => {
-    for (const sel of ['html[data-reading-font="song"]', 'html[data-reading-font="hei"]']) {
+  test('繁體的黑體、楷體：mdRare 緊接在網頁字型後面，系統字型排在它之後', () => {
+    for (const sel of ['html[data-reading-font="hei"]', 'html[data-reading-font="kai"]']) {
       assert.strictEqual(cjkSerifOf(css, sel)[1], 'mdRare', sel);
     }
   });
   test('明體（預設）沿用 :root 的 Noto Serif TC + mdRare', () => {
     assert.match(css, /--cjk-serif: 'Noto Serif TC', 'mdRare';/);
   });
-  test('簡體＋宋體／黑體的選擇器比 §38 多一個屬性，蓋得過簡體預設', () => {
+  test('簡體＋黑體／楷體的選擇器比 §38 多一個屬性，蓋得過簡體預設', () => {
     const hans = css.indexOf('html[data-display-script="hans"] {');
     assert.ok(hans > 0);
     assert.ok(css.indexOf('html[data-display-script="hans"][data-reading-font="hei"]') > 0);
@@ -89,7 +89,7 @@ function makeEnv(stored) {
       listeners: [], addEventListener(t, fn) { this.listeners.push(fn); }, a
     };
   };
-  const buttons = ['song', 'hei', 'ming'].map(btn);
+  const buttons = ['ming', 'hei', 'kai'].map(btn);
   const document = {
     documentElement: { getAttribute: (k) => (k in attrs ? attrs[k] : null), setAttribute: (k, v) => { attrs[k] = v; } },
     head: { appendChild: (l) => links.push(l) },
@@ -104,7 +104,7 @@ function makeEnv(stored) {
 
 describe('boot.js 開機前掛上 data-reading-font', () => {
   const boot = read('i18n/boot.js');
-  for (const [stored, want] of [['hei', 'hei'], ['song', 'song'], ['ming', 'ming'], ['bogus', undefined], [null, undefined]]) {
+  for (const [stored, want] of [['hei', 'hei'], ['kai', 'kai'], ['ming', 'ming'], ['song', undefined], ['bogus', undefined], [null, undefined]]) {
     test(`存的是 ${stored}`, () => {
       const env = makeEnv(stored);
       vm.runInNewContext(boot, { document: Object.assign(env.win.document, { getElementById: () => null, currentScript: null }), localStorage: env.win.localStorage, navigator: { language: 'zh-TW' }, setTimeout });
@@ -134,7 +134,7 @@ describe('reading-font.js', () => {
     mod.setupReadingFont();
     assert.strictEqual(env.attrs['data-reading-font'], 'ming');
     assert.strictEqual(env.links.length, 0);
-    assert.strictEqual(env.buttons[2].a['aria-pressed'], 'true');
+    assert.strictEqual(env.buttons[0].a['aria-pressed'], 'true');
   });
 
   test('切到黑體：存起來、載入 Noto Sans TC、按鈕狀態更新、重算虛擬捲動', () => {
@@ -145,17 +145,25 @@ describe('reading-font.js', () => {
     assert.strictEqual(env.store.get('mdWebview-reading-font'), 'hei');
     assert.ok(env.links.some(l => /Noto\+Sans\+TC/.test(l.href)));
     assert.strictEqual(env.buttons[1].a['aria-pressed'], 'true');
-    assert.strictEqual(env.buttons[2].a['aria-pressed'], 'false');
+    assert.strictEqual(env.buttons[0].a['aria-pressed'], 'false');
     assert.strictEqual(calls.recal, 1);
     assert.deepStrictEqual(calls.announce, ['字型：黑體']);
   });
 
-  test('存的是宋體：開機就載入 Chiron Sung HK，樣式表只加一次', () => {
+  test('存的是楷體：開機就載入霞鶩文楷，樣式表只加一次', () => {
+    const { env, mod } = load('kai');
+    mod.setupReadingFont();
+    mod.applyReadingFont('kai');
+    const kai = env.links.filter(l => /LXGW\+WenKai\+TC/.test(l.href));
+    assert.strictEqual(kai.length, 1);
+    assert.strictEqual(env.attrs['data-reading-font'], 'kai');
+  });
+
+  test('舊版存的宋體（song）當成明體，不載入額外字型', () => {
     const { env, mod } = load('song');
     mod.setupReadingFont();
-    mod.applyReadingFont('song');
-    const song = env.links.filter(l => /Chiron\+Sung\+HK/.test(l.href));
-    assert.strictEqual(song.length, 1);
+    assert.strictEqual(env.attrs['data-reading-font'], 'ming');
+    assert.strictEqual(env.links.length, 0);
   });
 
   test('不合法的值當成明體；匯入備份用 setReadingFont', () => {
@@ -163,8 +171,9 @@ describe('reading-font.js', () => {
     mod.applyReadingFont('comic-sans');
     assert.strictEqual(env.attrs['data-reading-font'], 'ming');
     assert.strictEqual(api.setReadingFont('nope'), false);
-    assert.strictEqual(api.setReadingFont('song'), true);
-    assert.strictEqual(env.attrs['data-reading-font'], 'song');
+    assert.strictEqual(api.setReadingFont('song'), false);
+    assert.strictEqual(api.setReadingFont('kai'), true);
+    assert.strictEqual(env.attrs['data-reading-font'], 'kai');
   });
 
   test('偏好設定匯出／匯入帶 readingFont', () => {

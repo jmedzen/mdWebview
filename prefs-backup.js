@@ -58,7 +58,7 @@
           searchMode: state.searchMode,
           // 單鍵快捷鍵總開關（global-keys.js）
           singleKeys: !window.MdwGlobalKeys || window.MdwGlobalKeys.singleKeysEnabled(),
-          // 字型：宋體 song／黑體 hei／明體 ming（reading-font.js）
+          // 字型：明體 ming／黑體 hei／楷體 kai（reading-font.js）
           readingFont: window.MdwReadingFont ? window.MdwReadingFont.currentReadingFont() : 'ming',
           // 點註腳直接跳到篇末（footnote-peek.js）
           footnoteJump: !!(window.MdwFootnotePeek && window.MdwFootnotePeek.jumpPreferred()),
