@@ -72,6 +72,9 @@ const SHELL_ASSETS = [
   '/i18n/boot.js',
   // 每一頁開機都會載入（罕見字後備字型的 @font-face 表）；字型檔本身用到才下載
   '/vendor/fonts/rare/rare-font.css',
+  // 黑體、楷體的罕見字補字表：選了那種字型才載入，離線時也要能切換，故一併預快取（各約 12 KB）
+  '/vendor/fonts/rare/rare-hei.css',
+  '/vendor/fonts/rare/rare-kai.css',
   '/i18n/zh-TW.js',
   '/i18n/zh-CN.js',
   '/i18n/i18n.js',

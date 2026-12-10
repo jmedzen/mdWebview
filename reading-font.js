@@ -12,10 +12,13 @@
    - 簡體顯示另有各自的系統字型順序（黑体：苹方-简、微软雅黑；楷体：楷体-简、KaiTi）。
    - 舊版曾有「宋體」（song）：存過的值一律當成明體（台灣的明體就是大陸說的宋體）。
 
-   罕見字：三種字型的順序都是「網頁字型 → mdRare → 其他後備」。mdRare 是本站
-   從字雲 Jigmo 取的罕見字子集（vendor/fonts/rare/，以 unicode-range 分塊），
-   只補前面字型沒有的字，所以切到哪一種都不會變成豆腐字；罕見字一律是 mdRare
-   的明體字形（黑體時也是），與原本一樣由我們自己的字形表定義。
+   罕見字：本站自己的罕見字子集（vendor/fonts/rare/，以 unicode-range 分塊）緊接在
+   網頁字型後面，只補前面字型沒有的字，所以切到哪一種都不會變成豆腐字：
+   - 明體：mdRare（字雲 Jigmo）。
+   - 黑體：mdRareHei（昭源黑體＋遍黑體，幾乎全收）→ mdRare。
+   - 楷體：mdRareKai（全字庫正楷體，約九成）→ mdRare；楷體沒收的字顯示明體。
+   黑體、楷體的補字樣式表（rare-hei.css、rare-kai.css）選了才載入，產生方式見
+   tools/rare-chars/build-style-fonts.py。
 
    偏好只存在這台裝置（localStorage）。開機前由 i18n/boot.js 先把 data-reading-font
    掛到 <html>，避免先閃一下明體；偏好設定匯出／匯入會帶這一項（prefs-backup.js）。
@@ -27,10 +30,23 @@
   const STORAGE_KEY = 'mdWebview-reading-font';
   const DEFAULT_FONT = 'ming';
   const FONTS = {
-    ming: { label: '明體', css: '' }, // Noto Serif TC 已由 index.html 的 webFontsCss 載入
-    hei: { label: '黑體', css: 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap' },
-    kai: { label: '楷體', css: 'https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap' }
+    ming: { label: '明體', css: '', rare: '' }, // Noto Serif TC 與 mdRare 已由 index.html 載入
+    hei: {
+      label: '黑體',
+      css: 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap',
+      rare: '/vendor/fonts/rare/rare-hei.css'
+    },
+    kai: {
+      label: '楷體',
+      css: 'https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap',
+      rare: '/vendor/fonts/rare/rare-kai.css'
+    }
   };
+
+  function appVersion() {
+    const c = root.__APP_CONFIG__;
+    return (c && c.appVersion) ? String(c.appVersion).trim() : 'x';
+  }
 
   function normalizeReadingFont(v) {
     return Object.prototype.hasOwnProperty.call(FONTS, v) ? v : '';
@@ -46,18 +62,25 @@
     return v || storedReadingFont();
   }
 
-  /** 選了黑體或楷體才載入那套網頁字型的樣式表（Google Fonts 已依 unicode-range 分塊，只下載頁面用到的塊） */
-  function ensureFontCss(v) {
-    const doc = root.document;
-    const css = FONTS[v] && FONTS[v].css;
-    if (!doc || !css) return;
-    const id = 'readingFontCss-' + v;
+  function addStylesheet(doc, id, href) {
     if (doc.getElementById(id)) return;
     const link = doc.createElement('link');
     link.id = id;
     link.rel = 'stylesheet';
-    link.href = css;
+    link.href = href;
     doc.head.appendChild(link);
+  }
+
+  /**
+   * 選了黑體或楷體才載入那套網頁字型與罕見字補字的樣式表。兩者都依 unicode-range 分塊，
+   * 只下載頁面用到的塊。
+   */
+  function ensureFontCss(v) {
+    const doc = root.document;
+    const f = FONTS[v];
+    if (!doc || !f) return;
+    if (f.css) addStylesheet(doc, 'readingFontCss-' + v, f.css);
+    if (f.rare) addStylesheet(doc, 'readingFontRare-' + v, f.rare + '?v=' + encodeURIComponent(appVersion()));
   }
 
   function create(host) {
