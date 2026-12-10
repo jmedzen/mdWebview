@@ -187,6 +187,15 @@
                 <button type="button" class="user-menu-font-btn" id="userMenuFontInc" aria-label="放大字級" title="放大字級 (Ctrl +)">A<span aria-hidden="true">+</span></button>
               </div>
             </div>
+            <!-- 字型：明體／黑體／楷體（reading-font.js）；罕見字三種都由 mdRare 補字 -->
+            <div class="user-menu-row">
+              <span class="user-menu-label">字型</span>
+              <div class="user-menu-seg reading-font-seg" id="userMenuReadingFontGroup" role="group" aria-label="字型">
+                <button type="button" class="user-menu-seg-btn" data-value="ming" aria-pressed="true" title="明體：思源明體字形，教育部標準字形（預設）">明體</button>
+                <button type="button" class="user-menu-seg-btn" data-value="hei" aria-pressed="false" title="黑體：思源黑體">黑體</button>
+                <button type="button" class="user-menu-seg-btn" data-value="kai" aria-pressed="false" title="楷體：霞鶩文楷">楷體</button>
+              </div>
+            </div>
             <div class="user-menu-sep"></div>
             <!-- 專注模式：原本在右上角，移進選單（手機寬度不提供，見 style.css）。Alt Z 也能進入，Esc 離開 -->
             <button type="button" class="user-menu-item focus-mode-btn" id="focusModeBtn" title="專注模式（Alt Z 進入，Esc 離開）">
@@ -3898,6 +3907,7 @@
   <script src="shortcuts-help.js?v=__APP_VERSION__" defer></script>
   <script src="global-keys.js?v=__APP_VERSION__" defer></script>
   <script src="footnote-peek.js?v=__APP_VERSION__" defer></script>
+  <script src="reading-font.js?v=__APP_VERSION__" defer></script>
   <script src="notes-export.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>

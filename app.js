@@ -79,6 +79,7 @@
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
    footnote-peek.js    註腳就地預覽：點註號開卡片／底部面板、滑過預覽、到篇末（原 §20 註腳點擊一段）
+   reading-font.js     字型切換：明體、黑體、楷體（右上角選單第一層；罕見字由 mdRare 補字）（新功能）
    notes-export.js     筆記篩選與匯出：顏色／有筆記／日期篩選，匯出或列印這一篇、全部，依科判分組（新功能）
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
@@ -9518,6 +9519,7 @@
 
     // ── 右上角整合選單 ──
     setupUserMenu();
+    setupReadingFont();
 
     // ── Setting Menu Tab Navigation ──
     $$('.settings-tab-btn', $('userSettingsTabsNav')).forEach(btn => {
@@ -11575,6 +11577,15 @@
   }
   function handleFootnoteClick(...args) { return footnotePeekMod().handleFootnoteClick(...args); }
   function setupFootnotePeek(...args) { return footnotePeekMod().setupFootnotePeek(...args); }
+
+  // 字型切換（明體／黑體／楷體）→ reading-font.js（2026-12）
+  let _readingFontMod = null;
+  function readingFontMod() {
+    if (!_readingFontMod) _readingFontMod = window.MdwReadingFont.create({ $$, a11yAnnounce, captureTopAnchor, isVirtualMode, recalibrateVirtualGeometry });
+    return _readingFontMod;
+  }
+  function applyReadingFont(...args) { return readingFontMod().applyReadingFont(...args); }
+  function setupReadingFont(...args) { return readingFontMod().setupReadingFont(...args); }
 
   // 筆記篩選與匯出 → notes-export.js（2026-12）
   let _notesExportMod = null;
