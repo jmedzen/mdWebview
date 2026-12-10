@@ -221,7 +221,8 @@ describe('匯出檔名', () => {
   test('兩個個人匯出都用新檔名', () => {
     const app = readFrontendSrc();
     assert.match(app, /personalExportFileName\('個人偏好備份', 'json'\)/);
-    assert.match(app, /personalExportFileName\(noteN \? '書籤劃線與筆記' : '書籤與劃線', 'md'\)/);
+    // 筆記側欄的匯出（notes-export.js）可帶自己的檔名標籤；設定裡的全部匯出沒帶，照舊
+    assert.match(app, /personalExportFileName\(o\.label \|\| \(noteN \? '書籤劃線與筆記' : '書籤與劃線'\), 'md'\)/);
     assert.ok(!/a\.download = `mdWebview-(user-preferences|bookmarks-highlights)/.test(app));
   });
 });

@@ -58,6 +58,8 @@
           searchMode: state.searchMode,
           // 單鍵快捷鍵總開關（global-keys.js）
           singleKeys: !window.MdwGlobalKeys || window.MdwGlobalKeys.singleKeysEnabled(),
+          // 點註腳直接跳到篇末（footnote-peek.js）
+          footnoteJump: !!(window.MdwFootnotePeek && window.MdwFootnotePeek.jumpPreferred()),
           // 朗讀：音色、語速、跟讀捲動、快捷鍵、只讀我選的字
           tts: Object.assign({}, ttsPrefs())
         },
@@ -94,16 +96,30 @@
    * /api/file；取不到（辭典條目、已不在文庫、離線）就用劃線當時記下的前後文。
    */
   let exportingLibraryMarkdown = false;
-  async function exportLibraryMarkdown() {
+  /**
+   * 下載書籤與劃線（Markdown）。沒有參數＝設定「備份與管理」的全部匯出（行為不變）。
+   * 筆記側欄的匯出與列印（notes-export.js，2026-12）也走這裡：
+   * @param {Object} [opts]
+   * @param {Array}  [opts.bookmarks]   只匯出這些書籤（預設全部）
+   * @param {Array}  [opts.highlights]  只匯出這些劃線（預設全部；篩選後的清單）
+   * @param {string} [opts.label]       檔名標籤
+   * @param {string} [opts.title]       Markdown 標題
+   * @param {boolean} [opts.onlyWithHighlights] 不列沒有劃線的書籤
+   * @param {Function} [opts.kepanOf]   (filePath, line) → 科判路徑；先呼叫 opts.prepare(paths) 準備好
+   * @param {Function} [opts.prepare]   async (paths) → 匯出前的準備（例如取科判樹）
+   * @param {Function} [opts.deliver]   (md) → 自行處理結果（列印）；沒給就下載檔案
+   */
+  async function exportLibraryMarkdown(opts) {
     if (exportingLibraryMarkdown) return;
     if (!HL || typeof HL.buildLibraryMarkdown !== 'function') {
       showToast('❌ 匯出功能尚未載入，請重新整理頁面', 'error');
       return;
     }
-    const bookmarks = (state.bookmarks || []).slice();
-    const highlights = (state.highlights || []).slice();
+    const o = opts || {};
+    const bookmarks = (o.bookmarks || state.bookmarks || []).slice();
+    const highlights = (o.highlights || state.highlights || []).slice();
     if (!bookmarks.length && !highlights.length) {
-      showToast('目前沒有書籤或劃線可以匯出', 'info');
+      showToast(o.highlights ? '沒有符合的劃線可以匯出' : '目前沒有書籤或劃線可以匯出', 'info');
       return;
     }
     exportingLibraryMarkdown = true;
@@ -128,6 +144,7 @@
         }
       };
       await Promise.all(Array.from({ length: Math.min(4, paths.length) }, worker));
+      if (typeof o.prepare === 'function') { try { await o.prepare(paths); } catch (_) { /* 科判取不到就照舊用標題分組 */ } }
 
       const md = HL.buildLibraryMarkdown({
         bookmarks,
@@ -135,19 +152,28 @@
         docs,
         baseUrl: window.location.origin + window.location.pathname,
         dateText: new Date().toLocaleString(activeLocale()),
-        colorNames: HL_COLOR_NAMES
+        colorNames: HL_COLOR_NAMES,
+        title: o.title,
+        kepanOf: o.kepanOf,
+        onlyWithHighlights: !!o.onlyWithHighlights
       });
+      const noteN = highlights.filter(hasNote).length;
+      if (typeof o.deliver === 'function') {
+        o.deliver(md);
+        return;
+      }
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const noteN = highlights.filter(hasNote).length;
-      a.download = personalExportFileName(noteN ? '書籤劃線與筆記' : '書籤與劃線', 'md');
+      a.download = personalExportFileName(o.label || (noteN ? '書籤劃線與筆記' : '書籤與劃線'), 'md');
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`📝 已下載書籤 ${bookmarks.length} 個、劃線 ${highlights.length} 處${noteN ? `、筆記 ${noteN} 則` : ''}`, 'success');
+      showToast(o.highlights
+        ? `📝 已下載劃線 ${highlights.length} 處${noteN ? `、筆記 ${noteN} 則` : ''}`
+        : `📝 已下載書籤 ${bookmarks.length} 個、劃線 ${highlights.length} 處${noteN ? `、筆記 ${noteN} 則` : ''}`, 'success');
     } catch (err) {
       console.error('[ExportLibraryMarkdown] 匯出失敗:', err);
       showToast('❌ 下載失敗：' + (err.message || '未知錯誤'), 'error');
@@ -234,6 +260,11 @@
           window.MdwGlobalKeys.setSingleKeysEnabled(pref.singleKeys);
           const chk = document.getElementById('settingSingleKeysCheck');
           if (chk) chk.checked = pref.singleKeys;
+        }
+        if (typeof pref.footnoteJump === 'boolean' && window.MdwFootnotePeek) {
+          window.MdwFootnotePeek.setJumpPreferred(pref.footnoteJump);
+          const chk = document.getElementById('settingFootnoteJumpCheck');
+          if (chk) chk.checked = pref.footnoteJump;
         }
         if (pref.searchMode === 'loose' || pref.searchMode === 'strict') {
           setSearchMode(pref.searchMode, { rerun: false });
