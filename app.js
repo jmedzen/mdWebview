@@ -78,6 +78,8 @@
    keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
+   footnote-peek.js    註腳就地預覽：點註號開卡片／底部面板、滑過預覽、到篇末（原 §20 註腳點擊一段）
+   notes-export.js     筆記篩選與匯出：顏色／有筆記／日期篩選，匯出或列印這一篇、全部，依科判分組（新功能）
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
@@ -8027,7 +8029,7 @@
   // 點已劃線處叫出的彈窗由 setupSelectionPopup 用 setHlShowEditPopup() 交給它。
   let _highlightUiMod = null;
   function highlightUiMod() {
-    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
+    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
     return _highlightUiMod;
   }
   function hlSupported(...args) { return highlightUiMod().hlSupported(...args); }
@@ -8082,7 +8084,7 @@
   // notesPanel、SIDE_TABS、libraryUi 其他地方也會用，留在這裡宣告（含啟動時讀回上次的分頁），傳進去。
   let _notesPanelMod = null;
   function notesPanelMod() {
-    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, updateBookmarkButtonUI });
+    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, updateBookmarkButtonUI });
     return _notesPanelMod;
   }
   function notesPanelAllowed(...args) { return notesPanelMod().notesPanelAllowed(...args); }
@@ -8099,11 +8101,12 @@
   function libraryTitleOf(...args) { return notesPanelMod().libraryTitleOf(...args); }
   function libraryProgressPct(...args) { return notesPanelMod().libraryProgressPct(...args); }
   function renderLibrary(...args) { return notesPanelMod().renderLibrary(...args); }
+  function renderNotesPanel(...args) { return notesPanelMod().renderNotesPanel(...args); }
   function openLibrary(...args) { return notesPanelMod().openLibrary(...args); }
   function closeLibrary(...args) { return notesPanelMod().closeLibrary(...args); }
   function setupLibrary(...args) { return notesPanelMod().setupLibrary(...args); }
 
-  const notesPanel = { open: false, wantOpen: false, tab: 'notes', q: '', onlyNotes: false, raf: 0, scrollRaf: 0, here: null, key: '' };
+  const notesPanel = { open: false, wantOpen: false, tab: 'notes', q: '', raf: 0, scrollRaf: 0, here: null, key: '' };
   const SIDE_TABS = ['notes', 'bookmarks', 'recent', 'offline'];
   try { const t = localStorage.getItem('mdw-side-tab-v1'); if (SIDE_TABS.includes(t)) notesPanel.tab = t; } catch (_) { /* 私密模式 */ }
   // ═══════════════════════════════════════════════════════════
@@ -8866,39 +8869,8 @@
         return;
       }
 
-      const refLink = e.target.closest('.footnote-ref');
-      if (refLink) {
-        e.preventDefault();
-        const targetId = refLink.getAttribute('href').substring(1);
-        const targetEl = document.getElementById(targetId);
-        if (targetEl) {
-          safeScrollToElement(targetEl, $('content'), 'center');
-          // 讓 VoiceOver 與鍵盤的焦點跟著跳到註腳，否則只有畫面捲過去、讀到的仍是原處
-          if (!targetEl.hasAttribute('tabindex')) targetEl.setAttribute('tabindex', '-1');
-          targetEl.focus({ preventScroll: true });
-          targetEl.classList.add('highlight-flash');
-          setTimeout(() => {
-            targetEl.classList.remove('highlight-flash');
-          }, 2000);
-        }
-        return;
-      }
-
-      const backLink = e.target.closest('.footnote-backlink');
-      if (backLink) {
-        e.preventDefault();
-        const targetId = backLink.getAttribute('href').substring(1);
-        const targetEl = document.getElementById(targetId);
-        if (targetEl) {
-          safeScrollToElement(targetEl, $('content'), 'center');
-          targetEl.focus({ preventScroll: true }); // 回到正文的註號（本身是連結，可聚焦）
-          targetEl.classList.add('highlight-flash');
-          setTimeout(() => {
-            targetEl.classList.remove('highlight-flash');
-          }, 2000);
-        }
-        return;
-      }
+      // ── 註腳：點註號開就地預覽卡、↩ 返回正文 → footnote-peek.js ──
+      if (handleFootnoteClick(e)) return;
 
       // ── Standard internal anchor links <a href="#..."> ──
       const anchorLink = e.target.closest('a[href^="#"]');
@@ -9491,6 +9463,11 @@
 
     // ── Keyboard shortcuts（Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S）→ global-keys.js ──
     setupGlobalKeys();
+
+    // ── 註腳就地預覽：滑過預覽、偏好設定開關 → footnote-peek.js ──
+    setupFootnotePeek();
+    // ── 筆記篩選與匯出：顏色／有筆記／日期、匯出選單 → notes-export.js ──
+    setupNotesExport();
 
     // Modal backdrop click exit listener
     ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay'].forEach(id => {
@@ -11589,6 +11566,28 @@
     return _globalKeysMod;
   }
   function setupGlobalKeys(...args) { return globalKeysMod().setupGlobalKeys(...args); }
+
+  // 註腳就地預覽 → footnote-peek.js（2026-12，原 §20 註腳點擊處理也搬過去）
+  let _footnotePeekMod = null;
+  function footnotePeekMod() {
+    if (!_footnotePeekMod) _footnotePeekMod = window.MdwFootnotePeek.create({ $, a11yAnnounce, handleWikilinkClick, safeScrollToElement, smoothBehavior });
+    return _footnotePeekMod;
+  }
+  function handleFootnoteClick(...args) { return footnotePeekMod().handleFootnoteClick(...args); }
+  function setupFootnotePeek(...args) { return footnotePeekMod().setupFootnotePeek(...args); }
+
+  // 筆記篩選與匯出 → notes-export.js（2026-12）
+  let _notesExportMod = null;
+  function notesExportMod() {
+    if (!_notesExportMod) _notesExportMod = window.MdwNotesExport.create({ $, HL_COLOR_NAMES, exportLibraryMarkdown, highlightsOf, renderLibrary, renderNotesPanel, showToast, state });
+    return _notesExportMod;
+  }
+  function noteFilterActive(...args) { return notesExportMod().noteFilterActive(...args); }
+  function noteFilterOk(...args) { return notesExportMod().noteFilterOk(...args); }
+  function noteFilterKey(...args) { return notesExportMod().noteFilterKey(...args); }
+  function noteFilterNotesOnly(...args) { return notesExportMod().noteFilterNotesOnly(...args); }
+  function toggleNoteFilterNotes(...args) { return notesExportMod().toggleNoteFilterNotes(...args); }
+  function setupNotesExport(...args) { return notesExportMod().setupNotesExport(...args); }
   /** 中文輸入法選字中的按鍵（global-keys.js） */
   function isImeKey(e) { return window.MdwGlobalKeys.isImeKey(e); }
   /** 有 aria-modal 對話框開著（global-keys.js） */

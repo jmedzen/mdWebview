@@ -655,6 +655,8 @@
    * @param {string} [p.title]
    * @param {string} [p.dateText]
    * @param {Object} [p.colorNames] { r:'朱', ... }
+   * @param {Function} [p.kepanOf] (filePath, line) → 科判路徑文字；有值時該處依科判分組（筆記匯出，2026-12）
+   * @param {boolean} [p.onlyWithHighlights] 不列沒有劃線的書籤（匯出這一篇、有篩選時）
    */
   function buildLibraryMarkdown(p) {
     const names = p.colorNames || {};
@@ -676,13 +678,16 @@
       return `${p.baseUrl}?file=${f}${line ? `&line=${line}` : ''}`;
     };
     const withHl = bookmarks.filter(b => byFile.has(b.filePath));
-    const without = bookmarks.filter(b => !byFile.has(b.filePath));
+    // p.onlyWithHighlights（筆記側欄「匯出這一篇」、有篩選時）：不列沒有劃線的書籤
+    const without = p.onlyWithHighlights ? [] : bookmarks.filter(b => !byFile.has(b.filePath));
     const total = (p.highlights || []).length;
     const noteCount = (p.highlights || []).filter(h => typeof h.n === 'string' && h.n.trim()).length;
 
     const out = [];
     out.push(`# ${p.title || (noteCount ? '我的書籤、劃線與筆記' : '我的書籤與劃線')}`, '');
-    out.push(`${p.dateText ? `匯出時間：${p.dateText}　` : ''}書籤 ${bookmarks.length} 個・劃線 ${total} 處${noteCount ? `・筆記 ${noteCount} 則` : ''}`, '');
+    // 只列有劃線的（筆記側欄匯出）：不報書籤數，免得和下面列出的對不上
+    const bmText = p.onlyWithHighlights ? '' : `書籤 ${bookmarks.length} 個・`;
+    out.push(`${p.dateText ? `匯出時間：${p.dateText}　` : ''}${bmText}劃線 ${total} 處${noteCount ? `・筆記 ${noteCount} 則` : ''}`, '');
     out.push('> 劃到的字以 ==螢光== 標出；相鄰的劃線共用一段上下文。', '');
 
     for (const b of withHl) {
@@ -698,9 +703,12 @@
       out.push(meta.join('・'), '');
       let lastHeading = '';
       for (const x of excerpts) {
-        if (x.heading && x.heading !== lastHeading && x.heading !== titleOf(b)) {
-          out.push(`### ${mdEscape(x.heading)}`, '');
-          lastHeading = x.heading;
+        // p.kepanOf(檔案, 行號)：有科判的講記改依科判分組（科判路徑），沒有科判時照舊用所在標題
+        const kp = typeof p.kepanOf === 'function' ? p.kepanOf(fp, x.line) : '';
+        const heading = kp || x.heading;
+        if (heading && heading !== lastHeading && heading !== titleOf(b)) {
+          out.push(`### ${mdEscape(heading)}`, '');
+          lastHeading = heading;
         }
         const body = (x.cut[0] ? '……' : '') + markText(x.text, x.marks) + (x.cut[1] ? '……' : '');
         out.push(quoteBlock(body), '');

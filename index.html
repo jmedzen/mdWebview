@@ -630,6 +630,29 @@
             <input type="search" id="notesPanelSearch" class="np-search" placeholder="搜尋本篇劃線與筆記" autocomplete="off" aria-label="搜尋本篇劃線與筆記">
             <button type="button" class="np-only" id="notesPanelOnly" aria-pressed="false">只看筆記</button>
           </div>
+          <!-- 篩選與匯出（notes-export.js）：顏色、有筆記、日期；匯出／列印這一篇或全部 -->
+          <div class="nx-bar" id="notesFilterBar" role="group" aria-label="篩選與匯出劃線">
+            <span class="nx-colors" role="group" aria-label="依顏色篩選">
+              <button type="button" class="nx-chip nx-color" data-nx-color="r" aria-pressed="false" title="只看朱色劃線" aria-label="朱色"><span class="nx-dot" data-color="r" aria-hidden="true"></span></button>
+              <button type="button" class="nx-chip nx-color" data-nx-color="y" aria-pressed="false" title="只看黃色劃線" aria-label="黃色"><span class="nx-dot" data-color="y" aria-hidden="true"></span></button>
+              <button type="button" class="nx-chip nx-color" data-nx-color="g" aria-pressed="false" title="只看綠色劃線" aria-label="綠色"><span class="nx-dot" data-color="g" aria-hidden="true"></span></button>
+              <button type="button" class="nx-chip nx-color" data-nx-color="b" aria-pressed="false" title="只看藍色劃線" aria-label="藍色"><span class="nx-dot" data-color="b" aria-hidden="true"></span></button>
+            </span>
+            <select class="nx-days" data-nx-days aria-label="依日期篩選">
+              <option value="0">全部時間</option><option value="7">7 天內</option><option value="30">30 天內</option><option value="365">一年內</option>
+            </select>
+            <button type="button" class="nx-clear" data-nx-clear hidden>清除篩選</button>
+            <span class="nx-menu-wrap">
+              <button type="button" class="nx-export" data-nx-menu aria-haspopup="menu" aria-expanded="false">匯出<span aria-hidden="true"> ▾</span></button>
+              <span class="nx-menu" role="menu" aria-label="匯出與列印" hidden>
+                <button type="button" role="menuitem" data-nx-act="one:md" data-nx-scope="one">匯出這一篇（Markdown）</button>
+                <button type="button" role="menuitem" data-nx-act="all:md">匯出全部（Markdown）</button>
+                <button type="button" role="menuitem" data-nx-act="one:print" data-nx-scope="one">列印這一篇</button>
+                <button type="button" role="menuitem" data-nx-act="all:print">列印全部</button>
+                <small class="nx-menu-note"></small>
+              </span>
+            </span>
+          </div>
           <div class="np-sub"><small id="notesPanelCount" class="np-count" data-no-t2s></small></div>
           <div class="np-body" id="notesPanelList"></div>
         </div>
@@ -726,6 +749,30 @@
     <div class="library-tools">
       <input type="search" id="libraryFilter" class="library-filter" placeholder="篩選標題或資料夾" aria-label="篩選標題或資料夾" autocomplete="off" spellcheck="false">
       <button type="button" class="library-sort" id="librarySortBtn" title="切換排序"></button>
+    </div>
+    <!-- 篩選與匯出（notes-export.js）：顏色、有筆記、日期；匯出／列印這一篇或全部 -->
+    <div class="nx-bar" id="libraryNoteBar" role="group" aria-label="篩選與匯出劃線">
+      <span class="nx-colors" role="group" aria-label="依顏色篩選">
+        <button type="button" class="nx-chip nx-color" data-nx-color="r" aria-pressed="false" title="只看朱色劃線" aria-label="朱色"><span class="nx-dot" data-color="r" aria-hidden="true"></span></button>
+        <button type="button" class="nx-chip nx-color" data-nx-color="y" aria-pressed="false" title="只看黃色劃線" aria-label="黃色"><span class="nx-dot" data-color="y" aria-hidden="true"></span></button>
+        <button type="button" class="nx-chip nx-color" data-nx-color="g" aria-pressed="false" title="只看綠色劃線" aria-label="綠色"><span class="nx-dot" data-color="g" aria-hidden="true"></span></button>
+        <button type="button" class="nx-chip nx-color" data-nx-color="b" aria-pressed="false" title="只看藍色劃線" aria-label="藍色"><span class="nx-dot" data-color="b" aria-hidden="true"></span></button>
+      </span>
+      <button type="button" class="nx-chip" data-nx-notes aria-pressed="false">有筆記</button>
+      <select class="nx-days" data-nx-days aria-label="依日期篩選">
+        <option value="0">全部時間</option><option value="7">7 天內</option><option value="30">30 天內</option><option value="365">一年內</option>
+      </select>
+      <button type="button" class="nx-clear" data-nx-clear hidden>清除篩選</button>
+      <span class="nx-menu-wrap">
+        <button type="button" class="nx-export" data-nx-menu aria-haspopup="menu" aria-expanded="false">匯出<span aria-hidden="true"> ▾</span></button>
+        <span class="nx-menu" role="menu" aria-label="匯出與列印" hidden>
+          <button type="button" role="menuitem" data-nx-act="one:md" data-nx-scope="one">匯出這一篇（Markdown）</button>
+          <button type="button" role="menuitem" data-nx-act="all:md">匯出全部（Markdown）</button>
+          <button type="button" role="menuitem" data-nx-act="one:print" data-nx-scope="one">列印這一篇</button>
+          <button type="button" role="menuitem" data-nx-act="all:print">列印全部</button>
+          <small class="nx-menu-note"></small>
+        </span>
+      </span>
     </div>
     <button type="button" class="library-resume" id="libraryResumeBtn" hidden>
       <span class="library-resume-text">繼續閱讀　<b id="libraryResumeTitle"></b></span>
@@ -893,6 +940,18 @@
             </div>
             <label class="toggle-switch" for="settingSingleKeysCheck" title="單鍵快捷鍵">
               <input type="checkbox" id="settingSingleKeysCheck" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- 點註腳直接跳到篇末（footnote-peek.js；只存在這台裝置；預設關＝就地開註腳卡） -->
+          <div class="setting-item-row toggle-row">
+            <div class="setting-item-label">
+              <span class="setting-title">點註腳直接跳到篇末</span>
+              <span class="setting-desc">預設點正文的 [1] 會在原處開一張註腳卡；打開這項就照舊直接捲到篇末的註腳</span>
+            </div>
+            <label class="toggle-switch" for="settingFootnoteJumpCheck" title="點註腳直接跳到篇末">
+              <input type="checkbox" id="settingFootnoteJumpCheck">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -3838,6 +3897,8 @@
   <script src="ui-icons.js?v=__APP_VERSION__" defer></script>
   <script src="shortcuts-help.js?v=__APP_VERSION__" defer></script>
   <script src="global-keys.js?v=__APP_VERSION__" defer></script>
+  <script src="footnote-peek.js?v=__APP_VERSION__" defer></script>
+  <script src="notes-export.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>
   <script src="notes-panel.js?v=__APP_VERSION__" defer></script>

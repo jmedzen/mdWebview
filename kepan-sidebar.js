@@ -1341,5 +1341,6 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  return Object.assign(api, { onDocumentRendered, onDocumentClosed, onChunkMounted, goTo, _state: S });
+  // payloadFor：筆記匯出依科判分組時借用同一份快取（notes-export.js）
+  return Object.assign(api, { onDocumentRendered, onDocumentClosed, onChunkMounted, goTo, _state: S, payloadFor: fetchPayload });
 });
