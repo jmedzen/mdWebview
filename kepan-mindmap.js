@@ -11,9 +11,10 @@
  *   - 朗讀（v5.3.x，取代原本的讀過標記）：選一科按「朗讀此科」，從這一科讀到下一科之前；
  *     正在讀的那一科標出來並跟著置中（讀者自己拖動後 8 秒內不搶畫面），工具列有暫停／停止。
  *   - 導覽：「上一科／下一科」（或 [ ]）依閱讀順序一科一科走，每一步自動置中。
- *   - 解釋（2026-12-02）：工具列「解釋」開關（大綱心智圖叫「整節」），預設關、科判與大綱各記各的（exp／oexp）。
- *     打開後末端科在經文下面接著顯示該科的講解：/api/kepan/sutra?explain=1&ends=…（ends＝同篇下一科的行號），
- *     lib/kepan.js explainAt() 跳過經文、略過「第 N 講」等非科判標題，最多 600 字。和經文在同一個文字區，折疊時只留經文。
+ *   - 解釋（2026-12-02；2026-12-13 改成解釋欄，使用者選方案 C）：框裡只放經文，末端科框下掛「解釋」標籤
+ *     （/api/kepan/sutra?explain=count&ends=…，ends＝同篇下一科的行號）；點標籤、動作列「解釋」或 E 打開解釋欄
+ *     （mindmap-explain.js：桌機右欄、手機底部抽屜）讀全文。標籤（大綱叫「整節」）一律顯示（2026-12-14 拿掉工具列開關）；
+ *    科判列表仍在經文下接 600 字（explain=1，lib/kepan.js explainAt）。
  *   - 顏色：每一層都分色（colorIndex：父色＋兄弟序號，第一個子科沿用父色）；文字不超過三行就不顯示折疊鈕。
  *   - 框內選字（2026-12-02）：在末端科的經文／解釋裡選到字，底部動作列換成「辭典、複製（附出處）、到原文」。
  *     辭典面板疊在心智圖上（body.mm-dict）；附出處的行號由 /api/kepan/sutra?find= 比對原檔；到原文交給 app.js mdwRevealText。
@@ -444,7 +445,7 @@
     vert: true, sutra: true, tone: 'hi', explain: false, outline: false, kbd: false,
     scale: 1, tx: 0, ty: 0, w: 0, h: 0,
     els: new Map(), pos: new Map(), desc: null,
-    texts: new Map(), pending: new Set(), xtexts: new Map(), xpending: new Set(), nextLine: new Map(),
+    texts: new Map(), pending: new Set(), xtexts: new Map(), xpending: new Set(), xcounts: new Map(), xcpending: new Set(), nextLine: new Map(), insetB: 0,
     tts: { active: false, playing: false, ended: false, file: '', line: 0 }, speak: 0, userMoveAt: 0, aim: null, aimTimer: 0,
   };
 
@@ -456,14 +457,16 @@
     M.vert = p.hz !== true;
     M.tone = TONES.includes(p.tone) ? p.tone : 'hi';
     M.sutra = M.src === 'outline' ? p.otext !== false : p.sutra !== false;
-    M.explain = M.src === 'outline' ? p.oexp === true : p.exp === true;
+    // 「解釋」標籤（2026-12-14 使用者要求）：工具列不再有開關，一律顯示；舊的 xb／oxb／exp／oexp 不再看
+    M.explain = true;
   }
   function savePrefs() {
     const p = readPrefs();
     delete p.vert;
     if (M.vert) delete p.hz; else p.hz = true;
     if (M.tone === 'hi') delete p.tone; else p.tone = M.tone;
-    if (M.src === 'outline') { p.otext = M.sutra; p.oexp = M.explain; } else { p.sutra = M.sutra; p.exp = M.explain; }
+    delete p.exp; delete p.oexp; delete p.xb; delete p.oxb;
+    if (M.src === 'outline') p.otext = M.sutra; else p.sutra = M.sutra;
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (_) { /* 不記也能用 */ }
   }
   // ── 每部書記住自己的檢視（2026-12-02 審計 #10）：層數、展開／收起、縮放比例。只記在這台裝置，最多 40 部 ──
@@ -513,7 +516,8 @@
     M.payload = s.payload; M.N = src === 'kepan' ? merged(s.N) : s.N; M.dir = s.dir;
     M.desc = descCount(M.N);
     M.texts.clear(); M.pending.clear(); M.folded.clear();
-    M.xtexts.clear(); M.xpending.clear();
+    M.xtexts.clear(); M.xpending.clear(); M.xcounts.clear(); M.xcpending.clear();
+    if (xp) xp.reset();
     // 畫好的節點是依 id 快取的（M.els）：換資料後同一個 id 是另一科／另一節，舊的框（科判的經文框、展開圓點）
     // 不能沿用，否則從科判講記換到只有大綱的文章會留著上一部的圖，甚至 render 中途出錯（2026-12-02 回報 v5.4.1 仍重現）
     for (const e of M.els.values()) { e.d.remove(); if (e.tg) e.tg.remove(); }
@@ -547,8 +551,8 @@
     $('mmSutra').textContent = w.text;
     $('mmOutline').textContent = w.list;
     $('mmSutra').title = M.src === 'outline' ? '在末端標題下顯示該節的第一段內文' : '在末端科下顯示該科經文';
-    $('mmExplain').textContent = w.exp;
-    $('mmExplain').title = M.src === 'outline' ? '在末端標題下接著顯示該節其餘的內文' : '在末端科下顯示該科的解釋（講記內文，到下一科為止）';
+    $('mmXpBtn').textContent = w.exp;
+    $('mmXpBtn').title = `打開${w.exp}欄讀全文（E）`;
     $('mmWorld').setAttribute('aria-label', w.title);
     $('mmRead').textContent = `閱讀此${u}`;
     $('mmFocus').textContent = `聚焦此${u}`;
@@ -569,6 +573,9 @@
       <div class="mm-bar">
         <h2 class="mm-title" id="mmTitle">科判心智圖</h2>
         <input type="search" class="mm-search" id="mmSearch" placeholder="搜尋科名或科判字（如 丙三）" aria-label="在心智圖中搜尋" enterkeyhint="search" autocomplete="off" spellcheck="false">
+        <span class="mm-grp mm-hitnav" id="mmHitNav" role="group" aria-label="搜尋結果" hidden>
+          <button type="button" class="mm-btn" id="mmHitPrev" aria-label="上一個搜尋結果" title="上一個（Shift＋Enter）">‹</button><span class="mm-hitpos" id="mmHitPos" aria-live="polite"></span><button type="button" class="mm-btn" id="mmHitNext" aria-label="下一個搜尋結果" title="下一個（Enter）">›</button>
+        </span>
         <span class="mm-grp" role="group" aria-label="顯示層數">
           <button type="button" class="mm-btn" id="mmLess" aria-label="少顯示一層">−</button><span class="mm-lv" id="mmLv" aria-live="polite"></span><button type="button" class="mm-btn" id="mmMore" aria-label="多顯示一層">＋</button>
         </span>
@@ -580,7 +587,6 @@
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmTone" data-tone="hi" title="彩度：高（每科分色）、中（每層一色）、低（不分色），按一下換下一種"><span class="mm-tone-ic" aria-hidden="true"><i></i><i></i><i></i></span><span class="mm-tone-t">高彩度</span></button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
-        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmExplain" aria-pressed="false" title="在末端科下顯示該科的解釋（講記內文，到下一科為止）">解釋</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmReset" title="回到預設檢視：層數、展開、縮放（這部書記住的檢視會清掉）">重設</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmOutline" aria-pressed="false" title="改用列表檢視（螢幕閱讀器、列印適用）">科判列表</button>
         <span class="mm-grp mm-tts" id="mmTts" role="group" aria-label="朗讀" hidden>
@@ -592,6 +598,7 @@
         <button type="button" class="mm-btn mm-close" id="mmClose" aria-label="關閉心智圖" title="關閉（Esc）">✕</button>
       </div>
       <nav class="mm-crumb" id="mmCrumb" aria-label="聚焦路徑" hidden></nav>
+      <div class="mm-main" id="mmMain">
       <div class="mm-stage" id="mmStage" aria-label="心智圖：拖曳移動；雙擊空白處放大、Shift＋雙擊縮小；Ctrl＋滾輪或雙指縮放">
         <div class="mm-world" id="mmWorld" role="tree" aria-label="科判心智圖"><svg class="mm-edges" id="mmEdges" width="1" height="1" aria-hidden="true"></svg></div>
         <div class="mm-grp mm-zoom" id="mmZoom" role="group" aria-label="縮放">
@@ -602,6 +609,7 @@
           <span class="mm-act-lbl" id="mmActLbl"></span>
           <button type="button" class="mm-btn mm-pri" id="mmRead">閱讀此科</button>
           <button type="button" class="mm-btn" id="mmFocus">聚焦此科</button>
+          <button type="button" class="mm-btn" id="mmXpBtn" aria-controls="mmXp">解釋</button>
           <button type="button" class="mm-btn" id="mmSpeak">朗讀此科</button>
           <button type="button" class="mm-btn" id="mmShare">分享</button>
           <span class="mm-act-lbl mm-sel-only" id="mmSelLbl" aria-live="polite"></span>
@@ -611,11 +619,13 @@
         </div>
         <div class="mm-hint" aria-hidden="true">拖曳移動 · 雙擊空白處放大（Shift 縮小）· 雙擊科展開／收起 · [ ] 上一科／下一科</div>
       </div>
+      </div>
       <div class="mm-outline" id="mmOutlineBox" hidden></div>
       <section class="mm-intro" id="mmIntro" role="region" aria-labelledby="mmIntroHead" hidden></section>
       <div class="mm-toast" id="mmToast" role="status" aria-live="polite"></div>`;
     document.body.appendChild(el);
     M.el = el;
+    xp = makeXp();
     wire();
   }
   const $ = id => document.getElementById(id);
@@ -640,6 +650,7 @@
     relabel();
     M.levels = defaultLevels();
     M.open.clear(); M.closed.clear(); M.hits = []; M.hitIdx = -1; M.hitPath = new Set();
+    $('mmHitNav').hidden = true;
     // 這部書上次怎麼看（層數、展開、縮放），回來時照舊；「重設」鈕清掉
     const mem = bookView();
     if (mem) {
@@ -661,7 +672,6 @@
     $('mmVert').setAttribute('aria-pressed', M.vert);
     toneBtn();
     $('mmSutra').setAttribute('aria-pressed', M.sutra);
-    $('mmExplain').setAttribute('aria-pressed', M.explain);
     M.el.classList.toggle('mm-vert', M.vert);
     textClasses();
     setOutline(false);
@@ -673,6 +683,8 @@
     // 沒有選取時也要把下方那列收起：否則留著上一次（例如上一部科判）的「丑五 結／閱讀此科」，點了沒反應（2026-12-02 回報）
     showAct(M.sel);
     if (M.sel) center(M.sel, mem ? mem.z : 1); else fit();
+    // 上次離開時解釋欄開著：桌機再打開（手機的抽屜會蓋住半張圖，等讀者自己點）
+    if (xp && M.sel && xp.wantOpen() && !window.matchMedia('(max-width: 768px), (pointer: coarse) and (orientation: portrait)').matches) openXp(M.sel);
     focusSel();
     maybeIntro();
   }
@@ -681,6 +693,7 @@
     if (!M.on) return;
     M.on = false;
     rememberBook();
+    if (xp) { xp.hideTip(); if (xp.isOpen()) xp.close({ keepPref: true, focus: false }); }
     showIntro(false);
     M.el.hidden = true;
     document.documentElement.classList.remove('mm-open');
@@ -718,7 +731,7 @@
     d.tabIndex = -1;
     const head = `${n.m ? `<span class="mm-m">${esc(n.m)}</span>` : ''}<span class="mm-t">${esc(id === 0 ? M.payload.title : label(n))}</span><span class="mm-prog"></span><span class="mm-note-n" hidden></span>`;
     d.innerHTML = n.k.length || id === 0 ? head
-      : `<div class="mm-hd">${head}<button type="button" class="mm-fold" aria-expanded="true">▴</button></div><div class="mm-sut" lang="zh-Hant"><div class="mm-s"></div><div class="mm-x"></div></div><div class="mm-note" data-no-t2s hidden></div>`;
+      : `<div class="mm-hd">${head}<button type="button" class="mm-fold" aria-expanded="true">▴</button></div><div class="mm-sut" lang="zh-Hant"><div class="mm-s"></div></div><div class="mm-note" data-no-t2s hidden></div><button type="button" class="mm-xb" tabindex="-1" hidden></button>`;
     d.title = id === 0 ? M.payload.title : `${n.m}、${n.t}`;
     let tg = null;
     if (n.k.length) {
@@ -776,7 +789,7 @@
     for (const [id, e] of M.els) if (!vs.has(id)) { e.d.remove(); if (e.tg) e.tg.remove(); M.els.delete(id); }
     const onPath = new Set(M.path); if (hereId) onPath.add(hereId);
     const hitSet = new Set(M.hits);
-    const needText = [], needX = [];
+    const needText = [], needX = [], needC = [];
     for (const id of ids) {
       const { d, tg } = nodeEl(id);
       const n = N[id], rd = n.d - N[M.rootId].d, leaf = !n.k.length && id !== 0;
@@ -818,15 +831,17 @@
         d.setAttribute('aria-expanded', o ? 'true' : 'false');
       }
       if (leaf) {
-        const sb = d.querySelector('.mm-s'), xb = d.querySelector('.mm-x');
+        const sb = d.querySelector('.mm-s');
         const key = textKey(n);
-        const t = M.texts.get(key) || '', x = M.xtexts.get(key) || '';
+        const t = M.texts.get(key) || '';
         if (sb.textContent !== t) sb.textContent = t;
-        if (xb.textContent !== x) xb.textContent = x;
         if (M.sutra && !M.texts.has(key)) needText.push(id);
-        if (M.explain && !M.xtexts.has(key)) needX.push(id);
-        // 框裡看得到的字：經文（開著）＋解釋（開著）；都沒有就收起文字區與折疊鈕
-        d.classList.toggle('no-sut', !((M.sutra && t) || (M.explain && x)));
+        // 科判列表（M.outline）才在經文下接 600 字解釋；圖上只掛「解釋」標籤
+        if (M.explain && M.outline && !M.xtexts.has(key)) needX.push(id);
+        if (M.explain && !M.xcounts.has(key)) needC.push(id);
+        badge(id, d);
+        // 框裡看得到的字只有經文（開著）；沒有就收起文字區與折疊鈕
+        d.classList.toggle('no-sut', !(M.sutra && t));
         const fb = d.querySelector('.mm-fold');
         const f = isFolded(id), tx = W().text;
         fb.textContent = f ? '▾' : '▴';
@@ -836,18 +851,16 @@
       }
     }
     // 文字不超過三行就不需要折疊鈕（2026-12-02 使用者要求）：先一起量、再一起改 class，避免反覆排版。
-    // 經文與解釋都看得到時，折疊會藏起解釋，所以一定留著鈕。
     const shortOf = [];
     for (const id of ids) {
       const n = N[id];
       if (n.k.length || id === 0) continue;
       const { d } = M.els.get(id);
       if (d.classList.contains('no-sut')) continue;
-      const key = textKey(n), both = M.sutra && M.explain && M.texts.get(key) && M.xtexts.get(key);
       const box = d.querySelector('.mm-sut');
       const lh = parseFloat(getComputedStyle(box).lineHeight) || 22;
       const full = M.vert ? box.scrollWidth : box.scrollHeight;
-      shortOf.push([d, !both && full <= lh * 3 + 12]);
+      shortOf.push([d, full <= lh * 3 + 12]);
     }
     for (const [d, short] of shortOf) d.classList.toggle('is-short', short);
     // 量尺寸、排版
@@ -888,6 +901,7 @@
     if (truncated) toast(`這一層以下超過 ${MAX_VISIBLE} ${W().u}，只畫了前面一部分；請少開一層或「聚焦此${W().u}」`);
     if (needText.length) fetchTexts(needText);
     if (needX.length) fetchTexts(needX, true);
+    if (needC.length) fetchCounts(needC);
     if (M.outline) renderOutline();
   }
 
@@ -919,18 +933,99 @@
             for (const l of part) { const k = `${f}:${l}`; pending.delete(k); texts.set(k, (j.texts && j.texts[l]) || ''); }
             if (!M.on) return;
             render(true);
+            if (!explain && xp) xp.refreshSutra();
             if (M.autoFit) fit();   // 剛打開還沒動過：文字到了框變高，重新放進畫面
             else if (!M.pending.size && !M.xpending.size) reaim();   // 置中過的科：經文到了框變大、版面跟著移動，用最後的大小再置中一次
           });
       }
     }
   }
+  /** 末端科的解釋字數與開頭（框下「解釋」標籤、滑鼠停留預覽）：不改框的大小，到了只更新標籤 */
+  function fetchCounts(ids) {
+    const byFile = new Map();
+    for (const id of ids) {
+      const n = M.N[id], key = textKey(n);
+      if (n.f < 0 || !n.l || M.xcpending.has(key) || M.xcounts.has(key)) continue;
+      M.xcpending.add(key);
+      if (!byFile.has(n.f)) byFile.set(n.f, []);
+      byFile.get(n.f).push(n.l);
+    }
+    const payload = M.payload;
+    for (const [f, lines] of byFile) {
+      for (let i = 0; i < lines.length; i += SUTRA_BATCH) {
+        const part = lines.slice(i, i + SUTRA_BATCH);
+        const ends = part.map(l => M.nextLine.get(`${f}:${l}`) || 0).join(',');
+        fetch(`/api/kepan/sutra?path=${encodeURIComponent(fileOf(payload, f))}&lines=${part.join(',')}&explain=count&ends=${ends}`)
+          .then(r => (r.ok ? r.json() : {})).catch(() => ({}))
+          .then(j => {
+            if (payload !== M.payload) return;
+            const c = (j && j.counts) || {}, h = (j && j.heads) || {};
+            for (const l of part) { const k = `${f}:${l}`; M.xcpending.delete(k); M.xcounts.set(k, { n: c[l] || 0, head: h[l] || '' }); }
+            if (M.on) for (const [id, e] of M.els) badge(id, e.d);
+          });
+      }
+    }
+  }
+  /** 框下的「解釋」：工具列開關開著、這一科有講解才出現；解釋欄正開著這一科就亮起來 */
+  function badge(id, d) {
+    const b = d.querySelector('.mm-xb');
+    if (!b) return;
+    const c = M.xcounts.get(textKey(M.N[id]));
+    const on = !!(M.explain && c && c.n);
+    b.hidden = !on;
+    if (!on) return;
+    // 標籤只寫「解釋」（大綱是「整節」），不寫字數（2026-12-13 使用者要求，避免窄框相鄰標籤疊在一起）；
+    // 字數留在讀螢幕的說明、停留預覽與解釋欄標題
+    const txt = W().exp;
+    if (b.textContent !== txt) b.textContent = txt;
+    const cur = !!xp && xp.currentId() === id;
+    b.classList.toggle('is-on', cur);
+    b.setAttribute('aria-expanded', cur ? 'true' : 'false');
+    b.setAttribute('aria-label', `${window.MdwMindmapExplain.badgeText(W().exp, c.n)}，打開${W().exp}欄`);
+  }
+  // ── 解釋欄（mindmap-explain.js）──
+  let xp = null;
+  function makeXp() {
+    const X = window.MdwMindmapExplain;
+    if (!X) return null;
+    return X.create({
+      main: $('mmMain'), root: M.el,
+      node: id => M.N && M.N[id],
+      file: f => fileOf(M.payload, f),
+      endOf: id => M.nextLine.get(textKey(M.N[id])) || 0,
+      title: id => ({ m: M.N[id].m || '', t: id === 0 ? M.payload.title : label(M.N[id]) }),
+      color: id => colorOf(id),
+      words: () => W(),
+      sutra: id => { const n = M.N[id], k = textKey(n); if (n.f < 0 || !n.l) return ''; if (!M.texts.has(k)) { fetchTexts([id]); return undefined; } return M.texts.get(k); },
+      needSutra: id => fetchTexts([id]),
+      payload: () => M.payload,
+      step: dir => step(dir),
+      read: id => read(id),
+      speak: id => speak(id),
+      canSpeak: id => !!(window.mdwTts && window.mdwTts.enabled() && speakRange(M.N, id)),
+      layout: xpLayout,
+      focusNode: () => focusSel()
+    });
+  }
+  /** 解釋欄開關、改大小：畫布寬（側欄）或可見高度（抽屜）變了，把選取的科放回看得到的地方 */
+  function xpLayout(o) {
+    M.insetB = o.open && o.sheet ? o.h : 0;
+    if (!M.on || M.outline) return;
+    for (const [id, e] of M.els) badge(id, e.d);
+    showAct(M.sel);
+    if (M.sel && M.pos.has(M.sel)) center(M.sel); else apply();
+  }
+  function openXp(id, opts) {
+    if (!xp || !id || !M.N[id] || M.N[id].f < 0) return;
+    xp.open(id, opts);
+    for (const [k, e] of M.els) badge(k, e.d);
+  }
 
-  /** 外框上的文字開關：mm-nosut 藏經文、mm-explain 顯示解釋、mm-notext 兩者都關（末端科收窄） */
+  /** 外框上的文字開關：mm-nosut 藏經文（末端科收窄，mm-notext）、mm-explain 顯示「解釋」標籤 */
   function textClasses() {
     M.el.classList.toggle('mm-nosut', !M.sutra);
     M.el.classList.toggle('mm-explain', M.explain);
-    M.el.classList.toggle('mm-notext', !M.sutra && !M.explain);
+    M.el.classList.toggle('mm-notext', !M.sutra);
   }
   function apply() {
     $('mmWorld').style.transform = `translate(${M.tx}px,${M.ty}px) scale(${M.scale})`;
@@ -993,12 +1088,12 @@
   }
   /** 這一科連同看得到的子科，還有沒抓到經文的末端科 */
   function blockPending(id) {
-    if (!(M.sutra && M.pending.size) && !(M.explain && M.xpending.size)) return false;
+    if (!(M.sutra && M.pending.size)) return false;
     const stack = [id];
     while (stack.length) {
       const x = stack.pop(), n = M.N[x];
       if (!M.pos.has(x)) continue;
-      if (!n.k.length && ((M.sutra && M.pending.has(textKey(n))) || (M.explain && M.xpending.has(textKey(n))))) return true;
+      if (!n.k.length && M.sutra && M.pending.has(textKey(n))) return true;
       if (openFn(x)) stack.push(...n.k);
     }
     return false;
@@ -1014,7 +1109,7 @@
     if (z) M.scale = z;
     const st0 = $('mmStage');
     M.tx = st0.clientWidth / 2 - (p.x + sz.w / 2) * M.scale;
-    M.ty = st0.clientHeight / 2 - (p.y + sz.h / 2) * M.scale;
+    M.ty = (st0.clientHeight - M.insetB) / 2 - (p.y + sz.h / 2) * M.scale;   // 底部抽屜開著：放在抽屜上方
     glide();
     apply();
   }
@@ -1038,7 +1133,7 @@
       if (openFn(x)) stack.push(...M.N[x].k);
     }
     if (!isFinite(x0)) return;
-    const st0 = $('mmStage'), sw = st0.clientWidth, sh = st0.clientHeight, pad = 40;
+    const st0 = $('mmStage'), sw = st0.clientWidth, sh = st0.clientHeight - M.insetB, pad = 40;
     const fitS = Math.min((sw - pad * 2) / (x1 - x0), (sh - pad * 2) / (y1 - y0));
     M.scale = Math.max(0.5, Math.min(fitS, 1));
     M.tx = sw / 2 - (x0 + x1) / 2 * M.scale;
@@ -1116,6 +1211,7 @@
   function showAct(id) {
     const n = M.N && M.N[id];
     const box = $('mmAct');
+    if ((!id || !n) && xp && xp.isOpen()) xp.close({ focus: false });   // 點空白處取消選取：解釋欄跟著收
     if (!id || !n) { box.hidden = !M.selMode; return; }
     box.hidden = false;
     $('mmActLbl').textContent = n.m ? `${n.m} ${label(n)}` : label(n);
@@ -1124,6 +1220,11 @@
     $('mmSpeak').hidden = !(tts && tts.enabled() && r);
     $('mmSpeak').textContent = `朗讀此${W().u}`;
     $('mmShare').hidden = typeof window.mdwShareFileUrl !== 'function' || n.f < 0;
+    const xb = $('mmXpBtn');
+    xb.hidden = !xp || n.f < 0 || !n.l;
+    xb.setAttribute('aria-expanded', xp && xp.isOpen() ? 'true' : 'false');
+    // 解釋欄開著：內容跟著選取換；手機抽屜開著時，抽屜底部已有朗讀／閱讀，動作列先收起
+    if (xp && xp.isOpen()) { if (n.f >= 0) xp.show(id); if (xp.isSheet() && !M.selMode) box.hidden = true; }
   }
   // ── 框內選字（2026-12-02）：底部動作列換成「辭典、複製（附出處）、到原文」 ──
   /** 目前選取若在某個框的經文／解釋裡，傳回 { id, text }（跨到別的框只取第一個框裡的部分） */
@@ -1132,9 +1233,9 @@
     if (!s || !s.rangeCount || s.isCollapsed || !M.el) return null;
     const r = s.getRangeAt(0);
     const startEl = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
-    const sut = startEl && startEl.closest && startEl.closest('.mm-sut');
-    const nd = sut && sut.closest('.mm-node');
-    if (!nd || !M.el.contains(nd)) return null;
+    const sut = startEl && startEl.closest && startEl.closest('.mm-sut, .mm-xp-sut, .mm-xp-x');
+    const nd = sut && sut.closest('.mm-node, .mm-xp');
+    if (!nd || !M.el.contains(nd)) return null;   // 解釋欄（.mm-xp）的 data-id 是它正顯示的那一科
     let rr = r;
     if (!sut.contains(r.endContainer)) { rr = r.cloneRange(); rr.setEnd(sut, sut.childNodes.length); }
     const text = rr.toString().trim();
@@ -1294,14 +1395,27 @@
     if (M.hits.length) { M.sel = M.hits[0]; showAct(M.sel); center(M.sel, Math.max(M.scale, 0.8)); render(true); }
     const u = W().u;
     if (q.trim()) toast(M.hits.length ? `找到 ${r.total} ${u}${r.total > M.hits.length ? `（標出前 ${M.hits.length} ${u}）` : ''}，Enter 跳下一個` : `找不到符合的${u}`);
+    hitNav(q);
   }
-  function nextHit() {
+  /** 搜尋框旁的「‹ 3／12 ›」（2026-12-13 使用者要求）：有結果才出現 */
+  function hitNav(q) {
+    const nav = $('mmHitNav'), on = M.hits.length > 0 && String(q == null ? $('mmSearch').value : q).trim() !== '';
+    nav.hidden = !on;
+    if (!on) return;
+    $('mmHitPos').textContent = `${M.hitIdx + 1}／${M.hits.length}`;
+    $('mmHitPos').setAttribute('aria-label', `第 ${M.hitIdx + 1} 個，共 ${M.hits.length} 個`);
+    $('mmHitPrev').disabled = $('mmHitNext').disabled = M.hits.length < 2;
+  }
+  /** 下一個（dir 1）／上一個（dir -1）搜尋結果，頭尾相接 */
+  function nextHit(dir) {
     if (!M.hits.length) return;
-    M.hitIdx = (M.hitIdx + 1) % M.hits.length;
+    const d = dir < 0 ? -1 : 1;
+    M.hitIdx = (M.hitIdx + d + M.hits.length) % M.hits.length;
     M.sel = M.hits[M.hitIdx];
     render(true);
     showAct(M.sel);
     center(M.sel);
+    hitNav();
   }
   function share(id) {
     const n = M.N[id];
@@ -1339,8 +1453,9 @@
   function syncSpeak() {
     const t = M.tts;
     const id = speakId();
-    const changed = id !== M.speak;
+    const changed = id !== M.speak, prev = M.speak;
     M.speak = id;
+    if (xp) xp.onTts(Object.assign({}, t, { fileIndex: fileIndexOf(t.file) }), id, prev);
     if (!M.on) return;
     $('mmTts').hidden = !t.active;
     const st = t.playing ? '朗讀中' : t.ended ? '已讀完' : '已暫停';
@@ -1360,7 +1475,13 @@
     $('mmOutline').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('mmOutlineBox').hidden = !on;
     $('mmStage').hidden = on;
-    if (on) renderOutline();
+    $('mmMain').hidden = on;
+    if (on && xp && xp.isOpen()) xp.close({ focus: false });
+    if (on) {
+      renderOutline();
+      // 科判列表在經文下接 600 字解釋（圖上只有標籤，所以切過來才抓）
+      if (M.explain) fetchTexts(visibleIds(M.N, M.rootId, openFn, MAX_VISIBLE).ids.filter(id => id !== 0 && !M.N[id].k.length), true);
+    }
   }
   function renderOutline() {
     const N = M.N, box = $('mmOutlineBox');
@@ -1399,7 +1520,7 @@
       + `<li><b>點圓點或雙擊</b>：展開、收起下一層</li>`
       + `<li><b>閱讀此${u}</b>：回到正文的這一${u}</li>`
       + '</ol>'
-      + `<p class="mm-intro-zoom"><b>${w.text}／${w.exp}</b>：工具列兩個開關，${M.src === 'outline' ? '「整節」在第一段後面接著顯示該節其餘內文' : '「解釋」在經文下面接著顯示講記的解釋（到下一科為止）'}，最多 600 字，看全文請按「閱讀此${u}」。</p>`
+      + `<p class="mm-intro-zoom"><b>${w.exp}</b>：${u}框下的「${w.exp}」標籤，點一下在${narrow() ? '下方' : '右邊'}打開${w.exp}欄讀全文（鍵盤 E），換${u}時跟著換；搜尋結果用搜尋框旁的 ‹ › 前後跳。</p>`
       + '<p class="mm-intro-zoom"><b>放大縮小</b>：在空白處雙擊（手機雙點）就以那裡為中心放大，Shift＋雙擊縮小；也可用右側 ＋／−、雙指或 Ctrl＋滾輪。</p>'
       + '<p class="mm-intro-rel"><b>三種看法，同一份大綱</b><br>'
       + `${side}：邊讀邊看自己在哪裡<br>心智圖：看整部的骨架<br>${list}：一行一行讀（螢幕閱讀器、列印）</p>`
@@ -1444,7 +1565,8 @@
     $('mmHelpBtn').addEventListener('click', () => showIntro($('mmIntro').hidden));
     $('mmIntro').addEventListener('click', e => { if (e.target.closest('[data-intro-ok]')) { showIntro(false); focusSel(); } });
     // 第一次的說明卡：在圖上一動手（拖曳、點選）就收起，不擋操作
-    stage.addEventListener('pointerdown', () => { if (!$('mmIntro').hidden) showIntro(false); });
+    stage.addEventListener('pointerdown', () => { if (!$('mmIntro').hidden) showIntro(false); if (xp) xp.hideTip(); });
+    stage.addEventListener('wheel', () => { if (xp) xp.hideTip(); }, { passive: true });
     $('mmZoomIn').addEventListener('click', () => zoomBy(1));
     $('mmZoomOut').addEventListener('click', () => zoomBy(-1));
     $('mmZoomPct').addEventListener('click', () => zoomBy(0));
@@ -1476,18 +1598,13 @@
       // 經文開關讓所有末端科變大變小：照原本的置中目標再對一次；沒有就把選取的科留在中間
       if (!reaim() && M.sel && M.pos.has(M.sel)) center(M.sel);
     });
-    // 解釋（講記內文）開關：預設關、各自記住（科判 exp、大綱 oexp）；打開才去抓，大小一變就照原本的目標再置中
-    $('mmExplain').addEventListener('click', () => {
-      M.explain = !M.explain; savePrefs();
-      $('mmExplain').setAttribute('aria-pressed', M.explain);
-      textClasses();
-      render(true);
-      if (!reaim() && M.sel && M.pos.has(M.sel)) center(M.sel);
-    });
     $('mmOutline').addEventListener('click', () => setOutline(!M.outline));
     $('mmRead').addEventListener('click', () => read(M.sel));
     $('mmFocus').addEventListener('click', () => focusOn(M.sel));
     $('mmSpeak').addEventListener('click', () => speak(M.sel));
+    $('mmXpBtn').addEventListener('click', () => { if (xp && xp.isOpen()) xp.close(); else openXp(M.sel, { focus: true }); });
+    $('mmHitPrev').addEventListener('click', () => nextHit(-1));
+    $('mmHitNext').addEventListener('click', () => nextHit(1));
     $('mmTtsPlay').addEventListener('click', () => { if (window.mdwTts) window.mdwTts.toggle(); });
     $('mmTtsStop').addEventListener('click', () => { if (window.mdwTts) window.mdwTts.stop(); });
     $('mmShare').addEventListener('click', () => share(M.sel));
@@ -1504,7 +1621,7 @@
     const sIn = $('mmSearch');
     let sT = 0;
     sIn.addEventListener('input', () => { clearTimeout(sT); sT = setTimeout(() => search(sIn.value), 200); });
-    sIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); nextHit(); } });
+    sIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); nextHit(e.shiftKey ? -1 : 1); } });
 
     // 點科：單擊選取；兩下（350ms 內）有子科就展開／收起，末端科就閱讀。手機雙點走同一條路
     let lastTap = { id: -1, t: 0 };
@@ -1516,6 +1633,13 @@
       if (!nd) return;
       e.stopPropagation();
       const id = +nd.dataset.id;
+      // 框下「解釋」：選取並打開（已開著這一科就關掉）解釋欄；不算進雙擊
+      if (e.target.closest('.mm-xb')) {
+        lastTap = { id: -1, t: 0 };
+        if (xp && xp.isOpen() && xp.currentId() === id) { xp.close(); return; }
+        M.sel = id; render(true); showAct(id); openXp(id); focusSel();
+        return;
+      }
       if (fb) { if (M.folded.has(id)) M.folded.delete(id); else M.folded.add(id); render(true); reaim(); return; }   // 與預設相反的才記；框變大小後重新置中
       const now = Date.now();
       if (lastTap.id === id && now - lastTap.t < 350) {
@@ -1531,11 +1655,16 @@
       if (e.pointerType !== 'mouse') return;
       const nd = e.target.closest('.mm-node');
       if (nd) trace(+nd.dataset.id);
+      // 滑鼠停在末端科上 0.6 秒：浮出解釋開頭（拖曳中不算）
+      if (nd && xp && M.explain && !stage.classList.contains('is-drag') && !nd.contains(e.relatedTarget)) {
+        const id = +nd.dataset.id, n = M.N[id];
+        if (!n.k.length && id !== 0) xp.hoverStart(id, () => nd.getBoundingClientRect(), M.xcounts.get(textKey(n)));
+      }
     });
     world.addEventListener('pointerout', e => {
       if (e.pointerType !== 'mouse') return;
       const nd = e.target.closest('.mm-node');
-      if (nd && !nd.contains(e.relatedTarget)) trace(null);
+      if (nd && !nd.contains(e.relatedTarget)) { trace(null); if (xp) xp.hideTip(); }
     });
     // 只有鍵盤移動焦點時才突顯（打開時程式把焦點放到選取的科，不該讓整張圖淡掉）
     world.addEventListener('focusin', e => { const nd = e.target.closest('.mm-node'); if (nd && M.kbd) trace(+nd.dataset.id); });
@@ -1609,6 +1738,12 @@
       // stopPropagation：不讓 kepan-sidebar.js 全站的 [ ] 也收到，免得後面的閱讀區跟著跳一科
       if ((e.key === '[' || e.key === ']') && !(window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled())) { e.preventDefault(); e.stopPropagation(); step(e.key === '[' ? -1 : 1); return; }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !M.outline) {
+        // E：打開／關閉解釋欄（選取的科）
+        if ((e.key === 'e' || e.key === 'E') && !e.shiftKey && xp && M.sel && !(window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled())) {
+          e.preventDefault();
+          if (xp.isOpen()) xp.close(); else openXp(M.sel);
+          return;
+        }
         if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1); return; }
         if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(-1); return; }
         if (e.key === '0') { e.preventDefault(); zoomBy(0); return; }
@@ -1645,6 +1780,7 @@
     if (!$('mmIntro').hidden) { showIntro(false); $('mmHelpBtn').focus(); return; }
     if (dictOver()) { window.mdwDict.close(); focusSel(); return; }
     if (M.selMode) { clearSel(); return; }
+    if (xp && xp.isOpen()) { xp.close(); return; }
     const more = $('mmMoreBtn'), bar = M.el.querySelector('.mm-bar');
     if (more && bar && bar.classList.contains('is-more')) { more.click(); more.focus(); return; }
     const q = $('mmSearch');

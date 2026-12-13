@@ -15676,14 +15676,8 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-leaf.no-sut .mm-sut, .mm-notext .mm-sut { display: none; }
 .mm-leaf.no-sut .mm-fold, .mm-notext .mm-fold, .mm-leaf.is-short .mm-fold { display: none; }
 .mm-notext .mm-leaf { max-width: 15em; }
-/* 經文（.mm-s）與解釋（.mm-x）同一個文字區，一起折成三行；解釋另起、虛線隔開 */
+/* 框裡只放經文（解釋在解釋欄，見檔尾「心智圖解釋欄」），折疊時收成三行 */
 .mm-s:empty, .mm-nosut .mm-s { display: none; }
-.mm-x { display: none; color: var(--text-secondary); }
-.mm-explain .mm-x:not(:empty) { display: block; }
-.mm-explain:not(.mm-nosut) .mm-s:not(:empty) + .mm-x { margin-block-start: 6px; padding-block-start: 6px; border-block-start: 1px dashed color-mix(in srgb, var(--c) 45%, transparent); }
-.mm-explain .mm-leaf { max-width: 24em; }
-/* 折疊時只留第一段看得到的字（經文開著就是經文，否則是解釋），再收成三行 */
-.mm-explain:not(.mm-nosut) .mm-leaf.is-folded .mm-s:not(:empty) + .mm-x { display: none; }
 .mm-ol-exp { font-size: .92em; }
 .mm-leaf.is-folded .mm-sut { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .mm-fold {
@@ -15708,7 +15702,6 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 .mm-vert .mm-d0 { max-height: 12em; }
 .mm-vert .mm-leaf { max-width: none; max-height: 21em; }
 .mm-vert .mm-notext .mm-leaf, .mm-notext.mm-vert .mm-leaf { max-height: 15em; }
-.mm-explain.mm-vert .mm-leaf { max-width: none; max-height: 24em; }
 .mm-vert .mm-m { text-orientation: upright; padding: 6px 1px; letter-spacing: 0; }
 .mm-vert .mm-prog { text-orientation: mixed; }
 .mm-vert .mm-sut { border-left: 0; border-right: 2px solid color-mix(in srgb, var(--c) 40%, transparent); padding: 8px 8px 0 0; }
@@ -17905,3 +17898,99 @@ mark.search-keyword-highlight.search-keyword-current {
   background: var(--search-active);
   box-shadow: 0 0 0 2px var(--search-active);
 }
+
+/* ================================================================
+   心智圖解釋欄（mindmap-explain.js，2026-12-13）
+   框下「解釋」標籤（.mm-xb，字數只在讀螢幕說明與預覽）；桌機右側欄、手機／直向平板底部抽屜（.mm-xp.is-sheet）；
+   滑鼠停留預覽（.mm-xtip）；搜尋框旁「‹ 3／12 ›」（.mm-hitnav）。顏色只用既有變數與科的 --c。
+   ================================================================ */
+.mm-main { flex: 1; min-height: 0; display: flex; position: relative; }
+.mm-main[hidden] { display: none; }
+.mm-main > .mm-stage { flex: 1; min-width: 0; }
+/* 標籤：直排掛在框的下緣正中；橫排掛在框的右緣（末端科右邊沒有子科） */
+.mm-xb {
+  position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 60%); z-index: 2;
+  writing-mode: horizontal-tb; white-space: nowrap; font: 600 12px/1 var(--mm-ui); letter-spacing: 0;
+  padding: 5px 9px; border-radius: 999px; cursor: pointer;
+  background: var(--bg-primary); color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: 0 2px 6px var(--mm-shadow);
+}
+.mm-xb::after { content: ''; position: absolute; inset: -8px -4px; }
+.mm-xb[hidden], .mm:not(.mm-explain) .mm-xb { display: none; }
+.mm-xb.is-on { background: var(--c); color: var(--bg-primary); border-color: var(--c); }
+.mm:not(.mm-vert) .mm-xb { left: 100%; top: 50%; bottom: auto; transform: translate(-35%, -50%); }
+.mm-xb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .mm-xb:hover { background: color-mix(in srgb, var(--c) 14%, var(--bg-primary)); } .mm-xb.is-on:hover { background: var(--c); } }
+/* 標籤有一部分疊在框裡：解釋開關開著時，末端科（含沒有經文、藏經文的）留出那一段空間，標籤才不會壓到經文或科名。
+   直排標籤高約 24px、伸進框裡 40%（約 10px）→ 框底留 22px；橫排標籤伸進框右緣約 35% → 框右留 1.2em 加上原本的 10px（標籤只寫「解釋」兩字）。
+   每次 render 都重新量框，開關切換時版面跟著變，不必另外處理（2026-12-13 修：原本 10px 讓標籤蓋到最後一個字）。 */
+.mm.mm-explain .mm-leaf { padding-bottom: 22px; }
+/* 直排藏經文時框只有一行科名那麼窄，比標籤還窄，相鄰兩科的標籤會疊在一起：框至少跟標籤一樣寬 */
+.mm.mm-explain.mm-vert.mm-notext .mm-leaf { min-width: 52px; }
+.mm.mm-explain:not(.mm-vert) .mm-leaf { padding-bottom: 6px; padding-right: calc(10px + 1.2em); }
+
+/* 欄本體 */
+.mm-xp {
+  position: relative; flex: none; width: 420px; display: flex; flex-direction: column; min-height: 0;
+  background: var(--bg-primary); color: var(--text-primary); border-left: 1px solid var(--border);
+  box-shadow: -8px 0 24px var(--mm-shadow); font-family: var(--mm-ui); z-index: 5;
+}
+.mm-xp[hidden] { display: none; }
+.mm-xp-edge { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 1; touch-action: none; }
+.mm-xp-grab { display: none; }
+.mm-xp-hd { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; border-bottom: 1px solid var(--border); flex: none; }
+.mm-xp-hd .mm-m { background: var(--c, var(--accent)); }
+.mm-xp-t { margin: 0; font: 700 16px/1.35 var(--cjk-serif, serif); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-xp-n { flex: none; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.mm-xp-nav { margin-left: auto; display: flex; gap: 2px; flex: none; }
+.mm-xp-nav .mm-btn { border-color: transparent; background: transparent; font-size: 18px; padding: 0 8px; }
+.mm-xp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 18px; font: 17px/1.9 var(--cjk-serif, serif); -webkit-user-select: text; user-select: text; }
+.mm-xp-body:focus { outline: none; }
+.mm-xp-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mm-xp-lab { margin: 12px 0 4px; font: 600 12px/1.4 var(--mm-ui); color: var(--text-muted); }
+.mm-xp-lab[hidden], .mm-xp-sut[hidden] { display: none; }
+.mm-xp-sut { white-space: pre-line; padding: 8px 12px; border-left: 3px solid var(--c, var(--accent)); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--c, var(--accent)) 8%, var(--bg-primary)); }
+.mm-xp-x p { margin: 0 0 .75em; text-indent: 2em; white-space: pre-line; border-radius: 6px; transition: background-color .3s ease; }
+.mm-xp-x p.is-reading { background: color-mix(in srgb, var(--tts-accent, var(--accent)) 14%, transparent); box-shadow: -6px 0 0 color-mix(in srgb, var(--tts-accent, var(--accent)) 14%, transparent), 6px 0 0 color-mix(in srgb, var(--tts-accent, var(--accent)) 14%, transparent); }
+.mm-xp-x p.mm-xp-wait { text-indent: 0; color: var(--text-muted); font: 14px var(--mm-ui); }
+.mm-xp-more { margin: 4px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--bg-secondary); font: 14px/1.6 var(--mm-ui); color: var(--text-secondary); }
+.mm-xp-more[hidden] { display: none; }
+.mm-xp-more a { color: var(--accent); }
+.mm-xp-ft { display: flex; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); flex: none; }
+.mm-xp-ft .mm-btn { flex: 1 1 0; }
+.mm-xp-ft .mm-btn[hidden] { display: none; }
+/* 底部抽屜（手機、直向平板）：疊在畫布上，畫布不變窄 */
+.mm-xp.is-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: 56%; max-height: 100%;
+  border-left: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 26px rgba(0, 0, 0, .22);
+}
+.mm-xp.is-sheet .mm-xp-edge { display: none; }
+.mm-xp.is-sheet .mm-xp-grab { display: flex; justify-content: center; padding: 8px 0 4px; flex: none; cursor: ns-resize; touch-action: none; }
+.mm-xp.is-sheet .mm-xp-grab i { width: 40px; height: 5px; border-radius: 3px; background: var(--border); }
+.mm-xp.is-sheet .mm-xp-hd { padding-top: 2px; }
+.mm-xp.is-sheet .mm-xp-body { padding: 4px 16px 14px; font-size: 16px; }
+/* 抽屜開著：縮放鈕、選字動作列移到抽屜上方 */
+.mm-xp-sheet .mm-zoom { top: 12px; transform: none; }
+.mm-xp-sheet .mm-act { bottom: calc(var(--mm-xp-h, 0px) + 12px); }
+/* 滑鼠停留預覽 */
+.mm-xtip {
+  position: fixed; z-index: 10020; max-width: 300px; display: flex; flex-direction: column; gap: 4px;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary);
+  box-shadow: 0 8px 24px var(--mm-shadow); font: 14px/1.6 var(--mm-ui); pointer-events: none;
+  animation: popupFadeIn .15s var(--ease-std, ease);
+}
+.mm-xtip[hidden] { display: none; }
+.mm-xtip b { font-weight: 600; color: var(--text-secondary); }
+.mm-xtip span { font-family: var(--cjk-serif, serif); font-size: 14px; }
+.mm-xtip em { font-style: normal; font-size: 12px; color: var(--text-muted); }
+/* 搜尋結果上一個／下一個 */
+.mm-hitnav[hidden] { display: none; }
+.mm-hitnav .mm-btn { font-size: 18px; padding: 0 8px; }
+.mm-hitpos { font-size: 14px; color: var(--text-secondary); min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 600px) {
+  .mm-hitnav .mm-btn { padding: 0 4px; min-width: 32px; }
+  .mm-hitpos { min-width: 2.8em; font-size: 12px; }
+}
+@media (pointer: coarse) { .mm-hitnav .mm-btn { min-width: 40px; } }
+@media (prefers-reduced-motion: reduce) { .mm-xp-x p, .mm-xtip { transition: none; animation: none; } }
+@media print { .mm-xp, .mm-xtip, .mm-xb { display: none !important; } }

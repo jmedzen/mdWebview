@@ -68,25 +68,54 @@ describe('lib/kepan.js explainAt：解釋', () => {
   });
 });
 
-describe('前端接線', () => {
-  test('工具列「解釋」開關、預設關、科判與大綱各記各的', () => {
-    assert.match(SRC, /id="mmExplain" aria-pressed="false"/);
-    assert.match(SRC, /M\.explain = M\.src === 'outline' \? p\.oexp === true : p\.exp === true;/);
-    assert.match(SRC, /p\.otext = M\.sutra; p\.oexp = M\.explain; \} else \{ p\.sutra = M\.sutra; p\.exp = M\.explain; \}/);
+describe('前端接線（2026-12-13 改成解釋欄）', () => {
+  test('工具列沒有「解釋」開關（2026-12-14）：標籤一律顯示，舊的 xb／oxb／exp／oexp 不再看也清掉', () => {
+    assert.doesNotMatch(SRC, /id="mmExplain"/);
+    assert.match(SRC, /M\.explain = true;/);
+    assert.match(SRC, /delete p\.exp; delete p\.oexp; delete p\.xb; delete p\.oxb;/);
     assert.match(SRC, /text: '經文', exp: '解釋'/);
     assert.match(SRC, /text: '內文', exp: '整節'/);
   });
-  test('打開才抓、帶下一科行號；換資料清掉；抓到後重新置中', () => {
-    assert.match(SRC, /if \(M\.explain && !M\.xtexts\.has\(key\)\) needX\.push\(id\);/);
-    assert.match(SRC, /&explain=1&ends=\$\{part\.map\(l => M\.nextLine\.get/);
-    assert.match(SRC, /M\.xtexts\.clear\(\); M\.xpending\.clear\(\);/);
+  test('圖上不再放 600 字：框裡只有經文，末端科掛標籤、抓字數；科判列表才抓 600 字', () => {
+    assert.doesNotMatch(SRC, /class="mm-x"/);
+    assert.match(SRC, /<button type="button" class="mm-xb" tabindex="-1" hidden><\/button>/);
+    assert.match(SRC, /if \(M\.explain && M\.outline && !M\.xtexts\.has\(key\)\) needX\.push\(id\);/);
+    assert.match(SRC, /if \(M\.explain && !M\.xcounts\.has\(key\)\) needC\.push\(id\);/);
+    assert.match(SRC, /&explain=count&ends=\$\{ends\}/);
+    assert.match(SRC, /M\.xtexts\.clear\(\); M\.xpending\.clear\(\); M\.xcounts\.clear\(\); M\.xcpending\.clear\(\);/);
     assert.match(SRC, /    M\.nextLine = nextLines\(M\.N\);/);
-    assert.match(SRC, /else if \(!M\.pending\.size && !M\.xpending\.size\) reaim\(\);/);
   });
-  test('樣式：同一個文字區、折疊時只留經文、都關時收窄', () => {
-    assert.match(CSS, /\.mm-explain \.mm-x:not\(:empty\) \{ display: block; \}/);
-    assert.match(CSS, /\.mm-explain:not\(\.mm-nosut\) \.mm-leaf\.is-folded \.mm-s:not\(:empty\) \+ \.mm-x \{ display: none; \}/);
+  test('樣式：沒有 .mm-x、標籤不在開關關掉時出現、經文關掉時收窄', () => {
+    assert.doesNotMatch(CSS, /\.mm-x \{/);
+    assert.match(CSS, /\.mm-xb\[hidden\], \.mm:not\(\.mm-explain\) \.mm-xb \{ display: none; \}/);
     assert.match(CSS, /\.mm-notext \.mm-leaf \{ max-width: 15em; \}/);
+    assert.match(SRC, /M\.el\.classList\.toggle\('mm-notext', !M\.sutra\);/);
+  });
+});
+
+describe('lib/kepan.js explainCount／explainFull：解釋欄', () => {
+  const L = ['##### 庚一、甲', '', '> 經文', '', '第一段講解。', '第一段第二行。', '', '## 第4講', '', '第二段**講解**。', '##### 庚二、乙', '', '> 乙經文', '', '乙講解'];
+  test('字數不設上限、不含空白；開頭最多 90 字', () => {
+    assert.deepEqual(K.explainCount(L, 1, 11), { n: 19, head: '第一段講解。 第一段第二行。 第二段講解。' });
+    const big = ['### 丙一', '經文', '', '長'.repeat(5000)];
+    const c = K.explainCount(big, 1, 0);
+    assert.equal(c.n, 5000);
+    assert.equal(c.head.length, 91);
+  });
+  test('依原文段落分段、帶行號（從 1 起算），跨過「第 N 講」', () => {
+    const f = K.explainFull(L, 1, 11);
+    assert.deepEqual(f, { paras: [{ l: 5, t: '第一段講解。\n第一段第二行。' }, { l: 10, t: '第二段講解。' }], n: 19, cut: false });
+  });
+  test('超過上限就截斷、cut＝true，n 仍是全科字數', () => {
+    const big = ['### 丙一', '經文', '', '甲'.repeat(30), '', '乙'.repeat(30)];
+    const f = K.explainFull(big, 1, 0, 40);
+    assert.equal(f.n, 60);
+    assert.equal(f.cut, true);
+    assert.deepEqual(f.paras.map(p => p.t.length), [30, 10]);
+    assert.equal(K.EXPLAIN_FULL_MAX, 20000);
+  });
+  test('explainAt 照舊（600 字）', () => {
+    assert.equal(K.explainAt(L, 1, 11), '第一段講解。\n第一段第二行。\n第二段講解。');
   });
 });
 
@@ -116,5 +145,11 @@ describe('/api/kepan/sutra?explain=1 端對端', () => {
     assert.deepEqual(JSON.parse(r.body).texts, { 4: '甲的講解。', 10: '乙的講解。' });
     const s = await get({ path: '講記/a.md', lines: '4,10' });
     assert.deepEqual(JSON.parse(s.body).texts, { 4: '經文甲', 10: '經文乙' });
+  });
+  test('explain=count：每科字數與開頭；explain=full：第一科的分段全文', async () => {
+    const c = await get({ path: '講記/a.md', lines: '4,10', explain: 'count', ends: '10,0' });
+    assert.deepEqual(JSON.parse(c.body), { counts: { 4: 5, 10: 5 }, heads: { 4: '甲的講解。', 10: '乙的講解。' } });
+    const f = await get({ path: '講記/a.md', lines: '10', explain: 'full', ends: '0' });
+    assert.deepEqual(JSON.parse(f.body), { paras: [{ l: 14, t: '乙的講解。' }], n: 5, cut: false });
   });
 });
