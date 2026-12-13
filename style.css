@@ -17883,3 +17883,19 @@ html[data-display-script="hans"][data-reading-font="kai"] {
 .srp-toc-more-busy .spinner { width: 14px; height: 14px; }
 .srp-toc-more-err { display: block; margin: 4px 0; color: var(--danger); }
 @media (pointer: coarse) { .srp-toc-more { min-height: 44px; } }
+
+/* ================================================================
+   §43 側欄全文搜尋框的 ✕ 清除鈕（search-input-clear.js；2026-12-13）
+   ✕ 借用篩選框的 .sidebar-filter-clear 外觀（滑過效果在 §39 統一）；框內沒字（顯示提示字）時隱藏。
+   觸控裝置放大到 40×40，填滿 44 高的搜尋框。
+   ================================================================ */
+.search-input-field { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
+.search-input-field .search-input { width: 100%; padding-right: 34px; }
+.search-input-field .search-input:placeholder-shown { padding-right: 10px; }
+.search-input-field .search-input-clear { right: 3px; width: 28px; height: 28px; font-size: 12px; }
+.search-input-field .search-input:placeholder-shown ~ .search-input-clear { display: none; }
+.search-input-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .search-input-field .search-input { padding-right: 44px; }
+  .search-input-field .search-input-clear { right: 2px; width: 40px; height: 40px; font-size: 14px; }
+}
