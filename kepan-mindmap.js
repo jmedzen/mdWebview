@@ -13,8 +13,8 @@
  *   - 導覽：「上一科／下一科」（或 [ ]）依閱讀順序一科一科走，每一步自動置中。
  *   - 解釋（2026-12-02；2026-12-13 改成解釋欄，使用者選方案 C）：框裡只放經文，末端科框下掛「解釋」標籤
  *     （/api/kepan/sutra?explain=count&ends=…，ends＝同篇下一科的行號）；點標籤、動作列「解釋」或 E 打開解釋欄
- *     （mindmap-explain.js：桌機右欄、手機底部抽屜）讀全文。工具列「解釋」開關（大綱叫「整節」）管標籤顯不顯示，
- *     預設開、科判與大綱各記各的（xb／oxb）；科判列表仍在經文下接 600 字（explain=1，lib/kepan.js explainAt）。
+ *     （mindmap-explain.js：桌機右欄、手機底部抽屜）讀全文。標籤（大綱叫「整節」）一律顯示（2026-12-14 拿掉工具列開關）；
+ *    科判列表仍在經文下接 600 字（explain=1，lib/kepan.js explainAt）。
  *   - 顏色：每一層都分色（colorIndex：父色＋兄弟序號，第一個子科沿用父色）；文字不超過三行就不顯示折疊鈕。
  *   - 框內選字（2026-12-02）：在末端科的經文／解釋裡選到字，底部動作列換成「辭典、複製（附出處）、到原文」。
  *     辭典面板疊在心智圖上（body.mm-dict）；附出處的行號由 /api/kepan/sutra?find= 比對原檔；到原文交給 app.js mdwRevealText。
@@ -457,16 +457,16 @@
     M.vert = p.hz !== true;
     M.tone = TONES.includes(p.tone) ? p.tone : 'hi';
     M.sutra = M.src === 'outline' ? p.otext !== false : p.sutra !== false;
-    // 「解釋」標籤（2026-12-13）：新的鍵 xb／oxb，預設開；舊版的 exp／oexp（600 字直接放框裡）不再看
-    M.explain = M.src === 'outline' ? p.oxb !== false : p.xb !== false;
+    // 「解釋」標籤（2026-12-14 使用者要求）：工具列不再有開關，一律顯示；舊的 xb／oxb／exp／oexp 不再看
+    M.explain = true;
   }
   function savePrefs() {
     const p = readPrefs();
     delete p.vert;
     if (M.vert) delete p.hz; else p.hz = true;
     if (M.tone === 'hi') delete p.tone; else p.tone = M.tone;
-    delete p.exp; delete p.oexp;
-    if (M.src === 'outline') { p.otext = M.sutra; p.oxb = M.explain; } else { p.sutra = M.sutra; p.xb = M.explain; }
+    delete p.exp; delete p.oexp; delete p.xb; delete p.oxb;
+    if (M.src === 'outline') p.otext = M.sutra; else p.sutra = M.sutra;
     try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch (_) { /* 不記也能用 */ }
   }
   // ── 每部書記住自己的檢視（2026-12-02 審計 #10）：層數、展開／收起、縮放比例。只記在這台裝置，最多 40 部 ──
@@ -551,8 +551,6 @@
     $('mmSutra').textContent = w.text;
     $('mmOutline').textContent = w.list;
     $('mmSutra').title = M.src === 'outline' ? '在末端標題下顯示該節的第一段內文' : '在末端科下顯示該科經文';
-    $('mmExplain').textContent = w.exp;
-    $('mmExplain').title = `在末端${u}下顯示「${w.exp}」標籤，點標籤打開${w.exp}欄讀全文`;
     $('mmXpBtn').textContent = w.exp;
     $('mmXpBtn').title = `打開${w.exp}欄讀全文（E）`;
     $('mmWorld').setAttribute('aria-label', w.title);
@@ -589,7 +587,6 @@
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmTone" data-tone="hi" title="彩度：高（每科分色）、中（每層一色）、低（不分色），按一下換下一種"><span class="mm-tone-ic" aria-hidden="true"><i></i><i></i><i></i></span><span class="mm-tone-t">高彩度</span></button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
-        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmExplain" aria-pressed="false" title="在末端科下顯示「解釋」標籤，點標籤打開解釋欄讀全文">解釋</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmReset" title="回到預設檢視：層數、展開、縮放（這部書記住的檢視會清掉）">重設</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmOutline" aria-pressed="false" title="改用列表檢視（螢幕閱讀器、列印適用）">科判列表</button>
         <span class="mm-grp mm-tts" id="mmTts" role="group" aria-label="朗讀" hidden>
@@ -675,7 +672,6 @@
     $('mmVert').setAttribute('aria-pressed', M.vert);
     toneBtn();
     $('mmSutra').setAttribute('aria-pressed', M.sutra);
-    $('mmExplain').setAttribute('aria-pressed', M.explain);
     M.el.classList.toggle('mm-vert', M.vert);
     textClasses();
     setOutline(false);
@@ -1601,14 +1597,6 @@
       render(true);
       // 經文開關讓所有末端科變大變小：照原本的置中目標再對一次；沒有就把選取的科留在中間
       if (!reaim() && M.sel && M.pos.has(M.sel)) center(M.sel);
-    });
-    // 解釋開關（2026-12-13 起）：末端科框下的「解釋」標籤顯不顯示；預設開、各自記住（科判 xb、大綱 oxb）。
-    // 標籤不占框的大小，不必重新置中；解釋欄不受這個開關影響（動作列「解釋」、E 照樣打開）
-    $('mmExplain').addEventListener('click', () => {
-      M.explain = !M.explain; savePrefs();
-      $('mmExplain').setAttribute('aria-pressed', M.explain);
-      textClasses();
-      render(true);
     });
     $('mmOutline').addEventListener('click', () => setOutline(!M.outline));
     $('mmRead').addEventListener('click', () => read(M.sel));

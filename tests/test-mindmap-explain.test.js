@@ -69,10 +69,10 @@ describe('lib/kepan.js explainAt：解釋', () => {
 });
 
 describe('前端接線（2026-12-13 改成解釋欄）', () => {
-  test('工具列「解釋」開關管標籤：預設開、科判與大綱各記各的（xb／oxb），舊的 exp／oexp 不再看', () => {
-    assert.match(SRC, /id="mmExplain" aria-pressed="false"/);
-    assert.match(SRC, /M\.explain = M\.src === 'outline' \? p\.oxb !== false : p\.xb !== false;/);
-    assert.match(SRC, /delete p\.exp; delete p\.oexp;/);
+  test('工具列沒有「解釋」開關（2026-12-14）：標籤一律顯示，舊的 xb／oxb／exp／oexp 不再看也清掉', () => {
+    assert.doesNotMatch(SRC, /id="mmExplain"/);
+    assert.match(SRC, /M\.explain = true;/);
+    assert.match(SRC, /delete p\.exp; delete p\.oexp; delete p\.xb; delete p\.oxb;/);
     assert.match(SRC, /text: '經文', exp: '解釋'/);
     assert.match(SRC, /text: '內文', exp: '整節'/);
   });
