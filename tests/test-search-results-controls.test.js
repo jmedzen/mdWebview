@@ -6,7 +6,8 @@
  * - 窄版工具列收成「篩選・排序」底部面板
  * - 經名列黏在工具列下面、可收合；「打開本經」開到這部的第一處（文件裡最前面那一處）
  * - 每處上方顯示品名／卷（伺服器依 Markdown 標題算出 sec），沒有才顯示行數
- * - 結果頁開著時側欄只當結果目錄（依資料夾分組），重複的搜尋框、範圍、排序收起來
+ * - 結果頁開著時側欄當結果目錄（依資料夾分組），範圍、排序收起來；搜尋框保留（2026-12-13 使用者要求），
+ *   帶上目前關鍵字，可就地修改後按 Enter 重搜
  */
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -50,8 +51,12 @@ describe('結構', () => {
     assert.match(HTML, /data-sort="count-desc">處數多的在前</);
     assert.ok(!/命中數|檔名 A→Z/.test(HTML));
   });
-  test('結果頁開著時側欄收起重複的控制項', () => {
-    assert.match(CSS, /body\.search-view-open #panelSearch \.panel-actions,[\s\S]*?body\.search-view-open #panelSearch \.search-input-wrapper,[\s\S]*?\{ display: none !important; \}/);
+  test('結果頁開著時側欄收起重複的控制項，但搜尋框保留', () => {
+    const rule = CSS.match(/((?:body\.search-view-open #panelSearch [^{]+,\s*)+body\.search-view-open #panelSearch [^{]+)\{ display: none !important; \}/);
+    assert.ok(rule, '找到收起規則');
+    assert.match(rule[1], /\.panel-actions/);
+    assert.match(rule[1], /\.search-folder-wrapper/);
+    assert.ok(!/search-input-wrapper/.test(rule[1]), '搜尋框不收起');
   });
   test('工具列黏頂、經名列黏在工具列下面、窄版用容器查詢切換', () => {
     assert.match(CSS, /\.srp-bar \{ position: sticky; top: 0;/);
@@ -148,8 +153,9 @@ describe('瀏覽器實測', () => {
       assert.ok(await page.isVisible('#srpBar #srpScope'));
       assert.ok(!(await page.isVisible('#srpBar [data-srp-sheet]')), '寬版不顯示「篩選・排序」');
       assert.equal(await page.$eval('#srpTitle', el => el.getBoundingClientRect().width <= 1), true);
-      // 側欄：搜尋框、範圍、排序都收起來，目錄依資料夾分組
-      assert.ok(!(await page.isVisible('#globalSearchInput')));
+      // 側欄：搜尋框保留並帶上關鍵字；範圍、排序收起來，目錄依資料夾分組
+      assert.ok(await page.isVisible('#globalSearchInput'));
+      assert.equal(await page.inputValue('#globalSearchInput'), '須菩提');
       assert.ok(!(await page.isVisible('#searchFolderSelect')));
       assert.deepEqual((await page.$$eval('#searchResults .srp-toc-h', els => els.map(e => e.textContent))).sort(), ['乙部', '甲部']);
       // 品名／卷；沒有標題的顯示行數
@@ -223,6 +229,42 @@ describe('瀏覽器實測', () => {
       // Esc／完成關閉
       await page.tap('#srpSheet .srp-done');
       assert.equal(await page.$eval('#srpSheet', el => el.hidden), true);
+      assert.deepEqual(errors, []);
+    } finally { await h.ctx.close(); }
+  });
+
+  test('側欄搜尋框：結果頁開著時就地改關鍵字，按 Enter 重搜並更新結果頁（桌機）', { skip }, async (t) => {
+    const h = await open(t, { viewport: { width: 1280, height: 800 } }); if (!h) return;
+    const { page, errors } = h;
+    try {
+      await page.fill('#globalSearchInput', '長老須菩提');
+      await page.press('#globalSearchInput', 'Enter');
+      await page.waitForFunction(() => document.getElementById('srpInput') && document.getElementById('srpInput').value === '長老須菩提'
+        && document.querySelectorAll('#srpList .srp-group').length === 1, null, { timeout: 15000 });
+      assert.ok(await page.isVisible('#searchView'));
+      assert.ok(await page.isVisible('#globalSearchInput'), '重搜後側欄搜尋框還在');
+      assert.match(decodeURIComponent(page.url()), /search=長老須菩提/);
+      // 反過來：在結果頁的搜尋框改字，側欄搜尋框跟著同步
+      await page.fill('#srpInput', '須菩提言');
+      await page.press('#srpInput', 'Enter');
+      await page.waitForFunction(() => document.getElementById('globalSearchInput').value === '須菩提言'
+        && document.querySelectorAll('#srpList .srp-group').length === 1, null, { timeout: 15000 });
+      assert.deepEqual(errors, []);
+    } finally { await h.ctx.close(); }
+  });
+
+  test('側欄搜尋框：手機 375 打開抽屜也看得到，按 Enter 重搜', { skip }, async (t) => {
+    const h = await open(t, { viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); if (!h) return;
+    const { page, errors } = h;
+    try {
+      await page.tap('#sidebarToggle');
+      await page.waitForTimeout(400);
+      assert.ok(await page.isVisible('#globalSearchInput'));
+      assert.equal(await page.inputValue('#globalSearchInput'), '須菩提');
+      await page.fill('#globalSearchInput', '長老須菩提');
+      await page.press('#globalSearchInput', 'Enter');
+      await page.waitForFunction(() => document.getElementById('srpInput') && document.getElementById('srpInput').value === '長老須菩提'
+        && document.querySelectorAll('#srpList .srp-group').length === 1, null, { timeout: 15000 });
       assert.deepEqual(errors, []);
     } finally { await h.ctx.close(); }
   });

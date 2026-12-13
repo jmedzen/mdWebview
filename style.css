@@ -16453,10 +16453,9 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 /* 側欄：結果頁開著時的結果目錄 */
 .search-open-page { display: flex; align-items: center; gap: 6px; width: calc(100% - 16px); margin: 8px; min-height: 36px; padding: 0 10px; font-size: var(--sidebar-small-font-size, 12px); color: var(--accent); background: var(--accent-dim); border: 1px solid var(--accent-dim); border-radius: 8px; cursor: pointer; font-family: inherit; text-align: left; }
 .srp-toc-h { margin: 10px 12px 2px; font-size: var(--sidebar-small-font-size, 12px); color: var(--text-muted); }
-/* 結果頁開著時，側欄只當結果目錄：跟頁面重複的搜尋框、範圍、排序、比對方式都收起來 */
+/* 結果頁開著時，側欄當結果目錄：範圍、排序、比對方式收起來；搜尋框保留，可就地改關鍵字再按 Enter 重搜 */
 body.search-view-open #panelSearch .panel-actions,
 body.search-view-open #panelSearch .search-folder-wrapper,
-body.search-view-open #panelSearch .search-input-wrapper,
 body.search-view-open #panelSearch .search-scope-row,
 body.search-view-open #panelSearch .search-this-page-btn { display: none !important; }
 /* 窄版「篩選・排序」底部面板 */
