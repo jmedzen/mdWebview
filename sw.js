@@ -56,6 +56,7 @@ const SHELL_ASSETS = [
   '/tts-player.js',
   '/account-ui.js',
   '/review-cards.js',
+  '/search-input-clear.js',
   '/admin-tts.js',
   '/admin-listen.js',
   '/admin-accounts.js',

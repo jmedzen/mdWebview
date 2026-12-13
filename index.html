@@ -312,7 +312,11 @@
             </div>
           </div>
           <div class="search-input-wrapper">
-            <input type="text" id="globalSearchInput" placeholder="搜尋所有檔案…" class="search-input" autocomplete="off" enterkeyhint="search">
+            <div class="search-input-field">
+              <input type="text" id="globalSearchInput" placeholder="搜尋所有檔案…" class="search-input" autocomplete="off" enterkeyhint="search">
+              <!-- ✕ 清除鈕（search-input-clear.js）：框內有字才出現，由 CSS :placeholder-shown 控制 -->
+              <button type="button" id="globalSearchClear" class="sidebar-filter-clear search-input-clear" title="清除搜尋文字" aria-label="清除搜尋文字">✕</button>
+            </div>
             <button id="globalSearchBtn" class="search-go-btn" title="搜尋" aria-label="搜尋">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                 <path fill-rule="evenodd" d="M11.5 7a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z"/>
@@ -3915,6 +3919,7 @@
   <script src="tts-player.js?v=__APP_VERSION__" defer></script>
   <script src="account-ui.js?v=__APP_VERSION__" defer></script>
   <script src="review-cards.js?v=__APP_VERSION__" defer></script>
+  <script src="search-input-clear.js?v=__APP_VERSION__" defer></script>
   <script src="app.js?v=__APP_VERSION__" defer></script>
 </body>
 </html>

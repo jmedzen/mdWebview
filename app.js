@@ -88,6 +88,7 @@
    tts-player.js       朗讀播放器、離線整篇與段落（原 §17c）
    account-ui.js       登入、註冊、我的帳號、右上角整合選單（原 §21.7 前半）
    review-cards.js     今日複習：首頁複習卡、手機全螢幕複習（排程存在劃線上，隨劃線同步）
+   search-input-clear.js  側欄全文搜尋框的 ✕ 清除鈕（新功能）
    kepan-sidebar.js、kepan-mindmap.js、highlights.js、share-card.js、library-sync.js
    拆檔規則：ARCHITECTURE.md「前端拆檔」
    ================================================================ */
