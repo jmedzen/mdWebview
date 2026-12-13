@@ -17901,7 +17901,7 @@ mark.search-keyword-highlight.search-keyword-current {
 
 /* ================================================================
    心智圖解釋欄（mindmap-explain.js，2026-12-13）
-   框下「解釋 N 字」標籤（.mm-xb）；桌機右側欄、手機／直向平板底部抽屜（.mm-xp.is-sheet）；
+   框下「解釋」標籤（.mm-xb，字數只在讀螢幕說明與預覽）；桌機右側欄、手機／直向平板底部抽屜（.mm-xp.is-sheet）；
    滑鼠停留預覽（.mm-xtip）；搜尋框旁「‹ 3／12 ›」（.mm-hitnav）。顏色只用既有變數與科的 --c。
    ================================================================ */
 .mm-main { flex: 1; min-height: 0; display: flex; position: relative; }
@@ -17922,10 +17922,12 @@ mark.search-keyword-highlight.search-keyword-current {
 .mm-xb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) { .mm-xb:hover { background: color-mix(in srgb, var(--c) 14%, var(--bg-primary)); } .mm-xb.is-on:hover { background: var(--c); } }
 /* 標籤有一部分疊在框裡：解釋開關開著時，末端科（含沒有經文、藏經文的）留出那一段空間，標籤才不會壓到經文或科名。
-   直排標籤高約 24px、伸進框裡 40%（約 10px）→ 框底留 22px；橫排標籤伸進框右緣約 35% → 框右留 2.2em 加上原本的 10px。
+   直排標籤高約 24px、伸進框裡 40%（約 10px）→ 框底留 22px；橫排標籤伸進框右緣約 35% → 框右留 1.2em 加上原本的 10px（標籤只寫「解釋」兩字）。
    每次 render 都重新量框，開關切換時版面跟著變，不必另外處理（2026-12-13 修：原本 10px 讓標籤蓋到最後一個字）。 */
 .mm.mm-explain .mm-leaf { padding-bottom: 22px; }
-.mm.mm-explain:not(.mm-vert) .mm-leaf { padding-bottom: 6px; padding-right: calc(10px + 2.4em); }
+/* 直排藏經文時框只有一行科名那麼窄，比標籤還窄，相鄰兩科的標籤會疊在一起：框至少跟標籤一樣寬 */
+.mm.mm-explain.mm-vert.mm-notext .mm-leaf { min-width: 52px; }
+.mm.mm-explain:not(.mm-vert) .mm-leaf { padding-bottom: 6px; padding-right: calc(10px + 1.2em); }
 
 /* 欄本體 */
 .mm-xp {

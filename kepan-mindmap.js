@@ -11,7 +11,7 @@
  *   - 朗讀（v5.3.x，取代原本的讀過標記）：選一科按「朗讀此科」，從這一科讀到下一科之前；
  *     正在讀的那一科標出來並跟著置中（讀者自己拖動後 8 秒內不搶畫面），工具列有暫停／停止。
  *   - 導覽：「上一科／下一科」（或 [ ]）依閱讀順序一科一科走，每一步自動置中。
- *   - 解釋（2026-12-02；2026-12-13 改成解釋欄，使用者選方案 C）：框裡只放經文，末端科框下掛「解釋 N 字」標籤
+ *   - 解釋（2026-12-02；2026-12-13 改成解釋欄，使用者選方案 C）：框裡只放經文，末端科框下掛「解釋」標籤
  *     （/api/kepan/sutra?explain=count&ends=…，ends＝同篇下一科的行號）；點標籤、動作列「解釋」或 E 打開解釋欄
  *     （mindmap-explain.js：桌機右欄、手機底部抽屜）讀全文。工具列「解釋」開關（大綱叫「整節」）管標籤顯不顯示，
  *     預設開、科判與大綱各記各的（xb／oxb）；科判列表仍在經文下接 600 字（explain=1，lib/kepan.js explainAt）。
@@ -457,7 +457,7 @@
     M.vert = p.hz !== true;
     M.tone = TONES.includes(p.tone) ? p.tone : 'hi';
     M.sutra = M.src === 'outline' ? p.otext !== false : p.sutra !== false;
-    // 「解釋 N 字」標籤（2026-12-13）：新的鍵 xb／oxb，預設開；舊版的 exp／oexp（600 字直接放框裡）不再看
+    // 「解釋」標籤（2026-12-13）：新的鍵 xb／oxb，預設開；舊版的 exp／oexp（600 字直接放框裡）不再看
     M.explain = M.src === 'outline' ? p.oxb !== false : p.xb !== false;
   }
   function savePrefs() {
@@ -552,7 +552,7 @@
     $('mmOutline').textContent = w.list;
     $('mmSutra').title = M.src === 'outline' ? '在末端標題下顯示該節的第一段內文' : '在末端科下顯示該科經文';
     $('mmExplain').textContent = w.exp;
-    $('mmExplain').title = `在末端${u}下顯示「${w.exp} N 字」標籤，點標籤打開${w.exp}欄讀全文`;
+    $('mmExplain').title = `在末端${u}下顯示「${w.exp}」標籤，點標籤打開${w.exp}欄讀全文`;
     $('mmXpBtn').textContent = w.exp;
     $('mmXpBtn').title = `打開${w.exp}欄讀全文（E）`;
     $('mmWorld').setAttribute('aria-label', w.title);
@@ -589,7 +589,7 @@
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmVert" aria-pressed="false" title="直排：由上往下長、同層由右往左，像直排書">直排</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmTone" data-tone="hi" title="彩度：高（每科分色）、中（每層一色）、低（不分色），按一下換下一種"><span class="mm-tone-ic" aria-hidden="true"><i></i><i></i><i></i></span><span class="mm-tone-t">高彩度</span></button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmSutra" aria-pressed="true" title="在末端科下顯示該科經文">經文</button>
-        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmExplain" aria-pressed="false" title="在末端科下顯示「解釋 N 字」標籤，點標籤打開解釋欄讀全文">解釋</button>
+        <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmExplain" aria-pressed="false" title="在末端科下顯示「解釋」標籤，點標籤打開解釋欄讀全文">解釋</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmReset" title="回到預設檢視：層數、展開、縮放（這部書記住的檢視會清掉）">重設</button>
         <button type="button" class="mm-btn mm-fold-phone mm-fold-desk" id="mmOutline" aria-pressed="false" title="改用列表檢視（螢幕閱讀器、列印適用）">科判列表</button>
         <span class="mm-grp mm-tts" id="mmTts" role="group" aria-label="朗讀" hidden>
@@ -840,7 +840,7 @@
         const t = M.texts.get(key) || '';
         if (sb.textContent !== t) sb.textContent = t;
         if (M.sutra && !M.texts.has(key)) needText.push(id);
-        // 科判列表（M.outline）才在經文下接 600 字解釋；圖上只掛「解釋 N 字」標籤
+        // 科判列表（M.outline）才在經文下接 600 字解釋；圖上只掛「解釋」標籤
         if (M.explain && M.outline && !M.xtexts.has(key)) needX.push(id);
         if (M.explain && !M.xcounts.has(key)) needC.push(id);
         badge(id, d);
@@ -944,7 +944,7 @@
       }
     }
   }
-  /** 末端科的解釋字數與開頭（框下「解釋 N 字」標籤、滑鼠停留預覽）：不改框的大小，到了只更新標籤 */
+  /** 末端科的解釋字數與開頭（框下「解釋」標籤、滑鼠停留預覽）：不改框的大小，到了只更新標籤 */
   function fetchCounts(ids) {
     const byFile = new Map();
     for (const id of ids) {
@@ -970,7 +970,7 @@
       }
     }
   }
-  /** 框下的「解釋 N 字」：工具列開關開著、這一科有講解才出現；解釋欄正開著這一科就亮起來 */
+  /** 框下的「解釋」：工具列開關開著、這一科有講解才出現；解釋欄正開著這一科就亮起來 */
   function badge(id, d) {
     const b = d.querySelector('.mm-xb');
     if (!b) return;
@@ -978,12 +978,14 @@
     const on = !!(M.explain && c && c.n);
     b.hidden = !on;
     if (!on) return;
-    const txt = window.MdwMindmapExplain.badgeText(W().exp, c.n);
+    // 標籤只寫「解釋」（大綱是「整節」），不寫字數（2026-12-13 使用者要求，避免窄框相鄰標籤疊在一起）；
+    // 字數留在讀螢幕的說明、停留預覽與解釋欄標題
+    const txt = W().exp;
     if (b.textContent !== txt) b.textContent = txt;
     const cur = !!xp && xp.currentId() === id;
     b.classList.toggle('is-on', cur);
     b.setAttribute('aria-expanded', cur ? 'true' : 'false');
-    b.setAttribute('aria-label', `${txt}，打開${W().exp}欄`);
+    b.setAttribute('aria-label', `${window.MdwMindmapExplain.badgeText(W().exp, c.n)}，打開${W().exp}欄`);
   }
   // ── 解釋欄（mindmap-explain.js）──
   let xp = null;
@@ -1023,7 +1025,7 @@
     for (const [k, e] of M.els) badge(k, e.d);
   }
 
-  /** 外框上的文字開關：mm-nosut 藏經文（末端科收窄，mm-notext）、mm-explain 顯示「解釋 N 字」標籤 */
+  /** 外框上的文字開關：mm-nosut 藏經文（末端科收窄，mm-notext）、mm-explain 顯示「解釋」標籤 */
   function textClasses() {
     M.el.classList.toggle('mm-nosut', !M.sutra);
     M.el.classList.toggle('mm-explain', M.explain);
@@ -1522,7 +1524,7 @@
       + `<li><b>點圓點或雙擊</b>：展開、收起下一層</li>`
       + `<li><b>閱讀此${u}</b>：回到正文的這一${u}</li>`
       + '</ol>'
-      + `<p class="mm-intro-zoom"><b>${w.exp}</b>：${u}框下的「${w.exp} N 字」，點一下在${narrow() ? '下方' : '右邊'}打開${w.exp}欄讀全文（鍵盤 E），換${u}時跟著換；搜尋結果用搜尋框旁的 ‹ › 前後跳。</p>`
+      + `<p class="mm-intro-zoom"><b>${w.exp}</b>：${u}框下的「${w.exp}」標籤，點一下在${narrow() ? '下方' : '右邊'}打開${w.exp}欄讀全文（鍵盤 E），換${u}時跟著換；搜尋結果用搜尋框旁的 ‹ › 前後跳。</p>`
       + '<p class="mm-intro-zoom"><b>放大縮小</b>：在空白處雙擊（手機雙點）就以那裡為中心放大，Shift＋雙擊縮小；也可用右側 ＋／−、雙指或 Ctrl＋滾輪。</p>'
       + '<p class="mm-intro-rel"><b>三種看法，同一份大綱</b><br>'
       + `${side}：邊讀邊看自己在哪裡<br>心智圖：看整部的骨架<br>${list}：一行一行讀（螢幕閱讀器、列印）</p>`
@@ -1600,7 +1602,7 @@
       // 經文開關讓所有末端科變大變小：照原本的置中目標再對一次；沒有就把選取的科留在中間
       if (!reaim() && M.sel && M.pos.has(M.sel)) center(M.sel);
     });
-    // 解釋開關（2026-12-13 起）：末端科框下的「解釋 N 字」標籤顯不顯示；預設開、各自記住（科判 xb、大綱 oxb）。
+    // 解釋開關（2026-12-13 起）：末端科框下的「解釋」標籤顯不顯示；預設開、各自記住（科判 xb、大綱 oxb）。
     // 標籤不占框的大小，不必重新置中；解釋欄不受這個開關影響（動作列「解釋」、E 照樣打開）
     $('mmExplain').addEventListener('click', () => {
       M.explain = !M.explain; savePrefs();
@@ -1643,7 +1645,7 @@
       if (!nd) return;
       e.stopPropagation();
       const id = +nd.dataset.id;
-      // 框下「解釋 N 字」：選取並打開（已開著這一科就關掉）解釋欄；不算進雙擊
+      // 框下「解釋」：選取並打開（已開著這一科就關掉）解釋欄；不算進雙擊
       if (e.target.closest('.mm-xb')) {
         lastTap = { id: -1, t: 0 };
         if (xp && xp.isOpen() && xp.currentId() === id) { xp.close(); return; }

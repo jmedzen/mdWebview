@@ -1,7 +1,7 @@
 /**
  * @file tests/test-mindmap-explain-panel.test.js
  *
- * 心智圖解釋欄（2026-12-13，使用者選方案 C）：框裡只放經文，末端科框下掛「解釋 N 字」標籤；
+ * 心智圖解釋欄（2026-12-13，使用者選方案 C）：框裡只放經文，末端科框下掛「解釋」標籤（字數只給讀螢幕與預覽）；
  * 點標籤、動作列「解釋」或 E 打開解釋欄讀全文（桌機右側欄、手機底部抽屜），換科跟著換，Esc 關閉。
  * 同一批也加了搜尋框旁的「‹ 3／12 ›」上一個／下一個搜尋結果（Shift＋Enter 上一個）。
  */
@@ -65,6 +65,7 @@ describe('標籤不壓到框內文字（2026-12-13）', () => {
   const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
   test('解釋開著時所有末端科（含沒經文的）框底留空間；標籤往外移', () => {
     assert.match(CSS, /\.mm\.mm-explain \.mm-leaf \{ padding-bottom: 22px; \}/);
+    assert.match(CSS, /\.mm\.mm-explain\.mm-vert\.mm-notext \.mm-leaf \{ min-width: 52px; \}/);
     assert.match(CSS, /\.mm\.mm-explain:not\(\.mm-vert\) \.mm-leaf \{[^}]*padding-right:/);
     assert.match(CSS, /\.mm-xb \{\s*position: absolute; left: 50%; bottom: 0; transform: translate\(-50%, 60%\)/);
   });
@@ -176,8 +177,9 @@ describe('心智圖解釋欄：瀏覽器實測', () => {
     const h = await setup(t, { width: 1280, height: 800 }); if (!h) return;
     const { page } = h;
     try {
-      const badges = await page.evaluate(() => [...document.querySelectorAll('.mm-xb')].filter(b => !b.hidden).map(b => b.textContent));
-      assert.ok(badges.includes('解釋 974 字'), JSON.stringify(badges));
+      const badges = await page.evaluate(() => [...document.querySelectorAll('.mm-xb')].filter(b => !b.hidden).map(b => [b.textContent, b.getAttribute('aria-label')]));
+      assert.ok(badges.every(([t]) => t === '解釋'), '標籤只寫「解釋」，不寫字數：' + JSON.stringify(badges));
+      assert.ok(badges.some(([, a]) => a === '解釋 974 字，打開解釋欄'), '字數留給讀螢幕：' + JSON.stringify(badges));
       assert.equal(await page.evaluate(() => document.querySelectorAll('.mm-x').length), 0, '框裡不再放解釋');
       const w0 = await page.evaluate(() => document.getElementById('mmStage').clientWidth);
       await clickBadge(page);
@@ -224,6 +226,20 @@ describe('心智圖解釋欄：瀏覽器實測', () => {
           return w;
         });
         assert.ok(worst < 0, `標籤蓋到框內文字 ${worst}px（${vp.width}）`);
+        // 藏經文後框最窄：相鄰兩科的標籤不能疊在一起
+        await h.page.evaluate(() => document.getElementById('mmSutra').click());
+        await h.page.waitForTimeout(500);
+        const gap = await h.page.evaluate(() => {
+          const bs = [...document.querySelectorAll('.mm-xb')].filter(b => !b.hidden).map(b => b.getBoundingClientRect());
+          let g = Infinity;
+          for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+            const a = bs[i], c = bs[j];
+            if (Math.abs(a.top - c.top) > a.height) continue;
+            g = Math.min(g, Math.max(a.left, c.left) - Math.min(a.right, c.right));
+          }
+          return g;
+        });
+        assert.ok(gap > 0, `藏經文時相鄰標籤疊在一起 ${gap}px（${vp.width}）`);
       } finally { await h.ctx.close(); }
     }
   });
