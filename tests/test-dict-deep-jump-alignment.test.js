@@ -169,7 +169,7 @@ describe('辭典深層結果跳轉定位：以要求行的 anchor 為準 (Deep J
   test('highlightLineKeyword 的寬鬆模式區塊走訪契約維持不變', () => {
     assert.match(appContent, /windowBlocks[\s\S]{0,400}?createTreeWalker/,
       '寬鬆模式應維持連續區塊窗口 + TreeWalker 走訪');
-    assert.match(appContent, /function\s+highlightLineKeyword\s*\(\s*anchorEl\s*,\s*query\s*,\s*searchMode\s*\)/,
+    assert.match(appContent, /function\s+highlightLineKeyword\s*\(\s*anchorEl\s*,\s*query\s*,\s*searchMode\s*(?:,\s*occurrence\s*)?\)/,
       'highlightLineKeyword 簽名不得變動');
   });
 

@@ -17899,3 +17899,9 @@ html[data-display-script="hans"][data-reading-font="kai"] {
   .search-input-field .search-input { padding-right: 44px; }
   .search-input-field .search-input-clear { right: 2px; width: 40px; height: 40px; font-size: 14px; }
 }
+
+/* ── 跳到搜尋結果的「這一處」（同一行有好幾處時，標出目前停的那一處）── */
+mark.search-keyword-highlight.search-keyword-current {
+  background: var(--search-active);
+  box-shadow: 0 0 0 2px var(--search-active);
+}

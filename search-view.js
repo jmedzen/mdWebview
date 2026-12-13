@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource } = host;
+    const { $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §8b 全文搜尋結果頁（主閱讀區；2026-12-06 使用者選 A「經卷式」）
@@ -826,20 +826,24 @@
   }
 
   /** 從結果頁打開一處：記下位置（回來時還原），並在經文頁頂顯示逐處導覽。 */
-  function srpOpenHit(file, line) {
+  function srpOpenHit(file, line, itemIdx) {
     const content = $('content');
     srp.scrollTop = content ? content.scrollTop : 0;
     srp.lastFocus = { file, line: Number(line) };
     const g = srp.groups.find(x => x.file === file);
     const nameOnly = !!(g && g.nameHit && !g.items.length);
     const lines = g && g.items.length ? g.items.map(it => Number(it.line)) : [Number(line)];
-    srp.nav = { file, lines, nameOnly, idx: Math.max(0, lines.indexOf(Number(line))), query: srp.data.query || '', mode: srp.data.mode || state.searchMode || 'loose' };
+    // 同一行可能有好幾處（長段落）：用點的那一筆的序號，不是該行第一筆
+    const i = Number(itemIdx);
+    const idx = (Number.isInteger(i) && lines[i] === Number(line)) ? i : Math.max(0, lines.indexOf(Number(line)));
+    srp.nav = { file, lines, nameOnly, idx, query: srp.data.query || '', mode: srp.data.mode || state.searchMode || 'loose' };
     srpNavOpen(Number(line));
   }
 
   async function srpNavOpen(line) {
     const nav = srp.nav; if (!nav) return;
     srp.navOpening = true;
+    if (nav.lines[nav.idx] === Number(line)) setJumpOccurrence(line, occurrenceInLine(nav.lines, nav.idx, x => x));
     try {
       if (state.currentFile === nav.file && !srp.visible) {
         if (state.virtual && state.virtual.filePath === nav.file) await scrollToLineVirtual(line, nav.query, nav.mode);
@@ -933,7 +937,7 @@
       root.addEventListener('click', (e) => {
         const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-load-more],[data-srp-file-all],[data-srp-folder],[data-srp-close],[data-srp-mode],[data-srp-density],[data-srp-collapse-all],[data-srp-sheet],[data-srp-toggle],[data-srp-open-file],.srp-gh');
         if (!t) return;
-        if (t.classList.contains('srp-hit')) { srpOpenHit(t.getAttribute('data-file'), t.getAttribute('data-line')); return; }
+        if (t.classList.contains('srp-hit')) { srpOpenHit(t.getAttribute('data-file'), t.getAttribute('data-line'), t.getAttribute('data-i')); return; }
         if (t.hasAttribute('data-srp-expand')) { srpExpandGroup(Number(t.getAttribute('data-srp-expand'))); return; }
         if (t.hasAttribute('data-srp-load-more')) { srpLoadMore(); return; }
         if (t.hasAttribute('data-srp-file-all')) { srpLoadFileAll(Number(t.getAttribute('data-srp-file-all'))); return; }
