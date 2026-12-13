@@ -5853,7 +5853,7 @@
       return;
     }
 
-    if (data.results.length === 0) {
+    if (!searchViewMod().searchHasAny(data)) { // 經文與經名都沒有找到
       container.innerHTML = myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : ''))
         + searchNoResultsHtml(data);
       a11yAnnounce('沒有找到結果');
@@ -5871,9 +5871,11 @@
     const inThisPage = $('searchFolderSelect') && $('searchFolderSelect').value === '__CURRENT_FILE__';
     const hasMore = data.nextStart !== null && data.nextStart !== undefined;
     const capTxt = hasMore ? '，還有更多' : (data.capped ? '（已達上限）' : '');
-    const parts = [`<div class="search-status"><span class="search-status-t">${inThisPage ? '本頁' : ''}找到 ${data.total}${hasMore ? '+' : ''} 個結果${capTxt}</span></div>`];
+    const nameN = Number(data.nameHitsTotal) || 0; // 經名相符幾部（另計，不算進結果數）
+    const parts = [`<div class="search-status"><span class="search-status-t">${inThisPage ? '本頁' : ''}找到 ${data.total}${hasMore ? '+' : ''} 個結果${capTxt}${nameN ? `、經名相符 ${nameN} 部` : ''}</span></div>`];
     if (!inThisPage) parts.push(`<button type="button" class="search-open-page" data-srp-open>${SRP_ICON.expand}<span>在主畫面看全部結果</span></button>`);
     parts.push(myNotesSearchHtml(data.query || ($('globalSearchInput') ? $('globalSearchInput').value : '')));
+    parts.push(searchViewMod().nameHitsSidebarHtml(data)); // 經名相符（search-view.js）
     // 第一次畫出結果時念出筆數（「顯示更多」不重念）
     if (data !== state._a11yAnnouncedSearch) {
       state._a11yAnnouncedSearch = data;
