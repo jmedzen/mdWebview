@@ -59,6 +59,9 @@ const { PackedBigrams, serializeIndex, parseIndex, MAGIC_PACKED } = require('./l
 const { Worker } = require('worker_threads');
 const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
+const nameMatch = require('./lib/name-match');
+/** 全文搜尋一次最多列幾部「經名相符」的經（其餘請改選「只比對經名」）。 */
+const NAME_HITS_LIMIT = 50;
 const { migrateLegacyIndexFiles } = require('./lib/index-dir');
 const { isIndexRelevantChange } = require('./lib/watch-filter');
 const treeWatch = require('./lib/tree-watch');
@@ -2617,6 +2620,14 @@ async function handleSearch(req, res, query) {
     }
 
     const initialFileCount = files.length;
+    // 經名相符（lib/name-match.js）：只比對檔案清單上的名字、不讀檔；只在第一頁給（「載入更多」沿用第一頁的）
+    let nameHits = [];
+    let nameHitsTotal = 0;
+    if (!isFilenameOnly && startAt === 0 && !/\.md$/i.test(folderFilter)) {
+      const nm = nameMatch.matchFileNames(files, terms, { loose: mode === 'loose', normalize: normalizeLooseTerm, fold: variants ? searchVariants.fold : null, limit: NAME_HITS_LIMIT });
+      nameHits = nm.hits;
+      nameHitsTotal = nm.total;
+    }
     let usedIndex = false;
     let candidateUnits = null; // narrowed unit list (entry-level for large files); null = full scan
 
@@ -2787,7 +2798,7 @@ async function handleSearch(req, res, query) {
     searchMetrics.totalSearchTimeMs += searchDuration;
     searchMetrics.lastSearchTimeMs = searchDuration;
 
-    const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: stoppedEarly || (isFilenameOnly && results.length >= MAX_RESULTS), start: startAt, nextStart, truncatedFiles, perFileLimit: MAX_FILE_MATCHES };
+    const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: stoppedEarly || (isFilenameOnly && results.length >= MAX_RESULTS), start: startAt, nextStart, truncatedFiles, perFileLimit: MAX_FILE_MATCHES, nameHits, nameHitsTotal };
     if (searchCache.size >= SEARCH_CACHE_MAX) {
       const oldestKey = searchCache.keys().next().value;
       searchCache.delete(oldestKey);
