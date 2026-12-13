@@ -45,6 +45,27 @@ describe('mindmap-explain.js 純函式', () => {
   });
 });
 
+describe('停留預覽位置 tipPos（2026-12-14：直排時直寫、放左邊）', () => {
+  const r = { left: 500, right: 560, top: 100 };
+  test('橫排：放右邊；右邊放不下才放左邊', () => {
+    assert.deepEqual(X.tipPos(r, 200, 80, 1280, 800, false), { x: 570, y: 100 });
+    assert.deepEqual(X.tipPos(r, 200, 80, 700, 800, false), { x: 290, y: 100 });
+  });
+  test('直排：放左邊；左邊放不下改右邊；兩邊都不行就貼視窗邊', () => {
+    assert.deepEqual(X.tipPos(r, 120, 300, 1280, 800, true), { x: 370, y: 100 });
+    assert.deepEqual(X.tipPos({ left: 60, right: 120, top: 100 }, 120, 300, 1280, 800, true), { x: 130, y: 100 });
+    assert.deepEqual(X.tipPos({ left: 60, right: 300, top: 100 }, 120, 300, 375, 800, true), { x: 247, y: 100 });
+  });
+  test('太低就往上推', () => {
+    assert.deepEqual(X.tipPos({ left: 500, right: 560, top: 700 }, 120, 300, 1280, 800, true), { x: 370, y: 492 });
+  });
+  test('直排的預覽寫成直書', () => {
+    const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
+    assert.match(CSS, /\.mm-xtip\.is-vert \{ writing-mode: vertical-rl;/);
+    assert.match(XSRC, /tip\.classList\.toggle\('is-vert', vert\)/);
+  });
+});
+
 describe('kepan-mindmap.js 接線', () => {
   test('搜尋：‹ › 鈕、Shift＋Enter 上一個、nextHit 頭尾相接', () => {
     for (const id of ['mmHitNav', 'mmHitPrev', 'mmHitNext', 'mmHitPos']) assert.match(SRC, new RegExp(`id="${id}"`));
@@ -240,6 +261,77 @@ describe('心智圖解釋欄：瀏覽器實測', () => {
           return g;
         });
         assert.ok(gap > 0, `藏經文時相鄰標籤疊在一起 ${gap}px（${vp.width}）`);
+      } finally { await h.ctx.close(); }
+    }
+  });
+
+  test('滑鼠停留預覽：直排直寫放左邊、橫排橫寫放右邊，不蓋到這一科', { skip }, async (t) => {
+    for (const vp of [{ width: 1280, height: 800 }, { width: 375, height: 760 }]) {
+      const h = await setup(t, vp); if (!h) return;
+      const { page } = h;
+      try {
+        for (const vert of [true, false]) {
+          const isVert = await page.evaluate(() => window.MdwMindmap._state.vert);
+          if (isVert !== vert) { await page.evaluate(() => document.getElementById('mmVert').click()); await page.waitForTimeout(500); }
+          await page.waitForTimeout(800);
+          // 找最靠近畫面中間、滑鼠點得到的末端科（有解釋標籤）；末端科在最底下時先把圖往上拖
+          const pick = strict => page.evaluate(strict => {
+            const st = document.getElementById('mmStage').getBoundingClientRect();
+            const cx = st.left + st.width / 2, cy = st.top + st.height * 0.4;
+            let best = null;
+            for (const nd of document.querySelectorAll('.mm-node.mm-leaf')) {
+              const b = nd.querySelector('.mm-xb'); if (!b || b.hidden) continue;
+              const r = nd.getBoundingClientRect();
+              if (r.left < st.left || r.right > st.right) continue;
+              if (strict && (r.top < st.top || r.top > st.bottom - 250)) continue;
+              const x = r.left + r.width / 2, y = r.top + Math.min(20, r.height / 2);
+              if (strict) { const e = document.elementFromPoint(x, y); if (!e || e.closest('.mm-node') !== nd) continue; }
+              const d = Math.hypot(x - cx, y - cy);
+              if (!best || d < best.d) { document.querySelectorAll('[data-tiptest]').forEach(n => n.removeAttribute('data-tiptest')); nd.setAttribute('data-tiptest', '1'); best = { x, y, d, dy: cy - r.top, sx: cx, sy: st.top + 40 }; }
+            }
+            return best;
+          }, strict);
+          let box = await pick(true);
+          if (!box) {
+            const p = await pick(false);
+            if (p) {
+              await page.mouse.move(p.sx, p.sy + 200); await page.mouse.down();
+              await page.mouse.move(p.sx, p.sy + 200 + p.dy, { steps: 8 }); await page.mouse.up();
+              await page.waitForTimeout(400);
+              box = await pick(true);
+            }
+          }
+          assert.ok(box, '畫面上找不到可停留的末端科');
+          await page.mouse.move(5, 5);
+          await page.mouse.move(box.x, box.y);
+          await page.waitForFunction(() => !document.getElementById('mmXtip').hidden, null, { timeout: 3000 });
+          const s = await page.evaluate(() => {
+            const tip = document.getElementById('mmXtip'), tr = tip.getBoundingClientRect();
+            const nr = document.querySelector('[data-tiptest]').getBoundingClientRect();
+            return { wm: getComputedStyle(tip).writingMode, t: [tr.left, tr.right, tr.top, tr.bottom], n: [nr.left, nr.right, nr.top, nr.bottom], vw: innerWidth, vh: innerHeight };
+          });
+          assert.equal(s.wm, vert ? 'vertical-rl' : 'horizontal-tb', `${vp.width} ${vert ? '直' : '橫'}排 writing-mode`);
+          assert.ok(s.t[0] >= 0 && s.t[1] <= s.vw && s.t[2] >= 0 && s.t[3] <= s.vh, '預覽在視窗內：' + JSON.stringify(s));
+          const overlap = s.t[0] < s.n[1] && s.t[1] > s.n[0] && s.t[2] < s.n[3] && s.t[3] > s.n[2];
+          if (!overlap) {
+            if (vert && s.n[0] - s.t[1] >= 0 && s.n[0] > 200) assert.ok(s.t[1] <= s.n[0], '直排放左邊');
+            if (!vert && s.vw - s.n[1] > 360) assert.ok(s.t[0] >= s.n[1], '橫排放右邊');
+          }
+          if (vp.width > 400) {
+            assert.ok(!overlap, `${vert ? '直' : '橫'}排預覽蓋到這一科：` + JSON.stringify(s));
+            if (vert) assert.ok(s.t[1] <= s.n[0], '直排放左邊：' + JSON.stringify(s));
+            else assert.ok(s.t[0] >= s.n[1], '橫排放右邊：' + JSON.stringify(s));
+          }
+          if (process.env.MDW_SHOT_DIR) {
+            await page.waitForTimeout(300);
+            for (const theme of ['obsidian-light', 'obsidian-dark']) {
+              await page.evaluate(th => document.documentElement.setAttribute('data-theme', th), theme);
+              await page.screenshot({ path: path.join(process.env.MDW_SHOT_DIR, `tip-${vp.width}-${vert ? 'vert' : 'hz'}-${theme}.png`) });
+            }
+          }
+          await page.mouse.move(5, 5);
+        }
+        assert.deepEqual(h.errs, []);
       } finally { await h.ctx.close(); }
     }
   });
