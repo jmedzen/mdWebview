@@ -16439,7 +16439,7 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .srp-more-sentinel { min-height: 1px; padding: 18px 0; text-align: center; font-size: 14px; color: var(--text-muted); }
 /* 「載入更多」：全庫一次列約 1,500 處，頁底按一下接著列下一批 */
 .srp-more-note { margin: 0 0 10px; }
-.srp-more-err { margin: 0 0 10px; color: var(--danger, #c0392b); }
+.srp-more-err { margin: 0 0 10px; color: var(--danger); }
 .srp-loadmore { min-height: 44px; min-width: 180px; padding: 0 24px; font-size: 16px; color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 22px; cursor: pointer; font-family: inherit; }
 .srp-loadmore:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .srp-more-busy { display: inline-flex; align-items: center; gap: 8px; }
@@ -17024,7 +17024,7 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
   overflow-wrap: anywhere;
 }
 .ann-admin-dir code { font-size: 12px; }
-.ann-admin-dir.is-error { color: var(--danger, #c0392b); }
+.ann-admin-dir.is-error { color: var(--danger); }
 .ann-admin-sub {
   margin: 16px 0 8px;
   font-size: 14px;
@@ -17076,7 +17076,7 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
 .ann-admin-item-acts { display: flex; gap: 6px; flex: none; }
 .ann-admin-del { color: var(--danger, #c0392b) !important; }
 .ann-admin-empty { padding: 8px 0; color: var(--text-muted); font-size: 12px; }
-.ann-admin-empty.is-error { color: var(--danger, #c0392b); }
+.ann-admin-empty.is-error { color: var(--danger); }
 .ann-admin-editor {
   margin-top: 18px;
   padding: 16px;
@@ -17872,3 +17872,14 @@ html[data-display-script="hans"][data-reading-font="kai"] {
 .search-namehit-name { font-size: var(--sidebar-font-size); color: var(--text-primary); word-break: break-all; }
 .search-namehit-dir { font-size: var(--sidebar-small-font-size); color: var(--text-muted); }
 .search-namehits .srp-namehit-more { margin: 6px 8px 0; font-size: var(--sidebar-small-font-size); padding: 6px 10px; }
+
+/* ================================================================
+   §42 全文搜尋側欄結果目錄：「還有更多」旁的「載入更多」鈕（search-view.js srpSidebarMoreHtml）
+   ================================================================ */
+.srp-toc-more { display: inline-flex; align-items: center; justify-content: center; margin-left: 6px; min-height: 32px; padding: 0 14px; font-size: 14px; font-family: inherit; color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 16px; cursor: pointer; vertical-align: middle; white-space: nowrap; }
+.srp-toc-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.srp-toc-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.srp-toc-more-busy { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; vertical-align: middle; }
+.srp-toc-more-busy .spinner { width: 14px; height: 14px; }
+.srp-toc-more-err { display: block; margin: 4px 0; color: var(--danger); }
+@media (pointer: coarse) { .srp-toc-more { min-height: 44px; } }
