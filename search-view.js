@@ -631,6 +631,14 @@
     return srp.groups.length > SRP_GROUP_BATCH || d.start > 0 || srp.pages > 1 ? `已列出全部 ${d.results.length.toLocaleString()} 處（${srp.groups.length.toLocaleString()} 部）` : '';
   }
 
+  /** 側欄結果目錄「還有更多」旁的「載入更多」鈕（跟頁底那顆同一個動作，不用捲到頁底）。 */
+  function srpSidebarMoreHtml(d) {
+    if (srp.loadingMore) return '<span class="srp-toc-more-busy" role="status"><span class="spinner"></span>正在載入更多…</span>';
+    if (!srpHasMore(d)) return '';
+    return (srp.loadMoreError ? `<span class="srp-toc-more-err" role="alert">${escHtml(srp.loadMoreError)}</span>` : '')
+      + `<button type="button" class="srp-toc-more" data-srp-load-more>${srp.loadMoreError ? '重試載入更多' : '載入更多'}</button>`;
+  }
+
   /** 同一個搜尋接著要下一批（start＝上一批的 nextStart；可帶 folder／ctx 覆寫）。 */
   function srpSearchUrl(d, extra = {}) {
     const folder = extra.folder !== undefined ? extra.folder : (srp.folder || '');
@@ -647,6 +655,7 @@
     srp.loadingMore = true;
     srp.loadMoreError = '';
     const more = $('srpMore'); if (more) more.innerHTML = srpFooterHtml();
+    srpRenderSidebarToc();
     const before = srp.groups.length;
     try {
       const res = await fetch(srpSearchUrl(d, { start: d.nextStart }));
@@ -682,6 +691,7 @@
       srp.loadingMore = false;
       srp.loadMoreError = classifyLoadError(err) === 'offline' ? '目前沒有網路，連上後再試一次。' : '載入失敗：' + (err.message || err);
       const m = $('srpMore'); if (m) m.innerHTML = srpFooterHtml();
+      srpRenderSidebarToc();
     }
   }
 
@@ -779,7 +789,7 @@
       return (many && k ? `<div class="srp-toc-h">${escHtml(folderDisplayName(k))}</div>` : '') + rows;
     }).join('');
     const nmTot = searchNameTotal(d);
-    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()}${srpHasMore(d) ? '+' : ''} 處${nmTot ? `（經名相符 ${nmTot.toLocaleString()} 部）` : ''}${srpHasMore(d) ? '，還有更多' : ''}</div>
+    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()}${srpHasMore(d) ? '+' : ''} 處${nmTot ? `（經名相符 ${nmTot.toLocaleString()} 部）` : ''}${srpHasMore(d) ? '，還有更多' : ''}${srpSidebarMoreHtml(d)}</div>
       <div class="srp-toc" role="list">${items}</div>
       ${srp.groups.length > LIMIT ? `<p class="srp-toc-tip">其餘 ${(srp.groups.length - LIMIT).toLocaleString()} 部請在主畫面往下捲</p>` : ''}`;
   }
@@ -996,6 +1006,7 @@
       box.addEventListener('click', (e) => {
         const j = e.target.closest && e.target.closest('[data-srp-jump]');
         if (j) { srpJumpToGroup(Number(j.getAttribute('data-srp-jump')), { open: true }); return; }
+        if (e.target.closest && e.target.closest('[data-srp-load-more]')) { srpLoadMore(); return; }
         const o = e.target.closest && e.target.closest('[data-srp-open]');
         if (o && state.lastSearchData) {
           const sel = $('searchFolderSelect');
