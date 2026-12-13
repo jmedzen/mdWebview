@@ -206,6 +206,28 @@ describe('心智圖解釋欄：瀏覽器實測', () => {
     } finally { await h.ctx.close(); }
   });
 
+  test('科判列表只放科判與經文論文，不接解釋（2026-12-14）', { skip }, async (t) => {
+    const h = await setup(t, { width: 1280, height: 800 }); if (!h) return;
+    const { page } = h;
+    try {
+      const reqs = [];
+      page.on('request', r => { if (/[?&]explain=1\b/.test(r.url())) reqs.push(r.url()); });
+      await page.evaluate(() => document.getElementById('mmOutline').click()); // 在 ⋯ 選單裡
+      await page.waitForFunction(() => [...document.querySelectorAll('#mmOutlineBox .mm-ol-sut')].some(p => p.textContent.includes('經文111')));
+      await page.waitForTimeout(800);
+      const st = await page.evaluate(() => ({
+        sut: [...document.querySelectorAll('#mmOutlineBox .mm-ol-sut')].map(p => p.textContent),
+        exp: document.querySelectorAll('#mmOutlineBox .mm-ol-exp').length,
+        text: document.getElementById('mmOutlineBox').textContent
+      }));
+      assert.ok(st.sut.some(x => x === '經文111：如是我聞。'), '經文照舊：' + JSON.stringify(st.sut));
+      assert.equal(st.exp, 0, '沒有解釋段落');
+      assert.doesNotMatch(st.text, /第一段111/, '列表裡看不到解釋的字');
+      assert.deepEqual(reqs, [], '不再抓 600 字解釋');
+      assert.deepEqual(h.errs, []);
+    } finally { await h.ctx.close(); }
+  });
+
   test('標籤不蓋到框內經文、科名（桌機、手機）', { skip }, async (t) => {
     for (const [vp, touch] of [[{ width: 1280, height: 800 }, 0], [{ width: 375, height: 760 }, 1]]) {
       const h = await setup(t, vp, touch); if (!h) return;

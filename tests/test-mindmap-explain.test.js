@@ -76,14 +76,21 @@ describe('前端接線（2026-12-13 改成解釋欄）', () => {
     assert.match(SRC, /text: '經文', exp: '解釋'/);
     assert.match(SRC, /text: '內文', exp: '整節'/);
   });
-  test('圖上不再放 600 字：框裡只有經文，末端科掛標籤、抓字數；科判列表才抓 600 字', () => {
+  test('圖上不再放 600 字：框裡只有經文，末端科掛標籤、抓字數；只有大綱列表抓 600 字整節', () => {
     assert.doesNotMatch(SRC, /class="mm-x"/);
     assert.match(SRC, /<button type="button" class="mm-xb" tabindex="-1" hidden><\/button>/);
-    assert.match(SRC, /if \(M\.explain && M\.outline && !M\.xtexts\.has\(key\)\) needX\.push\(id\);/);
+    assert.match(SRC, /if \(listExplain\(\) && M\.outline && !M\.xtexts\.has\(key\)\) needX\.push\(id\);/);
     assert.match(SRC, /if \(M\.explain && !M\.xcounts\.has\(key\)\) needC\.push\(id\);/);
     assert.match(SRC, /&explain=count&ends=\$\{ends\}/);
     assert.match(SRC, /M\.xtexts\.clear\(\); M\.xpending\.clear\(\); M\.xcounts\.clear\(\); M\.xcpending\.clear\(\);/);
     assert.match(SRC, /    M\.nextLine = nextLines\(M\.N\);/);
+  });
+  test('科判列表只放科判與經文論文，不接解釋（2026-12-14）；大綱列表照舊接整節', () => {
+    assert.match(SRC, /function listExplain\(\) \{ return M\.explain && M\.src === 'outline'; \}/);
+    assert.match(SRC, /if \(listExplain\(\)\) fetchTexts\(visibleIds/);
+    assert.match(SRC, /const x = leaf && listExplain\(\) \? M\.xtexts\.get/);
+    assert.doesNotMatch(SRC, /M\.explain && M\.outline/);
+    assert.doesNotMatch(SRC, /if \(M\.explain\) fetchTexts\(/);
   });
   test('樣式：沒有 .mm-x、標籤不在開關關掉時出現、經文關掉時收窄', () => {
     assert.doesNotMatch(CSS, /\.mm-x \{/);

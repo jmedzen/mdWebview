@@ -14,7 +14,7 @@
  *   - 解釋（2026-12-02；2026-12-13 改成解釋欄，使用者選方案 C）：框裡只放經文，末端科框下掛「解釋」標籤
  *     （/api/kepan/sutra?explain=count&ends=…，ends＝同篇下一科的行號）；點標籤、動作列「解釋」或 E 打開解釋欄
  *     （mindmap-explain.js：桌機右欄、手機底部抽屜）讀全文。標籤（大綱叫「整節」）一律顯示（2026-12-14 拿掉工具列開關）；
- *    科判列表仍在經文下接 600 字（explain=1，lib/kepan.js explainAt）。
+ *    科判列表只放科判與經文論文，不接解釋（2026-12-14 使用者要求）；大綱列表仍在內文下接 600 字整節（explain=1，lib/kepan.js explainAt）。
  *   - 顏色：每一層都分色（colorIndex：父色＋兄弟序號，第一個子科沿用父色）；文字不超過三行就不顯示折疊鈕。
  *   - 框內選字（2026-12-02）：在末端科的經文／解釋裡選到字，底部動作列換成「辭典、複製（附出處）、到原文」。
  *     辭典面板疊在心智圖上（body.mm-dict）；附出處的行號由 /api/kepan/sutra?find= 比對原檔；到原文交給 app.js mdwRevealText。
@@ -836,8 +836,8 @@
         const t = M.texts.get(key) || '';
         if (sb.textContent !== t) sb.textContent = t;
         if (M.sutra && !M.texts.has(key)) needText.push(id);
-        // 科判列表（M.outline）才在經文下接 600 字解釋；圖上只掛「解釋」標籤
-        if (M.explain && M.outline && !M.xtexts.has(key)) needX.push(id);
+        // 大綱列表（M.outline）才在內文下接 600 字整節；科判列表只放科判與經文（2026-12-14），圖上只掛標籤
+        if (listExplain() && M.outline && !M.xtexts.has(key)) needX.push(id);
         if (M.explain && !M.xcounts.has(key)) needC.push(id);
         badge(id, d);
         // 框裡看得到的字只有經文（開著）；沒有就收起文字區與折疊鈕
@@ -1479,16 +1479,18 @@
     if (on && xp && xp.isOpen()) xp.close({ focus: false });
     if (on) {
       renderOutline();
-      // 科判列表在經文下接 600 字解釋（圖上只有標籤，所以切過來才抓）
-      if (M.explain) fetchTexts(visibleIds(M.N, M.rootId, openFn, MAX_VISIBLE).ids.filter(id => id !== 0 && !M.N[id].k.length), true);
+      // 大綱列表在內文下接 600 字整節（圖上只有標籤，所以切過來才抓）；科判列表不接解釋
+      if (listExplain()) fetchTexts(visibleIds(M.N, M.rootId, openFn, MAX_VISIBLE).ids.filter(id => id !== 0 && !M.N[id].k.length), true);
     }
   }
+  // 列表裡要不要接解釋：科判列表只放科判與經文論文（使用者 2026-12-14），大綱列表照舊接「整節」
+  function listExplain() { return M.explain && M.src === 'outline'; }
   function renderOutline() {
     const N = M.N, box = $('mmOutlineBox');
     const item = (id, depth) => {
       const n = N[id], o = openFn(id), leaf = !n.k.length && id !== 0;
       const t = leaf && M.sutra ? M.texts.get(textKey(n)) : '';
-      const x = leaf && M.explain ? M.xtexts.get(textKey(n)) : '';
+      const x = leaf && listExplain() ? M.xtexts.get(textKey(n)) : '';
       let h = `<li role="treeitem" aria-level="${depth + 1}"${n.k.length ? ` aria-expanded="${o}"` : ''}><div class="mm-ol-row" style="--c:${colorOf(id)}">`
         + (n.k.length ? `<button type="button" class="mm-ol-x" data-ol-tog="${id}" aria-label="${o ? '收起' : '展開'}">${o ? '▾' : '▸'}</button>` : '<span class="mm-ol-pad"></span>')
         + (n.m ? `<span class="mm-m">${esc(n.m)}</span>` : '')
