@@ -131,7 +131,7 @@ describe('閱讀區搜尋結果跳轉與寬鬆高亮演算法測試 (Reader High
     // 1. highlightLineKeyword 接受 searchMode 參數並區分 loose / strict
     assert.match(
       appContent,
-      /function\s+highlightLineKeyword\s*\(\s*anchorEl\s*,\s*query\s*,\s*searchMode\s*\)/,
+      /function\s+highlightLineKeyword\s*\(\s*anchorEl\s*,\s*query\s*,\s*searchMode\s*(?:,\s*occurrence\s*)?\)/,
       'highlightLineKeyword 應接受 anchorEl, query, searchMode 三個參數'
     );
     assert.match(

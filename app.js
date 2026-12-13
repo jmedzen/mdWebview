@@ -1224,6 +1224,25 @@
   // 搜尋結果（辭典前綴／模糊結果沒有關鍵字可傳）點選後，下一次跳行要置中。
   // 旗標只活一小段時間，由 scrollToLine / scrollToLineVirtual 消耗。
   let centerNextJumpUntil = 0;
+
+  // 同一行裡有好幾處命中時（長段落常見），下一次跳到這一行要停在第幾處（0 起算）。
+  // 由搜尋結果、頁內搜尋上一個／下一個設定；只給指定的那一行用，跳別行時作廢。
+  let pendingJumpOccurrence = null;
+  function setJumpOccurrence(lineNum, occurrence) {
+    pendingJumpOccurrence = (occurrence > 0) ? { line: Number(lineNum), n: occurrence } : null;
+  }
+  function consumeJumpOccurrence(lineNum) {
+    const p = pendingJumpOccurrence;
+    pendingJumpOccurrence = null;
+    return (p && p.line === Number(lineNum)) ? p.n : 0;
+  }
+  /** list 裡第 idx 筆之前，有幾筆和它同一行（getLine 取行號）：就是它在該行的第幾處。 */
+  function occurrenceInLine(list, idx, getLine) {
+    const line = Number(getLine(list[idx]));
+    let n = 0;
+    for (let j = 0; j < idx; j++) if (Number(getLine(list[j])) === line) n++;
+    return n;
+  }
   function consumeCenterJump(highlightQuery) {
     const flagged = Date.now() < centerNextJumpUntil;
     centerNextJumpUntil = 0;
@@ -1299,8 +1318,17 @@
     return !!(variants && sv && sv.same(a, b));
   }
 
-  function highlightLineKeyword(anchorEl, query, searchMode) {
-    if (!anchorEl || !query || typeof query !== 'string') return { matched: false, hitBlock: null, firstMark: null };
+  /**
+   * 在要求的那一行反白關鍵字。
+   * 回傳 focusMark：這次要停的那一處——要求行（anchorEl 之後）的第 occurrence 處
+   * （0 起算，超過就取該行最後一處）；hitBlock 是它所在的區塊。寬鬆模式的反白視窗
+   * 會往前納入兩個兄弟區塊，firstMark 因此可能在要求行之前（前一段也有同一個詞時），
+   * 不可拿來定位或閃示。
+   */
+  function highlightLineKeyword(anchorEl, query, searchMode, occurrence) {
+    if (!anchorEl || !query || typeof query !== 'string') return { matched: false, hitBlock: null, firstMark: null, focusMark: null };
+    const occ = Math.max(0, Number(occurrence) || 0);
+    const BLOCK_SEL = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, tr, pre, table, .obsidian-callout';
     const mode = searchMode || (state.lastSearchData && state.lastSearchData.mode) || state.searchMode || 'loose';
 
     // ── 嚴格模式 (Strict Mode)：保留字面 regex 與單區塊/連續節點走訪行為 ──
@@ -1334,6 +1362,7 @@
 
       let firstMark = null;
       let hitBlock = null;
+      const lineMarks = [];
 
       lineTextNodes.forEach(textNode => {
         const val = textNode.nodeValue;
@@ -1356,6 +1385,7 @@
           mark.className = 'search-keyword-highlight';
           mark.textContent = matchText;
           fragment.appendChild(mark);
+          lineMarks.push(mark);
           if (!firstMark) {
             firstMark = mark;
             hitBlock = textNode.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, li, blockquote, tr, pre, table, .obsidian-callout') || textNode.parentElement;
@@ -1373,7 +1403,12 @@
         }
       });
 
-      return { matched: !!firstMark, hitBlock: hitBlock || anchorEl.parentElement, firstMark };
+      const focusMark = lineMarks.length ? lineMarks[Math.min(occ, lineMarks.length - 1)] : null;
+      if (focusMark) {
+        focusMark.classList.add('search-keyword-current');
+        hitBlock = focusMark.parentElement?.closest(BLOCK_SEL) || hitBlock;
+      }
+      return { matched: !!firstMark, hitBlock: hitBlock || anchorEl.parentElement, firstMark, focusMark };
     }
 
     // ── 寬鬆模式 (Loose Mode)：標點、空白與換行透明，有界連續區塊走訪 ──
@@ -1442,7 +1477,9 @@
       }
     }
 
-    const rawTerms = (state.lastSearchData && Array.isArray(state.lastSearchData.terms) && state.lastSearchData.terms.length > 0)
+    // 上次全文搜尋拆好的詞只在查的是同一句時才用；頁內搜尋查的是別的字，不可拿舊詞反白
+    const rawTerms = (state.lastSearchData && Array.isArray(state.lastSearchData.terms) && state.lastSearchData.terms.length > 0 &&
+                      String(state.lastSearchData.query || '').trim() === query.trim())
       ? state.lastSearchData.terms
       : query.trim().split(/\s+/).filter(Boolean);
 
@@ -1494,7 +1531,7 @@
         }
 
         if (k === cleanChars.length) {
-          matchedRanges.push({ start, end: idx });
+          matchedRanges.push({ start, end: idx, term: cleanChars.join('') });
           pos = idx > start ? idx : start + 1;
         } else {
           pos = start + 1;
@@ -1503,21 +1540,30 @@
     }
 
     if (matchedRanges.length === 0) {
-      return { matched: false, hitBlock: null, firstMark: null };
+      return { matched: false, hitBlock: null, firstMark: null, focusMark: null };
     }
 
-    let firstItem = null;
-    for (const range of matchedRanges) {
-      for (let i = range.start; i < range.end; i++) {
-        if (seq[i].node) {
-          firstItem = seq[i];
-          break;
-        }
-      }
-      if (firstItem) break;
-    }
-    const hitBlock = firstItem
-      ? (firstItem.block || firstItem.node.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, li, blockquote, tr, pre, table, .obsidian-callout') || startBlock)
+    // 這次要停的那一處：要求行（anchorEl 之後）起算的第 occ 處，以第一個詞為準
+    // （伺服器的行號與筆數都以一組命中的起點計）。前面兩個兄弟區塊只陪著反白。
+    const firstNodeItem = (range) => {
+      for (let i = range.start; i < range.end; i++) if (seq[i].node) return seq[i];
+      return null;
+    };
+    const afterAnchor = (item) => !!item && (anchorEl.compareDocumentPosition(item.node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const firstTermClean = (() => {
+      const t = terms[0] || '';
+      let out = '';
+      for (const ch of t) if (!LOOSE_TRANSPARENT_RE.test(ch)) out += ch;
+      return out;
+    })();
+    const byStart = matchedRanges.slice().sort((a, b) => a.start - b.start);
+    const inLine = byStart.filter(r => afterAnchor(firstNodeItem(r)));
+    const firstTermRanges = inLine.filter(r => r.term === firstTermClean);
+    const cands = firstTermRanges.length ? firstTermRanges : inLine;
+    const focusRange = cands.length ? cands[Math.min(occ, cands.length - 1)] : byStart[0];
+    const focusItem = firstNodeItem(focusRange);
+    const hitBlock = focusItem
+      ? (focusItem.block || focusItem.node.parentElement?.closest(BLOCK_SEL) || startBlock)
       : startBlock;
 
     const nodeHighlights = new Map();
@@ -1535,6 +1581,7 @@
     }
 
     let firstMark = null;
+    let focusMark = null;
     for (const [textNode, intervals] of nodeHighlights.entries()) {
       intervals.sort((a, b) => a.start - b.start || a.end - b.end);
       const merged = [];
@@ -1563,6 +1610,10 @@
         mark.textContent = val.substring(start, end);
         frag.appendChild(mark);
         if (!firstMark) firstMark = mark;
+        if (!focusMark && focusItem && focusItem.node === textNode && focusItem.startIdx >= start && focusItem.startIdx < end) {
+          focusMark = mark;
+          mark.classList.add('search-keyword-current');
+        }
         lastIdx = end;
       }
       if (lastIdx < val.length) {
@@ -1573,7 +1624,7 @@
       }
     }
 
-    return { matched: true, hitBlock, firstMark };
+    return { matched: true, hitBlock, firstMark, focusMark };
   }
 
   /**
@@ -1610,8 +1661,9 @@
     if (target) {
       const mode = searchMode || (state.lastSearchData && state.lastSearchData.mode) || state.searchMode || 'loose';
       let hlRes = null;
+      const occurrence = consumeJumpOccurrence(lineNum);
       if (highlightQuery) {
-        hlRes = highlightLineKeyword(target, highlightQuery, mode);
+        hlRes = highlightLineKeyword(target, highlightQuery, mode, occurrence);
       }
 
       let scrollTarget;
@@ -1628,7 +1680,9 @@
       scrollTarget = target;
       // 搜尋結果（有關鍵字）點選後垂直置中；其餘跳行（目錄、分享連結）仍靠上對齊。
       const blockPos = consumeCenterJump(highlightQuery) ? 'center' : 'start';
-      if (blockPos === 'center' && hlRes && hlRes.matched && hlRes.hitBlock) scrollTarget = hlRes.hitBlock;
+      // 置中時對準這一處（focusMark，一定在要求行裡）：一段話可能比畫面還高，
+      // 置中整段會把這一處推出畫面；同一段裡的下一處也才看得出移動。
+      if (blockPos === 'center' && hlRes && hlRes.matched) scrollTarget = hlRes.focusMark || hlRes.hitBlock || target;
 
       if (flashBlock) {
         flashBlock.classList.add('line-highlight');
@@ -3274,8 +3328,9 @@
 
     const mode = searchMode || (state.lastSearchData && state.lastSearchData.mode) || state.searchMode || 'loose';
     let hlRes = null;
+    const occurrence = consumeJumpOccurrence(lineNum);
     if (highlightQuery) {
-      hlRes = highlightLineKeyword(target, highlightQuery, mode);
+      hlRes = highlightLineKeyword(target, highlightQuery, mode, occurrence);
     }
 
     let scrollTarget;
@@ -3292,7 +3347,8 @@
     scrollTarget = target;
     // 搜尋結果（有關鍵字）垂直置中；其餘仍靠上對齊。
     const centerJump = consumeCenterJump(highlightQuery);
-    if (centerJump && hlRes && hlRes.matched && hlRes.hitBlock) scrollTarget = hlRes.hitBlock;
+    // 置中對準這一處（focusMark，一定在要求行裡；理由同 scrollToLine）
+    if (centerJump && hlRes && hlRes.matched) scrollTarget = hlRes.focusMark || hlRes.hitBlock || target;
     const wantTop = (c, el) => {
       const inset = stickyTopInset(c);
       if (!centerJump) return 12 + inset;
@@ -4419,9 +4475,13 @@
 
   function preprocessObsidianFormatting(text) {
     if (!text) return '';
-    // 1. Strip Obsidian comments: %% comment %% (single line & multi-line)
+    // 1. Obsidian 註解：只認「整行」的 %%（區塊 %%⏎…⏎%%，或一整行 %% … %%）。
+    //    行中的 %% 照原文顯示：講記逐字稿用 %% 代表聽不清的字，兩個 %% 之間可能隔上百行，
+    //    整段被當成註解藏掉，之後每一行的行號也跟著錯位（搜尋結果跳錯行）。
+    //    藏起來的區塊保留換行，行號（line-anchor）才對得上原檔。
     if (text.includes('%%')) {
-      text = text.replace(/%%[\s\S]*?%%/g, '');
+      text = text.replace(/^[ \t]*%%[ \t]*\n[\s\S]*?\n[ \t]*%%[ \t]*$/gm, m => m.replace(/[^\n]/g, ''))
+        .replace(/^[ \t]*%%[^\n]*?%%[ \t]*$/gm, '');
     }
     // 2. Fix Obsidian bolding with inner spaces/NBSP: ** text ** -> <strong>text</strong>
     if (text.includes('**')) {
@@ -6005,7 +6065,7 @@
   // SRP_ICON 與 srp（結果頁狀態）側欄搜尋也會用，留在這裡宣告、傳進去。
   let _searchViewMod = null;
   function searchViewMod() {
-    if (!_searchViewMod) _searchViewMod = window.MdwSearchView.create({ $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource });
+    if (!_searchViewMod) _searchViewMod = window.MdwSearchView.create({ $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource });
     return _searchViewMod;
   }
   function setSearchSort(...args) { return searchViewMod().setSearchSort(...args); }
@@ -7391,7 +7451,7 @@
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
   let _pageSearch = null;
   function pageSearch() {
-    if (!_pageSearch) _pageSearch = window.MdwPageSearch.create({ isNarrowView, isVirtualMode, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, showToast, state, updateSidebarBackdrop, variantsParam });
+    if (!_pageSearch) _pageSearch = window.MdwPageSearch.create({ isNarrowView, isVirtualMode, occurrenceInLine, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, setJumpOccurrence, showToast, state, updateSidebarBackdrop, variantsParam });
     return _pageSearch;
   }
   function openPageSearch(...args) { return pageSearch().openPageSearch(...args); }
@@ -8998,6 +9058,13 @@
           const line = itemEl.getAttribute('data-line');
           const query = (state.lastSearchData && state.lastSearchData.query) || $('globalSearchInput')?.value || '';
           const searchMode = (state.lastSearchData && state.lastSearchData.mode) || state.searchMode || 'loose';
+          // 同一行有好幾處（長段落）：停在點的這一處，不是該行第一處
+          if (line) {
+            const same = Array.from(document.querySelectorAll('#searchResults .search-result-item'))
+              .filter(el => el.getAttribute('data-file') === file);
+            const at = same.indexOf(itemEl);
+            if (at > 0) setJumpOccurrence(line, occurrenceInLine(same, at, el => el.getAttribute('data-line')));
+          }
           openFile(file, line ? parseInt(line, 10) : null, query, searchMode);
         }
       });

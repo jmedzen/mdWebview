@@ -127,9 +127,13 @@ parentPort.on('message', ({ jobId, body, filePath, lineOffset }) => {
 
 function preprocessObsidianFormatting(text) {
   if (!text) return '';
-  // 1. Strip Obsidian comments: %% comment %% (single line & multi-line)
+  // 1. Obsidian 註解：只認「整行」的 %%（區塊 %%⏎…⏎%%，或一整行 %% … %%）。
+  //    行中的 %% 照原文顯示：講記逐字稿用 %% 代表聽不清的字，兩個 %% 之間可能隔上百行，
+  //    整段被當成註解藏掉，之後每一行的行號也跟著錯位（搜尋結果跳錯行）。
+  //    藏起來的區塊保留換行，行號（line-anchor）才對得上原檔。
   if (text.includes('%%')) {
-    text = text.replace(/%%[\s\S]*?%%/g, '');
+    text = text.replace(/^[ \t]*%%[ \t]*\n[\s\S]*?\n[ \t]*%%[ \t]*$/gm, m => m.replace(/[^\n]/g, ''))
+      .replace(/^[ \t]*%%[^\n]*?%%[ \t]*$/gm, '');
   }
   // 2. Fix Obsidian bolding with inner spaces/NBSP: ** text ** -> <strong>text</strong>
   if (text.includes('**')) {
