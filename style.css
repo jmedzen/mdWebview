@@ -17892,7 +17892,7 @@ html[data-display-script="hans"][data-reading-font="kai"] {
 .search-input-field { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
 .search-input-field .search-input { width: 100%; padding-right: 34px; }
 .search-input-field .search-input:placeholder-shown { padding-right: 10px; }
-.search-input-field .search-input-clear { right: 3px; width: 28px; height: 28px; font-size: 13px; }
+.search-input-field .search-input-clear { right: 3px; width: 28px; height: 28px; font-size: 12px; }
 .search-input-field .search-input:placeholder-shown ~ .search-input-clear { display: none; }
 .search-input-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (pointer: coarse) {
