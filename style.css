@@ -17853,3 +17853,22 @@ html[data-display-script="hans"][data-reading-font="kai"] {
 .reading-font-seg .user-menu-seg-btn[data-value="hei"] { font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif; }
 .reading-font-seg .user-menu-seg-btn[data-value="kai"] { font-family: 'LXGW WenKai TC', 'Kaiti TC', 'BiauKai', 'DFKai-SB', 'STKaiti', serif; }
 .reading-font-seg .user-menu-seg-btn { padding-left: 12px; padding-right: 12px; }
+
+/* ================================================================
+   全文搜尋：經名相符（search-view.js nameHitsSidebarHtml、srpGroupHtml；2026-12-13）
+   伺服器 /api/search 另給 nameHits：經名含搜尋字的經排在最前面，標「經名相符」，經名裡的字標亮。
+   ================================================================ */
+.srp-namehit-badge { order: 2; display: inline-flex; align-items: center; padding: 1px 8px; font-size: 12px; line-height: 1.6; color: var(--accent-color); background: var(--accent-dim); border-radius: 999px; white-space: nowrap; }
+.srp-gt mark, .search-namehit-name mark { background: var(--search-highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
+.srp-namehit-row .srp-tx { color: var(--text-secondary); font-size: 14px; }
+.srp-namehit-more { margin: 0 0 10px; padding: 8px 12px; font-size: 14px; color: var(--text-primary); background: var(--accent-dim); border-radius: 8px; }
+.srp-namehit-all { margin-left: 6px; padding: 0; font: inherit; color: var(--accent-color); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.srp-toc-name { flex-shrink: 0; margin-left: 4px; padding: 0 5px; font-size: 12px; color: var(--accent-color); background: var(--accent-dim); border-radius: 999px; }
+/* 側欄結果清單最上面的「經名相符」一段 */
+.search-namehits { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); }
+.search-namehits-h { display: flex; align-items: center; gap: 6px; padding: 6px 12px 4px; }
+.search-namehits .srp-namehit-badge { order: 0; }
+.search-namehit-item { padding-left: 16px; }
+.search-namehit-name { font-size: var(--sidebar-font-size); color: var(--text-primary); word-break: break-all; }
+.search-namehit-dir { font-size: var(--sidebar-small-font-size); color: var(--text-muted); }
+.search-namehits .srp-namehit-more { margin: 6px 8px 0; font-size: var(--sidebar-small-font-size); padding: 6px 10px; }

@@ -75,12 +75,62 @@
       if (!g) { g = { file: r.file, fileName: r.fileName, items: [] }; map.set(r.file, g); }
       g.items.push(r);
     }
-    const groups = Array.from(map.values());
+    // 經名相符的經：排在最前面（相關度排序時）；經文裡沒有找到的也列出來（items 是空的）
+    const named = [];
+    for (const h of searchNameHits(data)) {
+      let g = map.get(h.file);
+      if (g) map.delete(h.file);
+      else g = { file: h.file, fileName: h.fileName, items: [] };
+      g.nameHit = true;
+      named.push(g);
+    }
+    const groups = named.concat(Array.from(map.values()));
     const byName = (a, b) => a.fileName.localeCompare(b.fileName, 'zh-TW', { numeric: true });
     if (state.searchSort === 'file-asc') groups.sort(byName);
     else if (state.searchSort === 'file-desc') groups.sort((a, b) => byName(b, a));
     else if (state.searchSort === 'count-desc') groups.sort((a, b) => b.items.length - a.items.length);
     return groups;
+  }
+
+  // ── 經名相符（2026-12-13 使用者要求：全文搜尋也比對檔名）──
+  // 伺服器 /api/search 第一頁另給 nameHits（[{file, fileName}]，最多 50 部）與 nameHitsTotal（全部幾部）。
+  // 結果頁：這些經排在最前面、經名列標「經名相符」並標亮關鍵字；經文裡沒找到的也列出（一列「打開本經」）。
+  // 處數只算經文裡的處數，經名相符另外計「經名相符 K 部」。
+  /** 這次搜尋的經名相符清單（沒有就是空陣列）。 */
+  function searchNameHits(data) { return (data && Array.isArray(data.nameHits)) ? data.nameHits : []; }
+  /** 有沒有任何結果（經文處數或經名相符）。 */
+  function searchHasAny(data) { return !!data && ((data.results && data.results.length > 0) || searchNameHits(data).length > 0); }
+  /** 經名相符總數（含超過上限沒列出的）。 */
+  function searchNameTotal(data) { return Math.max(searchNameHits(data).length, Number(data && data.nameHitsTotal) || 0); }
+  /** 「經名相符」小標籤。 */
+  function nameHitBadge() { return '<span class="srp-namehit-badge" title="經名含有搜尋的字">經名相符</span>'; }
+  /** 經名相符超過上限：提示改用「只比對經名」看全部。 */
+  function nameHitsMoreHtml(data) {
+    const all = searchNameTotal(data), shown = searchNameHits(data).length;
+    if (all <= shown) return '';
+    return `<p class="srp-namehit-more" role="note">經名相符的共 ${all.toLocaleString()} 部，只列出前 ${shown.toLocaleString()} 部。<button type="button" class="srp-namehit-all" data-state-act="find-name" data-state-arg="${escHtml((data && data.query) || '')}">只比對經名，看全部</button></p>`;
+  }
+  /**
+   * 側欄結果清單最上面的「經名相符」一段（app.js renderSearchResultsPortion 呼叫）。
+   * 每部一列，點了打開那部經（data-file／data-line="1"，沿用側欄結果的點擊處理）。
+   */
+  function nameHitsSidebarHtml(data) {
+    const list = searchNameHits(data);
+    if (!list.length) return '';
+    const hil = searchHiliter(data);
+    const rows = list.map(h => {
+      const dir = h.file.includes('/') ? h.file.slice(0, h.file.lastIndexOf('/')).split('/').map(folderDisplayName).join(' › ') : '';
+      return `<div class="search-result-item search-namehit-item" data-file="${escHtml(h.file)}" data-line="1" data-namehit="1">
+            <span class="search-namehit-name">${hil(h.fileName)}</span>
+            ${dir ? `<span class="search-namehit-dir">${escHtml(dir)}</span>` : ''}
+          </div>`;
+    }).join('');
+    const all = searchNameTotal(data);
+    return `<div class="search-result-group search-namehits">
+      <div class="search-namehits-h">${nameHitBadge()}<span class="search-result-count">${all.toLocaleString()}</span></div>
+      <div class="search-result-group-body">${rows}</div>
+      ${nameHitsMoreHtml(data)}
+    </div>`;
   }
 
   /** 範圍（下拉選單的值）→ 顯示用文字。 */
@@ -173,8 +223,9 @@
       const h = $('srpTitle'); if (h) h.focus({ preventScroll: true });
     }
     if (!restore) {
-      a11yAnnounce(data.results.length
-        ? `找到 ${data.total} 處，在 ${srp.groups.length} 部經${srpHasMore(data) ? '，還有更多，頁底可以載入更多' : ''}`
+      const nm = searchNameTotal(data);
+      a11yAnnounce(searchHasAny(data)
+        ? `找到 ${data.total} 處，在 ${srp.groups.length} 部經${nm ? `，經名相符 ${nm} 部` : ''}${srpHasMore(data) ? '，還有更多，頁底可以載入更多' : ''}`
         : '沒有找到結果');
     }
   }
@@ -249,8 +300,10 @@
     const chips = srpFolderChips(d, srp.folder);
     const more = srpHasMore(d);
     const plus = more ? '+' : '';
-    const stat = total
-      ? `<b>${total.toLocaleString()}${plus}</b> 處 · <b>${srp.groups.length.toLocaleString()}</b> 部`
+    const nmTot = searchNameTotal(d);
+    const any = total > 0 || nmTot > 0;
+    const stat = any
+      ? `<b>${total.toLocaleString()}${plus}</b> 處 · <b>${srp.groups.length.toLocaleString()}</b> 部${nmTot ? ` · 經名相符 <b>${nmTot.toLocaleString()}</b> 部` : ''}`
       : '沒有找到';
     const capNote = more
       ? `<p class="srp-cap" role="note">已列出前 ${total.toLocaleString()} 處，還有更多。到頁底按「載入更多」接著列${chips.length ? '，或點下方資料夾縮小範圍' : '，或換一個資料夾、多打幾個字縮小範圍'}。</p>` : '';
@@ -278,13 +331,14 @@
       </form>
       ${chipHtml}
       ${capNote}
+      ${nameHitsMoreHtml(d)}
       <div class="srp-bar" id="srpBar">
         <span class="srp-stat" id="srpStat" role="status"><span class="srp-bar-q">「${escHtml(q)}」</span>${stat}</span>
         <label class="srp-ctl srp-wide"><span class="srp-ctl-l">範圍</span><select id="srpScope" aria-label="搜尋範圍">${srpScopeOptions(srp.folder)}</select></label>
         <span class="srp-wide">${srpSegHtml('data-srp-mode', mode, [['loose', '寬鬆'], ['strict', '精確']], '比對方式：寬鬆會忽略標點、空白與換行')}</span>
         <label class="srp-ctl srp-wide"><span class="srp-ctl-l">排序</span><select id="srpSort" aria-label="排序">${sortOpts}</select></label>
         <span class="srp-wide">${srpSegHtml('data-srp-density', brief ? 'brief' : 'full', [['full', '完整'], ['brief', '精簡']], '片段長度：完整六行、精簡兩行')}</span>
-        ${total ? `<button type="button" class="srp-ctl srp-wide srp-allbtn" data-srp-collapse-all aria-pressed="${srp.collapseAll ? 'true' : 'false'}" aria-label="${srp.collapseAll ? '全部展開' : '全部收合'}" title="${srp.collapseAll ? '全部展開' : '全部收合'}">${SRP_ICON.foldAll}</button>` : ''}
+        ${any ? `<button type="button" class="srp-ctl srp-wide srp-allbtn" data-srp-collapse-all aria-pressed="${srp.collapseAll ? 'true' : 'false'}" aria-label="${srp.collapseAll ? '全部展開' : '全部收合'}" title="${srp.collapseAll ? '全部展開' : '全部收合'}">${SRP_ICON.foldAll}</button>` : ''}
         <button type="button" class="srp-ctl srp-narrow" data-srp-sheet aria-haspopup="dialog">${SRP_ICON.sliders}<span>篩選・排序</span></button>
       </div>
       ${myNotesSearchHtml(q)}
@@ -294,7 +348,7 @@
     srpWatchBar();
     if (srp.sheetOpen) srpRenderSheet();
     const list = $('srpList');
-    if (!total) {
+    if (!any) {
       list.innerHTML = searchNoResultsHtml(d);
       return;
     }
@@ -323,6 +377,7 @@
 
   /** 第一處：文件裡最前面的那一處（「打開本經」開到這裡）。 */
   function srpFirstLine(g) {
+    if (!g.items.length) return 1; // 只有經名相符：從頭打開
     let min = Infinity;
     for (const it of g.items) { const n = Number(it.line); if (n < min) min = n; }
     return Number.isFinite(min) ? min : Number(g.items[0] && g.items[0].line);
@@ -346,13 +401,15 @@
     return `<section class="srp-group${shut ? ' shut' : ''}" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
       <header class="srp-gh">
         <button type="button" class="srp-gtog" data-srp-toggle="${idx}" aria-expanded="${shut ? 'false' : 'true'}" aria-controls="srpGb${idx}" aria-label="${shut ? '展開' : '收合'}《${name}》">${SRP_ICON.caret}</button>
-        <h2 class="srp-gt" id="srpG${idx}">${name}</h2>
-        <span class="srp-gc">${g.items.length.toLocaleString()}${cut ? '+' : ''} 處</span>
+        <h2 class="srp-gt" id="srpG${idx}">${g.nameHit ? hil(g.fileName) : name}</h2>
+        ${g.nameHit ? nameHitBadge() : ''}
+        ${g.items.length ? `<span class="srp-gc">${g.items.length.toLocaleString()}${cut ? '+' : ''} 處</span>` : ''}
         ${dir ? `<span class="srp-gp">${escHtml(dir)}</span>` : ''}
         <button type="button" class="srp-gopen" data-srp-open-file="${idx}" aria-label="打開《${name}》，到第一處">打開本經 ›</button>
       </header>
       <div class="srp-gb" id="srpGb${idx}"${shut ? ' hidden' : ''}>
       ${hits}
+      ${g.items.length ? '' : `<button type="button" class="srp-hit srp-namehit-row" data-file="${escHtml(g.file)}" data-line="1" data-g="${idx}" data-i="0" data-namehit="1"><span class="srp-tx">${srpHasMore(srp.data) ? '目前列出的經文結果裡沒有這部，' : '經文裡沒有這個詞，'}按這裡打開本經 ›</span></button>`}
       ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示《${name}》其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()}${cut ? '+' : ''} 處 ▾</button>` : ''}
       ${cutNote}
       </div>
@@ -703,7 +760,7 @@
     const box = $('searchResults');
     if (!box || !srp.data) return;
     const d = srp.data;
-    if (!d.results.length) { box.innerHTML = '<div class="search-status">沒有找到結果</div>'; return; }
+    if (!searchHasAny(d)) { box.innerHTML = '<div class="search-status">沒有找到結果</div>'; return; }
     const LIMIT = 400;
     // 依範圍底下第一層資料夾分組（直接放在這一層的經不另立一組）
     const base = srp.folder && srp.folder !== '__FILENAME_ONLY__' ? srp.folder.replace(/\/+$/, '') + '/' : '';
@@ -718,10 +775,11 @@
     const many = order.length > 1 || (order.length === 1 && order[0] !== '');
     const items = order.map(k => {
       const rows = byDir.get(k).map(([g, i]) =>
-        `<button type="button" class="srp-toc-item" data-srp-jump="${i}"><span class="srp-toc-t">${escHtml(g.fileName)}</span><span class="srp-toc-n">${g.items.length.toLocaleString()}${srpFileCut(g.file) ? '+' : ''}</span></button>`).join('');
+        `<button type="button" class="srp-toc-item" data-srp-jump="${i}"><span class="srp-toc-t">${escHtml(g.fileName)}</span>${g.items.length ? `<span class="srp-toc-n">${g.items.length.toLocaleString()}${srpFileCut(g.file) ? '+' : ''}</span>` : ''}${g.nameHit ? '<span class="srp-toc-name" title="經名相符">名</span>' : ''}</button>`).join('');
       return (many && k ? `<div class="srp-toc-h">${escHtml(folderDisplayName(k))}</div>` : '') + rows;
     }).join('');
-    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()}${srpHasMore(d) ? '+' : ''} 處${srpHasMore(d) ? '，還有更多' : ''}</div>
+    const nmTot = searchNameTotal(d);
+    box.innerHTML = `<div class="search-status">結果目錄：${srp.groups.length.toLocaleString()} 部、${d.results.length.toLocaleString()}${srpHasMore(d) ? '+' : ''} 處${nmTot ? `（經名相符 ${nmTot.toLocaleString()} 部）` : ''}${srpHasMore(d) ? '，還有更多' : ''}</div>
       <div class="srp-toc" role="list">${items}</div>
       ${srp.groups.length > LIMIT ? `<p class="srp-toc-tip">其餘 ${(srp.groups.length - LIMIT).toLocaleString()} 部請在主畫面往下捲</p>` : ''}`;
   }
@@ -763,8 +821,9 @@
     srp.scrollTop = content ? content.scrollTop : 0;
     srp.lastFocus = { file, line: Number(line) };
     const g = srp.groups.find(x => x.file === file);
-    const lines = g ? g.items.map(it => Number(it.line)) : [Number(line)];
-    srp.nav = { file, lines, idx: Math.max(0, lines.indexOf(Number(line))), query: srp.data.query || '', mode: srp.data.mode || state.searchMode || 'loose' };
+    const nameOnly = !!(g && g.nameHit && !g.items.length);
+    const lines = g && g.items.length ? g.items.map(it => Number(it.line)) : [Number(line)];
+    srp.nav = { file, lines, nameOnly, idx: Math.max(0, lines.indexOf(Number(line))), query: srp.data.query || '', mode: srp.data.mode || state.searchMode || 'loose' };
     srpNavOpen(Number(line));
   }
 
@@ -790,9 +849,9 @@
     if (!bar || !nav) return;
     const n = nav.lines.length;
     bar.innerHTML = `<span class="srp-nav-q">「${escHtml(nav.query)}」</span>
-      <span class="srp-nav-pos" aria-live="polite">第 ${nav.idx + 1}／${n} 處</span>
+      ${nav.nameOnly ? '<span class="srp-nav-pos" aria-live="polite">經名相符</span>' : `<span class="srp-nav-pos" aria-live="polite">第 ${nav.idx + 1}／${n} 處</span>
       <button type="button" class="srp-nav-btn" data-srp-nav="-1" aria-label="上一處"${nav.idx <= 0 ? ' disabled' : ''}>${SRP_ICON.up}</button>
-      <button type="button" class="srp-nav-btn" data-srp-nav="1" aria-label="下一處"${nav.idx >= n - 1 ? ' disabled' : ''}>${SRP_ICON.down}</button>
+      <button type="button" class="srp-nav-btn" data-srp-nav="1" aria-label="下一處"${nav.idx >= n - 1 ? ' disabled' : ''}>${SRP_ICON.down}</button>`}
       <button type="button" class="srp-nav-back" data-srp-back>回結果</button>
       <button type="button" class="srp-nav-btn" data-srp-nav-close aria-label="關閉這條導覽">${SRP_ICON.close}</button>`;
     bar.hidden = false;
@@ -1087,7 +1146,7 @@
     return html;
   }
 
-    return { setSearchSort, srpPushUrl, openSearchView, closeSearchView, srpShowLoading, srpShowError, srpHideNav, setupSearchView, srpResort, highlightSearchTerm, highlightLooseSnippet };
+    return { setSearchSort, srpPushUrl, openSearchView, closeSearchView, srpShowLoading, srpShowError, srpHideNav, setupSearchView, srpResort, highlightSearchTerm, highlightLooseSnippet, nameHitsSidebarHtml, searchHasAny };
   }
 
   const api = { create };
