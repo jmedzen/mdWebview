@@ -9,6 +9,7 @@
    - 打開方式：點標籤、動作列「解釋」、鍵盤 E。欄開著時，點別的科、按 [ ] 或方向鍵換科，
      內容跟著換；朗讀時跟著朗讀的科換，並標出正在念的那一段。Esc 關閉，焦點回到那一科。
    - 桌機滑鼠停在末端科上 0.6 秒：先浮出解釋開頭（同註腳預覽），點了才開欄。
+     直排心智圖的預覽也直寫，放在該科左邊（左邊放不下才放右邊）。
    - 欄裡選字：心智圖的選字動作列（辭典、複製附出處、到原文）照樣可用（kepan-mindmap.js selInNode）。
    全文來自 /api/kepan/sutra?explain=full（lib/kepan.js explainFull，最多 2 萬字，分段帶行號）；
    字數與開頭來自 explain=count。開關狀態存 localStorage mdw-mindmap-xp-v1。
@@ -39,6 +40,26 @@
     return k;
   }
   /** 抽屜高度（佔畫布的比例）：拖到太低就關，最高 0.92 */
+  /**
+   * 停留預覽的位置。橫排：放節點右邊，放不下才放左邊。
+   * 直排（2026-12-14 使用者要求）：預覽也直寫，放節點左邊；左邊放不下改右邊，再不行就貼視窗邊。
+   * @param {{left:number,right:number,top:number}} r 節點框
+   * @returns {{x:number,y:number}}
+   */
+  function tipPos(r, tw, th, vw, vh, vert) {
+    const M = 8, G = 10;
+    let x, y = r.top;
+    if (vert) {
+      x = r.left - tw - G;
+      if (x < M) x = r.right + G;
+      if (x + tw > vw - M) x = Math.max(M, vw - tw - M);
+    } else {
+      x = r.right + G;
+      if (x + tw > vw - M) x = Math.max(M, r.left - tw - G);
+    }
+    if (y + th > vh - M) y = Math.max(M, vh - th - M);
+    return { x, y };
+  }
   function sheetFrac(h, total) {
     const f = total > 0 ? h / total : 0.56;
     if (f < 0.2) return 0;
@@ -256,14 +277,14 @@
       clearTimeout(tipT);
       if (!count || !count.n || (S.open && S.id === id)) { hideTip(); return; }
       tipT = setTimeout(() => {
-        const w = host.words();
-        tip.innerHTML = `<b>${esc(badgeText(w.exp, count.n))}</b><span>${esc(count.head || '')}</span><em>點一下「${esc(w.exp)}」標籤看全文</em>`;
+        const w = host.words(), vert = host.root.classList.contains('mm-vert');
+        // 直排：字數橫躺看不清，短的（≤4 字元）縱中橫，長的逐字直立
+        const num = fmtCount(count.n), nc = !vert ? '' : num.length <= 4 ? ' class="tcy"' : ' class="up"';
+        tip.innerHTML = `<b>${esc(w.exp)} <i${nc}>${num}</i> 字</b><span>${esc(count.head || '')}</span><em>點一下「${esc(w.exp)}」標籤看全文</em>`;
+        tip.classList.toggle('is-vert', vert);
         tip.hidden = false;
-        const r = rect(), tw = tip.offsetWidth, th = tip.offsetHeight;
-        let x = r.right + 10, y = r.top;
-        if (x + tw > window.innerWidth - 8) x = Math.max(8, r.left - tw - 10);
-        if (y + th > window.innerHeight - 8) y = Math.max(8, window.innerHeight - th - 8);
-        tip.style.left = x + 'px'; tip.style.top = y + 'px';
+        const r = rect(), p = tipPos(r, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, vert);
+        tip.style.left = p.x + 'px'; tip.style.top = p.y + 'px';
       }, TIP_DELAY_MS);
     }
     function hideTip() { clearTimeout(tipT); tip.hidden = true; }
@@ -343,5 +364,5 @@
     };
   }
 
-  return { create, fmtCount, badgeText, paraAt, sheetFrac, TIP_DELAY_MS };
+  return { create, fmtCount, badgeText, paraAt, sheetFrac, tipPos, TIP_DELAY_MS };
 });
