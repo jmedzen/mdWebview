@@ -6,6 +6,7 @@
  *   結果在「檔」的邊界切齊，各頁不重複、合起來就是全部；每經超過 250 處的列在 truncatedFiles。
  * - 結果頁：頁頂提示「已列出前 N 處，還有更多」，頁底「載入更多」接著列下一批；
  *   被每經上限截掉的經標「250+ 處」，可按「載入本經全部」就地換上全部各處。
+ * - 側欄結果目錄「還有更多」旁也有「載入更多」鈕（2026-12-13 使用者要求），不用捲到頁底。
  * - 側欄：標題列只留比對方式；範圍選單與「只搜本頁」同一列；排序、全部收合移到結果狀態列。
  */
 const { test, describe, before, after } = require('node:test');
@@ -145,7 +146,7 @@ describe('載入更多', () => {
       assert.match(await page.textContent('#srpStat'), /\+ 處/);
       const big = '#srpList .srp-group[data-file="甲部/大經.md"]';
       // 捲到底，出現「載入更多」
-      for (let i = 0; i < 40 && !(await page.$('[data-srp-load-more]')); i++) {
+      for (let i = 0; i < 40 && !(await page.$('#srpMore [data-srp-load-more]')); i++) {
         await page.evaluate(() => { const c = document.getElementById('content'); c.scrollTop = c.scrollHeight; });
         await page.waitForTimeout(150);
       }
@@ -153,7 +154,7 @@ describe('載入更多', () => {
       assert.match(await page.textContent(`${big} .srp-gc`), /^250\+ 處$/);
       assert.match(await page.textContent('#srpMore'), /已列出前 [\d,]+ 處（[\d,]+ 部），還有更多/);
       const before = await page.evaluate(() => document.querySelectorAll('#srpList .srp-group').length);
-      await page.click('[data-srp-load-more]');
+      await page.click('#srpMore [data-srp-load-more]');
       await page.waitForFunction(() => !document.querySelector('.srp-cap'), null, { timeout: 20000 });
       assert.match(await page.textContent('#srpStat'), /2,010 處 · 221 部/);
       const afterN = await page.evaluate(() => document.querySelectorAll('#srpList .srp-group').length);
@@ -164,6 +165,27 @@ describe('載入更多', () => {
       await page.waitForFunction((sel) => /^300 處$/.test((document.querySelector(sel + ' .srp-gc') || {}).textContent || ''), big, { timeout: 20000 });
       assert.equal(await page.$(`${big} .srp-cut`), null);
       assert.equal(await page.$$eval(`${big} .srp-hit`, els => els.length), 300);
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
+
+  test('側欄結果目錄：「還有更多」旁有「載入更多」，按了接著列，列完鈕就消失', async (t) => {
+    if (!browser) { t.skip('無法啟動 Chromium'); return; }
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => { if (!/serviceWorker|sandboxed/.test(e.message)) errors.push(e.message); });
+    try {
+      await page.goto(`http://127.0.0.1:${port}/?search=${encodeURIComponent('須菩提')}`);
+      await page.waitForSelector('#searchView:not([hidden]) .srp-group', { timeout: 20000 });
+      const st = '#searchResults .search-status';
+      await page.waitForSelector(`${st} [data-srp-load-more]`, { timeout: 15000 });
+      assert.match(await page.textContent(st), /還有更多\s*載入更多$/);
+      await page.click(`${st} [data-srp-load-more]`);
+      await page.waitForFunction(() => !document.querySelector('.srp-cap'), null, { timeout: 20000 });
+      assert.match(await page.textContent('#srpStat'), /2,010 處 · 221 部/);
+      assert.match(await page.textContent(st), /結果目錄：221 部、2,010 處$/);
+      assert.equal(await page.$(`${st} [data-srp-load-more]`), null, '全部列出後不再有載入更多');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });
