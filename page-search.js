@@ -9,7 +9,7 @@
   'use strict';
 
   function create(host) {
-    const { isNarrowView, isVirtualMode, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, showToast, state, updateSidebarBackdrop, variantsParam } = host;
+    const { isNarrowView, isVirtualMode, occurrenceInLine, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, setJumpOccurrence, showToast, state, updateSidebarBackdrop, variantsParam } = host;
     const $ = (id) => document.getElementById(id);
     const $$ = (sel, r) => (r || document).querySelectorAll(sel);
 
@@ -151,6 +151,8 @@
       }
       if (state.pageSearchIndex < 0) state.pageSearchIndex = matches.length - 1;
       const m = matches[state.pageSearchIndex];
+      // 同一行（長段落）裡的第幾處：伺服器每處給一筆，同一行會連續好幾筆
+      setJumpOccurrence(m.line, occurrenceInLine(matches, state.pageSearchIndex, x => x.line));
       scrollToLineVirtual(m.line, state.pageSearchQuery || null);
       $('pageSearchCount').textContent = `${state.pageSearchIndex + 1}/${matches.length}`;
       return;
