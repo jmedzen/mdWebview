@@ -155,6 +155,9 @@
     }
     state.lastSearchData = data;
     const q = data.query || '';
+    // 側欄搜尋框保留在結果頁旁邊：帶上目前的關鍵字，使用者可就地修改再按 Enter
+    const side = $('globalSearchInput');
+    if (side && document.activeElement !== side) side.value = q;
     document.title = `搜尋「${q}」— ${state.siteName}`;
     srpSetHeaderPill(q);
     srpPushUrl(q);
