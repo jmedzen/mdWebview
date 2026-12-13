@@ -1395,7 +1395,9 @@ async function handleKepan(req, res, query) {
  * 科判心智圖末端科的經文（GET /api/kepan/sutra?path=...&lines=12,40,...）。
  * lines 是該篇科判標題的行號（與 /api/kepan 的行號相同，含 frontmatter），一次最多 KEPAN_SUTRA_MAX_LINES 個。
  * 回傳 `{ texts: { 行號: 經文 } }`，抽取規則見 lib/kepan.js sutraAt()。
- * 加 `explain=1&ends=…`（與 lines 一一對應的下一科行號，0＝檔尾）改回該科的解釋（explainAt()，心智圖「解釋」開關）。
+ * 加 `explain=1&ends=…`（與 lines 一一對應的下一科行號，0＝檔尾）改回該科的解釋（explainAt()，最多 600 字，科判列表用）。
+ * `explain=count&ends=…` 回 `{ counts: { 行號: 字數 }, heads: { 行號: 開頭 } }`（心智圖框下「解釋 N 字」標籤）；
+ * `explain=full&ends=…` 只看第一個行號，回 `{ paras: [{ l, t }], n, cut }`（解釋欄全文，最多 2 萬字，explainFull()）。
  * 檔案權限與 /api/kepan 相同：只限主經庫、不可經符號連結逃出根目錄。
  */
 const KEPAN_SUTRA_MAX_LINES = 300;
@@ -1414,6 +1416,23 @@ async function handleKepanSutra(req, res, query) {
       return sendJSON(res, 200, { line: kepan.locateText(lines, nums[0], query.find.slice(0, 200)) });
     }
     const texts = {};
+    // 解釋欄（2026-12-13）：explain=count 回每科解釋字數與開頭；explain=full 只回 lines 第一科的全文（分段、帶行號）
+    if (query.explain === 'count' || query.explain === 'full') {
+      const ends = String(query.ends || '').split(',').map(x => Number(x));
+      const endOf = i => (Number.isInteger(ends[i]) && ends[i] > 0 ? ends[i] : 0);
+      let out;
+      if (query.explain === 'full') {
+        out = nums[0] <= lines.length ? kepan.explainFull(lines, nums[0], endOf(0)) : { paras: [], n: 0, cut: false };
+      } else {
+        const counts = {}, heads = {};
+        nums.forEach((n, i) => { if (n <= lines.length) { const c = kepan.explainCount(lines, n, endOf(i)); counts[n] = c.n; if (c.n) heads[n] = c.head; } });
+        out = { counts, heads };
+      }
+      return sendCompressed(req, res, 200, Object.assign({
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      }, SECURITY_HEADERS), Buffer.from(JSON.stringify(out), 'utf-8'));
+    }
     if (query.explain === '1') {
       // 解釋：ends 與 lines 一一對應，是閱讀順序下一科的行號（0＝到檔尾）
       const ends = String(query.ends || '').split(',').map(x => Number(x));
