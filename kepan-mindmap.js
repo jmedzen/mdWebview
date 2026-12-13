@@ -143,7 +143,9 @@
     if (!N[t].l || N[t].f < 0) return null;
     let e = id;
     while (N[e].k.length) e = N[e].k[N[e].k.length - 1];
-    const nx = N[e + 1];
+    let j = e + 1;
+    while (N[j] && N[j].alias) j++;      // 併掉的重述科（mergeRepeats）不算下一科：讀到真正的下一科
+    const nx = N[j];
     const stopLine = nx && nx.f === N[t].f && nx.l > N[t].l ? nx.l : 0;
     return { id: t, f: N[t].f, line: N[t].l, stopLine };
   }
@@ -155,7 +157,7 @@
       const n = N[id];
       if (n.f === f && n.l > 0 && n.l <= line && n.l >= bl) { best = id; bl = n.l; }
     }
-    return best;
+    return canonId(N, best);
   }
 
   /** 底下共有幾科（不只末端）。 */
@@ -184,6 +186,42 @@
     const ol = kind === 'outline';
     return /\/F[0-9a-f]{14}(L\d+)?$/i.test(u) ? u + (ol ? 'O' : 'M') : u + (u.includes('?') ? '&' : '?') + (ol ? 'mm=2' : 'mm=1');
   }
+
+  /**
+   * 跨講重述的同一科只畫一次（2026-12-13 回報）。講記一講講不完，下一講開頭會把上層科判重念一遍，
+   * 例如第 17 講講到「辛二、顯勝勢用 → 壬一、能得勝果」，第 18 講開頭又是「辛二、顯勝勢用 → 壬一、能得勝果」。
+   * 科判樹（lib/kepan.js）會認出重述的上層（辛二），但再下一層（壬一）被建成另一個同名兄弟科，
+   * 心智圖就出現兩張一模一樣的框。側欄的動態科判照閱讀順序顯示兩次沒關係，所以只在心智圖這裡合併：
+   *   - 同一個上層底下，科判字與科名都和已有的兄弟科相同（同一層的編號不會重複），視為重述，併進先出現的那一科；
+   *     它底下的子科接到那一科底下，再依同樣規則比對（有時下一講把整段重講一遍，整棵子樹都會重複）。
+   *   - 被併掉的科留在陣列裡（id 不變，和側欄共用 id），但不在任何科的子科裡：p = -1、alias = 併入的科。
+   * 沒有重述時回傳原陣列；有的話回傳新陣列（不改動傳入的節點）。
+   * @param {Array<{ id:number, p:number, d:number, m:string, t:string, k:number[] }>} N
+   */
+  function mergeRepeats(N) {
+    if (!N || N.length < 3) return N;
+    const alias = new Int32Array(N.length);
+    const kids = N.map(() => []);
+    let any = false;
+    for (let id = 1; id < N.length; id++) {
+      const n = N[id];
+      const p = alias[n.p] || n.p;
+      const k = kids[p];
+      if (!k) continue;
+      const same = n.m ? k.find(x => N[x].m === n.m && N[x].t === n.t) : 0;
+      if (same) { alias[id] = same; any = true; continue; }
+      k.push(id);
+    }
+    if (!any) return N;
+    return N.map((n, id) => {
+      const o = Object.assign({}, n, { k: kids[id] });
+      if (alias[id]) Object.assign(o, { alias: alias[id], p: -1, k: [] });
+      else if (id > 0) o.p = alias[n.p] || n.p;
+      return o;
+    }).map((o, id, out) => { if (id > 0 && !o.alias) o.d = out[o.p].d + 1; return o; });
+  }
+  /** 被 mergeRepeats 併掉的科換成它併入的科；其他原樣 */
+  function canonId(N, id) { return (N && N[id] && N[id].alias) || id; }
 
   /**
    * 大綱（標題清單）→ 與科判相同形狀的節點陣列（nodes[0] 是虛擬根，id 依文件順序）。
@@ -342,6 +380,7 @@
         let lo = 0, hi = a.length - 1;
         while (lo <= hi) { const m = (lo + hi) >> 1; if (N[a[m]].l <= nt.line) { best = a[m]; lo = m + 1; } else hi = m - 1; }
       }
+      best = canonId(N, best);
       if (!own.has(best)) own.set(best, []);
       own.get(best).push(nt);
       for (let x = best; x >= 0 && N[x]; x = N[x].p) { count[x]++; if (x === 0) break; }
@@ -352,7 +391,7 @@
   const api = {
     MAX_VISIBLE, BIG_TREE, FOLLOW_IDLE_MS, ZOOM_MIN, ZOOM_MAX, zoomStep, colorIndex, levelColor, nextTone, TONES, TAP2_MS, TAP2_PX, isEmptyDoubleTap, tapZoom,
     isUnder, isOpen, visibleIds, layout, speakRange, speakNodeAt, descCount, initialRoot, mindmapShareUrl,
-    outlineNodes, hereFromLine, noteNodes,
+    outlineNodes, hereFromLine, noteNodes, mergeRepeats, canonId,
   };
   if (typeof document === 'undefined') return api;
 
@@ -458,10 +497,20 @@
   function forgetBook() { const all = readBooks(); delete all[bookKey()]; writeBooks(all); }
   const defaultLevels = () => narrow() ? 2 : 3;
 
+  /** 科判樹 → 心智圖用的樹（跨講重述的同一科併成一科），同一棵樹只算一次 */
+  const mergedCache = new WeakMap();
+  function merged(N) {
+    if (!N || typeof N !== 'object') return N;
+    if (!mergedCache.has(N)) mergedCache.set(N, mergeRepeats(N));
+    return mergedCache.get(N);
+  }
+  /** 目前閱讀所在的科（側欄的 id；落在被併掉的重述科時換成併入的科） */
+  const hereOf = () => canonId(M.N, S().hereId || 0);
+
   /** 換成另一份資料（另一部科判或另一篇的大綱）：經文快取、折疊都跟著換 */
   function adopt(src, s) {
     M.src = src;
-    M.payload = s.payload; M.N = s.N; M.dir = s.dir;
+    M.payload = s.payload; M.N = src === 'kepan' ? merged(s.N) : s.N; M.dir = s.dir;
     M.desc = descCount(M.N);
     M.texts.clear(); M.pending.clear(); M.folded.clear();
     M.xtexts.clear(); M.xpending.clear();
@@ -597,12 +646,12 @@
       if (mem.lv) M.levels = mem.lv;
       mem.o.forEach(id => M.open.add(id)); mem.c.forEach(id => M.closed.add(id));
     }
-    const here = s.hereId || 0;
+    const here = canonId(M.N, s.hereId || 0);
     const at = o.line && src === 'outline' ? hereFromLine(M.N, o.line) : 0;
     M.rootId = initialRoot(M.N, at || here, s.scopeDepth);
     if (at) reveal(at);
     M.speak = speakId();
-    M.sel = o.id || at || M.speak || here || 0;
+    M.sel = canonId(M.N, o.id) || at || M.speak || here || 0;
     M.opener = document.activeElement;
     M.kbd = false;
     M.el.hidden = false;
@@ -715,7 +764,7 @@
 
   function render(keepView) {
     const N = M.N;
-    const hereId = S().hereId || 0;
+    const hereId = hereOf();
     M.path = new Set();
     for (let x = hereId; x > 0; x = N[x].p) if (x !== hereId) M.path.add(x);
     const speak = M.speak;
@@ -1023,7 +1072,7 @@
     g.clearRect(0, 0, W, H);
     g.fillStyle = cs.getPropertyValue('--text-muted').trim() || '#888';
     g.globalAlpha = 0.45;
-    const here = S().hereId;
+    const here = hereOf();
     for (const [id, p] of M.pos) {
       const sz = M.size.get(id);
       g.fillRect(ox + p.x * k, oy + p.y * k, Math.max(1, sz.w * k), Math.max(1, sz.h * k));
@@ -1194,8 +1243,9 @@
     M.closed.delete(M.rootId);
   }
   function step(dir) {
-    const cur = M.sel || S().hereId || 0;
-    const id = dir < 0 ? cur - 1 : cur + 1;
+    const cur = M.sel || hereOf();
+    let id = dir < 0 ? cur - 1 : cur + 1;
+    while (M.N[id] && M.N[id].alias) id += dir < 0 ? -1 : 1;   // 跳過併掉的重述科
     if (id < 1 || id >= M.N.length) { toast(dir < 0 ? `已是第一${W().u}` : `已是最後一${W().u}`); return; }
     reveal(id);
     M.sel = id;
@@ -1233,8 +1283,9 @@
     const r = K().searchNodes(M.N, q, { limit: 60 });
     // 科判也比對篇名（品名）：選中該篇第一科（2026-12-02）
     const files = M.src === 'kepan' && K().searchFiles ? K().searchFiles(M.payload, M.N, q) : [];
-    M.hits = files.map(x => x.id).concat(r.ids.filter(id => !files.some(x => x.id === id)));
-    r.total += files.length;
+    const fileIds = [...new Set(files.map(x => canonId(M.N, x.id)))];
+    M.hits = fileIds.concat(r.ids.filter(id => !M.N[id].alias && !fileIds.includes(id)));
+    r.total += files.length - r.ids.filter(id => M.N[id].alias).length;
     M.hitIdx = M.hits.length ? 0 : -1;
     M.hitPath = new Set();
     for (const h of M.hits) for (let x = M.N[h].p; x > 0; x = M.N[x].p) M.hitPath.add(x);
@@ -1398,7 +1449,7 @@
     $('mmZoomOut').addEventListener('click', () => zoomBy(-1));
     $('mmZoomPct').addEventListener('click', () => zoomBy(0));
     $('mmHere').addEventListener('click', () => {
-      const h = S().hereId;
+      const h = hereOf();
       if (!h) { toast(`還沒進入任何一${W().u}`); return; }
       reveal(h); M.sel = h; render(true); showAct(h); center(h, 1); focusSel();
     });
