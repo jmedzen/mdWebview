@@ -61,6 +61,15 @@ describe('kepan-mindmap.js 接線', () => {
   });
 });
 
+describe('標籤不壓到框內文字（2026-12-13）', () => {
+  const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
+  test('解釋開著時所有末端科（含沒經文的）框底留空間；標籤往外移', () => {
+    assert.match(CSS, /\.mm\.mm-explain \.mm-leaf \{ padding-bottom: 22px; \}/);
+    assert.match(CSS, /\.mm\.mm-explain:not\(\.mm-vert\) \.mm-leaf \{[^}]*padding-right:/);
+    assert.match(CSS, /\.mm-xb \{\s*position: absolute; left: 50%; bottom: 0; transform: translate\(-50%, 60%\)/);
+  });
+});
+
 // ───────────── 真瀏覽器 ─────────────
 function loadPlaywright() { try { return require('playwright'); } catch (_) { return null; } }
 function startServer(env, { timeoutMs = 60000 } = {}) {
@@ -193,6 +202,30 @@ describe('心智圖解釋欄：瀏覽器實測', () => {
       assert.equal((await xpState(page)).open, true, 'E 打開');
       assert.deepEqual(h.errs, []);
     } finally { await h.ctx.close(); }
+  });
+
+  test('標籤不蓋到框內經文、科名（桌機、手機）', { skip }, async (t) => {
+    for (const [vp, touch] of [[{ width: 1280, height: 800 }, 0], [{ width: 375, height: 760 }, 1]]) {
+      const h = await setup(t, vp, touch); if (!h) return;
+      try {
+        const worst = await h.page.evaluate(() => {
+          let w = -Infinity;
+          for (const n of document.querySelectorAll('.mm-node.mm-leaf')) {
+            const b = n.querySelector('.mm-xb');
+            if (!b || b.hidden) continue;
+            const br = b.getBoundingClientRect();
+            const it = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+            for (let x; (x = it.nextNode());) {
+              if (b.contains(x) || !x.nodeValue.trim()) continue;
+              const rg = document.createRange(); rg.selectNodeContents(x);
+              for (const rc of rg.getClientRects()) if (rc.width && rc.right > br.left && rc.left < br.right) w = Math.max(w, rc.bottom - br.top);
+            }
+          }
+          return w;
+        });
+        assert.ok(worst < 0, `標籤蓋到框內文字 ${worst}px（${vp.width}）`);
+      } finally { await h.ctx.close(); }
+    }
   });
 
   test('手機：底部抽屜取代動作列；Esc 關閉', { skip }, async (t) => {
