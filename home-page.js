@@ -180,6 +180,8 @@
     if (!el) return;
     const now = new Date();
     el.innerHTML = `<b>${homeGreeting(now.getHours())}</b>${escHtml(homeDateLine(now))}`;
+    // 蓮花每天三色跟著日期走（home-lotus.js）；過了午夜重畫問候時一起換
+    if (window.HomeLotus) window.HomeLotus.render(now);
   }
 
   function renderHomeVerse() {

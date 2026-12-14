@@ -34,6 +34,7 @@ const SHELL_ASSETS = [
   '/audio-join.js',
   '/pwa-install.js',
   '/home-page.js',
+  '/home-lotus.js',
   '/home-share.js',
   '/search-view.js',
   '/library-sync-client.js',
