@@ -407,7 +407,7 @@ describe('首頁下方改版 D「目錄」（2026-12-14）', () => {
     assert.ok(start > 0 && endStart > start, '找不到每日一詞區段');
     const end = appJs.indexOf('\n  }\n', endStart) + 4;
     const els = {};
-    const el = () => ({ textContent: '', innerHTML: '', hidden: false, dataset: {} });
+    const el = () => { const style = {}; return { textContent: '', innerHTML: '', hidden: false, dataset: {}, style: { setProperty: (k, v) => { style[k] = v; }, vars: style } }; };
     for (const id of ['homeWord', 'homeWordOpen', 'homeWordDict', 'homeWordDef', 'homeWordMeta', 'homeWordMore']) els[id] = el();
     const escHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     // eslint-disable-next-line no-new-func
@@ -432,6 +432,7 @@ describe('首頁下方改版 D「目錄」（2026-12-14）', () => {
     api.set(WORDS, 0);
     api.renderHomeWord();
     assert.equal(els.homeWordOpen.textContent, '經行');
+    assert.equal(els.homeWordOpen.style.vars['--word-len'], '2');
     assert.equal(els.homeWordDef.textContent, '瑜伽云：\n言經行者，往來相應身業。');
     assert.equal(els.homeWordMeta.textContent, '頁碼：1255 – 詞序：12358');
     assert.equal(els.homeWordMeta.hidden, false);
@@ -460,12 +461,24 @@ describe('首頁下方改版 D「目錄」（2026-12-14）', () => {
     assert.match(indexHtml, /id="homeWordMeta" hidden/);
   });
 
-  test('字放大：公告 16px、釋義 17px、經名 17px、段標題 22px，金線取封面色', () => {
+  test('字放大：公告 16px、釋義 16px、經名 16px、段標題 22px，金線取封面色', () => {
     const tail = styleCss.slice(styleCss.indexOf('首頁下方改版 D「目錄」'));
     assert.match(tail, /\.home-notice \{[^}]*font-size: calc\(16px \* var\(--ui-font-scale, 1\)\)/);
-    assert.match(tail, /\.home-word-def \{[^}]*font-size: calc\(17px/);
-    assert.match(tail, /\.home-rec-list \.suggest-item-name \{[^}]*font-size: calc\(17px/);
+    assert.match(tail, /\.home-word-def \{[^}]*font-size: calc\(16px/);
+    assert.match(tail, /\.home-rec-list \.suggest-item-name \{[^}]*font-size: calc\(16px/);
     assert.match(tail, /\.home-sec-title \{[^}]*font-size: calc\(22px/);
     assert.match(tail, /\.home-sec-title::before \{[^}]*var\(--cover-gold/);
+  });
+
+  test('詞條排成一行：三欄 grid 撐滿欄寬、不換行，字級依字數縮小', () => {
+    const tail = styleCss.slice(styleCss.indexOf('首頁下方改版 D「目錄」'));
+    const rule = tail.match(/\.home-word-head \{[^}]*\}/)[0];
+    assert.match(rule, /display: grid/);
+    assert.match(rule, /grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/);
+    assert.match(rule, /width: 100%/);
+    assert.match(rule, /white-space: nowrap/);
+    assert.match(rule, /var\(--word-len, 2\)/);
+    assert.doesNotMatch(rule, /inline-flex/);
+    assert.match(tail, /\.home-word \{[^}]*container-type: inline-size/);
   });
 });

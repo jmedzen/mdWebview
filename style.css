@@ -18344,7 +18344,7 @@ mark.search-keyword-highlight.search-keyword-current {
 /* ================================================================
    首頁下方改版 D「目錄」（2026-12-14）：公告、每日一詞、今日推薦
    使用者嫌字小、兩欄太單調，選了方案 D（模擬頁見 mdwebview-audit/ux-home-lower-mock）。
-   字放大一級；段標題上的短直線改成封面的金色（--cover-gold，.welcome-screen 定義）；
+   字放大一級（釋義與推薦經名 16px，12-14 使用者指定）；段標題上的短直線改成封面的金色（--cover-gold，.welcome-screen 定義）；
    每日一詞夾在兩段金線中間，釋義靠左、「頁碼：…」排成一行淡色小字；
    今日推薦像書前目錄：一二三序號（金色）、經名、點線、類型。手機收掉點線。
    home-page.js renderHomeSuggest() 產生 .home-rec-no／.home-rec-dots 與 data-kind。
@@ -18408,27 +18408,43 @@ mark.search-keyword-highlight.search-keyword-current {
   text-indent: 0.12em;
 }
 
-/* 每日一詞：詞條夾在兩段金線中間 */
+/* 每日一詞：詞條夾在兩段金線中間，永遠排成一行。
+   用三欄 grid（金線｜詞｜金線），整行撐滿欄寬，不再讓按鈕依內容收縮而把詞擠成直排；
+   字級依欄寬與字數（--word-len，home-page.js 填）自動縮小，長詞如「一念平直即是彌陀」也放得下。 */
+.home-word {
+  container-type: inline-size;
+}
+
 .home-word-head {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
-  gap: 18px;
+  column-gap: 18px;
+  width: 100%;
+  white-space: nowrap;
+  overflow-wrap: normal;
   font-size: calc(46px * var(--ui-font-scale, 1));
+  font-size: min(calc(46px * var(--ui-font-scale, 1)), calc((100cqi - 68px) / (var(--word-len, 2) * 1.16)));
   letter-spacing: 0.16em;
 }
 
 .home-word-head::before,
 .home-word-head::after {
   content: '';
-  flex: 0 0 40px;
+  width: 40px;
+  max-width: 100%;
   height: 1px;
   background: var(--cover-gold, var(--border));
   opacity: 0.8;
 }
 
+.home-word-head::before {
+  justify-self: end;
+}
+
 /* 字距只加在字後面，右邊金線前補回同樣的空，左右才對稱 */
 .home-word-head::after {
+  justify-self: start;
   margin-left: -0.16em;
 }
 
@@ -18445,7 +18461,7 @@ mark.search-keyword-highlight.search-keyword-current {
 
 .home-word-def {
   margin-top: 22px;
-  font-size: calc(17px * var(--ui-font-scale, 1));
+  font-size: calc(16px * var(--ui-font-scale, 1));
   line-height: 1.95;
   text-align: left;
 }
@@ -18514,7 +18530,7 @@ mark.search-keyword-highlight.search-keyword-current {
 
 .home-rec-list .suggest-item-name {
   font-family: var(--cjk-serif), serif;
-  font-size: calc(17px * var(--ui-font-scale, 1));
+  font-size: calc(16px * var(--ui-font-scale, 1));
   font-weight: 500;
   line-height: 1.55;
   text-align: left;
@@ -18551,11 +18567,13 @@ mark.search-keyword-highlight.search-keyword-current {
 
   .home-word-head {
     font-size: calc(38px * var(--ui-font-scale, 1));
+    font-size: min(calc(38px * var(--ui-font-scale, 1)), calc((100cqi - 56px) / (var(--word-len, 2) * 1.16)));
+    column-gap: 12px;
   }
 
   .home-word-head::before,
   .home-word-head::after {
-    flex-basis: 28px;
+    width: 28px;
   }
 
   .home-rec-list .suggest-item {
