@@ -18120,6 +18120,7 @@ mark.search-keyword-highlight.search-keyword-current {
    倒影反向。字級與花寬依封面寬度（cqi）算，--cover-em 是站名含字距約幾個 em 寬
    （home-lotus.js 依字數填），長站名自動縮小。取代舊的 emoji 蓮花，
    以及「有經句時站名退成一行小字」。系統「減少動態」時只顯示第一色、不浮動。
+   類名用 .home-masthead（.home-cover 是書架上書本的色條，不能共用）。
    ================================================================ */
 .welcome-screen {
   --cover-gold: rgb(201, 181, 142);
@@ -18137,28 +18138,31 @@ mark.search-keyword-highlight.search-keyword-current {
   --cover-gold: rgb(184, 191, 152);
 }
 
-.home-cover {
-  --fs: min(17cqi, 150px, calc(88cqi / var(--cover-em, 4.8)));
-  --fs-s: min(18cqi, calc(88cqi / var(--cover-em, 4.8)));
-  --lotus-w: clamp(220px, 44cqi, 440px);
-  container: home-cover / inline-size;
+.home-masthead {
+  --fs: min(11cqi, 104px, calc(80cqi / var(--cover-em, 4.8)));
+  --fs-s: min(14cqi, calc(84cqi / var(--cover-em, 4.8)));
+  --lotus-w: clamp(220px, 42cqi, 420px);
+  container: home-masthead / inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: center;
   width: 100%;
   max-width: 1000px;
+  margin: 0 auto;
+  background: none;
 }
 
 /* 不支援容器單位的舊瀏覽器：改用視窗寬 */
 @supports not (width: 1cqi) {
-  .home-cover {
-    --fs: min(11vw, 150px, calc(60vw / var(--cover-em, 4.8)));
-    --fs-s: min(11vw, 150px, calc(60vw / var(--cover-em, 4.8)));
+  .home-masthead {
+    --fs: min(8vw, 104px, calc(56vw / var(--cover-em, 4.8)));
+    --fs-s: min(8vw, 104px, calc(56vw / var(--cover-em, 4.8)));
     --lotus-w: clamp(220px, 34vw, 440px);
   }
 }
 
-.home-hero .home-cover .welcome-title {
+.home-hero .home-masthead .welcome-title {
   margin: 0;
   font-family: var(--cjk-serif), serif;
   font-size: var(--fs);
@@ -18177,11 +18181,11 @@ mark.search-keyword-highlight.search-keyword-current {
   -webkit-text-fill-color: transparent;
 }
 
-.home-hero .home-cover .welcome-lotus {
+.home-hero .home-masthead .welcome-lotus {
   position: relative;
   width: var(--lotus-w);
   aspect-ratio: 720 / 503;
-  margin: calc(var(--fs) * -0.45) 0 0;
+  margin: calc(var(--fs) * -0.4) auto 0;
   font-size: 0;
   line-height: 0;
   animation: none;
@@ -18189,7 +18193,7 @@ mark.search-keyword-highlight.search-keyword-current {
 }
 
 /* 金色水平線：花與倒影的交界，往兩旁淡出 */
-.home-cover .welcome-lotus::before {
+.home-masthead .welcome-lotus::before {
   content: '';
   position: absolute;
   top: 88.9%;
@@ -18219,27 +18223,27 @@ mark.search-keyword-highlight.search-keyword-current {
   animation: home-lotus-sink 8s ease-in-out infinite;
 }
 
-.home-cover .welcome-lotus img {
+.home-masthead .welcome-lotus img {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.home-cover .welcome-lotus img:not(:first-child) {
+.home-masthead .welcome-lotus img:not(:first-child) {
   position: absolute;
   left: 0;
   top: 0;
 }
 
-.home-cover .welcome-lotus img:not([src]) {
+.home-masthead .welcome-lotus img:not([src]) {
   visibility: hidden;
 }
 
-.home-cover .welcome-lotus img:nth-child(2) {
+.home-masthead .welcome-lotus img:nth-child(2) {
   animation: home-lotus-t2 24s ease-in-out infinite;
 }
 
-.home-cover .welcome-lotus img:nth-child(3) {
+.home-masthead .welcome-lotus img:nth-child(3) {
   animation: home-lotus-t3 24s ease-in-out infinite;
 }
 
@@ -18271,7 +18275,7 @@ mark.search-keyword-highlight.search-keyword-current {
 }
 
 /* 沒有經句時的副標題：讓出倒影 */
-.home-hero .home-cover + .welcome-subtitle {
+.home-hero .home-masthead + .welcome-subtitle {
   margin-top: clamp(16px, 3vw, 34px);
 }
 
@@ -18305,14 +18309,14 @@ mark.search-keyword-highlight.search-keyword-current {
   opacity: 0.8;
 }
 
-@container home-cover (max-width: 560px) {
-  .home-hero .home-cover .welcome-title {
+@container home-masthead (max-width: 560px) {
+  .home-hero .home-masthead .welcome-title {
     font-size: var(--fs-s);
   }
 
-  .home-hero .home-cover .welcome-lotus {
+  .home-hero .home-masthead .welcome-lotus {
     width: 64cqi;
-    margin-top: calc(var(--fs-s) * -0.4);
+    margin-top: calc(var(--fs-s) * -0.35);
   }
 }
 
@@ -18327,11 +18331,11 @@ mark.search-keyword-highlight.search-keyword-current {
 @media (prefers-reduced-motion: reduce) {
   .home-lotus-flower,
   .home-lotus-reflect,
-  .home-cover .welcome-lotus img {
+  .home-masthead .welcome-lotus img {
     animation: none !important;
   }
 
-  .home-cover .welcome-lotus img:not(:first-child) {
+  .home-masthead .welcome-lotus img:not(:first-child) {
     display: none;
   }
 }
