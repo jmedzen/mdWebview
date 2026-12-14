@@ -59,6 +59,16 @@ describe('停留預覽位置 tipPos（2026-12-14：直排時直寫、放左邊�
   test('太低就往上推', () => {
     assert.deepEqual(X.tipPos({ left: 500, right: 560, top: 700 }, 120, 300, 1280, 800, true), { x: 370, y: 492 });
   });
+  test('預覽跟著心智圖縮放（2026-12-14）：夾在 0.85–2 倍', () => {
+    assert.equal(X.tipScale(1), 1);
+    assert.equal(X.tipScale(1.5625), 1.56);
+    assert.equal(X.tipScale(2.5), 2);
+    assert.equal(X.tipScale(0.2), 0.85);
+    assert.equal(X.tipScale(undefined), 1);
+    const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
+    assert.match(CSS, /\.mm-xtip span \{[^}]*font-size: calc\(14px \* var\(--xk\)\)/);
+    assert.match(SRC, /zoom: \(\) => M\.scale/);
+  });
   test('直排的預覽寫成直書', () => {
     const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
     assert.match(CSS, /\.mm-xtip\.is-vert \{ writing-mode: vertical-rl;/);
@@ -351,11 +361,52 @@ describe('心智圖解釋欄：瀏覽器實測', () => {
               await page.screenshot({ path: path.join(process.env.MDW_SHOT_DIR, `tip-${vp.width}-${vert ? 'vert' : 'hz'}-${theme}.png`) });
             }
           }
+          // 2026-12-14：預覽的字跟著縮放變大，但框仍在視窗內
+          const fs1 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#mmXtip span')).fontSize));
           await page.mouse.move(5, 5);
+          await page.evaluate(() => { const r = document.querySelector('[data-tiptest]').getBoundingClientRect(); window.MdwMindmap._zoomAt(Math.max(1.6, window.MdwMindmap._state.scale * 1.6), r.left + r.width / 2, r.top + 10); });
+          await page.waitForTimeout(300);
+          const nb = await page.evaluate(() => { const n = document.querySelector('[data-tiptest]'); const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 20), vis: r.left > 0 && r.top > 0 && r.right < innerWidth && r.bottom < innerHeight }; });
+          if (nb.vis) {
+            await page.mouse.move(nb.x, nb.y);
+            await page.waitForFunction(() => !document.getElementById('mmXtip').hidden, null, { timeout: 3000 });
+            const z = await page.evaluate(() => { const tip = document.getElementById('mmXtip'), r = tip.getBoundingClientRect(); return { f: parseFloat(getComputedStyle(tip.querySelector('span')).fontSize), r: [r.left, r.right, r.top, r.bottom], vw: innerWidth, vh: innerHeight }; });
+            assert.ok(z.f > fs1, `放大後預覽字變大：${fs1} → ${z.f}`);
+            assert.ok(z.r[0] >= 0 && z.r[1] <= z.vw && z.r[2] >= 0 && z.r[3] <= z.vh, '放大後預覽仍在視窗內：' + JSON.stringify(z));
+            if (process.env.MDW_SHOT_DIR) await page.waitForTimeout(300), await page.screenshot({ path: path.join(process.env.MDW_SHOT_DIR, `tip-zoom-${vp.width}-${vert ? 'vert' : 'hz'}.png`) });
+          }
+          await page.mouse.move(5, 5);
+          await page.evaluate(() => window.MdwMindmap._zoomAt(1, innerWidth / 2, innerHeight / 2));
+          await page.waitForTimeout(300);
         }
         assert.deepEqual(h.errs, []);
       } finally { await h.ctx.close(); }
     }
+  });
+
+  test('桌機：欄左緣拉寬把手懸停時亮強調色細線（同首頁側欄，2026-12-14）', { skip }, async (t) => {
+    const h = await setup(t, { width: 1280, height: 800 }); if (!h) return;
+    const { page } = h;
+    try {
+      await clickBadge(page);
+      await page.waitForFunction(() => { const x = document.getElementById('mmXp'); return x && !x.hidden; });
+      const op = () => page.evaluate(() => getComputedStyle(document.getElementById('mmXpEdge'), '::after').opacity);
+      await page.mouse.move(5, 400); await page.waitForTimeout(300);
+      assert.equal(await op(), '0');
+      const r = await page.evaluate(() => { const b = document.getElementById('mmXpEdge').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+      await page.mouse.move(r.x, r.y); await page.waitForTimeout(350);
+      assert.equal(await op(), '1');
+      if (process.env.MDW_SHOT_DIR) for (const theme of ['obsidian-light', 'obsidian-dark']) {
+        await page.evaluate(th => document.documentElement.setAttribute('data-theme', th), theme);
+        await page.waitForTimeout(100);
+        await page.screenshot({ path: path.join(process.env.MDW_SHOT_DIR, `edge-hover-${theme}.png`) });
+      }
+      await page.mouse.down();
+      assert.ok(await page.evaluate(() => document.body.classList.contains('panel-resizing') && document.getElementById('mmXpEdge').classList.contains('active')));
+      await page.mouse.move(r.x - 60, r.y, { steps: 4 }); await page.mouse.up();
+      assert.ok(await page.evaluate(() => !document.body.classList.contains('panel-resizing')));
+      assert.deepEqual(h.errs, []);
+    } finally { await h.ctx.close(); }
   });
 
   test('手機：底部抽屜取代動作列；Esc 關閉', { skip }, async (t) => {

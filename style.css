@@ -17937,6 +17937,14 @@ mark.search-keyword-highlight.search-keyword-current {
 }
 .mm-xp[hidden] { display: none; }
 .mm-xp-edge { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 1; touch-action: none; }
+/* 拖拉把手：懸停／拖拉時亮一條和欄一樣高的強調色細線，跟首頁側欄把手（§10 .resize-handle）同一種樣子（2026-12-14 使用者要求） */
+.mm-xp-edge::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; border-radius: 2px;
+  transform: translateX(-50%) scaleY(0.6); transform-origin: center; background: var(--accent); opacity: 0; pointer-events: none;
+  transition: opacity 0.2s var(--ease-std, ease), transform 0.25s var(--ease-std, ease), box-shadow 0.2s var(--ease-std, ease);
+}
+.mm-xp-edge:hover::after, .mm-xp-edge.active::after { opacity: 1; transform: translateX(-50%) scaleY(1); box-shadow: 0 0 10px var(--accent-dim); }
+@media (prefers-reduced-motion: reduce) { .mm-xp-edge::after { transition: none; transform: translateX(-50%); } }
 .mm-xp-grab { display: none; }
 .mm-xp-hd { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; border-bottom: 1px solid var(--border); flex: none; }
 .mm-xp-hd .mm-m { background: var(--c, var(--accent)); }
@@ -17974,17 +17982,23 @@ mark.search-keyword-highlight.search-keyword-current {
 .mm-xp-sheet .mm-act { bottom: calc(var(--mm-xp-h, 0px) + 12px); }
 /* 滑鼠停留預覽 */
 .mm-xtip {
-  position: fixed; z-index: 10020; max-width: 300px; display: flex; flex-direction: column; gap: 4px;
-  padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary);
-  box-shadow: 0 8px 24px var(--mm-shadow); font: 14px/1.6 var(--mm-ui); pointer-events: none;
+  /* --xk：心智圖縮放比例（mindmap-explain.js tipScale 夾在 0.85–2），字與框一起放大 */
+  --xk: 1;
+  position: fixed; z-index: 10020; max-width: min(calc(340px * var(--xk)), calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden;
+  display: flex; flex-direction: column; gap: calc(4px * var(--xk));
+  padding: calc(8px * var(--xk)) calc(12px * var(--xk)); border: 1px solid var(--border); border-radius: calc(10px * var(--xk)); background: var(--bg-primary); color: var(--text-primary);
+  box-shadow: 0 8px 24px var(--mm-shadow); font: calc(14px * var(--xk))/1.6 var(--mm-ui); pointer-events: none;
   animation: popupFadeIn .15s var(--ease-std, ease);
 }
 .mm-xtip[hidden] { display: none; }
 .mm-xtip b { font-weight: 600; color: var(--text-secondary); }
-.mm-xtip span { font-family: var(--cjk-serif, serif); font-size: 14px; }
-.mm-xtip em { font-style: normal; font-size: 12px; color: var(--text-muted); }
+/* 字數標題與提示不被壓扁（直排時曾被擠成一條）；放不下時只裁開頭那段 */
+.mm-xtip b, .mm-xtip em { flex: none; }
+.mm-xtip span { min-width: 0; min-height: 0; overflow: hidden; }
+.mm-xtip span { font-family: var(--cjk-serif, serif); font-size: calc(14px * var(--xk)); }
+.mm-xtip em { font-style: normal; font-size: calc(12px * var(--xk)); color: var(--text-muted); }
 /* 直排心智圖：預覽也直寫（放在該科左邊，位置由 mindmap-explain.js tipPos 算） */
-.mm-xtip.is-vert { writing-mode: vertical-rl; max-width: min(360px, calc(100vw - 16px)); overflow: hidden; max-height: min(320px, calc(100vh - 16px)); padding: 12px 8px; }
+.mm-xtip.is-vert { writing-mode: vertical-rl; max-width: min(calc(400px * var(--xk)), calc(100vw - 16px)); max-height: min(calc(360px * var(--xk)), calc(100vh - 16px)); padding: calc(12px * var(--xk)) calc(8px * var(--xk)); }
 .mm-xtip b i { font-style: normal; }
 .mm-xtip.is-vert .tcy { text-combine-upright: all; }
 .mm-xtip.is-vert .up { text-orientation: upright; letter-spacing: 0; }
