@@ -18340,3 +18340,236 @@ mark.search-keyword-highlight.search-keyword-current {
     display: none;
   }
 }
+
+/* ================================================================
+   首頁下方改版 D「目錄」（2026-12-14）：公告、每日一詞、今日推薦
+   使用者嫌字小、兩欄太單調，選了方案 D（模擬頁見 mdwebview-audit/ux-home-lower-mock）。
+   字放大一級；段標題上的短直線改成封面的金色（--cover-gold，.welcome-screen 定義）；
+   每日一詞夾在兩段金線中間，釋義靠左、「頁碼：…」排成一行淡色小字；
+   今日推薦像書前目錄：一二三序號（金色）、經名、點線、類型。手機收掉點線。
+   home-page.js renderHomeSuggest() 產生 .home-rec-no／.home-rec-dots 與 data-kind。
+   ================================================================ */
+.home-notice {
+  max-width: 720px;
+  padding: 18px 24px 16px;
+  font-size: calc(16px * var(--ui-font-scale, 1));
+}
+
+.home-notice-head {
+  margin-bottom: 10px;
+}
+
+.home-notice-date {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+
+.home-notice-item {
+  padding: 4px 0 4px 20px;
+  line-height: 1.8;
+}
+
+.home-notice-item::before {
+  width: 6px;
+  height: 6px;
+  top: 1em;
+}
+
+.home-notice-link-more {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+
+.home-notice-reopen-row {
+  max-width: 720px;
+}
+
+.home-notice-reopen {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+
+.home-columns {
+  gap: 64px;
+}
+
+.home-sec-title {
+  margin-bottom: 30px;
+  font-size: calc(22px * var(--ui-font-scale, 1));
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+}
+
+.home-sec-title::before {
+  height: 30px;
+  background: var(--cover-gold, var(--accent));
+}
+
+.home-sec-title small {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+}
+
+/* 每日一詞：詞條夾在兩段金線中間 */
+.home-word-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  font-size: calc(46px * var(--ui-font-scale, 1));
+  letter-spacing: 0.16em;
+}
+
+.home-word-head::before,
+.home-word-head::after {
+  content: '';
+  flex: 0 0 40px;
+  height: 1px;
+  background: var(--cover-gold, var(--border));
+  opacity: 0.8;
+}
+
+/* 字距只加在字後面，右邊金線前補回同樣的空，左右才對稱 */
+.home-word-head::after {
+  margin-left: -0.16em;
+}
+
+.home-word-head:hover {
+  text-decoration: none;
+  color: var(--accent);
+}
+
+.home-word-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.home-word-def {
+  margin-top: 22px;
+  font-size: calc(17px * var(--ui-font-scale, 1));
+  line-height: 1.95;
+  text-align: left;
+}
+
+.home-word-meta {
+  margin: 10px 0 0;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.home-word-more {
+  margin-top: 26px;
+}
+
+.home-word-others-label {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+
+.home-word-alt {
+  min-height: 44px;
+  padding: 8px 20px;
+  background: transparent;
+  font-size: calc(16px * var(--ui-font-scale, 1));
+}
+
+/* 今日推薦：書前目錄 */
+.home-rec-list .suggest-item {
+  display: grid;
+  grid-template-columns: 2em auto minmax(16px, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 4px;
+  border-bottom: 0;
+}
+
+.home-rec-list .suggest-item:hover,
+.home-rec-list .suggest-item:focus-visible {
+  padding-left: 4px;
+  background: none;
+}
+
+.home-rec-list .suggest-item:hover .suggest-item-name,
+.home-rec-list .suggest-item:focus-visible .suggest-item-name {
+  color: var(--accent);
+}
+
+.home-rec-list .suggest-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.home-rec-list .suggest-item-icon {
+  display: none;
+}
+
+.home-rec-no {
+  font-family: var(--cjk-serif), serif;
+  font-size: calc(16px * var(--ui-font-scale, 1));
+  color: var(--cover-gold, var(--text-muted));
+  text-align: center;
+}
+
+.home-rec-list .suggest-item-name {
+  font-family: var(--cjk-serif), serif;
+  font-size: calc(17px * var(--ui-font-scale, 1));
+  font-weight: 500;
+  line-height: 1.55;
+  text-align: left;
+  transition: color 0.15s var(--ease-std);
+}
+
+.home-rec-dots {
+  align-self: end;
+  min-width: 16px;
+  margin-bottom: 0.55em;
+  border-bottom: 1px dotted color-mix(in srgb, var(--text-muted) 60%, transparent);
+}
+
+.home-rec-meta {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+
+.home-rec-list .suggest-item[data-kind="admin"] .home-rec-meta {
+  color: var(--accent);
+}
+
+@media (max-width: 768px) {
+  .home-notice {
+    padding: 16px 18px 14px;
+  }
+
+  .home-columns {
+    gap: 56px;
+  }
+
+  .home-sec-title {
+    font-size: calc(21px * var(--ui-font-scale, 1));
+  }
+
+  .home-word-head {
+    font-size: calc(38px * var(--ui-font-scale, 1));
+  }
+
+  .home-word-head::before,
+  .home-word-head::after {
+    flex-basis: 28px;
+  }
+
+  .home-rec-list .suggest-item {
+    grid-template-columns: 1.6em minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+
+  .home-rec-dots {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-rec-list .suggest-item-name {
+    transition: none;
+  }
+}
