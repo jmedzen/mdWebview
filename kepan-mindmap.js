@@ -996,6 +996,7 @@
       title: id => ({ m: M.N[id].m || '', t: id === 0 ? M.payload.title : label(M.N[id]) }),
       color: id => colorOf(id),
       words: () => W(),
+      zoom: () => M.scale,
       sutra: id => { const n = M.N[id], k = textKey(n); if (n.f < 0 || !n.l) return ''; if (!M.texts.has(k)) { fetchTexts([id]); return undefined; } return M.texts.get(k); },
       needSutra: id => fetchTexts([id]),
       payload: () => M.payload,
@@ -1865,5 +1866,5 @@
     open();
   });
 
-  return Object.assign(api, { open, close, _state: M });
+  return Object.assign(api, { open, close, _state: M, _zoomAt: (s, cx, cy) => zoomAt(s, cx, cy) });
 });

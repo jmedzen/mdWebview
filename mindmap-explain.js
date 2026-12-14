@@ -60,6 +60,15 @@
     if (y + th > vh - M) y = Math.max(M, vh - th - M);
     return { x, y };
   }
+  /**
+   * 停留預覽跟著心智圖縮放（2026-12-14 使用者要求：經文放大了預覽卻還是小小的）。
+   * 預覽的字以 100% 時為準，乘上縮放比例；太小看不清、太大蓋滿畫面，夾在 TIP_K_MIN–TIP_K_MAX。
+   */
+  const TIP_K_MIN = 0.85, TIP_K_MAX = 2;
+  function tipScale(z) {
+    const k = Number(z) > 0 ? Number(z) : 1;
+    return Math.round(Math.min(TIP_K_MAX, Math.max(TIP_K_MIN, k)) * 100) / 100;
+  }
   function sheetFrac(h, total) {
     const f = total > 0 ? h / total : 0.56;
     if (f < 0.2) return 0;
@@ -282,8 +291,20 @@
         const num = fmtCount(count.n), nc = !vert ? '' : num.length <= 4 ? ' class="tcy"' : ' class="up"';
         tip.innerHTML = `<b>${esc(w.exp)} <i${nc}>${num}</i> 字</b><span>${esc(count.head || '')}</span><em>點一下「${esc(w.exp)}」標籤看全文</em>`;
         tip.classList.toggle('is-vert', vert);
+        // 跟著縮放；視窗放不下就逐步縮小，最小到 TIP_K_MIN
+        let k = tipScale(host.zoom ? host.zoom() : 1);
+        tip.style.setProperty('--xk', k);
         tip.hidden = false;
-        const r = rect(), p = tipPos(r, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, vert);
+        const r = rect(), sp = tip.querySelector('span');
+        // 節點旁邊（直排看左右、橫排看左右）放得下的最大寬度；放不下就縮小，免得蓋到這一科
+        const side = Math.max(r.left, window.innerWidth - r.right) - 18;
+        const tooBig = () => tip.offsetWidth > side || sp.scrollHeight > sp.clientHeight + 1 || sp.scrollWidth > sp.clientWidth + 1
+          || tip.scrollHeight > tip.clientHeight + 1 || tip.scrollWidth > tip.clientWidth + 1;
+        for (let i = 0; i < 8 && k > TIP_K_MIN && tooBig(); i++) {
+          k = Math.max(TIP_K_MIN, Math.round(k * 0.88 * 100) / 100);
+          tip.style.setProperty('--xk', k);
+        }
+        const p = tipPos(r, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, vert);
         tip.style.left = p.x + 'px'; tip.style.top = p.y + 'px';
       }, TIP_DELAY_MS);
     }
@@ -297,7 +318,7 @@
     $('mmXpSpeak').addEventListener('click', () => host.speak(S.id));
     $('mmXpMore').addEventListener('click', e => { if (e.target.closest('[data-xp-read]')) { e.preventDefault(); host.read(S.id); } });
     $('mmXpBody').addEventListener('scroll', () => { if (Date.now() - (S.autoScroll || 0) > 900) S.userScrollAt = Date.now(); }, { passive: true });
-    // 桌機：拖左緣調寬度（雙擊回預設）
+    // 桌機：拖左緣調寬度（雙擊回預設）；懸停／拖拉時亮一條強調色線，同首頁側欄 §10（2026-12-14 使用者要求）
     const edge = $('mmXpEdge');
     let drag = null;
     edge.addEventListener('pointerdown', e => {
@@ -305,6 +326,7 @@
       e.preventDefault();
       edge.setPointerCapture(e.pointerId);
       drag = { x: e.clientX, w: el.offsetWidth };
+      edge.classList.add('active'); document.body.classList.add('panel-resizing');
     });
     edge.addEventListener('pointermove', e => {
       if (!drag) return;
@@ -313,7 +335,11 @@
       drag.last = w;
       notifyLayout();
     });
-    const endDrag = () => { if (drag && drag.last) savePrefs({ w: Math.round(drag.last) }); drag = null; };
+    const endDrag = () => {
+      if (drag && drag.last) savePrefs({ w: Math.round(drag.last) });
+      drag = null;
+      edge.classList.remove('active'); document.body.classList.remove('panel-resizing');
+    };
     edge.addEventListener('pointerup', endDrag);
     edge.addEventListener('pointercancel', endDrag);
     edge.addEventListener('dblclick', () => { savePrefs({ w: W_DEF }); applySize(); notifyLayout(); });
@@ -364,5 +390,5 @@
     };
   }
 
-  return { create, fmtCount, badgeText, paraAt, sheetFrac, tipPos, TIP_DELAY_MS };
+  return { create, fmtCount, badgeText, paraAt, sheetFrac, tipPos, tipScale, TIP_K_MIN, TIP_K_MAX, TIP_DELAY_MS };
 });

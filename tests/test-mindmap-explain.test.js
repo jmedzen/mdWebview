@@ -102,12 +102,12 @@ describe('前端接線（2026-12-13 改成解釋欄）', () => {
 
 describe('lib/kepan.js explainCount／explainFull：解釋欄', () => {
   const L = ['##### 庚一、甲', '', '> 經文', '', '第一段講解。', '第一段第二行。', '', '## 第4講', '', '第二段**講解**。', '##### 庚二、乙', '', '> 乙經文', '', '乙講解'];
-  test('字數不設上限、不含空白；開頭最多 90 字', () => {
+  test('字數不設上限、不含空白；開頭最多 135 字（2026-12-14 由 90 多給五成）', () => {
     assert.deepEqual(K.explainCount(L, 1, 11), { n: 19, head: '第一段講解。 第一段第二行。 第二段講解。' });
     const big = ['### 丙一', '經文', '', '長'.repeat(5000)];
     const c = K.explainCount(big, 1, 0);
     assert.equal(c.n, 5000);
-    assert.equal(c.head.length, 91);
+    assert.equal(c.head.length, 136);
   });
   test('依原文段落分段、帶行號（從 1 起算），跨過「第 N 講」', () => {
     const f = K.explainFull(L, 1, 11);
