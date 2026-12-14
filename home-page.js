@@ -741,6 +741,8 @@
     }
     const head = $('homeWordOpen');
     head.textContent = w.fileName;
+    // 字數給 CSS 算字級，長詞自動縮小、維持一行
+    head.style.setProperty('--word-len', String(Math.max(1, Array.from(String(w.fileName || '')).length)));
     head.dataset.path = w.path || '';
     head.dataset.line = w.line ? String(w.line) : '';
     $('homeWordDict').textContent = w.dictName || '';
