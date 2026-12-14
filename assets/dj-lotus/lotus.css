@@ -1,0 +1,92 @@
+/* ==========================================================================
+   大覺精舍首頁大蓮花（圖片版）— dj-lotus
+   來源：mahabodhi.co（jmedzen/mbweb public/index.html 的 .lot-stack / .ref-stack / .lp-stk）
+   八色輪替（藍→紫→粉→紅→橙→黃→綠→青），一輪 56 秒；花朵上下浮動、倒影反向下沉。
+   所有 class 與 keyframes 都加 dj-lotus 前綴，不會和 mdWebview 既有樣式衝突。
+   ========================================================================== */
+
+/* 外框：寬度由使用者決定（預設撐滿父元素），高度依花朵比例 1600:1118 */
+.dj-lotus {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1600 / 1118;
+}
+
+/* 花朵：八張疊在一起，第一張撐出高度，其餘絕對定位蓋在上面 */
+.dj-lotus__stack {
+  position: relative;
+  display: block;
+  animation: dj-lotus-float 8s ease-in-out infinite;
+}
+.dj-lotus__stack > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dj-lotus__stack > img:not(:first-child) {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* 倒影：從水面線（花朵高度 88.9%）往下，和花朵同步換色、反向浮動 */
+.dj-lotus__reflect {
+  position: absolute;
+  left: 0;
+  top: 88.9%;
+  width: 100%;
+  pointer-events: none;
+  animation: dj-lotus-sink 8s ease-in-out infinite;
+}
+.dj-lotus__reflect > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dj-lotus__reflect > img:not(:first-child) {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* 選用：水面細線（加在 .dj-lotus 上：class="dj-lotus dj-lotus--line"） */
+.dj-lotus--line::before {
+  content: "";
+  position: absolute;
+  top: 88.9%;
+  left: -15%;
+  right: -15%;
+  height: 1px;
+  background: linear-gradient(to right, rgb(230 211 174 / 0), rgb(230 211 174) 30%, rgb(230 211 174) 70%, rgb(230 211 174 / 0));
+  pointer-events: none;
+}
+
+/* 八色輪替：第 n 張圖用 cN，一輪 56 秒，每色約 7 秒、交疊淡入淡出 */
+.dj-lotus__stack > img:nth-child(1), .dj-lotus__reflect > img:nth-child(1) { animation: dj-lotus-c0 56s -3.2s ease-in-out infinite; }
+.dj-lotus__stack > img:nth-child(2), .dj-lotus__reflect > img:nth-child(2) { animation: dj-lotus-c1 56s -3.2s ease-in-out infinite; }
+.dj-lotus__stack > img:nth-child(3), .dj-lotus__reflect > img:nth-child(3) { animation: dj-lotus-c2 56s -3.2s ease-in-out infinite; }
+.dj-lotus__stack > img:nth-child(4), .dj-lotus__reflect > img:nth-child(4) { animation: dj-lotus-c3 56s -3.2s ease-in-out infinite; }
+.dj-lotus__stack > img:nth-child(5), .dj-lotus__reflect > img:nth-child(5) { animation: dj-lotus-c4 56s -3.2s ease-in-out infinite; }
+.dj-lotus__stack > img:nth-child(6), .dj-lotus__reflect > img:nth-child(6) { animation: dj-lotus-c5 56s -3.2s ease-in-out infinite; }
+.dj-lotus__stack > img:nth-child(7), .dj-lotus__reflect > img:nth-child(7) { animation: dj-lotus-c6 56s -3.2s ease-in-out infinite; }
+.dj-lotus__stack > img:nth-child(8), .dj-lotus__reflect > img:nth-child(8) { animation: dj-lotus-c7 56s -3.2s ease-in-out infinite; }
+
+@keyframes dj-lotus-c0 { 0% { opacity: 1 } 18.214% { opacity: 1 } 18.224% { opacity: 0 } 99.9% { opacity: 0 } 100% { opacity: 1 } }
+@keyframes dj-lotus-c1 { 0% { opacity: 0 } 12.5% { opacity: 0 } 18.214% { opacity: 1 } 30.714% { opacity: 1 } 30.724% { opacity: 0 } 100% { opacity: 0 } }
+@keyframes dj-lotus-c2 { 0% { opacity: 0 } 25% { opacity: 0 } 30.714% { opacity: 1 } 43.214% { opacity: 1 } 43.224% { opacity: 0 } 100% { opacity: 0 } }
+@keyframes dj-lotus-c3 { 0% { opacity: 0 } 37.5% { opacity: 0 } 43.214% { opacity: 1 } 55.714% { opacity: 1 } 55.724% { opacity: 0 } 100% { opacity: 0 } }
+@keyframes dj-lotus-c4 { 0% { opacity: 0 } 50% { opacity: 0 } 55.714% { opacity: 1 } 68.214% { opacity: 1 } 68.224% { opacity: 0 } 100% { opacity: 0 } }
+@keyframes dj-lotus-c5 { 0% { opacity: 0 } 62.5% { opacity: 0 } 68.214% { opacity: 1 } 80.714% { opacity: 1 } 80.724% { opacity: 0 } 100% { opacity: 0 } }
+@keyframes dj-lotus-c6 { 0% { opacity: 0 } 75% { opacity: 0 } 80.714% { opacity: 1 } 93.214% { opacity: 1 } 93.224% { opacity: 0 } 100% { opacity: 0 } }
+@keyframes dj-lotus-c7 { 0% { opacity: 1 } 5.714% { opacity: 0 } 87.5% { opacity: 0 } 93.214% { opacity: 1 } 100% { opacity: 1 } }
+
+@keyframes dj-lotus-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-3.3%) } }
+@keyframes dj-lotus-sink  { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(9.9%) } }
+
+/* 減少動態：停止浮動與換色，只留第一張（藍色） */
+@media (prefers-reduced-motion: reduce) {
+  .dj-lotus__stack, .dj-lotus__stack > img,
+  .dj-lotus__reflect, .dj-lotus__reflect > img { animation: none !important; }
+  .dj-lotus__stack > img:not(:first-child),
+  .dj-lotus__reflect > img:not(:first-child) { display: none; }
+}
