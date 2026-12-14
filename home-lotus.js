@@ -1,7 +1,7 @@
 /* ================================================================
    home-lotus.js — 首頁封面：大覺精舍蓮花（每天三色）與站名大字（新功能）
 
-   首頁第一屏（index.html #homeCover）：站名大字當封面，蓮花壓在字的下半，
+   首頁第一屏（index.html #homeMasthead）：站名大字當封面，蓮花壓在字的下半，
    經句落在水面倒影上。樣式在 style.css 檔尾「首頁封面：站名大字＋蓮花」段。
 
    蓮花：八色（藍紫粉紅橙黃綠青），每天依讀者當地日期從 8 取 3 共 56 組挑一組。
@@ -63,15 +63,15 @@
   }
 
   function fitTitle() {
-    const el = document.querySelector('#homeCover .welcome-title');
+    const el = document.querySelector('#homeMasthead .welcome-title');
     if (!el) return;
-    el.closest('.home-cover').style.setProperty('--cover-em', String(titleWidth(el.textContent)));
+    el.closest('.home-masthead').style.setProperty('--cover-em', String(titleWidth(el.textContent)));
   }
 
   function setup() {
     render(new Date());
     fitTitle();
-    const title = document.querySelector('#homeCover .welcome-title');
+    const title = document.querySelector('#homeMasthead .welcome-title');
     if (title && 'MutationObserver' in window) {
       new MutationObserver(fitTitle).observe(title, { childList: true, characterData: true, subtree: true });
     }
