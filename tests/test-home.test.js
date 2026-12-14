@@ -332,12 +332,35 @@ describe('首頁：入室版面', () => {
     assert.match(styleCss, /\.home-spine-title \{[^}]*color: rgba\(52, 44, 36/);
   });
 
-  test('蓮花仍是會漂浮的 emoji', () => {
-    assert.ok(indexHtml.includes('<div class="welcome-lotus" aria-hidden="true">🪷</div>'));
-    assert.match(styleCss, /\.welcome-lotus \{[^}]*animation: float/);
-    // 桌機 60px，手機 48px
-    assert.match(styleCss, /\.home-hero\.has-verse \.welcome-lotus \{\s*font-size: 60px;\s*margin-bottom: 8px;/);
-    assert.match(styleCss, /@media \(max-width: 768px\) \{\s*\.home-hero \{\s*padding: 84px 0 110px;\s*\}\s*\.home-hero\.has-verse \.welcome-lotus \{\s*font-size: 48px;/);
+  test('首頁封面：站名大字＋大覺精舍蓮花（不再是 emoji）', () => {
+    const hero = indexHtml.slice(indexHtml.indexOf('<div class="home-hero">'), indexHtml.indexOf('id="homeVerse"'));
+    assert.doesNotMatch(hero, /🪷/, '首頁封面不再用 emoji 蓮花');
+    // 站名大字在蓮花之前；伺服器端換站名（lib/static-cache.js）要找得到這個 h1
+    assert.match(hero, /<div class="home-masthead" id="homeMasthead">\s*<h1 class="welcome-title">mdWebview<\/h1>\s*<div class="welcome-lotus" id="homeLotus" aria-hidden="true">/);
+    // 三張花、三張倒影，先不給 src（由 home-lotus.js 依日期填，只載當天三色）
+    assert.equal((hero.match(/<img alt="" width="720" height="503"/g) || []).length, 3);
+    assert.equal((hero.match(/<img alt="" width="720" height="169"/g) || []).length, 3);
+    assert.doesNotMatch(hero, /<img[^>]*src=/);
+    // 不能用 .home-cover：那是書架上書本的色條（淡色底、align-self: stretch），會在封面後面鋪一塊色塊、讓封面偏左
+    assert.doesNotMatch(hero, /home-cover/);
+    // 樣式：字級依封面寬度，蓮花浮動、第二三色輪流淡入，減少動態時只顯示第一色
+    assert.match(styleCss, /\.home-masthead \{[^}]*container: home-masthead \/ inline-size;/);
+    assert.match(styleCss, /\.home-hero \.home-masthead \.welcome-title \{[^}]*font-size: var\(--fs\);[^}]*background-clip: text;/);
+    assert.match(styleCss, /\.home-lotus-flower \{[^}]*animation: home-lotus-float 8s/);
+    assert.match(styleCss, /\.home-masthead \.welcome-lotus img:nth-child\(2\) \{\s*animation: home-lotus-t2 24s/);
+    assert.match(styleCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\.home-lotus-flower,\s*\.home-lotus-reflect,\s*\.home-masthead \.welcome-lotus img \{\s*animation: none !important;/);
+  });
+
+  test('八色蓮花圖都在 assets/lotus/（花＋倒影）', () => {
+    const lotusJs = fs.readFileSync(path.join(ROOT_DIR, 'home-lotus.js'), 'utf8');
+    for (const c of ['blue', 'violet', 'pink', 'red', 'orange', 'yellow', 'green', 'cyan']) {
+      assert.ok(lotusJs.includes(`'${c}'`), `home-lotus.js 應有 ${c}`);
+      for (const f of [`lotus-${c}.webp`, `lotus-${c}-r.webp`]) {
+        const buf = fs.readFileSync(path.join(ROOT_DIR, 'assets', 'lotus', f));
+        assert.equal(buf.slice(8, 12).toString('latin1'), 'WEBP', `${f} 應是 webp`);
+      }
+    }
+    assert.match(fs.readFileSync(path.join(ROOT_DIR, 'Dockerfile'), 'utf8'), /^COPY assets\/ \.\/assets\/$/m);
   });
 });
 

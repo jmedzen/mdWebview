@@ -60,6 +60,7 @@ const { Worker } = require('worker_threads');
 const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
 const nameMatch = require('./lib/name-match');
+const { normalizeRelatedSites } = require('./lib/related-sites');
 /** 全文搜尋一次最多列幾部「經名相符」的經（其餘請改選「只比對經名」）。 */
 const NAME_HITS_LIMIT = 50;
 const { migrateLegacyIndexFiles } = require('./lib/index-dir');
@@ -4134,7 +4135,7 @@ const PUBLIC_STATUS_SETTINGS = Object.freeze([
   'suggestListUpdatedAt', 'maxProximityDistance', 'timezone',
   'seoSiteDescription', 'seoKeywords', 'seoOgImage', 'seoRobotsIndex', 'seoBlockAiBots', 'seoDisallowPaths',
   'googleSiteVerification', 'bingSiteVerification', 'baiduSiteVerification', 'seoEnableSearchBox', 'seoHomepageSummary',
-  'readerFooterVerse'
+  'readerFooterVerse', 'relatedSites'
 ]);
 
 // ── §20 HTTP Server & Main Request Router ────────────────────
@@ -4550,7 +4551,7 @@ const server = http.createServer((req, res) => {
         dictionaryEnabled, dictionaryPath, enableAnnouncement, announcementMessage, announcementCollapsedCount,
         seoSiteDescription, seoKeywords, seoOgImage, seoRobotsIndex, seoBlockAiBots, seoDisallowPaths,
         googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoEnableSearchBox, seoHomepageSummary,
-        readerFooterVerse
+        readerFooterVerse, relatedSites
       } = incomingSettings;
 
       // Validate every field's type up front. updateSettings() mutates
@@ -4560,7 +4561,7 @@ const server = http.createServer((req, res) => {
       const stringFields = { mdRoot, siteName, siteUrl, timezone, version, downloadUrl, dictionaryPath,
         announcementMessage, seoSiteDescription, seoKeywords, seoOgImage, seoDisallowPaths,
         googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoHomepageSummary, defaultTheme,
-        readerFooterVerse };
+        readerFooterVerse, relatedSites };
       for (const [field, value] of Object.entries(stringFields)) {
         if (value !== undefined && typeof value !== 'string') {
           return sendJSON(res, 400, { error: `欄位 ${field} 必須為字串`, code: 'INVALID_FIELD_TYPE', field });
@@ -4657,6 +4658,9 @@ const server = http.createServer((req, res) => {
           // 卷終回向偈：每行去頭尾空白、最多 4 行 200 字
           config.settings.readerFooterVerse = String(readerFooterVerse).replace(/\r\n?/g, '\n')
             .split('\n').map(l => l.trim()).filter(Boolean).slice(0, 4).join('\n').slice(0, 200);
+        }
+        if (relatedSites !== undefined) {
+          config.settings.relatedSites = normalizeRelatedSites(relatedSites);
         }
         if (enableAnnouncement !== undefined) {
           const nextEnabled = (enableAnnouncement === true || enableAnnouncement === 'true' || enableAnnouncement === 1 || enableAnnouncement === '1' || enableAnnouncement === 'on');

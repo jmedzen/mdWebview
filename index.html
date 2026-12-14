@@ -424,8 +424,23 @@
         <div class="welcome-screen" id="welcomeScreen">
           <div class="home-greet" id="homeGreet" aria-live="off"></div>
           <div class="home-hero">
-            <div class="welcome-lotus" aria-hidden="true">🪷</div>
-            <h1 class="welcome-title">mdWebview</h1>
+            <!-- 封面大字：站名（後台設定）當封面，大覺精舍蓮花壓在字的下半；
+                 蓮花每天依日期換三色，圖片由 home-lotus.js 填入（assets/lotus/） -->
+            <div class="home-masthead" id="homeMasthead">
+              <h1 class="welcome-title">mdWebview</h1>
+              <div class="welcome-lotus" id="homeLotus" aria-hidden="true">
+                <span class="home-lotus-flower">
+                  <img alt="" width="720" height="503" decoding="async">
+                  <img alt="" width="720" height="503" decoding="async">
+                  <img alt="" width="720" height="503" decoding="async">
+                </span>
+                <span class="home-lotus-reflect">
+                  <img alt="" width="720" height="169" decoding="async">
+                  <img alt="" width="720" height="169" decoding="async">
+                  <img alt="" width="720" height="169" decoding="async">
+                </span>
+              </div>
+            </div>
             <p class="welcome-subtitle" id="homeSubtitle">佛典經論閱讀器</p>
             <figure class="home-verse" id="homeVerse" hidden>
               <blockquote class="home-verse-text" id="homeVerseText"></blockquote>
@@ -497,6 +512,8 @@
           </div>
 
           <div class="welcome-footer" id="welcomeFooter" style="display: none;"></div>
+          <!-- 相關網站（related-sites.js；後台「頁尾與功能開關」設定） -->
+          <div class="welcome-related" id="welcomeRelated" hidden></div>
           <p class="welcome-legal-links" id="welcomeLegalLinks" hidden>
             <a href="/privacy" id="welcomePrivacyLink" hidden>隱私權政策</a>
             <a href="/terms" id="welcomeTermsLink" hidden>使用條款</a>
@@ -1697,6 +1714,11 @@
                     <button type="button" class="btn-diagnose" id="btnDiagnoseDict" title="測試辭典目錄與檔案筆數">🔍 檢測路徑</button>
                   </div>
                   <div id="diagnoseDictResult" class="diagnose-result" style="display: none;"></div>
+                </div>
+                <div class="footer-setting-item footer-setting-wide">
+                  <label for="settingsRelatedSites" class="toggle-switch-title">相關網站</label>
+                  <textarea id="settingsRelatedSites" rows="3" maxlength="1200" placeholder="大覺精舍 | https://www.mahabodhi.co"></textarea>
+                  <span class="field-hint">一行一個「名稱 | 網址」，顯示在首頁最下面和每篇經文卷終最後一行，開新分頁；空白就不顯示。</span>
                 </div>
               </div>
             </div>
@@ -3897,10 +3919,12 @@
   <script src="audio-join.js?v=__APP_VERSION__" defer></script>
   <script src="pwa-install.js?v=__APP_VERSION__" defer></script>
   <script src="home-page.js?v=__APP_VERSION__" defer></script>
+  <script src="home-lotus.js?v=__APP_VERSION__" defer></script>
   <script src="home-share.js?v=__APP_VERSION__" defer></script>
   <script src="search-view.js?v=__APP_VERSION__" defer></script>
   <script src="library-sync-client.js?v=__APP_VERSION__" defer></script>
   <script src="folder-view.js?v=__APP_VERSION__" defer></script>
+  <script src="related-sites.js?v=__APP_VERSION__" defer></script>
   <script src="reader-footer.js?v=__APP_VERSION__" defer></script>
   <script src="listen-view.js?v=__APP_VERSION__" defer></script>
   <script src="prefs-backup.js?v=__APP_VERSION__" defer></script>
