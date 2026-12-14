@@ -397,3 +397,75 @@ describe('首頁：每日一詞「換一個」', () => {
     assert.doesNotMatch(appJs, /換一個：\$\{others/);
   });
 });
+
+describe('首頁下方改版 D「目錄」（2026-12-14）', () => {
+  // 取出 home-page.js 裡每日一詞的狀態與 renderHomeWord()、序號小工具，配假的 DOM 獨立執行
+  function loadWordHelpers() {
+    const start = appJs.indexOf('  let homeWords = [];');
+    const endMarker = 'function homeRecNumeral(n) {';
+    const endStart = appJs.indexOf(endMarker);
+    assert.ok(start > 0 && endStart > start, '找不到每日一詞區段');
+    const end = appJs.indexOf('\n  }\n', endStart) + 4;
+    const els = {};
+    const el = () => ({ textContent: '', innerHTML: '', hidden: false, dataset: {} });
+    for (const id of ['homeWord', 'homeWordOpen', 'homeWordDict', 'homeWordDef', 'homeWordMeta', 'homeWordMore']) els[id] = el();
+    const escHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    // eslint-disable-next-line no-new-func
+    const api = new Function('$', 'escHtml', `${appJs.slice(start, end)}
+      return { renderHomeWord, homeRecNumeral, set(words, pick) { homeWords = words; homeWordPick = pick; } };`)(id => els[id], escHtml);
+    return { api, els };
+  }
+
+  const WORDS = [
+    { fileName: '經行', dictName: '法相辭典', path: 'd/a.md', line: 3, excerpt: '瑜伽云：\n言經行者，往來相應身業。\n頁碼：1255 – 詞序：12358' },
+    { fileName: '光座', dictName: '佛學大辭典', path: 'd/b.md', line: 9, excerpt: '佛身之光明。' },
+    { fileName: '一念', dictName: '法相辭典', path: 'd/a.md', line: 20, excerpt: '' }
+  ];
+
+  test('今日推薦序號用國字：一、十、十一、二十三', () => {
+    const { api } = loadWordHelpers();
+    assert.deepEqual([1, 9, 10, 11, 20, 23, 99, 100].map(api.homeRecNumeral), ['一', '九', '十', '十一', '二十', '二十三', '九十九', '100']);
+  });
+
+  test('釋義最後一行「頁碼：…」拆成小字，其餘文字不變', () => {
+    const { api, els } = loadWordHelpers();
+    api.set(WORDS, 0);
+    api.renderHomeWord();
+    assert.equal(els.homeWordOpen.textContent, '經行');
+    assert.equal(els.homeWordDef.textContent, '瑜伽云：\n言經行者，往來相應身業。');
+    assert.equal(els.homeWordMeta.textContent, '頁碼：1255 – 詞序：12358');
+    assert.equal(els.homeWordMeta.hidden, false);
+  });
+
+  test('「換一個」的按鈕只帶候選序號，點了在首頁換詞，不帶辭典路徑', () => {
+    const { api, els } = loadWordHelpers();
+    api.set(WORDS, 1);
+    api.renderHomeWord();
+    assert.equal(els.homeWordOpen.textContent, '光座');
+    assert.equal(els.homeWordOpen.dataset.path, 'd/b.md');
+    assert.equal(els.homeWordDict.textContent, '佛學大辭典');
+    assert.equal(els.homeWordDef.textContent, '佛身之光明。');
+    assert.equal(els.homeWordMeta.hidden, true);
+    assert.match(els.homeWordMore.innerHTML, /data-word-idx="0">經行</);
+    assert.match(els.homeWordMore.innerHTML, /data-word-idx="2">一念</);
+    assert.doesNotMatch(els.homeWordMore.innerHTML, /光座|data-path/);
+    // 點擊處理：data-word-idx 先處理並 return，不會走到開辭典
+    assert.match(appJs, /closest\('\[data-word-idx\]'\)[\s\S]{0,400}renderHomeWord\(\);[\s\S]{0,200}return;/);
+  });
+
+  test('推薦清單產生序號、點線與類型標記', () => {
+    assert.match(appJs, /class="home-rec-no" aria-hidden="true">\$\{homeRecNumeral\(i \+ 1\)\}/);
+    assert.match(appJs, /class="home-rec-dots" aria-hidden="true"/);
+    assert.match(appJs, /data-kind="\$\{isHot \? 'hot' : 'admin'\}"/);
+    assert.match(indexHtml, /id="homeWordMeta" hidden/);
+  });
+
+  test('字放大：公告 16px、釋義 17px、經名 17px、段標題 22px，金線取封面色', () => {
+    const tail = styleCss.slice(styleCss.indexOf('首頁下方改版 D「目錄」'));
+    assert.match(tail, /\.home-notice \{[^}]*font-size: calc\(16px \* var\(--ui-font-scale, 1\)\)/);
+    assert.match(tail, /\.home-word-def \{[^}]*font-size: calc\(17px/);
+    assert.match(tail, /\.home-rec-list \.suggest-item-name \{[^}]*font-size: calc\(17px/);
+    assert.match(tail, /\.home-sec-title \{[^}]*font-size: calc\(22px/);
+    assert.match(tail, /\.home-sec-title::before \{[^}]*var\(--cover-gold/);
+  });
+});
