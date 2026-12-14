@@ -881,7 +881,7 @@
           level: 'inline',
           start(src) { return _scanDollar ? src.indexOf('$') : -1; },
           tokenizer(src, tokens) {
-            const rule = /^\$(?!\s)([^$\n]+?)(?<!\s)\$/;
+            const rule = /^\$(?!\s)([^$\n]*?[^$\s])\$/; // 不用 lookbehind（舊版 iOS Safari 不支援）
             const match = rule.exec(src);
             if (match) {
               return {

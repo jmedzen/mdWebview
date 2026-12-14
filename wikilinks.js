@@ -52,7 +52,10 @@
    */
   function convertWikilinks(html) {
     if (!html || !html.includes('[[')) return html;
-    return html.replace(/(<code[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>)|(?<!`)\[\[([^\]\n]+?)\]\]/gi, (match, codeBlock, inner) => {
+    return html.replace(/(<code[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>)|(`?)\[\[([^\]\n]+?)\]\]/gi, (match, codeBlock, tick, inner) => {
+      // 不用 lookbehind（反向預查）：iOS Safari 16.4 以前不支援，整個檔會 SyntaxError。
+      // 前面是反引號就不轉，從第二個 [ 起再試一次（同 lookbehind 的行為）。
+      if (tick) return '`[' + convertWikilinks(match.slice(2));
       if (codeBlock) return codeBlock;
       if (!inner) return match;
 
