@@ -402,17 +402,15 @@ describe('首頁下方改版 D「目錄」（2026-12-14）', () => {
   // 取出 home-page.js 裡每日一詞的狀態與 renderHomeWord()、序號小工具，配假的 DOM 獨立執行
   function loadWordHelpers() {
     const start = appJs.indexOf('  let homeWords = [];');
-    const endMarker = 'function homeRecNumeral(n) {';
-    const endStart = appJs.indexOf(endMarker);
-    assert.ok(start > 0 && endStart > start, '找不到每日一詞區段');
-    const end = appJs.indexOf('\n  }\n', endStart) + 4;
+    const end = appJs.indexOf('  function renderHomeSuggest() {');
+    assert.ok(start > 0 && end > start, '找不到每日一詞區段');
     const els = {};
     const el = () => { const style = {}; return { textContent: '', innerHTML: '', hidden: false, dataset: {}, style: { setProperty: (k, v) => { style[k] = v; }, vars: style } }; };
     for (const id of ['homeWord', 'homeWordOpen', 'homeWordDict', 'homeWordDef', 'homeWordMeta', 'homeWordMore']) els[id] = el();
     const escHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     // eslint-disable-next-line no-new-func
     const api = new Function('$', 'escHtml', `${appJs.slice(start, end)}
-      return { renderHomeWord, homeRecNumeral, set(words, pick) { homeWords = words; homeWordPick = pick; } };`)(id => els[id], escHtml);
+      return { renderHomeWord, set(words, pick) { homeWords = words; homeWordPick = pick; } };`)(id => els[id], escHtml);
     return { api, els };
   }
 
@@ -422,9 +420,11 @@ describe('首頁下方改版 D「目錄」（2026-12-14）', () => {
     { fileName: '一念', dictName: '法相辭典', path: 'd/a.md', line: 20, excerpt: '' }
   ];
 
-  test('今日推薦序號用國字：一、十、十一、二十三', () => {
-    const { api } = loadWordHelpers();
-    assert.deepEqual([1, 9, 10, 11, 20, 23, 99, 100].map(api.homeRecNumeral), ['一', '九', '十', '十一', '二十', '二十三', '九十九', '100']);
+  test('今日推薦不用序號，改用簡單圓點（12-14 使用者要求）', () => {
+    assert.doesNotMatch(appJs, /homeRecNumeral/);
+    assert.match(appJs, /class="home-rec-no" aria-hidden="true"><\/span>/);
+    const tail = styleCss.slice(styleCss.indexOf('首頁下方改版 D「目錄」'));
+    assert.match(tail, /\.home-rec-no::before \{[^}]*border-radius: 50%[^}]*background: var\(--cover-gold/);
   });
 
   test('釋義最後一行「頁碼：…」拆成小字，其餘文字不變', () => {
@@ -454,8 +454,8 @@ describe('首頁下方改版 D「目錄」（2026-12-14）', () => {
     assert.match(appJs, /closest\('\[data-word-idx\]'\)[\s\S]{0,400}renderHomeWord\(\);[\s\S]{0,200}return;/);
   });
 
-  test('推薦清單產生序號、點線與類型標記', () => {
-    assert.match(appJs, /class="home-rec-no" aria-hidden="true">\$\{homeRecNumeral\(i \+ 1\)\}/);
+  test('推薦清單產生圓點、點線與類型標記', () => {
+    assert.match(appJs, /class="home-rec-no" aria-hidden="true"><\/span>/);
     assert.match(appJs, /class="home-rec-dots" aria-hidden="true"/);
     assert.match(appJs, /data-kind="\$\{isHot \? 'hot' : 'admin'\}"/);
     assert.match(indexHtml, /id="homeWordMeta" hidden/);
