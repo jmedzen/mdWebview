@@ -65,6 +65,7 @@
    error-report.js     讀者端錯誤回報（<head> 最先載入）
    pwa-install.js      PWA 安裝引導（原 §16.5）
    home-page.js        首頁（原 §4）
+   home-lotus.js       首頁封面：站名大字與每日三色蓮花（新功能）
    home-share.js       每日經句換一句、分享早安圖、選字製作早安圖（原 §4 後半）
    search-view.js      全文搜尋結果頁（原 §8b）
    library-sync-client.js  書籤與歷程跨裝置同步（原 §14b；合併規則在 library-sync.js）

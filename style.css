@@ -18111,3 +18111,227 @@ mark.search-keyword-highlight.search-keyword-current {
   font: inherit;
   resize: vertical;
 }
+
+/* ================================================================
+   §44 首頁封面：站名大字＋每日三色蓮花（home-lotus.js，2026-12-14）
+   站名（後台「網站名稱」）當封面大字，字由上往下淡入背景；大覺精舍蓮花壓在
+   字的下半，花下一條金色水平線與倒影，經句落在倒影上。
+   蓮花每天依日期換三色：第一色墊底，第二、三色 24 秒一輪淡入；整朵 8 秒上下浮、
+   倒影反向。字級與花寬依封面寬度（cqi）算，--cover-em 是站名含字距約幾個 em 寬
+   （home-lotus.js 依字數填），長站名自動縮小。取代舊的 emoji 蓮花，
+   以及「有經句時站名退成一行小字」。系統「減少動態」時只顯示第一色、不浮動。
+   ================================================================ */
+.welcome-screen {
+  --cover-gold: rgb(201, 181, 142);
+}
+
+:is([data-theme="obsidian-dark"], [data-theme="solarized"], [data-theme="gruvbox"]) .welcome-screen {
+  --cover-gold: rgb(214, 185, 138);
+}
+
+[data-theme="moon"] .welcome-screen {
+  --cover-gold: rgb(169, 183, 212);
+}
+
+[data-theme="bamboo"] .welcome-screen {
+  --cover-gold: rgb(184, 191, 152);
+}
+
+.home-cover {
+  --fs: min(17cqi, 150px, calc(88cqi / var(--cover-em, 4.8)));
+  --fs-s: min(18cqi, calc(88cqi / var(--cover-em, 4.8)));
+  --lotus-w: clamp(220px, 44cqi, 440px);
+  container: home-cover / inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 1000px;
+}
+
+/* 不支援容器單位的舊瀏覽器：改用視窗寬 */
+@supports not (width: 1cqi) {
+  .home-cover {
+    --fs: min(11vw, 150px, calc(60vw / var(--cover-em, 4.8)));
+    --fs-s: min(11vw, 150px, calc(60vw / var(--cover-em, 4.8)));
+    --lotus-w: clamp(220px, 34vw, 440px);
+  }
+}
+
+.home-hero .home-cover .welcome-title {
+  margin: 0;
+  font-family: var(--cjk-serif), serif;
+  font-size: var(--fs);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  white-space: nowrap;
+  color: var(--heading-color);
+  background: linear-gradient(180deg,
+    var(--heading-color) 12%,
+    color-mix(in srgb, var(--heading-color) 55%, transparent) 48%,
+    color-mix(in srgb, var(--cover-gold) 25%, transparent) 78%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.home-hero .home-cover .welcome-lotus {
+  position: relative;
+  width: var(--lotus-w);
+  aspect-ratio: 720 / 503;
+  margin: calc(var(--fs) * -0.45) 0 0;
+  font-size: 0;
+  line-height: 0;
+  animation: none;
+  pointer-events: none;
+}
+
+/* 金色水平線：花與倒影的交界，往兩旁淡出 */
+.home-cover .welcome-lotus::before {
+  content: '';
+  position: absolute;
+  top: 88.9%;
+  left: -22%;
+  right: -22%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cover-gold) 32%, var(--cover-gold) 68%, transparent);
+  opacity: 0.75;
+}
+
+.home-lotus-flower,
+.home-lotus-reflect {
+  display: block;
+}
+
+.home-lotus-flower {
+  position: relative;
+  animation: home-lotus-float 8s ease-in-out infinite;
+}
+
+.home-lotus-reflect {
+  position: absolute;
+  left: 0;
+  top: 88.9%;
+  width: 100%;
+  opacity: 0.5;
+  animation: home-lotus-sink 8s ease-in-out infinite;
+}
+
+.home-cover .welcome-lotus img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.home-cover .welcome-lotus img:not(:first-child) {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.home-cover .welcome-lotus img:not([src]) {
+  visibility: hidden;
+}
+
+.home-cover .welcome-lotus img:nth-child(2) {
+  animation: home-lotus-t2 24s ease-in-out infinite;
+}
+
+.home-cover .welcome-lotus img:nth-child(3) {
+  animation: home-lotus-t3 24s ease-in-out infinite;
+}
+
+@keyframes home-lotus-t2 {
+  0% { opacity: 0; }
+  28% { opacity: 0; }
+  33.3% { opacity: 1; }
+  66.6% { opacity: 1; }
+  66.7% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes home-lotus-t3 {
+  0% { opacity: 0; }
+  61.3% { opacity: 0; }
+  66.6% { opacity: 1; }
+  94.7% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes home-lotus-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3.3%); }
+}
+
+@keyframes home-lotus-sink {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(9.9%); }
+}
+
+/* 沒有經句時的副標題：讓出倒影 */
+.home-hero .home-cover + .welcome-subtitle {
+  margin-top: clamp(16px, 3vw, 34px);
+}
+
+/* 經句落在倒影上：底色光暈讓字在倒影上仍清楚 */
+.home-hero.has-verse .home-verse {
+  margin-top: clamp(8px, 1.6vw, 22px);
+}
+
+.home-hero .home-verse-text {
+  font-size: clamp(22px, 3vw, 36px);
+  font-weight: 500;
+  line-height: 1.7;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-shadow: 0 0 18px var(--bg-primary), 0 0 4px var(--bg-primary);
+}
+
+/* 問候語後一小段金線，與封面同一套細節 */
+.welcome-screen .home-greet b {
+  margin-right: 14px;
+}
+
+.welcome-screen .home-greet b::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 28px;
+  height: 1px;
+  margin-left: 14px;
+  background: var(--cover-gold);
+  opacity: 0.8;
+}
+
+@container home-cover (max-width: 560px) {
+  .home-hero .home-cover .welcome-title {
+    font-size: var(--fs-s);
+  }
+
+  .home-hero .home-cover .welcome-lotus {
+    width: 64cqi;
+    margin-top: calc(var(--fs-s) * -0.4);
+  }
+}
+
+@media (max-width: 768px) {
+  .home-hero .home-verse-text {
+    font-size: clamp(21px, 5.6vw, 26px);
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-lotus-flower,
+  .home-lotus-reflect,
+  .home-cover .welcome-lotus img {
+    animation: none !important;
+  }
+
+  .home-cover .welcome-lotus img:not(:first-child) {
+    display: none;
+  }
+}

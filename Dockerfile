@@ -30,10 +30,11 @@ RUN mkdir -p /app/fonts && for spec in \
     done
 
 # Copy all essential application files
-COPY server.js app.js error-report.js library-sync.js highlights.js kepan-sidebar.js kepan-mindmap.js mindmap-explain.js toast.js wikilinks.js update-watcher.js page-search.js media-lightbox.js audio-join.js pwa-install.js home-page.js home-share.js search-view.js library-sync-client.js folder-view.js related-sites.js reader-footer.js listen-view.js prefs-backup.js suggest-list.js library-lists.js panel-resize.js keyboard-avoid.js ui-icons.js shortcuts-help.js global-keys.js footnote-peek.js reading-font.js notes-export.js mobile-tab-bar.js highlight-ui.js notes-panel.js tts-player.js account-ui.js review-cards.js search-input-clear.js admin-tts.js admin-listen.js admin-accounts.js admin-overview.js admin-monitor.js admin-analytics.js admin-search.js admin-settings.js admin-seo.js admin-errors.js admin-announce.js share-card.js tts-segment.js index.html style.css render-worker.js index-worker.js md-worker.js marked.min.js ./
+COPY server.js app.js error-report.js library-sync.js highlights.js kepan-sidebar.js kepan-mindmap.js mindmap-explain.js toast.js wikilinks.js update-watcher.js page-search.js media-lightbox.js audio-join.js pwa-install.js home-page.js home-lotus.js home-share.js search-view.js library-sync-client.js folder-view.js related-sites.js reader-footer.js listen-view.js prefs-backup.js suggest-list.js library-lists.js panel-resize.js keyboard-avoid.js ui-icons.js shortcuts-help.js global-keys.js footnote-peek.js reading-font.js notes-export.js mobile-tab-bar.js highlight-ui.js notes-panel.js tts-player.js account-ui.js review-cards.js search-input-clear.js admin-tts.js admin-listen.js admin-accounts.js admin-overview.js admin-monitor.js admin-analytics.js admin-search.js admin-settings.js admin-seo.js admin-errors.js admin-announce.js share-card.js tts-segment.js index.html style.css render-worker.js index-worker.js md-worker.js marked.min.js ./
 COPY lib/ ./lib/
 COPY i18n/ ./i18n/
 COPY vendor/ ./vendor/
+COPY assets/ ./assets/
 COPY manifest.json sw.js icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png favicon-16.png favicon-32.png favicon.ico favicon.svg icon.svg og-preview.png ./
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
