@@ -497,6 +497,8 @@
           </div>
 
           <div class="welcome-footer" id="welcomeFooter" style="display: none;"></div>
+          <!-- 相關網站（related-sites.js；後台「頁尾與功能開關」設定） -->
+          <div class="welcome-related" id="welcomeRelated" hidden></div>
           <p class="welcome-legal-links" id="welcomeLegalLinks" hidden>
             <a href="/privacy" id="welcomePrivacyLink" hidden>隱私權政策</a>
             <a href="/terms" id="welcomeTermsLink" hidden>使用條款</a>
@@ -1697,6 +1699,11 @@
                     <button type="button" class="btn-diagnose" id="btnDiagnoseDict" title="測試辭典目錄與檔案筆數">🔍 檢測路徑</button>
                   </div>
                   <div id="diagnoseDictResult" class="diagnose-result" style="display: none;"></div>
+                </div>
+                <div class="footer-setting-item footer-setting-wide">
+                  <label for="settingsRelatedSites" class="toggle-switch-title">相關網站</label>
+                  <textarea id="settingsRelatedSites" rows="3" maxlength="1200" placeholder="大覺精舍 | https://www.mahabodhi.co"></textarea>
+                  <span class="field-hint">一行一個「名稱 | 網址」，顯示在首頁最下面和每篇經文卷終最後一行，開新分頁；空白就不顯示。</span>
                 </div>
               </div>
             </div>
@@ -3901,6 +3908,7 @@
   <script src="search-view.js?v=__APP_VERSION__" defer></script>
   <script src="library-sync-client.js?v=__APP_VERSION__" defer></script>
   <script src="folder-view.js?v=__APP_VERSION__" defer></script>
+  <script src="related-sites.js?v=__APP_VERSION__" defer></script>
   <script src="reader-footer.js?v=__APP_VERSION__" defer></script>
   <script src="listen-view.js?v=__APP_VERSION__" defer></script>
   <script src="prefs-backup.js?v=__APP_VERSION__" defer></script>

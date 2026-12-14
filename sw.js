@@ -38,6 +38,7 @@ const SHELL_ASSETS = [
   '/search-view.js',
   '/library-sync-client.js',
   '/folder-view.js',
+  '/related-sites.js',
   '/reader-footer.js',
   '/listen-view.js',
   '/prefs-backup.js',

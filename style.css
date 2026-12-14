@@ -18013,3 +18013,101 @@ mark.search-keyword-highlight.search-keyword-current {
 @media (pointer: coarse) { .mm-hitnav .mm-btn { min-width: 40px; } }
 @media (prefers-reduced-motion: reduce) { .mm-xp-x p, .mm-xtip { transition: none; animation: none; } }
 @media print { .mm-xp, .mm-xtip, .mm-xb { display: none !important; } }
+
+/* ═══════════════════════════════════════════════════════════════
+   相關網站（related-sites.js）
+   首頁頁尾 .related-sites 與經文卷終最後一行 .rf-related 共用同一個樣式：
+   細線標題「相關網站」＋網站名稱並排，桌機名稱下附小字網域，手機只留名稱（三個排一行）。
+   後台「頁尾與功能開關」的相關網站輸入框 .footer-setting-wide。
+   ═══════════════════════════════════════════════════════════════ */
+.welcome-related[hidden] { display: none; }
+.related-sites,
+.rf-related {
+  margin: 28px auto 0;
+  max-width: 560px;
+  text-align: center;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  color: var(--text-muted);
+}
+.rf-related {
+  /* 卷終頁尾：字級跟著閱讀字級（.reader-footer 的 --rf-fs） */
+  margin-top: 2em;
+  margin-bottom: 1em;
+  max-width: none;
+  font-size: 0.875em;
+}
+.related-sites-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 0.86em;
+  letter-spacing: 0.3em;
+}
+.related-sites-title::before,
+.related-sites-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle, var(--border));
+}
+.related-sites ul,
+.rf-related ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+.related-sites a,
+.rf-related a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--text-secondary);
+}
+.related-sites a b,
+.rf-related a b {
+  font-weight: 500;
+  font-size: 1.07em;
+  color: var(--accent);
+  transition: color 0.15s var(--ease-std);
+}
+.related-sites a small,
+.rf-related a small {
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+.related-sites a:hover b,
+.rf-related a:hover b {
+  color: var(--accent-hover, var(--accent));
+  text-decoration: underline;
+}
+.related-sites a:focus-visible,
+.rf-related a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .related-sites a small,
+  .rf-related a small { display: none; }
+  .related-sites ul,
+  .rf-related ul { gap: 0 14px; }
+}
+.footer-setting-item.footer-setting-wide {
+  flex-direction: column;
+  align-items: stretch;
+}
+.footer-setting-wide textarea {
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}
