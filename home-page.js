@@ -766,17 +766,6 @@
     wordBox.hidden = false;
   }
 
-  /** 今日推薦的序號：一、二……十、十一……九十九（再多就用阿拉伯數字）。 */
-  function homeRecNumeral(n) {
-    const d = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-    if (n >= 1 && n <= 9) return d[n];
-    if (n >= 10 && n <= 99) {
-      const t = Math.floor(n / 10);
-      return `${t === 1 ? '' : d[t]}十${d[n % 10]}`;
-    }
-    return String(n);
-  }
-
   function renderHomeSuggest() {
     const items = state._cachedSuggestItems || [];
     const onHome = state._suggestOnHome !== false;
@@ -790,16 +779,16 @@
     renderHomeWord();
 
     // 今日推薦：站長推薦與熱門（辭典詞條已移到每日一詞）
-    // 排成書前目錄：一二三序號、經名、點線、類型（2026-12 首頁下方改版 D）
+    // 排成書前目錄：圓點、經名、點線、類型（2026-12 首頁下方改版 D；12-14 使用者要求序號改成簡單圓點）
     const list = $('suggestList');
     const container = $('suggestListContainer');
     if (list && container) {
       if (reads.length) {
-        list.innerHTML = reads.map((item, i) => {
+        list.innerHTML = reads.map(item => {
           const isHot = item.type === 'hot';
           const target = resolveSuggestPath(item.path);
           return `<li class="suggest-item" data-kind="${isHot ? 'hot' : 'admin'}" data-path="${escHtml(item.path || '')}"${item.line ? ` data-line="${Number(item.line) || ''}"` : ''} title="${escHtml(target || item.path || '')}" tabindex="0" role="link">`
-            + `<span class="home-rec-no" aria-hidden="true">${homeRecNumeral(i + 1)}</span>`
+            + `<span class="home-rec-no" aria-hidden="true"></span>`
             + `<span class="suggest-item-icon" aria-hidden="true">${isHot ? '✨' : '🪷'}</span>`
             + `<span class="suggest-item-name">${escHtml(item.fileName || item.path)}</span>`
             + `<span class="home-rec-dots" aria-hidden="true"></span>`

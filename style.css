@@ -18346,7 +18346,8 @@ mark.search-keyword-highlight.search-keyword-current {
    使用者嫌字小、兩欄太單調，選了方案 D（模擬頁見 mdwebview-audit/ux-home-lower-mock）。
    字放大一級（釋義與推薦經名 16px，12-14 使用者指定）；段標題上的短直線改成封面的金色（--cover-gold，.welcome-screen 定義）；
    每日一詞夾在兩段金線中間，釋義靠左、「頁碼：…」排成一行淡色小字；
-   今日推薦像書前目錄：一二三序號（金色）、經名、點線、類型。手機收掉點線。
+   今日推薦像書前目錄：金色小圓點、經名、點線、類型。手機收掉點線。
+   （12-14 使用者要求：原本的一二三序號改成簡單圓點，圓點由 .home-rec-no::before 畫。）
    home-page.js renderHomeSuggest() 產生 .home-rec-no／.home-rec-dots 與 data-kind。
    ================================================================ */
 .home-notice {
@@ -18493,7 +18494,7 @@ mark.search-keyword-highlight.search-keyword-current {
 /* 今日推薦：書前目錄 */
 .home-rec-list .suggest-item {
   display: grid;
-  grid-template-columns: 2em auto minmax(16px, 1fr) auto;
+  grid-template-columns: 1em auto minmax(16px, 1fr) auto;
   align-items: baseline;
   gap: 10px;
   padding: 12px 4px;
@@ -18522,10 +18523,18 @@ mark.search-keyword-highlight.search-keyword-current {
 }
 
 .home-rec-no {
-  font-family: var(--cjk-serif), serif;
   font-size: calc(16px * var(--ui-font-scale, 1));
-  color: var(--cover-gold, var(--text-muted));
   text-align: center;
+}
+
+.home-rec-no::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cover-gold, var(--text-muted));
+  vertical-align: 0.3em;
 }
 
 .home-rec-list .suggest-item-name {
@@ -18577,7 +18586,7 @@ mark.search-keyword-highlight.search-keyword-current {
   }
 
   .home-rec-list .suggest-item {
-    grid-template-columns: 1.6em minmax(0, 1fr) auto;
+    grid-template-columns: 1em minmax(0, 1fr) auto;
     row-gap: 2px;
   }
 
