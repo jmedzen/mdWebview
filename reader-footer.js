@@ -173,6 +173,8 @@
       + acts.map(([a, i, l, n]) => `<button type="button" class="rf-act" data-rf-act="${a}"${n ? ` aria-label="${l}（${n} 處）"` : ''}>`
         + `<i class="rf-act-ico">${rfIcon(i)}${n ? `<em aria-hidden="true">${n}</em>` : ''}</i><span>${l}</span></button>`).join('')
       + `</div>`;
+    // 最後一行：相關網站（related-sites.js；與首頁頁尾同一份後台設定）
+    if (root.MdwRelatedSites) html += root.MdwRelatedSites.html(appConfig.relatedSites, 'rf-related');
     el.innerHTML = html;
     el.hidden = false;
     if (wrapper) wrapper.classList.add('has-reader-footer');

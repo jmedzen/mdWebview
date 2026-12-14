@@ -70,6 +70,7 @@
    library-sync-client.js  書籤與歷程跨裝置同步（原 §14b；合併規則在 library-sync.js）
    folder-view.js      資料夾總覽（原 §17e）
    reader-footer.js    卷終頁尾（原 §17f）
+   related-sites.js    相關網站（首頁頁尾、卷終最後一行）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
    suggest-list.js     首頁推薦清單（原 §3）
@@ -1840,6 +1841,7 @@
         }
 
         if (data.settings.readerFooterVerse !== undefined) { appConfig.readerFooterVerse = data.settings.readerFooterVerse; refreshReaderFooter(); }
+        if (data.settings.relatedSites !== undefined) { appConfig.relatedSites = data.settings.relatedSites; refreshReaderFooter(); }
         updateWelcomeFooter(data.settings);
         renderHomeNotice();
       }
@@ -1885,6 +1887,7 @@
       footerEl.innerHTML = '';
       footerEl.style.display = 'none';
     }
+    if (window.MdwRelatedSites) window.MdwRelatedSites.renderWelcome(settings);
   }
   /** 首頁捲回最上方（#content 是閱讀器與首頁共用的捲動容器）。 */
   function resetHomeScroll() {
@@ -9892,6 +9895,8 @@
       const timezone = ($('settingsTimezone') || {}).value || 'auto';
       const verseEl = $('settingsReaderFooterVerse');
       const readerFooterVerse = verseEl ? verseEl.value : undefined;
+      const relatedEl = $('settingsRelatedSites');
+      const relatedSites = relatedEl ? relatedEl.value : undefined;
       storage.set(STORAGE_KEYS.ADMIN_TZ, timezone);
       const errorEl = $('settingsErrorMsg');
       const successEl = $('settingsSuccessMsg');
@@ -9904,7 +9909,7 @@
             settings: {
               siteName, siteUrl, mdRoot, defaultFontSize, defaultTheme, createIfNotExists,
               enableVersion, version, enableDownload, downloadUrl, dictionaryEnabled, dictionaryPath, maxProximityDistance, defaultSearchMode, timezone,
-              enableAnnouncement, announcementMessage, readerFooterVerse,
+              enableAnnouncement, announcementMessage, readerFooterVerse, relatedSites,
               announcementCollapsedCount: Number.isFinite(announcementCollapsedCount) ? announcementCollapsedCount : undefined
             }
           }
@@ -9963,6 +9968,7 @@
           appConfig.announcement.message = data.settings.announcementMessage || '';
           appConfig.announcement.updatedAt = data.settings.announcementUpdatedAt || 0;
           if (data.settings.readerFooterVerse !== undefined) { appConfig.readerFooterVerse = data.settings.readerFooterVerse; refreshReaderFooter(); }
+          if (data.settings.relatedSites !== undefined) { appConfig.relatedSites = data.settings.relatedSites; refreshReaderFooter(); }
           updateWelcomeFooter(data.settings);
           renderHomeNotice();
         }
@@ -10861,6 +10867,7 @@
       $('settingsEnableDownload').checked = !!data.settings.enableDownload;
       $('settingsDownloadUrl').value = data.settings.downloadUrl || '';
       { const v = $('settingsReaderFooterVerse'); if (v) v.value = data.settings.readerFooterVerse || ''; }
+      { const v = $('settingsRelatedSites'); if (v) v.value = data.settings.relatedSites || ''; }
       const dictEnabledEl = $('settingsEnableDictionary');
       if (dictEnabledEl) dictEnabledEl.checked = !!data.settings.dictionaryEnabled;
       const dictPathEl = $('settingsDictionaryPath');
