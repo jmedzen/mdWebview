@@ -17983,6 +17983,11 @@ mark.search-keyword-highlight.search-keyword-current {
 .mm-xtip b { font-weight: 600; color: var(--text-secondary); }
 .mm-xtip span { font-family: var(--cjk-serif, serif); font-size: 14px; }
 .mm-xtip em { font-style: normal; font-size: 12px; color: var(--text-muted); }
+/* 直排心智圖：預覽也直寫（放在該科左邊，位置由 mindmap-explain.js tipPos 算） */
+.mm-xtip.is-vert { writing-mode: vertical-rl; max-width: min(360px, calc(100vw - 16px)); overflow: hidden; max-height: min(320px, calc(100vh - 16px)); padding: 12px 8px; }
+.mm-xtip b i { font-style: normal; }
+.mm-xtip.is-vert .tcy { text-combine-upright: all; }
+.mm-xtip.is-vert .up { text-orientation: upright; letter-spacing: 0; }
 /* 搜尋結果上一個／下一個 */
 .mm-hitnav[hidden] { display: none; }
 .mm-hitnav .mm-btn { font-size: 18px; padding: 0 8px; }
