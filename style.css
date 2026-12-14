@@ -18118,7 +18118,7 @@ mark.search-keyword-highlight.search-keyword-current {
    字的下半，花下一條金色水平線與倒影，經句落在倒影上。
    蓮花每天依日期換三色：第一色墊底，第二、三色 24 秒一輪淡入；整朵 8 秒上下浮、
    倒影反向。字級與花寬依封面寬度（cqi）算，--cover-em 是站名含字距約幾個 em 寬
-   （home-lotus.js 依字數填），長站名自動縮小。取代舊的 emoji 蓮花，
+   （home-lotus.js 依字數填），站名太長放不下時自動縮小。取代舊的 emoji 蓮花，
    以及「有經句時站名退成一行小字」。系統「減少動態」時只顯示第一色、不浮動。
    類名用 .home-masthead（.home-cover 是書架上書本的色條，不能共用）。
    ================================================================ */
@@ -18139,8 +18139,9 @@ mark.search-keyword-highlight.search-keyword-current {
 }
 
 .home-masthead {
-  --fs: min(11cqi, 104px, calc(80cqi / var(--cover-em, 4.8)));
-  --fs-s: min(14cqi, calc(84cqi / var(--cover-em, 4.8)));
+  /* 站名字級：桌機 64px、手機 46px（使用者 12-14 定）；站名太長放不下才縮 */
+  --fs: min(64px, calc(100cqi / var(--cover-em, 4.8)));
+  --fs-s: min(46px, calc(100cqi / var(--cover-em, 4.8)));
   --lotus-w: clamp(220px, 42cqi, 420px);
   container: home-masthead / inline-size;
   display: flex;
@@ -18156,8 +18157,8 @@ mark.search-keyword-highlight.search-keyword-current {
 /* 不支援容器單位的舊瀏覽器：改用視窗寬 */
 @supports not (width: 1cqi) {
   .home-masthead {
-    --fs: min(8vw, 104px, calc(56vw / var(--cover-em, 4.8)));
-    --fs-s: min(8vw, 104px, calc(56vw / var(--cover-em, 4.8)));
+    --fs: min(64px, calc(80vw / var(--cover-em, 4.8)));
+    --fs-s: min(46px, calc(80vw / var(--cover-em, 4.8)));
     --lotus-w: clamp(220px, 34vw, 440px);
   }
 }
