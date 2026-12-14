@@ -137,7 +137,10 @@
     // 層級字與伺服器（lib/kepan.js 的 LV）一致：以前用 \S，科名裡「說 法一 事」的空白＋字＋數字會被誤切（v4.27.17）
     const LV = '[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥天地玄黃宇宙洪荒日月盈昃宿列張寒來暑往秋收冬藏已]';
     return String(text).replace(/ /g, ' ').trim()
-      .split(new RegExp(`[\\s\\u3000]+(?=${LV}${NUM}、?)|(?<=科）)(?=${LV}${NUM}、)|(?<=[；;])(?=${LV}${NUM}、?)`))
+      // 不用 lookbehind（反向預查）：iOS Safari 16.4 以前不支援，整個檔會 SyntaxError。
+      // 先在「科）」「；」後面插一個 \u0000 當切點，再一起切。
+      .replace(new RegExp(`(科）)(?=${LV}${NUM}、)|([；;])(?=${LV}${NUM}、?)`, 'g'), '$1$2\u0000')
+      .split(new RegExp(`[\\s\\u3000]+(?=${LV}${NUM}、?)|\\u0000`))
       .map(s => s.replace(/[；;]+$/, ''))
       .map(s => {
         const m = s.match(new RegExp(`^(${LV})(${NUM})、?(.*?)(?:（(分${NUM}科)）)?$`));

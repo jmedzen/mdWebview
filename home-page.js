@@ -724,37 +724,62 @@
     return '熱門';
   }
 
+  /** 每日一詞目前的候選詞、它們的識別鍵，與正在首頁顯示的是第幾個（點「換一個」就在首頁換詞，不跳到辭典）。 */
+  let homeWords = [];
+  let homeWordsKey = '';
+  let homeWordPick = 0;
+
+  function renderHomeWord() {
+    const wordBox = $('homeWord');
+    if (!wordBox) return;
+    const words = homeWords;
+    if (homeWordPick >= words.length) homeWordPick = 0;
+    const w = words[homeWordPick];
+    if (!w) {
+      wordBox.hidden = true;
+      return;
+    }
+    const head = $('homeWordOpen');
+    head.textContent = w.fileName;
+    // 字數給 CSS 算字級，長詞自動縮小、維持一行
+    head.style.setProperty('--word-len', String(Math.max(1, Array.from(String(w.fileName || '')).length)));
+    head.dataset.path = w.path || '';
+    head.dataset.line = w.line ? String(w.line) : '';
+    $('homeWordDict').textContent = w.dictName || '';
+    // 釋義最後一行若是「頁碼：…」（辭典條目的出處），拆到下面排成一行淡色小字；文字不改
+    const lines = String(w.excerpt || '').split('\n');
+    const metaLine = lines.length > 1 && /^\s*頁碼[:：]/.test(lines[lines.length - 1]) ? lines.pop().trim() : '';
+    const defText = metaLine ? lines.join('\n').replace(/\s+$/, '') : (w.excerpt || '');
+    const def = $('homeWordDef');
+    def.textContent = defText;
+    def.hidden = !defText;
+    const meta = $('homeWordMeta');
+    if (meta) {
+      meta.textContent = metaLine;
+      meta.hidden = !metaLine;
+    }
+    const more = $('homeWordMore');
+    const others = words.map((o, i) => ({ o, i })).filter(x => x.i !== homeWordPick);
+    // 詞條標題本身就能點開辭典；「換一個」只在首頁換詞
+    more.innerHTML = others.length ? `<span class="home-word-others"><span class="home-word-others-label">換一個</span><span class="home-word-chips">${others.map(({ o, i }) => `<button type="button" class="home-word-alt" data-word-idx="${i}">${escHtml(o.fileName)}</button>`).join('')}</span></span>` : '';
+    more.hidden = !others.length;
+    wordBox.hidden = false;
+  }
+
   function renderHomeSuggest() {
     const items = state._cachedSuggestItems || [];
     const onHome = state._suggestOnHome !== false;
     const words = onHome ? items.filter(i => i.type === 'dict') : [];
     const reads = onHome ? items.filter(i => i.type !== 'dict') : [];
 
-    // 每日一詞：第一個詞附釋義，其餘列成「換一個」
-    const wordBox = $('homeWord');
-    if (wordBox) {
-      const w = words[0];
-      if (w) {
-        const head = $('homeWordOpen');
-        head.textContent = w.fileName;
-        head.dataset.path = w.path || '';
-        head.dataset.line = w.line ? String(w.line) : '';
-        $('homeWordDict').textContent = w.dictName || '';
-        const def = $('homeWordDef');
-        def.textContent = w.excerpt || '';
-        def.hidden = !w.excerpt;
-        const more = $('homeWordMore');
-        const others = words.slice(1);
-        // 詞條標題本身就能點開，下面只放「換一個」
-        more.innerHTML = others.length ? `<span class="home-word-others"><span class="home-word-others-label">換一個</span><span class="home-word-chips">${others.map(o => `<button type="button" class="home-word-alt" data-path="${escHtml(o.path || '')}" data-line="${Number(o.line) || ''}">${escHtml(o.fileName)}</button>`).join('')}</span></span>` : '';
-        more.hidden = !others.length;
-        wordBox.hidden = false;
-      } else {
-        wordBox.hidden = true;
-      }
-    }
+    // 每日一詞：顯示目前選的那一詞（預設第一個）附釋義，其餘列成「換一個」
+    homeWords = words;
+    const key = words.map(w => `${w.path || ''}#${w.line || ''}`).join('|');
+    if (key !== homeWordsKey) { homeWordsKey = key; homeWordPick = 0; }
+    renderHomeWord();
 
     // 今日推薦：站長推薦與熱門（辭典詞條已移到每日一詞）
+    // 排成書前目錄：圓點、經名、點線、類型（2026-12 首頁下方改版 D；12-14 使用者要求序號改成簡單圓點）
     const list = $('suggestList');
     const container = $('suggestListContainer');
     if (list && container) {
@@ -762,9 +787,11 @@
         list.innerHTML = reads.map(item => {
           const isHot = item.type === 'hot';
           const target = resolveSuggestPath(item.path);
-          return `<li class="suggest-item" data-path="${escHtml(item.path || '')}"${item.line ? ` data-line="${Number(item.line) || ''}"` : ''} title="${escHtml(target || item.path || '')}" tabindex="0" role="link">`
+          return `<li class="suggest-item" data-kind="${isHot ? 'hot' : 'admin'}" data-path="${escHtml(item.path || '')}"${item.line ? ` data-line="${Number(item.line) || ''}"` : ''} title="${escHtml(target || item.path || '')}" tabindex="0" role="link">`
+            + `<span class="home-rec-no" aria-hidden="true"></span>`
             + `<span class="suggest-item-icon" aria-hidden="true">${isHot ? '✨' : '🪷'}</span>`
             + `<span class="suggest-item-name">${escHtml(item.fileName || item.path)}</span>`
+            + `<span class="home-rec-dots" aria-hidden="true"></span>`
             + `<span class="home-rec-meta">${isHot ? homeHotLabel(item.source) : '站長推薦'}</span>`
             + `</li>`;
         }).join('');
@@ -899,6 +926,18 @@
 
     const wordBox = $('homeWord');
     if (wordBox) wordBox.addEventListener('click', (e) => {
+      // 「換一個」：在首頁直接換成那個詞與釋義，焦點移到新詞的標題
+      const alt = e.target.closest('[data-word-idx]');
+      if (alt) {
+        const idx = Number(alt.dataset.wordIdx);
+        if (Number.isInteger(idx) && homeWords[idx]) {
+          homeWordPick = idx;
+          renderHomeWord();
+          const head = $('homeWordOpen');
+          if (head) head.focus({ preventScroll: true });
+        }
+        return;
+      }
       const b = e.target.closest('[data-path]');
       if (b && b.dataset.path) openHomeTarget(b.dataset.path, b.dataset.line);
     });
