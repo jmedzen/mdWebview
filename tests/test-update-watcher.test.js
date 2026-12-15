@@ -91,7 +91,7 @@ function makeWatcher(o = {}) {
   const factory = new Function(
     'window', 'document', 'navigator', 'fetch', 'setInterval', 'Date', 'sessionStorage',
     `${sectionSource()}
-    return { checkForNewVersion, announceNewVersion, initUpdateWatcher, loadedAssetVersion,
+    return { checkForNewVersion, announceNewVersion, initUpdateWatcher, loadedAssetVersion, safeSwUpdate,
              reloadForNewVersion, dismissUpdateBanner,
              UPDATE_CHECK_MIN_GAP_MS, UPDATE_CHECK_INTERVAL_MS, UPDATE_AUTO_RELOAD_AFTER_HIDDEN_MS };`
   );
@@ -320,6 +320,40 @@ describe('新版本偵測：initUpdateWatcher 的觸發時機', () => {
     w.intervals[0].fn();
     await new Promise(r => setImmediate(r));
     assert.equal(w.fetchCalls.length, 1);
+  });
+});
+
+describe('Service Worker 檢查更新失敗不外漏', () => {
+  // Safari 回報：Promise TypeError: Cannot update a null/nonexistent service worker registration
+  test('reg.update() 回傳 rejected Promise 時被吃掉，不成為未處理的 rejection', async () => {
+    const w = makeWatcher();
+    const unhandled = [];
+    const onUnhandled = (e) => unhandled.push(e);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      let calls = 0;
+      w.api.safeSwUpdate({ update() { calls++; return Promise.reject(new TypeError('Cannot update a null/nonexistent service worker registration')); } });
+      await new Promise(r => setTimeout(r, 20));
+      assert.equal(calls, 1);
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  test('註冊物件為 null、沒有 update、或 update 同步丟錯時都不丟出', () => {
+    const w = makeWatcher();
+    assert.doesNotThrow(() => w.api.safeSwUpdate(null));
+    assert.doesNotThrow(() => w.api.safeSwUpdate(undefined));
+    assert.doesNotThrow(() => w.api.safeSwUpdate({}));
+    assert.doesNotThrow(() => w.api.safeSwUpdate({ update() { throw new Error('boom'); } }));
+  });
+
+  test('所有 reg.update() 呼叫都經過 safeSwUpdate', () => {
+    const calls = (APP_SRC.match(/\breg\.update\(\);/g) || []).length;
+    // 只有 safeSwUpdate 自己那一處
+    assert.equal(calls, 1, '前端不可直接呼叫 reg.update()，要用 safeSwUpdate(reg)');
+    assert.match(WATCHER_SRC, /const registerSw = \(\) => \{[\s\S]*?safeSwUpdate\(reg\);/);
   });
 });
 

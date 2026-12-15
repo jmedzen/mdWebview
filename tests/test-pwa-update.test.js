@@ -31,7 +31,7 @@ describe('PWA 更新：結構', () => {
 
   test('註冊時 updateViaCache:none；新版裝好後等頁面載完、閒置才請它接手', () => {
     assert.match(app, /register\('\/sw\.js', \{ updateViaCache: 'none' \}\)/);
-    const reg = app.match(/const registerSw = \(\) => \{([\s\S]*?)\n {6}\};/)[1];
+    const reg = app.match(/const registerSw = \(\) => \{([\s\S]*?)\n {4}\};/)[1];
     assert.doesNotMatch(reg, /postMessage\(/, 'registerSw 裡不直接送 SKIP_WAITING');
     assert.match(reg, /activateWaitingWorker\(reg\)/);
     assert.match(app, /function activateWaitingWorker\(reg\) \{[\s\S]{0,700}document\.readyState === 'complete'/);

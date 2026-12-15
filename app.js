@@ -995,45 +995,8 @@
   function initPwaServiceWorker() {
     initUpdateWatcher();
     if ('serviceWorker' in navigator) {
-      // `init()` 由 DOMContentLoaded 觸發，且在抵達這裡之前已有多個 await
-      // （checkAdminStatus、loadTree、可能還有 openFile）。在 localhost 或
-      // 快取命中的情況下，這些 await 會讓 window 的 `load` 事件在監聽器掛上
-      // 之前就發生，於是 `addEventListener('load', …)` 永遠不會被呼叫——
-      // Service Worker 從未註冊，離線閱讀形同無效（實測：load 於 2468ms 觸發，
-      // 監聽器 2575ms 才掛上）。因此若文件已載入完成就直接註冊，否則才等 load。
-      const registerSw = () => {
-        // updateViaCache:'none'：檢查新版時 sw.js 一律問伺服器，不讓 HTTP 快取擋住（iOS 尤其需要）。
-        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-          .then(reg => {
-            _swRegistration = reg;
-            try { reg.update(); } catch (_) {}
-            // 上次已裝好、還在等待的新版：這頁載完就請它接手
-            if (reg.waiting && navigator.serviceWorker.controller) activateWaitingWorker(reg);
-            reg.addEventListener('updatefound', () => {
-              const newWorker = reg.installing;
-              if (newWorker) {
-                newWorker.addEventListener('statechange', () => {
-                  if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                    // 不在這裡立刻 SKIP_WAITING：頁面可能還在載入，此時換手會卡住（見 sw.js install）。
-                    activateWaitingWorker(reg);
-                    // 新 SW 裝好不代表這頁是舊的（重新整理後頁面本來就是新的，只是舊 SW 還在控制），
-                    // 所以改問伺服器，與「此頁載入時的指紋」比對後才決定。
-                    checkForNewVersion(true);
-                  }
-                });
-              }
-            });
-          })
-          .catch(err => {
-            console.warn('[PWA] Service Worker registration failed:', err);
-          });
-      };
-
-      if (document.readyState === 'complete') {
-        registerSw();
-      } else {
-        window.addEventListener('load', registerSw, { once: true });
-      }
+      // 註冊（含 load 事件時序的說明）與「新版 SW 裝好」的處理在 update-watcher.js（registerServiceWorker）。
+      registerServiceWorker();
     }
 
     // Network status monitoring
@@ -1049,17 +1012,19 @@
   // §16.4 新版本偵測 → 已搬到 update-watcher.js（2026-12）
   // ═══════════════════════════════════════════════════════════
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
-  /** Service Worker 註冊物件（註冊成功時設定）；update-watcher.js 透過 getSwRegistration() 讀。 */
+  /** Service Worker 註冊物件；update-watcher.js 註冊成功時用 setSwRegistration() 設定、getSwRegistration() 讀。 */
   let _swRegistration = null;
   function getSwRegistration() { return _swRegistration; }
+  function setSwRegistration(reg) { _swRegistration = reg || null; }
   let _updateWatcher = null;
   function updateWatcher() {
-    if (!_updateWatcher) _updateWatcher = window.MdwUpdateWatcher.create({ getSwRegistration, layoutToastStack, state, topVisibleLine, ttsRt });
+    if (!_updateWatcher) _updateWatcher = window.MdwUpdateWatcher.create({ getSwRegistration, setSwRegistration, layoutToastStack, state, topVisibleLine, ttsRt });
     return _updateWatcher;
   }
   function activateWaitingWorker(...args) { return updateWatcher().activateWaitingWorker(...args); }
   function checkForNewVersion(...args) { return updateWatcher().checkForNewVersion(...args); }
   function initUpdateWatcher(...args) { return updateWatcher().initUpdateWatcher(...args); }
+  function registerServiceWorker(...args) { return updateWatcher().registerServiceWorker(...args); }
 
 
   // ═══════════════════════════════════════════════════════════
