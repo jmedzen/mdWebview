@@ -3,7 +3,8 @@
 
    原 app.js §16.4：長時間開著的分頁、手機 PWA 回到前景時問 /api/version，
    有新版就提示或在閒置時重新載入；並請等待中的新版 Service Worker 接手。
-   Service Worker 的註冊物件仍由 app.js 保管（_swRegistration），這裡用 getSwRegistration() 讀。
+   Service Worker 也在這裡註冊（registerServiceWorker）；註冊物件仍由 app.js 保管（_swRegistration），
+   這裡用 setSwRegistration() 設定、getSwRegistration() 讀。
    拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 第一次用到時
    以 create(host) 傳進來（host 列在下方 const {...} = host）。
    ================================================================ */
@@ -11,7 +12,7 @@
   'use strict';
 
   function create(host) {
-    const { getSwRegistration, layoutToastStack, state, topVisibleLine, ttsRt } = host;
+    const { getSwRegistration, setSwRegistration, layoutToastStack, state, topVisibleLine, ttsRt } = host;
     const $ = (id) => document.getElementById(id);
     const $$ = (sel, r) => (r || document).querySelectorAll(sel);
 
@@ -65,7 +66,60 @@
     const now = Date.now();
     if (!force && now - _swUpdateLastAt < UPDATE_CHECK_MIN_GAP_MS) return;
     _swUpdateLastAt = now;
-    try { const p = reg.update(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+    safeSwUpdate(reg);
+  }
+
+  /**
+   * reg.update() 會回傳 Promise；註冊已被移除或還沒就緒時會 reject
+   * （Safari：「Cannot update a null/nonexistent service worker registration」）。
+   * 檢查新版只是順手做的事，失敗就算了，不能變成未處理的 rejection 被當錯誤回報。
+   */
+  function safeSwUpdate(reg) {
+    if (!reg || typeof reg.update !== 'function') return;
+    try { const p = reg.update(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (_) {}
+  }
+
+  /**
+   * 註冊 Service Worker（原 app.js initPwaServiceWorker 裡的 registerSw）。
+   *
+   * `init()` 由 DOMContentLoaded 觸發，且在抵達這裡之前已有多個 await
+   * （checkAdminStatus、loadTree、可能還有 openFile）。在 localhost 或
+   * 快取命中的情況下，這些 await 會讓 window 的 `load` 事件在監聽器掛上
+   * 之前就發生，於是 `addEventListener('load', …)` 永遠不會被呼叫——
+   * Service Worker 從未註冊，離線閱讀形同無效（實測：load 於 2468ms 觸發，
+   * 監聽器 2575ms 才掛上）。因此若文件已載入完成就直接註冊，否則才等 load。
+   */
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const registerSw = () => {
+      // updateViaCache:'none'：檢查新版時 sw.js 一律問伺服器，不讓 HTTP 快取擋住（iOS 尤其需要）。
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+        .then(reg => {
+          setSwRegistration(reg);
+          safeSwUpdate(reg);
+          // 上次已裝好、還在等待的新版：這頁載完就請它接手
+          if (reg.waiting && navigator.serviceWorker.controller) activateWaitingWorker(reg);
+          reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (newWorker) {
+              newWorker.addEventListener('statechange', () => {
+                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                  // 不在這裡立刻 SKIP_WAITING：頁面可能還在載入，此時換手會卡住（見 sw.js install）。
+                  activateWaitingWorker(reg);
+                  // 新 SW 裝好不代表這頁是舊的（重新整理後頁面本來就是新的，只是舊 SW 還在控制），
+                  // 所以改問伺服器，與「此頁載入時的指紋」比對後才決定。
+                  checkForNewVersion(true);
+                }
+              });
+            }
+          });
+        })
+        .catch(err => {
+          console.warn('[PWA] Service Worker registration failed:', err);
+        });
+    };
+    if (document.readyState === 'complete') registerSw();
+    else window.addEventListener('load', registerSw, { once: true });
   }
 
   /**
@@ -263,7 +317,7 @@
     }, UPDATE_CHECK_INTERVAL_MS);
   }
 
-    return { activateWaitingWorker, checkForNewVersion, initUpdateWatcher };
+    return { activateWaitingWorker, checkForNewVersion, initUpdateWatcher, registerServiceWorker, safeSwUpdate };
   }
 
   const api = { create };

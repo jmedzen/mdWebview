@@ -258,8 +258,8 @@ describe('PWA 與 Service Worker (sw.js) 離線快取測試', () => {
 
     // app.js 應註冊 sw.js 並監聽離線狀態
     assert.ok(
-      appJs.includes("navigator.serviceWorker.register('/sw.js'"),
-      'app.js 應註冊 /sw.js'
+      fs.readFileSync(path.join(ROOT_DIR, 'update-watcher.js'), 'utf8').includes("navigator.serviceWorker.register('/sw.js'"),
+      'update-watcher.js 應註冊 /sw.js（原在 app.js，2026-12 搬出）'
     );
     assert.ok(
       appJs.includes("window.addEventListener('offline'"),
