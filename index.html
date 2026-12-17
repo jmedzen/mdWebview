@@ -3718,33 +3718,48 @@
   <div class="tts-hint" id="ttsHint" role="note" hidden><span>點喇叭打開朗讀選單：第一項從畫面上這一段開始聽，也有朗讀本節、聽經目錄、睡眠計時等方式。</span><button type="button" id="ttsHintClose" aria-label="知道了">知道了</button></div>
   <section class="tts-bar" id="ttsBar" aria-label="朗讀播放器" tabindex="-1" hidden>
     <div class="tts-progress" aria-hidden="true"><div class="tts-progress-fill" id="ttsProgressFill"></div></div>
+    <!-- 播放列（2026-12 改版）：桌面＝B 跟讀字幕（標題列、正在念的句子、語速音色｜上下句播放｜設定、進度）；
+         手機＝C 浮島（收合是膠囊：播放＋標題＋下一句＋展開；展開是底部抽屜）。版面全由 CSS 依寬度切換，DOM 順序固定。 -->
     <div class="tts-mini">
-      <button type="button" class="tts-btn" id="ttsPrevBtn" aria-label="上一句" title="上一句（Alt+←）">
-        <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2.5" y="3" width="1.8" height="10" rx=".8"/><path d="M13.2 3.4v9.2a.5.5 0 01-.78.42L5.6 8.4a.5.5 0 010-.82l6.82-4.6a.5.5 0 01.78.42z"/></svg>
-      </button>
-      <button type="button" class="tts-btn tts-play" id="ttsPlayBtn" aria-label="播放"></button>
-      <button type="button" class="tts-btn" id="ttsNextBtn" aria-label="下一句" title="下一句（Alt+→）">
-        <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="11.7" y="3" width="1.8" height="10" rx=".8"/><path d="M2.8 3.4v9.2a.5.5 0 00.78.42L10.4 8.4a.5.5 0 000-.82L3.58 2.98a.5.5 0 00-.78.42z"/></svg>
-      </button>
-      <div class="tts-info">
-        <span class="tts-title" id="ttsTitle"></span>
-        <span class="tts-pos" id="ttsPos"></span>
-      </div>
-      <button type="button" class="tts-chip tts-chip-accent" id="ttsRetryBtn" hidden>重試</button>
-      <button type="button" class="tts-chip" id="ttsSkipBtn" hidden>略過</button>
-      <button type="button" class="tts-chip tts-chip-accent" id="ttsLoginBtn" hidden>登入後繼續</button>
-      <button type="button" class="tts-chip tts-chip-accent" id="ttsBackBtn" hidden>回到朗讀位置</button>
-      <!-- 讀誦圓滿後才出現：接著聽下一品／下一部（不自動播放）、回聽經目錄 -->
-      <button type="button" class="tts-chip tts-chip-accent tts-chip-next" id="ttsListenNextBtn" hidden>接著聽</button>
-      <button type="button" class="tts-chip" id="ttsListenCatBtn" hidden>聽經目錄</button>
-      <button type="button" class="tts-chip" id="ttsRateBtn">1 倍</button>
-      <button type="button" class="tts-chip tts-voice-chip" id="ttsVoiceBtn">音色</button>
-      <button type="button" class="tts-btn" id="ttsExpandBtn" aria-expanded="false" aria-controls="ttsPanel" aria-label="展開朗讀設定">
-        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10l4.5-4.5L12.5 10"/></svg>
-      </button>
-      <button type="button" class="tts-btn" id="ttsCloseBtn" aria-label="停止朗讀並關閉播放器" title="停止朗讀">
+      <div class="tts-head">
+        <div class="tts-info">
+          <span class="tts-title" id="ttsTitle"></span>
+          <span class="tts-pos" id="ttsPos"></span>
+        </div>
+        <button type="button" class="tts-chip tts-chip-accent" id="ttsBackBtn" hidden>回到朗讀位置</button>
+        <button type="button" class="tts-btn" id="ttsCloseBtn" aria-label="停止朗讀並關閉播放器" title="停止朗讀">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-      </button>
+        <span class="tts-close-text">停止朗讀</span>
+        </button>
+      </div>
+      <button type="button" class="tts-subtitle" id="ttsSubtitle" aria-label="正在念的句子，按一下捲回朗讀位置" hidden></button>
+      <div class="tts-ctl">
+        <div class="tts-ctl-l">
+          <button type="button" class="tts-chip" id="ttsRateBtn">1 倍</button>
+          <button type="button" class="tts-chip tts-voice-chip" id="ttsVoiceBtn">音色</button>
+        </div>
+        <div class="tts-ctl-c">
+          <button type="button" class="tts-btn" id="ttsPrevBtn" aria-label="上一句" title="上一句（Alt+←）">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2.5" y="3" width="1.8" height="10" rx=".8"/><path d="M13.2 3.4v9.2a.5.5 0 01-.78.42L5.6 8.4a.5.5 0 010-.82l6.82-4.6a.5.5 0 01.78.42z"/></svg>
+          </button>
+          <button type="button" class="tts-btn tts-play" id="ttsPlayBtn" aria-label="播放"></button>
+          <button type="button" class="tts-btn" id="ttsNextBtn" aria-label="下一句" title="下一句（Alt+→）">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="11.7" y="3" width="1.8" height="10" rx=".8"/><path d="M2.8 3.4v9.2a.5.5 0 00.78.42L10.4 8.4a.5.5 0 000-.82L3.58 2.98a.5.5 0 00-.78.42z"/></svg>
+          </button>
+        </div>
+        <div class="tts-ctl-r">
+          <button type="button" class="tts-chip tts-chip-accent" id="ttsRetryBtn" hidden>重試</button>
+          <button type="button" class="tts-chip" id="ttsSkipBtn" hidden>略過</button>
+          <button type="button" class="tts-chip tts-chip-accent" id="ttsLoginBtn" hidden>登入後繼續</button>
+          <!-- 讀誦圓滿後才出現：接著聽下一品／下一部（不自動播放）、回聽經目錄 -->
+          <button type="button" class="tts-chip tts-chip-accent tts-chip-next" id="ttsListenNextBtn" hidden>接著聽</button>
+          <button type="button" class="tts-chip" id="ttsListenCatBtn" hidden>聽經目錄</button>
+          <button type="button" class="tts-btn" id="ttsExpandBtn" aria-expanded="false" aria-controls="ttsPanel" aria-label="展開朗讀設定">
+          <span class="tts-expand-text" aria-hidden="true">設定</span>
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10l4.5-4.5L12.5 10"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
     <div class="tts-panel" id="ttsPanel" hidden>
       <p class="tts-notice" id="ttsNotice" hidden></p>
