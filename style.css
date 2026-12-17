@@ -14520,21 +14520,11 @@ body.tts-enabled .markdown-body .tts-head-btn:focus-visible {
 .tts-bar.is-open #ttsExpandBtn svg { transform: rotate(180deg); }
 .tts-bar :is(button, select, input):focus-visible { outline: 2px solid var(--tts-accent); outline-offset: 2px; }
 
-/* 桌面：依播放列本身的寬度（不是視窗寬）決定要不要放寬，側欄打開、閱讀區變窄時不會擠壞標題 */
+/* 播放列依本身寬度（不是視窗寬）調整：側欄打開、閱讀區變窄時不會擠壞 */
 .tts-bar { container: tts-bar / inline-size; }
-@media (min-width: 769px) { :root { --tts-bar-h: 72px; } }
-@container tts-bar (min-width: 640px) {
-  /* 上下 10px、左右 16px、按鈕間 6px、播放鍵 48px */
-  .tts-mini { gap: 6px; padding: 10px 16px; min-height: 68px; }
-  .tts-btn.tts-play { width: 48px; height: 48px; }
-  .tts-info { gap: 2px; padding: 0 16px 0 14px; }
-  .tts-chip { height: 34px; padding: 0 14px; }
-  .tts-chip + .tts-chip { margin-left: 2px; } /* 膠囊之間 8px */
-  .tts-chip + .tts-btn { margin-left: 8px; } /* 膠囊與展開鍵之間 14px */
-  .tts-voice-chip { max-width: 9em; line-height: 32px; }
-}
+@media (min-width: 769px) { :root { --tts-bar-h: 170px; } } /* 桌面 B 版面的預設高度；實際高度由 tts-player.js 量好寫回 */
 @container tts-bar (max-width: 560px) {
-  .tts-voice-chip { display: none; } /* 播放列太窄：音色改在面板裡選，把位置留給標題 */
+  .tts-voice-chip { display: none; } /* 播放列太窄：音色改在面板裡選 */
 }
 
 /* 播放列出現時：內文留白，其他浮動元件（前後科、前後條、回到頂部、Toast）往上讓 */
@@ -14546,19 +14536,7 @@ body.tts-active .back-to-top { bottom: calc(var(--tts-bar-h) + 20px + env(safe-a
 body.focus-mode .tts-start-btn { display: none; }
 
 @media (max-width: 768px) {
-  .tts-bar { left: 0; right: 0; transform: none; width: auto; border-left: 0; border-right: 0; border-radius: 12px 12px 0 0; }
-  .tts-mini { gap: 2px; padding: 6px 6px; }
-  .tts-info { padding: 0 4px 0 6px; }
-  .tts-title { font-size: 0.95em; }
-  .tts-chip { padding: 0 9px; }
-  .tts-chip + .tts-btn { margin-left: 2px; }
-  /* 窄螢幕：音色改在展開的面板裡選，迷你列留給進度與語速 */
-  .tts-voice-chip { display: none; }
   body.tts-active.has-kepan .back-to-top { bottom: calc(var(--tts-bar-h) + 76px + env(safe-area-inset-bottom, 0px)); }
-}
-@media (max-width: 380px) {
-  .tts-mini { padding: 6px 4px; }
-  #ttsRateBtn { display: none; } /* 最窄的手機：語速改在面板裡調，迷你列一定留著停止鍵 */
 }
 /* 只有特別窄的手機才把上一句／下一句等縮到 40（觸控時其他寬度一律 44，見 §T） */
 @media (max-width: 340px) {
@@ -18599,4 +18577,107 @@ mark.search-keyword-highlight.search-keyword-current {
   .home-rec-list .suggest-item-name {
     transition: none;
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   §45 朗讀播放列改版（2026-12）：桌面＝B 跟讀字幕，手機＝C 浮島
+   DOM（index.html #ttsBar）：.tts-head（標題＋位置、回到朗讀位置、停止）→ #ttsSubtitle（正在念的句子）
+   → .tts-ctl（左：語速、音色｜中：上一句、播放、下一句｜右：錯誤／接著聽膠囊、設定）→ .tts-progress → #ttsPanel。
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── 桌面（>768px）：B 跟讀字幕 ── */
+.tts-bar { display: flex; flex-direction: column; }
+.tts-bar[hidden] { display: none; }
+.tts-bar > .tts-panel { order: -1; border-top: 0; border-bottom: 1px solid var(--border-subtle); }
+.tts-bar > .tts-mini { display: block; padding: 12px 20px 8px; min-height: 0; }
+.tts-bar > .tts-progress { order: 2; height: 4px; margin: 2px 20px 14px; border-radius: 999px; background: var(--border); }
+.tts-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.tts-head .tts-info { flex-direction: row; align-items: baseline; gap: 10px; padding: 0; }
+.tts-head .tts-title { flex: none; max-width: 50%; color: var(--tts-accent-text); font-size: 0.92em; }
+.tts-head .tts-pos { flex: 1 1 auto; }
+.tts-head #ttsCloseBtn { width: 36px; height: 36px; margin: -6px -10px -6px 0; }
+.tts-close-text { display: none; }
+.tts-subtitle {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  width: 100%; margin: 4px 0 10px; padding: 0; border: 0; background: none; text-align: left;
+  font-family: var(--cjk-serif), serif; font-size: 1.25rem; line-height: 1.6; color: var(--text-primary);
+  cursor: pointer; border-radius: 6px;
+}
+.tts-subtitle[hidden] { display: none; }
+.tts-subtitle:hover { color: var(--tts-accent-text); }
+.tts-subtitle.tts-fade { animation: tts-sub-in 0.3s var(--ease-out, ease-out); }
+@keyframes tts-sub-in { from { opacity: 0.35; } }
+.tts-ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.tts-ctl-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tts-ctl-c { display: flex; align-items: center; gap: 10px; }
+.tts-ctl-r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.tts-ctl .tts-chip + .tts-chip { margin-left: 0; }
+.tts-ctl-c .tts-btn.tts-play { width: 52px; height: 52px; }
+#ttsExpandBtn { width: auto; min-width: 44px; height: 34px; gap: 6px; padding: 0 12px 0 14px; border-color: var(--border); background: var(--bg-primary); font: inherit; font-size: 0.86em; }
+.tts-expand-text { line-height: 1; }
+.tts-bar.is-open #ttsExpandBtn { border-color: var(--tts-accent); color: var(--tts-accent-text); background: var(--tts-accent-bg); }
+.tts-bar.is-open #ttsExpandBtn .tts-expand-text::before { content: '收起'; }
+@container tts-bar (max-width: 560px) {
+  .tts-subtitle { font-size: 1.1rem; }
+  .tts-ctl { gap: 6px; }
+}
+
+/* ── 手機（≤768px）：C 浮島。收合＝膠囊；展開＝底部抽屜 ── */
+@media (max-width: 768px) {
+  :root { --tts-bar-h: 88px; }
+  .tts-bar:not(.is-open) {
+    left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: none;
+    width: auto; max-width: 440px; margin: 0 auto; padding-bottom: 0;
+    border: 1px solid var(--border); border-radius: 32px;
+    box-shadow: 0 8px 28px var(--shadow-color), 0 1px 3px var(--shadow-color);
+  }
+  .tts-bar:not(.is-open) > .tts-mini { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 10px; min-height: 64px; }
+  .tts-bar:not(.is-open) :is(.tts-head, .tts-ctl, .tts-ctl-l, .tts-ctl-c, .tts-ctl-r) { display: contents; }
+  .tts-bar:not(.is-open) :is(#ttsPrevBtn, #ttsRateBtn, #ttsVoiceBtn, #ttsCloseBtn, .tts-subtitle, .tts-expand-text),
+  .tts-bar:not(.is-open) > .tts-progress { display: none; }
+  .tts-bar:not(.is-open) #ttsPlayBtn { order: 1; position: relative; margin: 4px; }
+  .tts-bar:not(.is-open) .tts-info { order: 2; flex: 1 1 auto; flex-direction: column; align-items: stretch; gap: 1px; padding: 0 6px; cursor: pointer; }
+  .tts-bar:not(.is-open) .tts-title { max-width: none; color: var(--text-primary); font-size: 0.95em; }
+  .tts-bar:not(.is-open) .tts-ctl-r > .tts-chip { order: 3; }
+  .tts-bar:not(.is-open) #ttsNextBtn { order: 4; }
+  .tts-bar:not(.is-open) #ttsExpandBtn { order: 5; width: 44px; padding: 0; border-color: transparent; background: transparent; }
+  /* 播放鍵外圈＝本篇進度（--tts-p 由 tts-player.js 寫入） */
+  .tts-bar:not(.is-open) #ttsPlayBtn::before {
+    content: ''; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(var(--tts-accent) var(--tts-p, 0%), var(--border) 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 3px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), black calc(100% - 3px));
+  }
+
+  /* 展開：底部抽屜。版面改成單欄，順序＝經名 → 正在念 → 回到朗讀位置 → 進度 → 播放鍵 → 語速 → 音色 → 聆聽方式 → 停止朗讀 */
+  .tts-bar.is-open {
+    left: 0; right: 0; transform: none; width: auto;
+    border-left: 0; border-right: 0; border-radius: 18px 18px 0 0;
+    max-height: 88vh; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain;
+    box-shadow: 0 -8px 32px var(--shadow-color), 0 0 0 100vmax rgba(0, 0, 0, 0.32);
+  }
+  .tts-bar.is-open :is(.tts-mini, .tts-head, .tts-ctl-r, .tts-panel) { display: contents; }
+  .tts-bar.is-open :is(.tts-info, .tts-subtitle, #ttsBackBtn, .tts-sec, .tts-ctl, .tts-notice, #ttsCloseBtn) { flex-shrink: 0; } /* 抽屜本身捲動，各區不被壓扁 */
+  .tts-bar.is-open > .tts-progress, .tts-bar.is-open .tts-ctl-l { display: none; }
+  .tts-bar.is-open .tts-info { order: 1; flex-direction: column; align-items: stretch; gap: 2px; padding: 20px 64px 0 20px; }
+  .tts-bar.is-open .tts-title { max-width: none; color: var(--text-primary); font-size: 1.3rem; font-weight: 700; white-space: normal; }
+  .tts-bar.is-open .tts-subtitle { order: 2; display: block; -webkit-line-clamp: unset; width: auto; margin: 12px 20px 0; padding: 10px 12px; background: var(--bg-primary); font-size: 1.05rem; line-height: 1.7; border-radius: 12px; }
+  .tts-bar.is-open #ttsBackBtn { order: 3; position: static; transform: none; box-shadow: none; align-self: flex-start; margin: 10px 20px 0; }
+  .tts-bar.is-open .tts-sec-seek { order: 4; margin: 16px 20px 0; }
+  .tts-bar.is-open .tts-ctl { order: 5; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 20px 4px; }
+  .tts-bar.is-open .tts-ctl-c { gap: 24px; }
+  .tts-bar.is-open .tts-ctl-c .tts-btn:not(.tts-play) { width: 52px; height: 52px; }
+  .tts-bar.is-open .tts-ctl-c .tts-btn.tts-play { width: 64px; height: 64px; }
+  .tts-bar.is-open #ttsExpandBtn { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; padding: 0; border-color: transparent; background: var(--bg-primary); color: var(--text-secondary); }
+  .tts-bar.is-open .tts-expand-text { display: none; }
+  .tts-bar.is-open .tts-notice { order: 6; margin: 16px 20px 0; }
+  .tts-bar.is-open .tts-sec-rate { order: 7; margin: 18px 20px 0; }
+  .tts-bar.is-open .tts-voices { order: 8; margin: 18px 20px 0; }
+  .tts-bar.is-open .tts-sec-listen { order: 9; margin: 18px 20px 0; }
+  .tts-bar.is-open #ttsCloseBtn { order: 10; width: auto; height: 46px; margin: 18px 20px 16px; border: 1px solid var(--border); border-radius: 12px; color: var(--danger, var(--tts-accent-text)); font: inherit; font-size: 16px; }
+  .tts-bar.is-open #ttsCloseBtn svg { display: none; }
+  .tts-bar.is-open .tts-close-text { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tts-subtitle.tts-fade { animation: none; }
 }
