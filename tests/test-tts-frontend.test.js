@@ -475,9 +475,10 @@ describe('入口與互動（2026-11-16 體驗審計第三批）', () => {
 });
 
 describe('2026-11-17 介面審計修正（讀者端）', () => {
-  test('手機最窄時播放列一定留著停止鍵（語速改在面板）；面板不再有第二顆「停止朗讀」', () => {
+  test('停止鍵只有一顆（#ttsCloseBtn）：桌面在標題列右上；手機膠囊收起它，抽屜最下面顯示「停止朗讀」（2026-12 改版 C）', () => {
     assert.doesNotMatch(css, /#ttsCloseBtn \{ display: none; \}/);
-    assert.match(css, /@media \(max-width: 380px\) \{[^}]*\}[^@]*#ttsRateBtn \{ display: none; \}/);
+    assert.match(html, /id="ttsCloseBtn"[^>]*>[\s\S]*?<span class="tts-close-text">停止朗讀<\/span>/);
+    assert.match(css, /\.tts-bar\.is-open \.tts-close-text \{ display: inline; \}/);
     assert.doesNotMatch(html, /tts-stop-btn/);
   });
   test('語速全站寫成「1 倍」；面板進度列下方不重複剩餘時間', () => {
@@ -743,5 +744,26 @@ describe('管理員「重新生成這一句」', () => {
     assert.match(sw, /const fresh = url\.searchParams\.has\('r'\)/);
     assert.match(sw, /const cached = fresh \? null :/);
     assert.match(sw, /cache: 'reload'/);
+  });
+});
+
+describe('2026-12 播放列改版：桌面 B 跟讀字幕、手機 C 浮島', () => {
+  test('播放列分成標題列、字幕、控制列（左語速音色｜中上下句播放｜右設定），DOM 順序固定', () => {
+    const order = ['class="tts-head"', 'id="ttsTitle"', 'id="ttsBackBtn"', 'id="ttsCloseBtn"', 'id="ttsSubtitle"', 'class="tts-ctl-l"', 'id="ttsRateBtn"', 'id="ttsVoiceBtn"', 'class="tts-ctl-c"', 'id="ttsPrevBtn"', 'id="ttsPlayBtn"', 'id="ttsNextBtn"', 'class="tts-ctl-r"', 'id="ttsExpandBtn"', 'id="ttsPanel"'];
+    let at = -1;
+    for (const k of order) { const i = playerHtml.indexOf(k); assert.ok(i > at, `${k} 順序不對`); at = i; }
+    assert.match(playerHtml, /<button type="button" class="tts-subtitle" id="ttsSubtitle" aria-label="[^"]*捲回朗讀位置" hidden>/);
+  });
+  test('字幕跟著句子換、點一下捲回朗讀位置；膠囊進度環與實際高度由程式寫入', () => {
+    assert.match(ttsSection, /function renderTtsSubtitle\(it\)/);
+    assert.match(ttsSection, /on\('ttsSubtitle', 'click', \(\) => ttsBackToPosition\(\)\)/);
+    assert.match(ttsSection, /bar\.style\.setProperty\('--tts-p'/);
+    assert.match(ttsSection, /root\.style\.setProperty\('--tts-bar-h'/);
+  });
+  test('桌面：設定層在播放列上方；手機：收合是膠囊、展開是單欄抽屜，停止朗讀在抽屜最下面', () => {
+    assert.match(css, /\.tts-bar > \.tts-panel \{ order: -1;/);
+    assert.match(css, /@media \(max-width: 768px\) \{[\s\S]*?\.tts-bar:not\(\.is-open\) \{[\s\S]*?border-radius: 32px;/);
+    assert.match(css, /\.tts-bar:not\(\.is-open\) #ttsPlayBtn::before \{[\s\S]*?conic-gradient\(var\(--tts-accent\) var\(--tts-p, 0%\)/);
+    assert.match(css, /\.tts-bar\.is-open #ttsCloseBtn \{ order: 10;/);
   });
 });

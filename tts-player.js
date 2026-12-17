@@ -1394,6 +1394,8 @@
       pos.textContent = n ? `第 ${n}${open && remain ? '' : `／${m}${open ? '+' : ''}`} 句${remain ? `・${remain}` : ''}${ttsRt.sleep ? `　${ttsSleepText()}` : ''}` : '';
     }
     $('ttsProgressFill').style.width = m ? `${Math.round(n / m * 100)}%` : '0%';
+    bar.style.setProperty('--tts-p', m ? `${Math.round(n / m * 100)}%` : '0%'); // 手機膠囊：播放鍵外圈的進度環
+    renderTtsSubtitle(it);
     const regenBtn = $('ttsRegenBtn');
     if (regenBtn) {
       regenBtn.hidden = !ttsCanRegen(it);
@@ -1442,6 +1444,32 @@
     let msg = '';
     if (ttsRt.endIndex >= 0 && f) msg = f.incomplete ? '引文太長，只朗讀所選的句子（未完整補全）。' : f.padded ? '選取太短，已補讀前後文。' : f.extended ? '已延伸至完整句：較淡底色的是補讀的部分。' : '';
     notice.textContent = msg; notice.hidden = !msg;
+  }
+
+  /** 播放列字幕（桌面 B 版面）：正在念的句子；出錯時讓位給錯誤訊息。手機膠囊用 CSS 藏起，抽屜裡顯示。 */
+  function renderTtsSubtitle(it) {
+    const sub = $('ttsSubtitle'); if (!sub) return;
+    const text = it && !ttsRt.error ? String(it.text || '') : '';
+    if (sub.textContent !== text) {
+      sub.textContent = text;
+      sub.classList.remove('tts-fade'); void sub.offsetWidth; sub.classList.add('tts-fade');
+    }
+    sub.hidden = !text;
+  }
+
+  /** 播放列收合時的實際高度寫進 --tts-bar-h（字幕一行或兩行、手機膠囊都不同），讓內文留白與浮動按鈕跟著讓位。 */
+  function watchTtsBarHeight() {
+    const bar = $('ttsBar');
+    if (!bar || typeof ResizeObserver !== 'function') return;
+    const root = document.documentElement;
+    const sync = () => {
+      if (bar.hidden || bar.classList.contains('is-open')) return;
+      const r = bar.getBoundingClientRect();
+      const h = Math.round(window.innerHeight - r.top - (parseFloat(getComputedStyle(bar).paddingBottom) || 0));
+      if (h > 0 && h < window.innerHeight / 2) root.style.setProperty('--tts-bar-h', `${h}px`);
+    };
+    new ResizeObserver(sync).observe(bar);
+    window.addEventListener('resize', sync);
   }
 
   function setTtsPanelOpen(open) {
@@ -3117,6 +3145,18 @@
     on('ttsListenCatBtn', 'click', () => { ttsRt.afterListen = null; renderTtsBar(); openListenView(); });
     on('ttsSkipBtn', 'click', () => { ttsUnlock(); ttsRt.playing = true; ttsStep(1); });
     on('ttsExpandBtn', 'click', () => setTtsPanelOpen($('ttsPanel').hidden));
+    on('ttsSubtitle', 'click', () => ttsBackToPosition());
+    // 手機膠囊：點標題那一塊也能打開抽屜（展開鍵仍是鍵盤／VoiceOver 的入口）
+    const info = bar.querySelector('.tts-info');
+    if (info) info.addEventListener('click', () => { if (!bar.classList.contains('is-open') && matchMedia('(max-width: 768px)').matches) setTtsPanelOpen(true); });
+    watchTtsBarHeight();
+    // 手機抽屜：點抽屜外面（變暗的部分）就收起
+    document.addEventListener('pointerdown', (e) => {
+      if (!bar.classList.contains('is-open') || !matchMedia('(max-width: 768px)').matches) return;
+      if (bar.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('[role="dialog"], dialog, .tts-menu, .modal, .modal-overlay, .toast-stack')) return; // 抽屜開出來的對話框、選單
+      setTtsPanelOpen(false);
+    }, true);
     setupTtsQuickEntry();
     setupTtsReport();
     const regenBtn = $('ttsRegenBtn');
