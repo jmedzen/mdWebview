@@ -433,16 +433,19 @@
               <h1 class="welcome-title">mdWebview</h1>
               <div class="welcome-lotus" id="homeLotus" aria-hidden="true">
                 <span class="home-lotus-flower">
-                  <img alt="" width="720" height="503" decoding="async">
-                  <img alt="" width="720" height="503" decoding="async">
-                  <img alt="" width="720" height="503" decoding="async">
+                  <img alt="" width="720" height="503" decoding="async" loading="lazy" fetchpriority="high">
+                  <img alt="" width="720" height="503" decoding="async" loading="lazy">
+                  <img alt="" width="720" height="503" decoding="async" loading="lazy">
                 </span>
                 <span class="home-lotus-reflect">
-                  <img alt="" width="720" height="169" decoding="async">
-                  <img alt="" width="720" height="169" decoding="async">
-                  <img alt="" width="720" height="169" decoding="async">
+                  <img alt="" width="720" height="169" decoding="async" loading="lazy">
+                  <img alt="" width="720" height="169" decoding="async" loading="lazy">
+                  <img alt="" width="720" height="169" decoding="async" loading="lazy">
                 </span>
               </div>
+              <!-- 蓮花圖越早開始下載越好（首頁 LCP）：home-lotus.js 放在蓮花後面 async 載入，
+                   不必等 50 多支 defer 腳本。圖片 loading="lazy"：不在首頁（打開經文）時不下載。 -->
+              <script src="home-lotus.js?v=__APP_VERSION__" async></script>
             </div>
             <p class="welcome-subtitle" id="homeSubtitle">佛典經論閱讀器</p>
             <figure class="home-verse" id="homeVerse" hidden>
@@ -3937,11 +3940,11 @@
   <script src="audio-join.js?v=__APP_VERSION__" defer></script>
   <script src="pwa-install.js?v=__APP_VERSION__" defer></script>
   <script src="home-page.js?v=__APP_VERSION__" defer></script>
-  <script src="home-lotus.js?v=__APP_VERSION__" defer></script>
   <script src="home-share.js?v=__APP_VERSION__" defer></script>
   <script src="search-view.js?v=__APP_VERSION__" defer></script>
   <script src="library-sync-client.js?v=__APP_VERSION__" defer></script>
   <script src="folder-view.js?v=__APP_VERSION__" defer></script>
+  <script src="file-tree.js?v=__APP_VERSION__" defer></script>
   <script src="related-sites.js?v=__APP_VERSION__" defer></script>
   <script src="reader-footer.js?v=__APP_VERSION__" defer></script>
   <script src="listen-view.js?v=__APP_VERSION__" defer></script>

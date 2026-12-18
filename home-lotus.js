@@ -83,9 +83,11 @@
 
   window.HomeLotus = { COLORS, TRIOS, trioFor, render, titleWidth, fitTitle };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', setup, { once: true });
-  } else {
+  // index.html 把這支放在 #homeLotus 後面 async 載入：執行時蓮花元素通常已經在，
+  // 不等 DOMContentLoaded（要等 50 多支 defer 腳本）就先填圖片網址。
+  if (document.readyState !== 'loading' || document.getElementById('homeLotus')) {
     setup();
+  } else {
+    document.addEventListener('DOMContentLoaded', setup, { once: true });
   }
 })();

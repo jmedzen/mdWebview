@@ -8,7 +8,7 @@
    §2  Site Name & Footer        updateSiteNameUI, updateWelcomeFooter
    §3  Suggest List              → suggest-list.js
    §4  Home                      → home-page.js（首頁）、home-share.js（每日經句分享、早安圖）
-   §5  File Tree                 buildTree, renderTree, sortTree
+   §5  File Tree                 loadTree, sortTree, filter（畫樹 → file-tree.js）
    §6  Markdown Viewer           openFile, virtualized rendering, footnotes
    §6.5 Media Lightbox           → media-lightbox.js（獨立檔案；這裡只留轉接）
    §7  Wikilink Resolver         → wikilinks.js
@@ -70,6 +70,7 @@
    search-view.js      全文搜尋結果頁（原 §8b）
    library-sync-client.js  書籤與歷程跨裝置同步（原 §14b；合併規則在 library-sync.js）
    folder-view.js      資料夾總覽（原 §17e）
+   file-tree.js        側欄檔案樹的畫樹、展開摺疊、找列（原 §5 一部分；資料夾展開才畫下一層）
    reader-footer.js    卷終頁尾（原 §17f）
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
    listen-view.js      聽經目錄（原 §17d）
@@ -594,8 +595,9 @@
 
   let _lastAdminSettings = null;
 
-  // Files at/above this byte size use virtualized rendering (must match server LARGE_FILE_MIN_BYTES).
-  const LARGE_FILE_MIN_BYTES = 1048576;
+  // 這麼大的檔走大檔快速模式（分塊虛擬渲染），要與伺服器 lib/section-index.js VIRTUAL_MIN_BYTES 相同。
+  // 2026-12 從 1 MB 降到 256 KB：256 KB～1 MB 全文渲染會讓中低階手機凍住 2～4 秒。
+  const LARGE_FILE_MIN_BYTES = 262144;
 
   // Number of search-result rows rendered in one pass. A single search on a large
   // dictionary can return thousands of matches (up to 5000 for a single file);
@@ -1937,9 +1939,18 @@
     wrapper.classList.remove('is-stale');
     wrapper.removeAttribute('aria-busy');
     wrapper.style.display = 'block';
+    // 重新觸發淡入。過去一律 void wrapper.offsetWidth 強制重排，經文剛換上時等於把整篇
+    // 同步排版一次（830 KB 的經在手機上這一行 0.9 秒，4 倍降速約 3.5 秒）。
+    // 有 Web Animations 就直接播，排版留給瀏覽器下一個畫格做；舊瀏覽器才退回 class＋重排。
     wrapper.classList.remove('is-entering');
-    void wrapper.offsetWidth; // 重新觸發淡入
-    wrapper.classList.add('is-entering');
+    if (typeof wrapper.animate === 'function') {
+      if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        wrapper.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 150, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+      }
+    } else {
+      void wrapper.offsetWidth;
+      wrapper.classList.add('is-entering');
+    }
   }
 
   /** 回首頁：不留任何載入狀態。 */
@@ -2241,9 +2252,10 @@
   async function loadTree() {
     const container = $('fileTree');
     try {
-      const res = await fetch('/api/tree');
+      // 精簡版經目（不帶重複的 path／type，約小一半），由 file-tree.js 補回成 /api/tree 的結構
+      const res = await fetch('/api/tree-lite');
       if (!res.ok) throw await httpError(res, '目錄讀取失敗');
-      state.treeData = await res.json();
+      state.treeData = window.MdwFileTree.expandLite(await res.json());
       buildWikilinkIndex(state.treeData);
       buildFileSizeMap(state.treeData);
       populateSearchFolderSelect(state.treeData);
@@ -2376,98 +2388,18 @@
     return out;
   }
 
-  function renderTreeNodes(nodes, container, level, expandAll = false) {
-    if (!Array.isArray(nodes) || !container) return;
-    const frag = document.createDocumentFragment();
-    nodes.forEach((node) => {
-      const item = document.createElement('div');
-      item.className = 'tree-item';
-
-      if (node.type === 'directory') {
-        const expClass = expandAll ? ' expanded' : '';
-        const iconChar = expandAll ? '📂' : '📁';
-        item.innerHTML = `
-          <div class="tree-item-row tree-folder" style="padding-left:${8 + level * 16}px" data-path="${escHtml(node.path)}">
-            <span class="tree-chevron${expClass}">›</span>
-            <span class="tree-icon">${iconChar}</span>
-            <span class="tree-name">${escHtml(node.name)}</span>
-            <button type="button" class="tree-overview-btn" tabindex="-1" data-count="${countFiles(node)}" title="總覽" aria-label="打開「${escHtml(node.name)}」資料夾總覽"><svg class="tree-overview-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.1l1.4 1.5h6a1 1 0 0 1 1 1v6.75a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><path d="M5 8h6M5 10.75h4"/></svg></button>
-          </div>
-          <div class="tree-children${expClass}"></div>
-        `;
-        const childrenEl = item.querySelector('.tree-children');
-        if (Array.isArray(node.children)) {
-          renderTreeNodes(node.children, childrenEl, level + 1, expandAll);
-        }
-
-        const row = item.querySelector('.tree-item-row');
-        // 總覽鈕（SVG 資料夾＋清單圖示）：打開資料夾總覽（不展開／收合這一列）
-        row.querySelector('.tree-overview-btn').addEventListener('click', (e) => {
-          e.stopPropagation();
-          openFolderView(node.path);
-        });
-        row.addEventListener('click', () => {
-          const chevron = row.querySelector('.tree-chevron');
-          chevron.classList.toggle('expanded');
-          childrenEl.classList.toggle('expanded');
-          row.querySelector('.tree-icon').textContent = childrenEl.classList.contains('expanded') ? '📂' : '📁';
-        });
-      } else {
-        item.innerHTML = `
-          <div class="tree-item-row tree-file" style="padding-left:${8 + level * 16 + 16}px" data-path="${escHtml(node.path)}">
-            <span class="tree-icon">📄</span>
-            <span class="tree-name">${escHtml(node.name)}</span>
-          </div>
-        `;
-        const row = item.querySelector('.tree-item-row');
-        row.addEventListener('click', () => openFile(node.path));
-      }
-
-      frag.appendChild(item);
-    });
-    container.appendChild(frag);
+  // 畫樹（renderTreeNodes／renderFileTree／展開摺疊／找列）→ 已搬到 file-tree.js（2026-12，
+  // 資料夾展開才畫下一層）。這裡只留轉接：第一次用到才建立，呼叫端不用改。
+  let _fileTreeMod = null;
+  function fileTreeMod() {
+    if (!_fileTreeMod) _fileTreeMod = window.MdwFileTree.create({ $, $$, state, escHtml, openFile, openFolderView, sortTreeNodes, filterTreeNodes, parseSidebarFilterTerms, countFiles, updateCollapseBtnUI });
+    return _fileTreeMod;
   }
-
-  function renderFileTree() {
-    const container = $('fileTree');
-    if (!container || !Array.isArray(state.treeData)) return;
-    // 目錄樹逐列進場動畫只在第一次顯示時播：之後重畫（展開資料夾、篩選、開關選單或
-    // 抽屜時切換面板）不再每列重新滑入，免得整棵樹看起來在抖（style.css .tree-settled）
-    if (container.dataset.rendered) container.classList.add('tree-settled');
-    else {
-      container.dataset.rendered = '1';
-      setTimeout(() => container.classList.add('tree-settled'), 400);
-    }
-    const sorted = sortTreeNodes(state.treeData, state.fileSort);
-    const terms = parseSidebarFilterTerms(state.fileTreeFilter);
-    const isFiltering = terms.length > 0;
-    const visibleNodes = isFiltering ? filterTreeNodes(sorted, terms) : sorted;
-    state._lastFileTreeFilterMatches = isFiltering
-      ? visibleNodes.reduce((sum, n) => sum + countFiles(n), 0)
-      : 0;
-
-    container.innerHTML = '';
-    if (visibleNodes.length === 0) {
-      if (isFiltering) {
-        container.innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">📂</span><span>沒有符合「${escHtml(state.fileTreeFilter.trim())}」的檔案</span></div>`;
-      } else {
-        container.innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">📂</span><span>目錄內尚無經文檔案</span></div>`;
-      }
-      updateCollapseBtnUI($('fileCollapseAllBtn'), false);
-      return;
-    }
-
-    renderTreeNodes(visibleNodes, container, 0, isFiltering);
-    updateCollapseBtnUI($('fileCollapseAllBtn'), isFiltering);
-
-    if (state.currentFile && !String(state.currentFile).startsWith('dict:')) {
-      const target = container.querySelector(`.tree-file[data-path="${CSS.escape(state.currentFile)}"]`);
-      if (target) {
-        target.classList.add('active');
-        if (!isFiltering) expandTreeAncestors(target);
-      }
-    }
-  }
+  function renderTreeNodes(...args) { return fileTreeMod().renderTreeNodes(...args); }
+  function renderFileTree(...args) { return fileTreeMod().renderFileTree(...args); }
+  function collapseAllFolders(...args) { return fileTreeMod().collapseAllFolders(...args); }
+  function expandTreeAncestors(...args) { return fileTreeMod().expandTreeAncestors(...args); }
+  function findTreeRow(...args) { return fileTreeMod().findTreeRow(...args); }
 
   // ── 檔案瀏覽器篩選日誌與數據分析（含注音/拼音組字感知與靜止去抖）──────
   // 中文輸入法（注音、拼音）在選字完成前會連續觸發 input 事件，且使用者打一個詞
@@ -2585,40 +2517,6 @@
     return (node.children || []).reduce((sum, c) => sum + countFiles(c), 0);
   }
 
-  function collapseAllFolders() {
-    const btn = $('fileCollapseAllBtn');
-    const allFolders = $$('.tree-children', $('fileTree'));
-    const anyExpanded = Array.from(allFolders).some(el => el.classList.contains('expanded'));
-
-    if (anyExpanded) {
-      // Collapse all
-      allFolders.forEach(el => {
-        el.classList.remove('expanded');
-        const row = el.previousElementSibling;
-        if (row) {
-          const chevron = row.querySelector('.tree-chevron');
-          if (chevron) chevron.classList.remove('expanded');
-          const icon = row.querySelector('.tree-icon');
-          if (icon) icon.textContent = '📁';
-        }
-      });
-      updateCollapseBtnUI(btn, false);
-    } else {
-      // Expand all
-      allFolders.forEach(el => {
-        el.classList.add('expanded');
-        const row = el.previousElementSibling;
-        if (row) {
-          const chevron = row.querySelector('.tree-chevron');
-          if (chevron) chevron.classList.add('expanded');
-          const icon = row.querySelector('.tree-icon');
-          if (icon) icon.textContent = '📂';
-        }
-      });
-      updateCollapseBtnUI(btn, true);
-    }
-  }
-
   // 手機上開著經文時，標題膠囊可點（打開本頁大綱）：給它按鈕角色與名稱。
   function syncActivePillRole(indicator, hasFile) {
     const on = hasFile && isNarrowView();
@@ -2689,23 +2587,6 @@
     }
   }
 
-  /** 展開某個樹節點列的所有上層資料夾，讓它在檔案樹中可見。 */
-  function expandTreeAncestors(rowEl) {
-    let parent = rowEl.closest('.tree-children');
-    while (parent) {
-      parent.classList.add('expanded');
-      const row = parent.previousElementSibling;
-      if (row) {
-        const chevron = row.querySelector('.tree-chevron');
-        if (chevron) chevron.classList.add('expanded');
-        const icon = row.querySelector('.tree-icon');
-        if (icon) icon.textContent = '📂';
-      }
-      const grandparent = parent.parentElement;
-      parent = grandparent ? grandparent.closest('.tree-children') : null;
-    }
-  }
-
   /**
    * 麵包屑點擊：在左側檔案樹中定位某個資料夾或檔案，卷動到該列並閃爍提示。
    *
@@ -2731,23 +2612,14 @@
     const filesTab = document.querySelector('.sidebar-tab[data-tab="files"]');
     if (filesTab && !filesTab.classList.contains('active')) filesTab.click();
 
-    let row = document.querySelector(`.tree-item-row[data-path="${CSS.escape(treePath)}"]`);
+    let row = findTreeRow(treePath);
     if (!row && state.fileTreeFilter) {
       applyFileTreeFilter('');
-      row = document.querySelector(`.tree-item-row[data-path="${CSS.escape(treePath)}"]`);
+      row = findTreeRow(treePath);
     }
     if (!row) return;
     expandTreeAncestors(row);
-    if (row.classList.contains('tree-folder')) {
-      const childrenEl = row.nextElementSibling;
-      if (childrenEl && childrenEl.classList.contains('tree-children')) {
-        childrenEl.classList.add('expanded');
-        const chevron = row.querySelector('.tree-chevron');
-        if (chevron) chevron.classList.add('expanded');
-        const icon = row.querySelector('.tree-icon');
-        if (icon) icon.textContent = '📂';
-      }
-    }
+    if (row.classList.contains('tree-folder')) fileTreeMod().setFolderOpen(row, true);
 
     requestAnimationFrame(() => {
       row.scrollIntoView({ block: 'center', behavior: smoothBehavior() });
@@ -2765,7 +2637,7 @@
     $$('.tree-item-row.active').forEach((el) => el.classList.remove('active'));
     if (!path) return;
 
-    const target = document.querySelector(`.tree-file[data-path="${CSS.escape(path)}"]`);
+    const target = findTreeRow(path, 'file');
     if (target) {
       target.classList.add('active');
       expandTreeAncestors(target);
@@ -8251,7 +8123,7 @@
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
   let _folderViewMod = null;
   function folderViewMod() {
-    if (!_folderViewMod) _folderViewMod = window.MdwFolderView.create({ $, $$, a11yAnnounce, closeMobileSidebars, escHtml, expandTreeAncestors, fallbackCopy, goHome, libraryProgressPct, openFile, shareFileUrl, sharePathCode, showToast, state, ttsEnabled, ttsSetStartMode, ttsStartFromLine, ttsUnlock });
+    if (!_folderViewMod) _folderViewMod = window.MdwFolderView.create({ $, $$, a11yAnnounce, closeMobileSidebars, escHtml, expandTreeAncestors, fallbackCopy, findTreeRow, goHome, libraryProgressPct, openFile, shareFileUrl, sharePathCode, showToast, state, ttsEnabled, ttsSetStartMode, ttsStartFromLine, ttsUnlock });
     return _folderViewMod;
   }
   function folderIndexName(...args) { return folderViewMod().folderIndexName(...args); }
