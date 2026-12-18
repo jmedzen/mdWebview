@@ -104,7 +104,18 @@
     const mo = new MutationObserver((recs) => {
       for (const r of recs) r.addedNodes.forEach(n => { if (n.nodeType === 1) swapEmojiIcons(n); });
     });
-    ['headerActiveFile', 'sidebar', 'adminShell'].forEach(id => { const el = $(id); if (el) mo.observe(el, { childList: true, subtree: true }); });
+    const watch = (el) => { if (el && !el.dataset.iconWatch) { el.dataset.iconWatch = '1'; mo.observe(el, { childList: true, subtree: true }); } };
+    ['headerActiveFile', 'sidebar', 'adminShell'].forEach(id => watch($(id)));
+    // 後台 HTML 延遲載入（lazy-admin-shell.js）：放回頁面時換掉圖示，之後也盯著它
+    if (!$('adminShell')) {
+      new MutationObserver((recs, self) => {
+        const shell = $('adminShell');
+        if (!shell) return;
+        self.disconnect();
+        swapEmojiIcons(shell.closest('.modal-overlay') || shell);
+        watch(shell);
+      }).observe(document.body, { childList: true });
+    }
   }
 
     return { setupEmojiIconSwap };

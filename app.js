@@ -71,6 +71,7 @@
    library-sync-client.js  書籤與歷程跨裝置同步（原 §14b；合併規則在 library-sync.js）
    folder-view.js      資料夾總覽（原 §17e）
    file-tree.js        側欄檔案樹的畫樹、展開摺疊、找列（原 §5 一部分；資料夾展開才畫下一層）
+   lazy-admin-shell.js        後台畫面（HTML）延遲載入：首頁不送後台 HTML，打開後台才抓 /admin-shell.html
    reader-footer.js    卷終頁尾（原 §17f）
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
    listen-view.js      聽經目錄（原 §17d）
@@ -1758,8 +1759,8 @@
       updateUserMenu();
       // 網址帶著 #admin/<頁面>（例如重新整理後台）就直接打開後台到那一頁
       if ((state.isAdmin || state.isSingleUser) && adminPageFromHash() !== null) {
-        const ov = $('adminSettingsOverlay');
-        if (ov && ov.style.display !== 'flex') openSettingsOverlay();
+        const ov = $('adminSettingsOverlay'); // 後台 HTML 延遲載入：還沒放回時是 null，一樣要打開
+        if (!ov || ov.style.display !== 'flex') openSettingsOverlay();
       }
       // 舊版把管理員 token 存在 localStorage；改用 cookie 後一律清掉。
       storage.remove(STORAGE_KEYS.ADMIN_TOKEN);
@@ -8512,8 +8513,11 @@
     }
 
     // ── Social share preview image fallback ──
-    const ogImg = $('ogPreviewImg') || document.getElementById('ogPreviewImg');
-    if (ogImg) ogImg.addEventListener('error', () => { ogImg.src = '/icon-512.png'; }, { once: true });
+    // （預覽圖在後台 SEO 頁，後台 HTML 延遲載入：放回頁面後再綁）
+    adminDom().onReady(() => {
+      const ogImg = $('ogPreviewImg') || document.getElementById('ogPreviewImg');
+      if (ogImg) ogImg.addEventListener('error', () => { ogImg.src = '/icon-512.png'; }, { once: true });
+    });
 
     // ── Sidebar toggle ──
     $('sidebarToggle').addEventListener('click', () => {
@@ -9385,6 +9389,11 @@
 
     // Modal backdrop click exit listener
     ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay'].forEach(id => {
+      // 後台 HTML 延遲載入：還不在頁面上時，等放回後再綁
+      if (id === 'adminSettingsOverlay' && !$(id)) { adminDom().onReady(() => wireBackdrop(id)); return; }
+      wireBackdrop(id);
+    });
+    function wireBackdrop(id) {
       const el = $(id);
       if (el) {
         el.addEventListener('click', (evt) => {
@@ -9399,7 +9408,7 @@
           }
         });
       }
-    });
+    }
 
     // ── 閱讀進度；回到頂部按鈕（顯示／點擊）已搬到 reader-footer.js setupBackToTop ──
     const backToTop = $('backToTop');
@@ -9703,6 +9712,8 @@
       }
     });
 
+    // 後台 HTML 延遲載入（lazy-admin-shell.js）：放回頁面後才綁設定表單的事件
+    adminDom().onReady(() => {
     // ── Settings Form Toggle Interactions ──
     const versionToggleEl = $('settingsEnableVersion');
     if (versionToggleEl) versionToggleEl.addEventListener('change', syncFooterToggleInputs);
@@ -9873,6 +9884,7 @@
       closeAdminModal();
       showToast(ok ? '👋 管理員已順利登出' : '❌ 登出請求失敗，但本機已登出', ok ? 'info' : 'error');
     });
+    }); // adminDom().onReady
   }
 
   function openUserSettingsOverlay() {
@@ -9946,6 +9958,13 @@
   ];
   let adminScriptsPromise = null;
   /** 載入全部後台檔案（只載一次）；回傳的 Promise 在全部載完後完成。 */
+  // 後台畫面（HTML）延遲載入 → lazy-admin-shell.js
+  let _adminDomMod = null;
+  function adminDom() {
+    if (!_adminDomMod) _adminDomMod = window.MdwAdminDom.create({ assetVersion: () => (window.__APP_CONFIG__ && window.__APP_CONFIG__.assetVersion) || '' });
+    return _adminDomMod;
+  }
+
   function loadAdminScripts() {
     if (adminScriptsPromise) return adminScriptsPromise;
     const appTag = document.querySelector('script[src*="app.js"]');
@@ -9958,7 +9977,8 @@
       s.onerror = () => reject(new Error('後台程式載入失敗：' + file));
       document.head.appendChild(s);
     });
-    adminScriptsPromise = Promise.all(ADMIN_SCRIPTS.map(one)).catch((err) => {
+    // 後台 HTML 也是按需載入（lazy-admin-shell.js）：和後台程式一起抓，兩者都到了才算載入完成
+    adminScriptsPromise = Promise.all([adminDom().ensure(), ...ADMIN_SCRIPTS.map(one)]).catch((err) => {
       adminScriptsPromise = null; // 下次再試（例如網路恢復後）
       throw err;
     });
@@ -11616,10 +11636,15 @@
         }
       }
     };
-    for (const id of MODAL_IDS) {
+    const watchModal = (id) => {
       const el = $(id);
-      if (!el) continue;
+      if (!el) return false;
       new MutationObserver(() => onChange(el)).observe(el, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+      return true;
+    };
+    for (const id of MODAL_IDS) {
+      // 後台 HTML 延遲載入（lazy-admin-shell.js）：放回頁面後再開始盯
+      if (!watchModal(id) && id === 'adminSettingsOverlay') adminDom().onReady(() => watchModal(id));
     }
 
     document.addEventListener('keydown', (e) => {

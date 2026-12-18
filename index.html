@@ -1474,6 +1474,7 @@
   </div>
 
   <!-- 3. Admin Settings Overlay：全頁後台（左側分組導覽、右側一頁一件事；手機先看清單再進頁面） -->
+  <!--ADMIN-SHELL-START: 伺服器送首頁時抽掉這段，打開後台才由 lazy-admin-shell.js 從 /admin-shell.html 載回（2026-12 性能審計第 8 項）-->
   <div class="modal-overlay" id="adminSettingsOverlay" style="display: none;" role="dialog" aria-modal="true" aria-label="後台">
     <div class="admin-shell" id="adminShell" data-view="page">
       <aside class="admin-side" aria-label="後台導覽">
@@ -3686,6 +3687,7 @@
       </div>
     </div>
   </div>
+  <!--ADMIN-SHELL-END-->
 
   <!-- ── §MEDIA LIGHTBOX (文檔圖片放大、縮放與平移檢視器) ────────────────── -->
   <div class="media-lightbox-overlay" id="mediaLightboxOverlay" style="display: none;" role="dialog" aria-modal="true" aria-label="媒體全螢幕預覽">
@@ -3945,6 +3947,7 @@
   <script src="library-sync-client.js?v=__APP_VERSION__" defer></script>
   <script src="folder-view.js?v=__APP_VERSION__" defer></script>
   <script src="file-tree.js?v=__APP_VERSION__" defer></script>
+  <script src="lazy-admin-shell.js?v=__APP_VERSION__" defer></script>
   <script src="related-sites.js?v=__APP_VERSION__" defer></script>
   <script src="reader-footer.js?v=__APP_VERSION__" defer></script>
   <script src="listen-view.js?v=__APP_VERSION__" defer></script>
