@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
-const js = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const js = require('./helpers/frontend-src').readFrontendSrc();
 
 test('緩動曲線集中成三個變數', () => {
   for (const name of ['--ease-out', '--ease-in', '--ease-std']) {

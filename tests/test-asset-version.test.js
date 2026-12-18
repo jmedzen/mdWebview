@@ -225,12 +225,12 @@ describe('B. 伺服器：指紋、sw.js、/api/version 同源，Cache-Control �
     // 改版時沒動到的檔案網址不變，可以沿用快取。
     for (const f of ['app.js', 'style.css', 'i18n/boot.js', 'marked.min.js', 'kepan-sidebar.js', 'vendor/opencc/t2cn.js']) {
       const fv = getAssetFileVersion(f);
-      assert.match(fv, new RegExp(`^${APP_VERSION.replace(/\./g, '\\.')}-[0-9a-f]{10}$`));
+      assert.match(fv, /^h-[0-9a-f]{10}$/, '單檔指紋不含版本號，改版時沒動的檔案網址不變');
       assert.ok(res.body.includes(`${f}?v=${fv}`), `${f} 的 ?v= 應為該檔的內容指紋 ${fv}`);
     }
     const crypto = require('node:crypto');
     const appHash = crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, '..', 'app.js'))).digest('hex').slice(0, 10);
-    assert.equal(getAssetFileVersion('app.js'), `${APP_VERSION}-${appHash}`, '單檔指紋＝該檔內容的雜湊');
+    assert.equal(getAssetFileVersion('app.js'), `h-${appHash}`, '單檔指紋＝該檔內容的雜湊');
 
     assert.ok(res.body.includes(`"assetVersion":"${asset}"`), '__APP_CONFIG__ 應帶 assetVersion 供前端比對');
     assert.ok(res.body.includes(`"appVersion":"${APP_VERSION}"`));

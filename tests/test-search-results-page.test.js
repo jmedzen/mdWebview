@@ -123,7 +123,8 @@ describe('結果頁：瀏覽器實測', () => {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(`http://127.0.0.1:${port}${url}`);
-    await page.waitForFunction(() => document.querySelectorAll('#fileTree .tree-file').length > 0 || document.querySelector('#searchView:not([hidden]) .srp-group'), null, { timeout: 20000 });
+    // 經目只先畫第一層（file-tree.js 延遲展開），等任何一列出現即可
+    await page.waitForFunction(() => document.querySelectorAll('#fileTree .tree-item-row').length > 0 || document.querySelector('#searchView:not([hidden]) .srp-group'), null, { timeout: 20000 });
     return { ctx, page, errors };
   }
 

@@ -833,6 +833,54 @@
       if (next) next.focus({ preventScroll: true });
     }
     a11yAnnounce(`已展開${srpBook(g.fileName, true)}全部 ${g.items.length} 處`);
+    srpFillGroupCtx(i);
+  }
+
+  /**
+   * 全庫搜尋回應裡每部經只有前 3 處帶長上下文 ctx（伺服器瘦身，2026-12 性能審計第 4 項）。
+   * 展開某部經時，向伺服器要這部經的各處（帶 ctx），依行號補上，再重畫這一組；拿不到就沿用短片段。
+   */
+  async function srpFillGroupCtx(i) {
+    const d = srp.data;
+    const g = srp.groups[i];
+    if (!d || !g || !g.items.some(it => it.ctx === undefined)) return;
+    if (g._ctxLoading) return;
+    g._ctxLoading = true;
+    try {
+      const res = await fetch(srpSearchUrl(d, { folder: g.file, ctx: true }));
+      if (!res.ok) return;
+      const one = await res.json();
+      if (srp.data !== d || srp.groups[i] !== g) return;
+      const byLine = new Map();
+      for (const r of (one.results || [])) {
+        if (r.file !== g.file || r.ctx === undefined) continue;
+        const list = byLine.get(Number(r.line)) || [];
+        list.push(r);
+        byLine.set(Number(r.line), list);
+      }
+      let changed = false;
+      for (const it of g.items) {
+        if (it.ctx !== undefined) continue;
+        const list = byLine.get(Number(it.line));
+        const hit = list && (list.find(r => r.snippet === it.snippet) || list[0]);
+        if (hit) { it.ctx = hit.ctx; it.ctxAt = hit.ctxAt; changed = true; }
+      }
+      if (!changed || !srp.expanded.has(g.file)) return;
+      const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+      if (!sec) return;
+      const hadFocus = sec.contains(document.activeElement) ? Array.from(sec.querySelectorAll('.srp-hit')).indexOf(document.activeElement) : -1;
+      sec.outerHTML = srpGroupHtml(g, i, searchHiliter(d));
+      const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+      if (fresh) {
+        srpMarkClip(fresh);
+        if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); }
+        if (hadFocus >= 0) { const el = fresh.querySelectorAll('.srp-hit')[hadFocus]; if (el) el.focus({ preventScroll: true }); }
+      }
+    } catch (_) {
+      // 沿用短片段
+    } finally {
+      g._ctxLoading = false;
+    }
   }
 
   /** 從結果頁打開一處：記下位置（回來時還原），並在經文頁頂顯示逐處導覽。 */

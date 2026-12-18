@@ -39,6 +39,7 @@ const SHELL_ASSETS = [
   '/search-view.js',
   '/library-sync-client.js',
   '/folder-view.js',
+  '/file-tree.js',
   '/related-sites.js',
   '/reader-footer.js',
   '/listen-view.js',
@@ -134,7 +135,8 @@ const CONTENT_PATHS = [
 // 一樣是 network-first：有網路時永遠拿新的，只有斷網才用存著的。
 const STATE_CACHE = 'mdwebview-state-v1';
 const STATE_PATHS = [
-  '/api/tree',            // 經目（也決定大檔走分段載入）
+  '/api/tree',            // 經目（舊版前端）
+  '/api/tree-lite',       // 經目精簡版（目前前端讀這個；也決定大檔走分段載入）
   '/api/tts/status',      // 朗讀是否開放、音色清單：沒有它朗讀鈕整個藏起來
   '/api/tts/silence.wav', // iOS 先播一段靜音解鎖 <audio>
   '/api/listen/catalog',  // 聽經目錄

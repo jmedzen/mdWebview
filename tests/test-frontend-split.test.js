@@ -25,7 +25,10 @@ describe('拆出去的前端檔案都有登記', () => {
   for (const f of SPLIT_FILES) {
     test(f, () => {
       assert.ok(fs.existsSync(path.join(ROOT, f)), `${f} 不存在`);
-      const tag = html.indexOf(`<script src="${f}?v=__APP_VERSION__" defer></script>`);
+      // home-lotus.js 例外：放在首頁蓮花後面 async 載入（蓮花圖早點開始下載）
+      const tag = f === 'home-lotus.js'
+        ? html.indexOf(`<script src="${f}?v=__APP_VERSION__" async></script>`)
+        : html.indexOf(`<script src="${f}?v=__APP_VERSION__" defer></script>`);
       if (f.startsWith('admin-')) {
         // 後台檔按需載入：不在 index.html，要在 app.js 的 ADMIN_SCRIPTS 清單
         assert.equal(tag, -1, `${f} 是後台檔，不要放進 index.html（由 loadAdminScripts 按需載入）`);
@@ -62,6 +65,7 @@ describe('app.js 留下的轉接', () => {
     'search-view.js': ['setSearchSort', 'openSearchView', 'closeSearchView', 'setupSearchView', 'srpResort', 'highlightSearchTerm', 'highlightLooseSnippet'],
     'library-sync-client.js': ['syncMeta', 'persistLibrary', 'renderSyncStatus', 'onLibraryAccountChange', 'finishLibrarySyncBeforeLogout', 'setupLibrarySync'],
     'folder-view.js': ['folderIndexName', 'folderDisplayName', 'openFolderView', 'closeFolderView', 'setupFolderView'],
+    'file-tree.js': ['renderTreeNodes', 'renderFileTree', 'collapseAllFolders', 'expandTreeAncestors', 'findTreeRow'],
     'reader-footer.js': ['markManualDocNav', 'refreshReaderFooter', 'renderReaderFooter', 'updateReaderFooterFav', 'setupReaderFooter'],
     'listen-view.js': ['listenLoad', 'listenPlay', 'renderListenView', 'openListenView', 'closeListenView', 'setupListen'],
     'prefs-backup.js': ['exportUserPreferences', 'exportLibraryMarkdown', 'importUserPreferences'],

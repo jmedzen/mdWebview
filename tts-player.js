@@ -144,8 +144,16 @@
     if (cut >= 2 && list.every(v => v.name.length > cut + 1 && !/^\d/.test(v.name.slice(cut + 1)))) for (const v of list) v.name = v.name.slice(cut + 1);
   }
 
-  async function refreshTtsStatus(force) {
-    if (!force && ttsRt.status && Date.now() - ttsRt.statusAt < 60000) return ttsRt.status;
+  // 同時有好幾處要狀態（開站時實測同一刻發出 3 次 /api/tts/status）：還在等的那一次大家共用。
+  let ttsStatusInflight = null;
+  function refreshTtsStatus(force) {
+    if (!force && ttsRt.status && Date.now() - ttsRt.statusAt < 60000) return Promise.resolve(ttsRt.status);
+    if (ttsStatusInflight) return ttsStatusInflight;
+    ttsStatusInflight = refreshTtsStatusNow().finally(() => { ttsStatusInflight = null; });
+    return ttsStatusInflight;
+  }
+
+  async function refreshTtsStatusNow() {
     try {
       ttsRt.status = await ttsApi('/api/tts/status');
       if (ttsRt.status && ttsRt.status.offline === undefined) storage.setJson(STORAGE_KEYS.TTS_STATUS_LAST, ttsRt.status);
@@ -2008,7 +2016,7 @@
         renderTtsOffline('正在存經文…');
         try { docKeys = await ttsSaveOfflineDoc(path, v.id, manifest, cache); } catch (err) { failed++; log.warn('離線存經文失敗', err); }
         // 經過 Service Worker 再要一次朗讀狀態與聽經目錄，讓它們的「最後一份」存進離線快取
-        for (const u of ['/api/tts/status', '/api/listen/catalog', '/api/tree', '/api/tts/silence.wav']) await fetchRetry429(u).catch(() => null);
+        for (const u of ['/api/tts/status', '/api/listen/catalog', '/api/tree-lite', '/api/tts/silence.wav']) await fetchRetry429(u).catch(() => null);
         if (token !== ttsRt.offlineToken) return;
       }
       const map = ttsOfflineMap();
@@ -2464,7 +2472,7 @@
       let docKeys = [];
       if (!stop && !failed) {
         try { docKeys = await ttsSavePassageDoc(rec, sents, cache); } catch (err) { failed++; log.warn('離線段落存經文失敗', err); }
-        for (const u of ['/api/tts/status', '/api/tree', '/api/tts/silence.wav']) await fetchRetry429(u).catch(() => null);
+        for (const u of ['/api/tts/status', '/api/tree-lite', '/api/tts/silence.wav']) await fetchRetry429(u).catch(() => null);
       }
       const ok = !stop && !failed;
       const p = ttsPassageUpdate(rec.id, { shas: shas.length ? shas : rec.shas, sz, bytes, docKeys: docKeys.length ? docKeys : (rec.docKeys || []), state: ok ? 'ready' : 'partial' });
