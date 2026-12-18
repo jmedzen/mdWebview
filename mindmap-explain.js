@@ -158,7 +158,7 @@
         .then(j => {
           S.pending.delete(k);
           if (payload !== host.payload()) return null;
-          const d = j && Array.isArray(j.paras) ? { paras: j.paras, n: j.n || 0, cut: !!j.cut } : null;
+          const d = j && Array.isArray(j.paras) ? { paras: j.paras, n: j.n || 0, cut: !!j.cut, first: typeof j.first === 'string' ? j.first : undefined } : null;
           if (d) S.data.set(k, d);
           return d;
         });
@@ -167,7 +167,9 @@
     }
 
     function paintSutra() {
-      const t = host.sutra(S.id), w = host.words();
+      // 解釋欄照原文順序：上方「經文」只放第一段，後面被講解隔開的經文段夾在解釋中間（.mm-xp-q）
+      const d = S.data.get(key(S.id));
+      const t = d && d.first !== undefined ? d.first : host.sutra(S.id), w = host.words();
       const box = $('mmXpSut');
       $('mmXpSutLab').textContent = w.text;
       if (t === undefined) { host.needSutra(S.id); box.textContent = '…'; return; }
@@ -204,10 +206,10 @@
       }
       $('mmXpN').textContent = d.n ? badgeText(w.exp, d.n) : '';
       x.innerHTML = d.paras.length
-        ? d.paras.map((p, i) => `<p data-l="${p.l}" data-i="${i}">${esc(p.t)}</p>`).join('')
+        ? d.paras.map((p, i) => `<p${p.q ? ' class="mm-xp-q"' : ''} data-l="${p.l}" data-i="${i}">${esc(p.t)}</p>`).join('')
         : `<p class="mm-xp-wait">這一${w.u}沒有${w.exp}</p>`;
       more.hidden = !d.cut;
-      if (d.cut) more.innerHTML = `以下還有 ${fmtCount(d.n - d.paras.reduce((a, p) => a + (p.t.match(/[^\s　]/g) || []).length, 0))} 字，請按「<a href="#" data-xp-read>閱讀此${w.u}</a>」看全文`;
+      if (d.cut) more.innerHTML = `以下還有 ${fmtCount(d.n - d.paras.reduce((a, p) => a + (p.q ? 0 : (p.t.match(/[^\s　]/g) || []).length), 0))} 字，請按「<a href="#" data-xp-read>閱讀此${w.u}</a>」看全文`;
       syncTts(true);
     }
 

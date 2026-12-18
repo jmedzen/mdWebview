@@ -117,3 +117,31 @@ test('章節式科判：解釋不重複已接上的經文', () => {
   assert.match(t, /講第二段/);
   assert.doesNotMatch(t, /意識二義/);
 });
+
+// 2026-12-18 回報：解釋欄（explainFull）把後面幾段經文拿掉了，只剩講那句經文的解釋。
+test('解釋欄全文：後面幾段經文照原文順序排進來（q 段），不算解釋字數', () => {
+  const { explainFull } = require('../lib/kepan.js');
+  const r = explainFull(chapterDoc, 9, 21);
+  assert.deepStrictEqual(r.paras.map(p => [p.t, !!p.q]), [
+    ['這是講解。', false],
+    ['意識二義差別可得，當知心義亦應有異。', true],
+    ['講第二段。', false],
+  ]);
+  assert.strictEqual(r.paras[1].l, 17);
+  assert.strictEqual(r.n, '這是講解。講第二段。'.length);
+  assert.strictEqual(r.cut, false);
+  // 第一段經文已在框內，不重複
+  assert.ok(!r.paras.some(p => /復有一類/.test(p.t)));
+});
+
+test('解釋欄全文：first 只有標題下第一段經文（上方「經文」不把後面幾段搬到最前面）', () => {
+  const { explainFull } = require('../lib/kepan.js');
+  assert.strictEqual(explainFull(chapterDoc, 9, 21).first, '復有一類，謂心意識義一文異。是義不成。');
+  assert.strictEqual(explainFull(doc, 7, 27).first, '一者、於思惟時，剎那剎那融銷一切麤重所依。');
+});
+
+test('mindmap-explain.js：上方經文用 first、q 段排成 .mm-xp-q', () => {
+  const XS = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'mindmap-explain.js'), 'utf8');
+  assert.match(XS, /d\.first !== undefined \? d\.first : host\.sutra\(S\.id\)/);
+  assert.match(XS, /p\.q \? ' class="mm-xp-q"'/);
+});
