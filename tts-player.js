@@ -1012,11 +1012,12 @@
     closeTtsStartMenu(act === 'toggle');
     if (act === 'toggle') return ttsTogglePlay();
     if (['here', 'section', 'sentence', 'top'].includes(act)) ttsSetStartMode(act);
-    if (act === 'here') return ttsStartFromVisible();
-    if (act === 'section') return ttsStartSectionHere();
-    if (act === 'sentence') return ttsStartOneSentence(range);
-    if (act === 'top') return ttsStartFromLine(1, false);
-    if (act === 'resume') return ttsStartResume();
+    // 選單收起後焦點不能掉到 body（VoiceOver 會跳回頁首、播放列又在頁尾）：開始朗讀後移到播放列的暫停鍵
+    if (act === 'here') return ttsFocusPlayerAfter(ttsStartFromVisible());
+    if (act === 'section') return ttsFocusPlayerAfter(ttsStartSectionHere());
+    if (act === 'sentence') return ttsFocusPlayerAfter(ttsStartOneSentence(range));
+    if (act === 'top') return ttsFocusPlayerAfter(ttsStartFromLine(1, false));
+    if (act === 'resume') return ttsFocusPlayerAfter(ttsStartResume());
     if (act === 'listen') return openListenView(true);
     if (act === 'chant') { if (!ttsRt.active) { ttsSetStartMode('chant'); await ttsStartFromVisible(); } return openTtsChant(); }
     if (act === 'panel') {
@@ -1024,6 +1025,23 @@
       setTtsPanelOpen(true);
       const b = $('ttsExpandBtn'); if (b) b.focus();
     }
+  }
+
+  /**
+   * 開始朗讀後把焦點交給播放列的播放／暫停鍵（播放列沒出現就回喇叭鈕），並播報開始了哪一篇。
+   * 給從選單、聽經目錄等「按了之後按鈕本身消失」的入口用（VoiceOver 審計 2026-12-18 S1）。
+   */
+  function ttsFocusPlayer(announce) {
+    const bar = $('ttsBar'); const play = $('ttsPlayBtn'); const btn = $('ttsStartBtn');
+    const target = bar && !bar.hidden && play ? play : btn;
+    if (target) { try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); } }
+    if (announce && ttsRt.active) {
+      const t = $('ttsTitle'); const name = t ? t.textContent.trim() : '';
+      ttsAnnounce(`開始朗讀${name ? ` ${name}` : ''}`);
+    }
+  }
+  function ttsFocusPlayerAfter(p) {
+    return Promise.resolve(p).then((r) => { ttsFocusPlayer(true); return r; });
   }
 
   /** 「播放面板與設定」在還沒開始朗讀時：開播放列但先不出聲（使用者在面板裡調好再按播放）。 */
@@ -3245,7 +3263,7 @@
     setupFolderView();
   }
 
-    return { ttsPrefs, ttsVoice, ttsRate, ttsAnnounce, trimTtsVoiceName, refreshTtsStatus, ttsEnabled, ttsUnlock, ttsSetStartMode, ttsStartFromLine, ttsStartFromSelection, ttsResumeFromHome, renderHomeResume, ttsTogglePlay, ttsStop, ttsResumeAfterLogin, ttsScheduleRepaint, renderTtsBar, ttsPassageFromRange, ttsOfflineCounts, ttsClearAllOffline, schedulePassageMarks, offlineCount, renderOfflinePanes, renderOfflinePane, setupOfflinePassages, isTtsTypingTarget, setupTts };
+    return { ttsPrefs, ttsVoice, ttsRate, ttsAnnounce, ttsFocusPlayer, trimTtsVoiceName, refreshTtsStatus, ttsEnabled, ttsUnlock, ttsSetStartMode, ttsStartFromLine, ttsStartFromSelection, ttsResumeFromHome, renderHomeResume, ttsTogglePlay, ttsStop, ttsResumeAfterLogin, ttsScheduleRepaint, renderTtsBar, ttsPassageFromRange, ttsOfflineCounts, ttsClearAllOffline, schedulePassageMarks, offlineCount, renderOfflinePanes, renderOfflinePane, setupOfflinePassages, isTtsTypingTarget, setupTts };
   }
 
   const api = { create };

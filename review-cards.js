@@ -198,7 +198,8 @@
         + `<button type="button" class="rv-menu-btn" data-rv="menu" aria-label="更多" aria-haspopup="menu" aria-expanded="${rt.menu}">⋯</button></div>`
         + menu
         + `<div class="rv-src"><span class="rv-dot" style="background:var(--hl-${escHtml(h.c || 'r')})"></span>${escHtml(titleOf(h))} · 第 ${Number(h.line) || 1} 行${dots}${lost}</div>`
-        + `<div class="rv-text" data-rv="reveal" tabindex="0" role="button" aria-label="${rt.revealed ? '全句' : '點一下看全句'}">${sentenceHtml(h, rt.revealed)}</div>`
+        // 不用 aria-label：它會蓋掉句子本身，VoiceOver 只念「全句，按鈕」（VoiceOver 審計 2026-12-18 M1）
+        + `<div class="rv-text" data-rv="reveal" tabindex="0"${rt.revealed ? '' : ' role="button"'}>${sentenceHtml(h, rt.revealed)}${rt.revealed ? '' : '<span class="sr-only">，點一下看全句</span>'}</div>`
         + body
         + kbd
         + `<div class="rv-flash" aria-live="polite">${escHtml(rt.flash)}</div>`

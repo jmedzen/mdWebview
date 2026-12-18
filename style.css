@@ -15521,7 +15521,7 @@ html.kb-open .admin-palette-box {
    全螢幕對話框；節點是 HTML（可選字、可放大、螢幕閱讀器讀得到），連線是 SVG。
    橫排由左往右長；直排（.mm-vert）由上往下長、同層由右往左，文字 vertical-rl。 */
 :root {
-  --mm-c0: #a63a2b; --mm-c1: #1f5a8a; --mm-c2: #3d7a35; --mm-c3: #9a6a12; --mm-c4: #6b4a8a; --mm-c5: #2f7a78;
+  --mm-c0: #a63a2b; --mm-c1: #1f5a8a; --mm-c2: #3d7a35; --mm-c3: #93640f; --mm-c4: #6b4a8a; --mm-c5: #2f7a78;
   --mm-here: rgba(217, 165, 32, 0.32); --mm-shadow: rgba(43, 40, 36, 0.12);
   --mm-ui: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Segoe UI", sans-serif;
 }
@@ -18693,3 +18693,27 @@ mark.search-keyword-highlight.search-keyword-current {
   border-radius: 0 8px 8px 0;
   background: color-mix(in srgb, var(--c, var(--accent)) 8%, var(--bg-primary));
 }
+
+/* ── §VO 螢幕閱讀器補強（2026-12-18 VoiceOver 審計，a11y-extra.js） ─────────── */
+/* 只給螢幕閱讀器念、畫面上看不到的文字（心智圖鍵盤說明、今日複習「點一下看全句」） */
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+/* 「跳到內文」：平常移出畫面，Tab 到時才出現在左上角（與「跳到朗讀播放器」同一位置） */
+.skip-link {
+  position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; z-index: 10001;
+  padding: 8px 14px; border-radius: 8px;
+  background: var(--bg-secondary); color: var(--text-primary); border: 2px solid var(--accent);
+  font-size: 14px; text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
+@media print { .skip-link { display: none !important; } }
+/* 左上角蓮花站名可用鍵盤聚焦（role=link） */
+.app-logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+/* 小字對比補到 4.5：路徑資料夾名、科判目前列的「分N」、朗讀提示「知道了」（淺色主題約 3.8–4.2） */
+.header-active-file .active-file-folder,
+.kepan-row.is-here .kepan-count { color: color-mix(in srgb, var(--text-muted) 70%, var(--text-primary)); }
+.kepan-row.is-here .kepan-mark { color: color-mix(in srgb, var(--accent) 85%, var(--text-primary)); }
+.tts-hint button { color: color-mix(in srgb, var(--tts-accent-text) 78%, var(--text-primary)); }
