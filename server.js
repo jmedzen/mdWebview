@@ -1746,7 +1746,9 @@ function flattenTreeToFiles(nodes, mdRoot) {
           fullPath: path.join(mdRoot, node.path),
           relPath: node.path,
           name: node.name + '.md',
-          size: node.size || 0
+          size: node.size || 0,
+          // 增量更新索引用（lib/index-incremental.js fileStamp）
+          mtimeMs: node.mtime ? new Date(node.mtime).getTime() || 0 : 0
         });
       }
     }
@@ -1761,6 +1763,43 @@ function flattenTreeToFiles(nodes, mdRoot) {
 // §11 章節索引後來插在中間。直接跳到 §12 (續) 才找得到函式。
 const SEARCH_INDEX_CACHE_FILE = path.join(INDEX_DIR, 'search-index-cache.json');
 const SEARCH_INDEX_CACHE_BIN = path.join(INDEX_DIR, 'search-index-cache.bin');
+// 每個檔案建索引當時的「大小:修改時間」（lib/index-incremental.js）：有它才能只重斷改過的檔案
+const SEARCH_INDEX_STAMPS = SEARCH_INDEX_CACHE_BIN + '.stamps.json';
+const { fileStamp: indexFileStamp, diffFiles: diffIndexFiles, updateIndexIncrementally } = require('./lib/index-incremental');
+
+async function saveIndexStampsAsync(vaultSig, stamps) {
+  if (!stamps) return;
+  const tmp = SEARCH_INDEX_STAMPS + '.tmp';
+  try {
+    await fs.promises.writeFile(tmp, JSON.stringify({ vaultSig, stamps: Array.from(stamps) }));
+    await fs.promises.rename(tmp, SEARCH_INDEX_STAMPS);
+  } catch (err) {
+    Logger.warn('Index', `Failed to save index file stamps: ${err.message}`);
+  }
+}
+
+async function loadIndexStampsAsync(vaultSig) {
+  try {
+    const d = JSON.parse(await fs.promises.readFile(SEARCH_INDEX_STAMPS, 'utf8'));
+    if (d && d.vaultSig === vaultSig && Array.isArray(d.stamps)) return new Map(d.stamps);
+  } catch (_) {}
+  return null;
+}
+
+/** 一個檔案的段落：大檔依辭條切（section index），其餘整檔一段。整個重建與增量更新共用。 */
+async function indexUnitsForFile(file) {
+  if ((file.size || 0) >= LARGE_FILE_MIN_BYTES) {
+    let idx = null;
+    try {
+      const stat = await fs.promises.stat(file.fullPath);
+      idx = await getSectionIndex(file.fullPath, stat, file.relPath);
+    } catch (_) {}
+    if (idx && idx.entries && idx.entries.length > 0) {
+      return idx.entries.map((e, ei) => ({ entryIndex: ei, headword: e.headword, byteOffset: e.offset, byteLength: e.len, lineStart: e.lineStart }));
+    }
+  }
+  return [{ entryIndex: -1, headword: '', byteOffset: 0, byteLength: file.size || 0, lineStart: 1 }];
+}
 
 let searchIndex = {
   ready: false,
@@ -2265,9 +2304,10 @@ let searchIndexRebuildPending = false;
  * @param {boolean} [forceRebuild=false] - 是否強制忽略磁碟快取全量重建
  * @returns {Promise<void>}
  */
-async function buildSearchIndexAsync(forceRebuild = false) {
+async function buildSearchIndexAsync(forceRebuild = false, opts = {}) {
+  // opts.full：一定整個重建（後台「重建索引」）；否則先試增量更新，只重斷改過的檔案
   if (searchIndex.building) {
-    if (forceRebuild) searchIndexRebuildPending = true;
+    if (forceRebuild) searchIndexRebuildPending = opts.full ? 'full' : (searchIndexRebuildPending || true);
     return;
   }
 
@@ -2294,15 +2334,50 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       return;
     }
 
+    let tryIncremental = forceRebuild && !opts.full;
     // Try loading index from disk cache first if not forced
     if (!forceRebuild) {
       const loadedFromCache = await loadSearchIndexFromCacheAsync(vaultSig);
       if (buildId !== activeIndexBuildId) return;
       if (loadedFromCache) {
+        searchIndex.fileStamps = await loadIndexStampsAsync(vaultSig);
         Logger.info('Index', `Loaded valid Bigram Index from disk cache for ${files.length} files (${searchIndex.bigrams.size} unique 2-grams) in ${Date.now() - indexStart}ms (Vault Unchanged)`);
-        searchIndex.building = false;
+        // 伺服器關著時改過的檔案（路徑沒變，簽章看不出來）：有逐檔紀錄就補做增量更新
+        const pending = searchIndex.fileStamps ? diffIndexFiles(files, searchIndex.fileStamps).changed.size : 0;
+        if (!pending) {
+          searchIndex.building = false;
+          return;
+        }
+        Logger.info('Index', `${pending} file(s) changed since the cached index was built; updating incrementally...`);
+        tryIncremental = true;
+      }
+    }
+
+    // 增量更新：只重斷新增／改過的檔案，其餘沿用舊索引（lib/index-incremental.js）
+    if (tryIncremental && searchIndex.ready && searchIndex.fileStamps) {
+      const incStart = Date.now();
+      const next = await updateIndexIncrementally({
+        oldIndex: searchIndex,
+        files,
+        vaultSig,
+        unitsForFile: (file) => indexUnitsForFile(file),
+        tokenize: (tasks, onResult) => runIndexWorkerPool(tasks,
+          (task) => ({ type: 'index-build-file', payload: { fullPath: task.fullPath, units: task.units } }),
+          onResult, Math.max(1, Math.min(os.cpus().length - 1, 8))),
+        isAborted: () => buildId !== activeIndexBuildId,
+      });
+      if (buildId !== activeIndexBuildId) return;
+      if (next) {
+        searchIndex = next;
+        searchCache.clear();
+        const rssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
+        Logger.info('Index', `Bigram Index updated incrementally #${buildId}: ${next.incremental.changed} changed, ${next.incremental.removed} removed, ${next.units.length} units (RSS: ${rssGb} GB) in ${Date.now() - incStart}ms`);
+        await saveSearchIndexBinCacheAsync(vaultSig, next.fileList, next.units, next.bigrams);
+        await saveIndexStampsAsync(vaultSig, next.fileStamps);
+        if (global.gc) global.gc();
         return;
       }
+      Logger.info('Index', `[Build #${buildId}] Too many changes for an incremental update; doing a full rebuild.`);
     }
 
     // 重建期間繼續用舊索引回答搜尋（過去會先清空，重建的 2～3 分鐘內每次搜尋都要掃完整個經文庫）。
@@ -2319,6 +2394,7 @@ async function buildSearchIndexAsync(forceRebuild = false) {
     const fileList = [];
     const fileMap = new Map();
     const units = [];
+    const fileStamps = new Map();
     let unitSeq = 0;
 
     for (let fIdx = 0; fIdx < files.length; fIdx++) {
@@ -2330,23 +2406,8 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       const fileId = fIdx;
       fileList[fileId] = { id: fileId, relPath: file.relPath, name: file.name, fullPath: file.fullPath };
       fileMap.set(file.relPath, fileId);
-
-      if ((file.size || 0) >= LARGE_FILE_MIN_BYTES) {
-        let idx = null;
-        try {
-          const stat = await fs.promises.stat(file.fullPath);
-          idx = await getSectionIndex(file.fullPath, stat, file.relPath);
-        } catch (_) {}
-        if (idx && idx.entries && idx.entries.length > 0) {
-          for (let ei = 0; ei < idx.entries.length; ei++) {
-            const e = idx.entries[ei];
-            units.push({ unitId: unitSeq++, fileId, entryIndex: ei, headword: e.headword, byteOffset: e.offset, byteLength: e.len, lineStart: e.lineStart });
-          }
-          continue;
-        }
-        // Fall through to a whole-file unit if the section index failed to build.
-      }
-      units.push({ unitId: unitSeq++, fileId, entryIndex: -1, headword: '', byteOffset: 0, byteLength: file.size || 0, lineStart: 1 });
+      fileStamps.set(file.relPath, indexFileStamp(file));
+      for (const u of await indexUnitsForFile(file)) units.push(Object.assign({ unitId: unitSeq++, fileId }, u));
     }
 
     // Group units by file path so each worker task reads one file handle and reuses it.
@@ -2414,7 +2475,8 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       fileList,
       fileMap,
       units,
-      bigrams: packedBigrams
+      bigrams: packedBigrams,
+      fileStamps
     };
 
     const buildRssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
@@ -2424,6 +2486,7 @@ async function buildSearchIndexAsync(forceRebuild = false) {
 
     // Save binary cache to disk for ultra-fast server restarts
     await saveSearchIndexBinCacheAsync(vaultSig, fileList, units, packedBigrams);
+    await saveIndexStampsAsync(vaultSig, fileStamps);
     if (global.gc) global.gc();
   } catch (err) {
     if (err instanceof RangeError) {
@@ -2436,8 +2499,9 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       searchIndex.building = false;
     }
     if (searchIndexRebuildPending) {
+      const full = searchIndexRebuildPending === 'full';
       searchIndexRebuildPending = false;
-      buildSearchIndexAsync(true).catch(() => {});
+      buildSearchIndexAsync(true, { full }).catch(() => {});
     }
   }
 }
@@ -3756,7 +3820,7 @@ async function handleRebuildIndex(req, res) {
   try {
     searchCache.clear();
     invalidateSectionIndexes();
-    buildSearchIndexAsync(true).catch(err => {
+    buildSearchIndexAsync(true, { full: true }).catch(err => {
       Logger.error('Index', 'Manual index rebuild error', err);
     });
     return sendJSON(res, 200, { success: true, message: 'Index rebuild initiated' });
