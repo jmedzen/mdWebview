@@ -111,7 +111,7 @@ describe('lib/kepan.js explainCount／explainFull：解釋欄', () => {
   });
   test('依原文段落分段、帶行號（從 1 起算），跨過「第 N 講」', () => {
     const f = K.explainFull(L, 1, 11);
-    assert.deepEqual(f, { paras: [{ l: 5, t: '第一段講解。\n第一段第二行。' }, { l: 10, t: '第二段講解。' }], n: 19, cut: false });
+    assert.deepEqual(f, { paras: [{ l: 5, t: '第一段講解。\n第一段第二行。' }, { l: 10, t: '第二段講解。' }], n: 19, cut: false, first: '經文' });
   });
   test('超過上限就截斷、cut＝true，n 仍是全科字數', () => {
     const big = ['### 丙一', '經文', '', '甲'.repeat(30), '', '乙'.repeat(30)];
@@ -157,6 +157,6 @@ describe('/api/kepan/sutra?explain=1 端對端', () => {
     const c = await get({ path: '講記/a.md', lines: '4,10', explain: 'count', ends: '10,0' });
     assert.deepEqual(JSON.parse(c.body), { counts: { 4: 5, 10: 5 }, heads: { 4: '甲的講解。', 10: '乙的講解。' } });
     const f = await get({ path: '講記/a.md', lines: '10', explain: 'full', ends: '0' });
-    assert.deepEqual(JSON.parse(f.body), { paras: [{ l: 14, t: '乙的講解。' }], n: 5, cut: false });
+    assert.deepEqual(JSON.parse(f.body), { paras: [{ l: 14, t: '乙的講解。' }], n: 5, cut: false, first: '經文乙' });
   });
 });
