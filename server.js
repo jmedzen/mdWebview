@@ -150,7 +150,7 @@ setErrorSink(errorStore.record);
 
 const {
   sendCompressed, sendJSON, sendJSONCached, indexHtmlHeaders, escapeHtmlString,
-  safeJsonForScript, getIndexHtml, setIndexPreloadHook, serveStatic, staticCache
+  safeJsonForScript, getIndexHtml, getAdminShellHtml, setIndexPreloadHook, serveStatic, staticCache
 } = require('./lib/static-cache');
 
 const { getAssetVersion } = require('./lib/asset-version');
@@ -4260,6 +4260,21 @@ const server = http.createServer((req, res) => {
   }
 
   // SEO & PWA routes
+  // 後台 HTML（首頁送出時抽掉，打開後台才載入；lib/static-cache.js splitAdminShell）
+  if (pathname === '/admin-shell.html' && req.method === 'GET') {
+    return getAdminShellHtml((err, html) => {
+      if (err) return sendJSON(res, 500, { error: 'Failed to load admin shell' });
+      const buf = Buffer.from(html, 'utf-8');
+      const etag = `"as-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)}"`;
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
+        return res.end();
+      }
+      sendCompressed(req, res, 200, Object.assign({
+        'Content-Type': 'text/html; charset=utf-8', 'ETag': etag, 'Cache-Control': 'no-cache'
+      }, SECURITY_HEADERS), buf);
+    });
+  }
   if (pathname === '/robots.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
     // A single-user library is private by definition and is never reachable by
     // a crawler, so answer with an explicit blanket disallow rather than
