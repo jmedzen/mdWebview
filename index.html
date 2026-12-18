@@ -75,7 +75,10 @@
   <meta name="twitter:image" content="/og-preview.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link id="webFontsCss" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet" media="print">
+  <link id="webFontsCss" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" media="print">
+  <!-- 經文宋體 Noto Serif TC 改自架（2026-12 性能審計第 1 項）：依大覺藏集字頻切塊、先試本機已裝的思源宋體；
+       tools/serif-font/build-serif-font.py 產生。和上面一樣以 media="print" 載入不擋第一次繪製（i18n/boot.js 切換） -->
+  <link id="serifFontCss" href="vendor/fonts/serif/serif-font.css?v=__APP_VERSION__" rel="stylesheet" media="print">
   <!-- 罕見字後備字型（擴充 B 等 Noto Serif TC 沒有的字，例如 𤦲）；只下載頁面用到的塊 -->
   <link rel="stylesheet" href="vendor/fonts/rare/rare-font.css?v=__APP_VERSION__">
   <link rel="stylesheet" href="style.css?v=__APP_VERSION__">
