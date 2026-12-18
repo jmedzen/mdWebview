@@ -18681,3 +18681,13 @@ mark.search-keyword-highlight.search-keyword-current {
 @media (prefers-reduced-motion: reduce) {
   .tts-subtitle.tts-fade { animation: none; }
 }
+
+/* ── 心智圖解釋欄：夾在講解中間的分段經文（2026-12-18）──
+   經文被講解隔開成幾段時，解釋欄照原文順序排：上方「經文」只放第一段，後面的經文段（explainFull 的 q 段）夾在解釋中間，樣式同上方經文框。 */
+.mm-xp-x p.mm-xp-q {
+  text-indent: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--c, var(--accent));
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--c, var(--accent)) 8%, var(--bg-primary));
+}
