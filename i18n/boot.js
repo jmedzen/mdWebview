@@ -14,13 +14,14 @@
  */
 // Google Fonts 的樣式表以 media="print" 載入（不擋住第一次繪製），載完再套用到畫面。
 // CSP 不允許 inline onload，所以在這支同步腳本裡切換。
-(function () {
+// 自架的思源宋體（serifFontCss）同樣處理。
+['webFontsCss', 'serifFontCss'].forEach(function (id) {
   var l = null;
-  try { l = document.getElementById('webFontsCss'); } catch (_) { /* 非瀏覽器環境 */ }
+  try { l = document.getElementById(id); } catch (_) { /* 非瀏覽器環境 */ }
   if (!l) return;
   var on = function () { l.media = 'all'; };
   if (l.sheet) on(); else { l.addEventListener('load', on); }
-})();
+});
 
 // 字型（明體／黑體／楷體，reading-font.js）：在 body 解析前掛上 data-reading-font，
 // 避免先用預設的明體畫一次再換字型。值不合法（含舊版的 song 宋體）就不掛（＝明體）。
