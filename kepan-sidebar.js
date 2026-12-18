@@ -594,7 +594,7 @@
       const toggle = kids
         ? `<button type="button" class="kepan-toggle" data-toggle tabindex="-1" title="${open ? '收合' : '展開'}（分${kids}科）" aria-label="${open ? '收合' : '展開'} ${esc(n.m + ' ' + shortTitle(n.t, (n.k || []).length))}（分${kids}科）" aria-expanded="${open}">${open ? '−' : '+'}</button>`
         : `<span class="kepan-leaf" title="末端科，點選閱讀">${LEAF_ICON}</span>`;
-      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" tabindex="${id === tabId ? 0 : -1}" aria-level="${n.d + 1}" aria-setsize="${sib.length}" aria-posinset="${sib.indexOf(id) + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${i * ROW_HEIGHT}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層）">`
+      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" tabindex="${id === tabId ? 0 : -1}" aria-label="${esc(n.m + ' ' + shortTitle(n.t, kids))}${kids ? `，分 ${kids} 科` : ''}" aria-level="${n.d + 1}" aria-setsize="${sib.length}" aria-posinset="${sib.indexOf(id) + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${i * ROW_HEIGHT}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層）">`
         + guides + toggle + `<span class="kepan-mark">${esc(n.m)}</span><span class="kepan-title">${esc(shortTitle(n.t, (n.k || []).length))}</span>`
         + (alt && alt[id] && alt[id].length ? `<span class="kepan-alt-dot" title="其他講次也講到這一科：${esc(alt[id].map(h => (S.payload.rounds[h[0]] || {}).label).join('、'))}"></span>` : '')
         + (kids && !open ? `<span class="kepan-count">分${kids}</span>` : '')
@@ -845,7 +845,8 @@
       tag.hidden = !(rel && n);
     } else btn.textContent = (rel && n ? rel + '・' : '') + name;
     btn.title = n ? `${kind}：${n.m}、${n.t}（鍵盤 ${kind === '前一科' ? '[' : ']'}）` : edge;
-    btn.setAttribute('aria-label', n ? `${kind}${rel ? '（' + rel + '）' : ''}：${n.m} ${n.t}` : edge);
+    // 名稱要包含按鈕上看得到的字（語音控制說「上層・甲一…」才點得到，axe label-content-name-mismatch）
+    btn.setAttribute('aria-label', n ? `${kind}：${rel ? rel + '・' : ''}${name}` : edge);
   }
 
   // 點側欄或路徑上的科：打開所在講記並捲到該科標題

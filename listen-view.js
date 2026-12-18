@@ -161,6 +161,9 @@
     if (stopLine) ro.stopLine = stopLine;
     if (item.skip && item.skip.length) ro.skip = item.skip;
     await ttsStartFromLine(line, false, Object.keys(ro).length ? ro : undefined);
+    // 按鈕所在的聽經目錄已換成經文，焦點不能掉到 body：交給播放列的暫停鍵（VoiceOver 審計 2026-12-18 S1）
+    const play = document.getElementById('ttsPlayBtn'); const bar = document.getElementById('ttsBar');
+    if (play && bar && !bar.hidden) { try { play.focus({ preventScroll: true }); } catch (_) { play.focus(); } }
     ttsRt.nextListen = null; // 沒開始成功（例如網站沒開朗讀）時不要留給下一次朗讀
   }
 
