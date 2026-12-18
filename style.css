@@ -17930,7 +17930,9 @@ mark.search-keyword-highlight.search-keyword-current {
 .mm-xp-n { flex: none; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 .mm-xp-nav { margin-left: auto; display: flex; gap: 2px; flex: none; }
 .mm-xp-nav .mm-btn { border-color: transparent; background: transparent; font-size: 18px; padding: 0 8px; }
-.mm-xp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 18px; font: 17px/1.9 var(--cjk-serif, serif); -webkit-user-select: text; user-select: text; }
+.mm-xp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 18px; -webkit-user-select: text; user-select: text;
+  /* 字型、字級、行距跟著主畫面閱讀設定（reading-font.js 的 --cjk-serif、§13 applyFontSize／applyLineHeight；2026-12-18 使用者要求）；預設 16px 時是 17px */
+  font-family: var(--cjk-serif), "Noto Serif CJK TC", "Songti TC", serif; font-size: calc(var(--content-font-size, 16px) * 1.0625); line-height: var(--content-line-height, 1.9); text-align: var(--content-text-align, start); }
 .mm-xp-body:focus { outline: none; }
 .mm-xp-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .mm-xp-lab { margin: 12px 0 4px; font: 600 12px/1.4 var(--mm-ui); color: var(--text-muted); }
@@ -17954,7 +17956,7 @@ mark.search-keyword-highlight.search-keyword-current {
 .mm-xp.is-sheet .mm-xp-grab { display: flex; justify-content: center; padding: 8px 0 4px; flex: none; cursor: ns-resize; touch-action: none; }
 .mm-xp.is-sheet .mm-xp-grab i { width: 40px; height: 5px; border-radius: 3px; background: var(--border); }
 .mm-xp.is-sheet .mm-xp-hd { padding-top: 2px; }
-.mm-xp.is-sheet .mm-xp-body { padding: 4px 16px 14px; font-size: 16px; }
+.mm-xp.is-sheet .mm-xp-body { padding: 4px 16px 14px; font-size: var(--content-font-size, 16px); }
 /* 抽屜開著：縮放鈕、選字動作列移到抽屜上方 */
 .mm-xp-sheet .mm-zoom { top: 12px; transform: none; }
 .mm-xp-sheet .mm-act { bottom: calc(var(--mm-xp-h, 0px) + 12px); }
