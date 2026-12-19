@@ -89,6 +89,42 @@ describe('lib/error-store.js', () => {
     assert.equal(store.fromClient({ message: 'ResizeObserver loop limit exceeded' }), null);
     assert.equal(store.fromClient({ message: '' }), null);
   });
+
+  test('Android App 內建瀏覽器注入的 iabjs:// 腳本不收；我們自己的錯照收', () => {
+    const msg = 'Error invoking postMessage: Java object is gone';
+    assert.equal(store.fromClient({ message: msg, source: 'iabjs://navigation_performance_logger_android', line: 1 }), null);
+    assert.equal(store.fromClient({ message: msg, stack: `Error: ${msg}\n    at iabjs://navigation_performance_logger_android:1:812\n    at https://x.test/app.js:3:4` }), null);
+    assert.equal(store.fromClient({ message: msg, stack: `post@iabjs://navigation_performance_logger_android:1:812` }), null);
+    // 我們的程式出錯、只是途中經過注入的腳本：照收
+    assert.ok(store.fromClient({ message: 'x', stack: 'TypeError: x\n    at render (https://x.test/kepan-mindmap.js:782:42)\n    at iabjs://navigation_performance_logger_android:1:1' }));
+    assert.ok(store.fromClient({ message: 'x', source: 'https://x.test/app.js', line: 1 }));
+  });
+});
+
+describe('error-report.js（讀者端）', () => {
+  const vm = require('node:vm');
+  function load() {
+    const handlers = {}, posts = [];
+    const window = { addEventListener: (t, f) => { handlers[t] = f; } };
+    const ctx = {
+      window, document: { currentScript: { src: 'https://x.test/error-report.js?v=1.2.3' } },
+      location: { href: 'https://x.test/', pathname: '/', search: '' }, navigator: { onLine: true }, URL,
+      fetch: (u, o) => { posts.push(JSON.parse(o.body)); return Promise.resolve(); }
+    };
+    vm.runInNewContext(read('error-report.js'), ctx);
+    return { handlers, posts };
+  }
+  test('iabjs:// 的錯誤（來源或堆疊）與 Promise 失敗都不送；自己的錯照送', () => {
+    const { handlers, posts } = load();
+    const msg = 'Error invoking postMessage: Java object is gone';
+    handlers.error({ message: msg, filename: 'iabjs://navigation_performance_logger_android', lineno: 1, colno: 9 });
+    handlers.error({ message: msg, filename: '', error: { message: msg, stack: `Error: ${msg}\n    at iabjs://navigation_performance_logger_android:1:9` } });
+    handlers.unhandledrejection({ reason: { message: msg, stack: `Error: ${msg}\n    at iabjs://navigation_performance_logger_android:1:9` } });
+    assert.equal(posts.length, 0);
+    handlers.error({ message: 'boom', filename: 'https://x.test/app.js', lineno: 3, colno: 4, error: { message: 'boom', stack: 'Error: boom\n    at https://x.test/app.js:3:4' } });
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].message, 'boom');
+  });
 });
 
 describe('Logger.error 交給錯誤收集器', () => {

@@ -408,8 +408,12 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // 先找「同一個網址」（含 ?v=）的快取；找不到就走網路，斷網時才退回同路徑的任何一版。
+  // 以前一開始就用 ignoreSearch 比對：快取裡同時有新舊兩版 app.js 時可能拿到舊的，
+  // 配上新的 index.html（後台 HTML 已抽掉）→ 舊 app.js 綁 adminSettingsForm 出錯
+  //（2026-12-20 iOS Safari 回報 null is not an object (evaluating '$('adminSettingsForm').addEventListener')）。
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(cached => {
+    caches.match(req).then(cached => {
       const fetchPromise = fetch(req)
         .then(networkRes => {
           if (networkRes && networkRes.status === 200) {
@@ -422,7 +426,9 @@ self.addEventListener('fetch', event => {
         })
         .catch(() => null);
 
-      return cached || fetchPromise.then(res => res || new Response('', { status: 504, statusText: 'Gateway Timeout' }));
+      return cached || fetchPromise.then(res => res || caches.match(req, { ignoreSearch: true }).then(
+        stale => stale || new Response('', { status: 504, statusText: 'Gateway Timeout' })
+      ));
     })
   );
 });

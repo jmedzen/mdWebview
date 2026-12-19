@@ -115,8 +115,8 @@ describe('mergeRepeats：跨講重述的同一科', () => {
   test('接線：科判來源用合併後的樹，目前位置與上一／下一科跳過重述科', () => {
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'kepan-mindmap.js'), 'utf8');
     assert.match(src, /M\.N = src === 'kepan' \? merged\(s\.N\) : s\.N/);
-    assert.match(src, /const hereOf = \(\) => canonId\(M\.N, S\(\)\.hereId \|\| 0\)/);
-    assert.doesNotMatch(src.replace(/const hereOf[^\n]*/, ''), /S\(\)\.hereId/);
+    assert.match(src, /function hereOf\(\) \{[\s\S]{0,200}?canonId\(M\.N, s\.hereId \|\| 0\)/);
+    assert.doesNotMatch(src.replace(/function hereOf\(\) \{[\s\S]*?\n  \}/, ''), /S\(\)\.hereId/);
     assert.match(src, /while \(M\.N\[id\] && M\.N\[id\]\.alias\) id \+=/);
     assert.match(src, /!M\.N\[id\]\.alias && !fileIds\.includes\(id\)/);
   });
