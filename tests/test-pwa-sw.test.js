@@ -124,6 +124,13 @@ describe('PWA 與 Service Worker (sw.js) 離線快取測試', () => {
     );
   });
 
+  test('靜態資源先比對完整網址（含 ?v=），有網路時不拿同路徑的舊版；斷網才退回 ignoreSearch', () => {
+    // 2026-12-20 iOS Safari：新 index.html（後台 HTML 已抽掉）配上舊 app.js → $('adminSettingsForm') 是 null
+    const tail = swContent.slice(swContent.lastIndexOf('event.respondWith('));
+    assert.match(tail, /^event\.respondWith\(\s*caches\.match\(req\)\.then\(cached =>/);
+    assert.match(tail, /fetchPromise\.then\(res => res \|\| caches\.match\(req, \{ ignoreSearch: true \}\)/);
+  });
+
   test('manifest.json 格式正確且所引用的圖示檔案皆存在', () => {
     const manifestPath = path.join(ROOT_DIR, 'manifest.json');
     assert.ok(fs.existsSync(manifestPath), 'manifest.json 檔案應存在');
