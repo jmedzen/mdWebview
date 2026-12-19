@@ -507,8 +507,17 @@
     if (!mergedCache.has(N)) mergedCache.set(N, mergeRepeats(N));
     return mergedCache.get(N);
   }
-  /** 目前閱讀所在的科（側欄的 id；落在被併掉的重述科時換成併入的科） */
-  const hereOf = () => canonId(M.N, S().hereId || 0);
+  /**
+   * 目前閱讀所在的科（側欄的 id；落在被併掉的重述科時換成併入的科）。
+   * 心智圖開著時換到另一篇，checkStale 要等一下才關掉舊圖；這段時間側欄的 hereId 是新一篇的，
+   * 不能拿來查舊圖的樹（v5.12.0 後台回報 render 讀 N[x].p 出錯），資料不是同一份或 id 不在樹裡就當作沒有。
+   */
+  function hereOf() {
+    const s = S();
+    if (!M.N || s.payload !== M.payload) return 0;
+    const id = canonId(M.N, s.hereId || 0);
+    return M.N[id] ? id : 0;
+  }
 
   /** 換成另一份資料（另一部科判或另一篇的大綱）：經文快取、折疊都跟著換 */
   function adopt(src, s) {
@@ -784,7 +793,7 @@
     for (let x = hereId; x > 0; x = N[x].p) if (x !== hereId) M.path.add(x);
     const speak = M.speak;
     const speakPath = new Set();
-    if (speak) for (let x = N[speak].p; x > 0; x = N[x].p) speakPath.add(x);
+    if (speak > 0 && N[speak]) for (let x = N[speak].p; x > 0; x = N[x].p) speakPath.add(x);
     const { ids, truncated } = visibleIds(N, M.rootId, openFn, MAX_VISIBLE);
     const NT = noteInfo();
     const vs = new Set(ids);
