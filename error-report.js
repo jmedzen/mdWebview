@@ -6,7 +6,8 @@
 
    - 同一頁同一種錯誤只送一次，一頁最多送 5 筆，不會灌爆伺服器。
    - 只送錯誤訊息、檔名行號、堆疊與頁面路徑；不送搜尋字、選取文字或帳號資料。
-   - 圖片、字型等資源載入失敗、擴充套件與跨網域腳本（"Script error."）不送。
+   - 圖片、字型等資源載入失敗、擴充套件、App 內建瀏覽器注入的腳本（iabjs://）
+     與跨網域腳本（"Script error."）不送。
    - 離線時不送（送不出去，也多半是網路問題而不是程式錯誤）。
 
    也給 app.js 用：window.mdwReportError(err, info) 可以主動回報接住的錯誤。
@@ -47,6 +48,19 @@
     } catch (_) { /* 同上 */ }
   }
 
+  /**
+   * Android App 內建瀏覽器注入的腳本（網址 iabjs://，例如 navigation_performance_logger_android 的
+   * 「Java object is gone」）不是我們的程式，不送。看來源網址，或堆疊裡第一個有網址的那一行。
+   */
+  function isInjected(source, stack) {
+    if (/^iabjs:/i.test(source || '')) return true;
+    var lines = String(stack || '').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      if (/[a-z][\w+.-]*:\/\//i.test(lines[i])) return /(^|[\s(@])iabjs:\/\//i.test(lines[i]);
+    }
+    return false;
+  }
+
   function fromError(err, kind, extra) {
     extra = extra || {};
     var message = err && err.message ? err.message : String(err == null ? '' : err);
@@ -68,6 +82,7 @@
     if (!msg || msg === 'Script error.' || msg === 'Script error') return;
     if (/^(chrome|moz|safari|safari-web)-extension:/.test(e.filename || '')) return;
     if (/ResizeObserver loop/.test(msg)) return;
+    if (isInjected(e.filename, e.error && e.error.stack)) return;
     send(fromError(e.error || { message: msg }, 'error', { source: e.filename, line: e.lineno, col: e.colno }));
   }, true);
 
@@ -75,6 +90,7 @@
     var r = e.reason;
     // 使用者取消（AbortController）不是錯誤
     if (r && r.name === 'AbortError') return;
+    if (isInjected('', r && r.stack)) return;
     send(fromError(r, 'rejection'));
   });
 
