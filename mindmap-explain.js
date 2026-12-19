@@ -114,11 +114,11 @@
           <button type="button" class="mm-btn" id="mmXpPrev" aria-label="上一科" title="上一科（[）">‹</button><button type="button" class="mm-btn" id="mmXpNext" aria-label="下一科" title="下一科（]）">›</button><button type="button" class="mm-btn" id="mmXpClose" aria-label="關閉解釋欄" title="關閉（Esc）">✕</button>
         </span>
       </div>
-      <div class="mm-xp-body" id="mmXpBody" tabindex="0">
+      <div class="mm-xp-body" id="mmXpBody" tabindex="0" role="region">
         <p class="mm-xp-lab" id="mmXpSutLab">經文</p>
-        <div class="mm-xp-sut" id="mmXpSut" lang="zh-Hant"></div>
+        <div class="mm-xp-sut" id="mmXpSut"></div>
         <p class="mm-xp-lab" id="mmXpXLab">解釋</p>
-        <div class="mm-xp-x" id="mmXpX" lang="zh-Hant" aria-live="polite"></div>
+        <div class="mm-xp-x" id="mmXpX"></div>
         <p class="mm-xp-more" id="mmXpMore" hidden></p>
       </div>
       <div class="mm-xp-ft">
@@ -189,6 +189,7 @@
       $('mmXpNext').setAttribute('aria-label', `下一${w.u}`); $('mmXpNext').title = `下一${w.u}（]）`;
       $('mmXpClose').setAttribute('aria-label', `關閉${w.exp}欄`);
       el.setAttribute('aria-label', `${w.exp}：${h.m ? h.m + ' ' : ''}${h.t}`);
+      $('mmXpBody').setAttribute('aria-label', `${w.exp}全文：${h.m ? h.m + ' ' : ''}${h.t}`);
       $('mmXpRead').textContent = `閱讀此${w.u}`;
       $('mmXpSpeak').textContent = `朗讀此${w.u}`;
       $('mmXpSpeak').hidden = !host.canSpeak(id);
@@ -213,12 +214,25 @@
       syncTts(true);
     }
 
+    /**
+     * 換科時只播報科名與字數，不把整段解釋放進 aria-live（以前每換一科 VoiceOver 就自動念完幾百字，VoiceOver 審計 2026-12-18 S5）。
+     * 全文讓使用者自己進解釋欄讀（按 E 或「解釋」鈕會把焦點移進去）。
+     */
+    function announce(id) {
+      const live = document.getElementById('a11yLive');
+      if (!live) return;
+      const w = host.words(), h = host.title(id), d = S.data.get(key(id));
+      const msg = `${w.exp}：${h.m ? h.m + ' ' : ''}${h.t}${d && d.n ? `，約 ${fmtCount(d.n)} 字` : ''}`;
+      live.textContent = '';
+      setTimeout(() => { live.textContent = msg; }, 30);
+    }
     function show(id, opts) {
       if (!id || !host.node(id)) return;
       const changed = id !== S.id;
       S.id = id;
       if (!S.open) return;
       paint();
+      if (changed && !(opts && opts.quiet)) announce(id);
       if (changed && !(opts && opts.keepScroll)) $('mmXpBody').scrollTop = 0;
     }
     function open(id, opts) {

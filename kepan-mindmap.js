@@ -600,7 +600,7 @@
       <nav class="mm-crumb" id="mmCrumb" aria-label="聚焦路徑" hidden></nav>
       <div class="mm-main" id="mmMain">
       <div class="mm-stage" id="mmStage" aria-label="心智圖：拖曳移動；雙擊空白處放大、Shift＋雙擊縮小；Ctrl＋滾輪或雙指縮放">
-        <div class="mm-world" id="mmWorld" role="tree" aria-label="科判心智圖"><svg class="mm-edges" id="mmEdges" width="1" height="1" aria-hidden="true"></svg></div>
+        <div class="mm-world" id="mmWorld" role="tree" aria-label="科判心智圖" aria-describedby="mmKeysHelp"><svg class="mm-edges" id="mmEdges" width="1" height="1" aria-hidden="true"></svg></div>
         <div class="mm-grp mm-zoom" id="mmZoom" role="group" aria-label="縮放">
           <button type="button" class="mm-btn" id="mmZoomIn" aria-label="放大" title="放大（＋）">＋</button><button type="button" class="mm-btn mm-zpct" id="mmZoomPct" aria-label="縮放比例，按一下回到 100%" title="回到 100%">100%</button><button type="button" class="mm-btn" id="mmZoomOut" aria-label="縮小" title="縮小（−）">−</button>
         </div>
@@ -617,6 +617,7 @@
           <button type="button" class="mm-btn mm-pri mm-sel-only" id="mmSelCite" title="複製選取的字，附上篇名、行號與連結">複製（附出處）</button>
           <button type="button" class="mm-btn mm-sel-only" id="mmSelOrig" title="離開心智圖，到原文這段字，並把它選起來">到原文</button>
         </div>
+        <p class="sr-only" id="mmKeysHelp">上下鍵移到同層的上一科、下一科，右鍵展開或進入下一層，左鍵收起或回上一層，Enter 閱讀此科，E 打開解釋，左右方括號依閱讀順序跳科，Esc 關閉。工具列的「列表」可改用文字清單閱讀。</p>
         <div class="mm-hint" aria-hidden="true">拖曳移動 · 雙擊空白處放大（Shift 縮小）· 雙擊科展開／收起 · [ ] 上一科／下一科</div>
       </div>
       </div>
@@ -731,7 +732,7 @@
     d.tabIndex = -1;
     const head = `${n.m ? `<span class="mm-m">${esc(n.m)}</span>` : ''}<span class="mm-t">${esc(id === 0 ? M.payload.title : label(n))}</span><span class="mm-prog"></span><span class="mm-note-n" hidden></span>`;
     d.innerHTML = n.k.length || id === 0 ? head
-      : `<div class="mm-hd">${head}<button type="button" class="mm-fold" aria-expanded="true">▴</button></div><div class="mm-sut" lang="zh-Hant"><div class="mm-s"></div></div><div class="mm-note" data-no-t2s hidden></div><button type="button" class="mm-xb" tabindex="-1" hidden></button>`;
+      : `<div class="mm-hd">${head}<button type="button" class="mm-fold" aria-expanded="true">▴</button></div><div class="mm-sut"><div class="mm-s"></div></div><div class="mm-note" data-no-t2s hidden></div><button type="button" class="mm-xb" tabindex="-1" hidden></button>`;
     d.title = id === 0 ? M.payload.title : `${n.m}、${n.t}`;
     let tg = null;
     if (n.k.length) {
@@ -740,6 +741,7 @@
       tg.className = 'mm-tog';
       tg.dataset.tog = id;
       tg.tabIndex = -1;
+      tg.setAttribute('aria-hidden', 'true');   // 鍵盤／螢幕閱讀器用 →／← 或空白鍵展開收起；放在 tree 底下的按鈕不合 ARIA（axe aria-required-children）
       $('mmWorld').appendChild(tg);
     }
     $('mmWorld').appendChild(d);
@@ -1492,15 +1494,17 @@
       const n = N[id], o = openFn(id), leaf = !n.k.length && id !== 0;
       const t = leaf && M.sutra ? M.texts.get(textKey(n)) : '';
       const x = leaf && listExplain() ? M.xtexts.get(textKey(n)) : '';
-      let h = `<li role="treeitem" aria-level="${depth + 1}"${n.k.length ? ` aria-expanded="${o}"` : ''}><div class="mm-ol-row" style="--c:${colorOf(id)}">`
-        + (n.k.length ? `<button type="button" class="mm-ol-x" data-ol-tog="${id}" aria-label="${o ? '收起' : '展開'}">${o ? '▾' : '▸'}</button>` : '<span class="mm-ol-pad"></span>')
-        + (n.m ? `<span class="mm-m">${esc(n.m)}</span>` : '')
-        + `<a href="#" data-ol-read="${id}">${esc(id === 0 ? M.payload.title : label(n))}</a>${M.speak && id === M.speak ? '<span class="mm-ol-read">朗讀中</span>' : ''}</div>`
+      // 普通巢狀清單（不是 role=tree）：VoiceOver 會念「清單，第 N 層」，用一般的上下滑／Tab 就能讀（VoiceOver 審計 2026-12-18 S3）
+      const name = (n.m ? n.m + ' ' : '') + (id === 0 ? M.payload.title : label(n));
+      let h = `<li><div class="mm-ol-row" style="--c:${colorOf(id)}">`
+        + (n.k.length ? `<button type="button" class="mm-ol-x" data-ol-tog="${id}" aria-expanded="${o}" aria-label="${o ? '收起' : '展開'} ${esc(name)}（底下 ${n.k.length} ${W().u}）">${o ? '▾' : '▸'}</button>` : '<span class="mm-ol-pad"></span>')
+        + (n.m ? `<span class="mm-m" aria-hidden="true">${esc(n.m)}</span>` : '')
+        + `<a href="#" data-ol-read="${id}" aria-label="${esc(name)}，第 ${depth + 1} 層${id === M.sel ? '，目前選取' : ''}">${esc(id === 0 ? M.payload.title : label(n))}</a>${M.speak && id === M.speak ? '<span class="mm-ol-read">朗讀中</span>' : ''}</div>`
         + (t ? `<p class="mm-ol-sut">${esc(t)}</p>` : '') + (x ? `<p class="mm-ol-sut mm-ol-exp">${esc(x)}</p>` : '');
-      if (n.k.length && o) h += '<ul role="group">' + n.k.map(k => item(k, depth + 1)).join('') + '</ul>';
+      if (n.k.length && o) h += '<ul>' + n.k.map(k => item(k, depth + 1)).join('') + '</ul>';
       return h + '</li>';
     };
-    box.innerHTML = `<ul role="tree" aria-label="${W().list}">${item(M.rootId, 0)}</ul>`;
+    box.innerHTML = `<ul aria-label="${W().list}">${item(M.rootId, 0)}</ul>`;
   }
 
   let toastT = 0;
@@ -1524,6 +1528,7 @@
       + `<li><b>閱讀此${u}</b>：回到正文的這一${u}</li>`
       + '</ol>'
       + `<p class="mm-intro-zoom"><b>${w.exp}</b>：${u}框下的「${w.exp}」標籤，點一下在${narrow() ? '下方' : '右邊'}打開${w.exp}欄讀全文（鍵盤 E），換${u}時跟著換；搜尋結果用搜尋框旁的 ‹ › 前後跳。</p>`
+      + `<p class="mm-intro-zoom"><b>鍵盤</b>：↑↓ 同層上一${u}／下一${u}、→ 展開或進下層、← 收起或回上層、Enter 閱讀此${u}、E ${w.exp}、[ ] 依閱讀順序跳${u}、Esc 關閉。</p>`
       + '<p class="mm-intro-zoom"><b>放大縮小</b>：在空白處雙擊（手機雙點）就以那裡為中心放大，Shift＋雙擊縮小；也可用右側 ＋／−、雙指或 Ctrl＋滾輪。</p>'
       + '<p class="mm-intro-rel"><b>三種看法，同一份大綱</b><br>'
       + `${side}：邊讀邊看自己在哪裡<br>心智圖：看整部的骨架<br>${list}：一行一行讀（螢幕閱讀器、列印）</p>`
@@ -1601,7 +1606,15 @@
       // 經文開關讓所有末端科變大變小：照原本的置中目標再對一次；沒有就把選取的科留在中間
       if (!reaim() && M.sel && M.pos.has(M.sel)) center(M.sel);
     });
-    $('mmOutline').addEventListener('click', () => setOutline(!M.outline));
+    $('mmOutline').addEventListener('click', () => {
+      setOutline(!M.outline);
+      // 切換後焦點不能留在被藏起來的地方（以前會掉到 body）：列表 → 選取的那一科（沒有就第一項）；圖 → 選取的科
+      if (M.outline) {
+        const box = $('mmOutlineBox');
+        const a = box.querySelector(`[data-ol-read="${M.sel}"]`) || box.querySelector('[data-ol-read]');
+        if (a) a.focus({ preventScroll: false });
+      } else focusSel();
+    });
     $('mmRead').addEventListener('click', () => read(M.sel));
     $('mmFocus').addEventListener('click', () => focusOn(M.sel));
     $('mmSpeak').addEventListener('click', () => speak(M.sel));
@@ -1744,7 +1757,7 @@
         // E：打開／關閉解釋欄（選取的科）
         if ((e.key === 'e' || e.key === 'E') && !e.shiftKey && xp && M.sel && !(window.MdwGlobalKeys && !window.MdwGlobalKeys.singleKeysEnabled())) {
           e.preventDefault();
-          if (xp.isOpen()) xp.close(); else openXp(M.sel);
+          if (xp.isOpen()) xp.close(); else openXp(M.sel, { focus: true });
           return;
         }
         if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1); return; }
@@ -1755,8 +1768,9 @@
       const id = M.sel, n = M.N[id];
       if (!n) return;
       const sib = n.p >= 0 ? M.N[n.p].k : [], i = sib.indexOf(id);
-      const prevKey = M.vert ? 'ArrowRight' : 'ArrowUp', nextKey = M.vert ? 'ArrowLeft' : 'ArrowDown';
-      const inKey = M.vert ? 'ArrowDown' : 'ArrowRight', outKey = M.vert ? 'ArrowUp' : 'ArrowLeft';
+      // 一律用標準樹狀鍵（↑↓ 同層、→ 展開／進下層、← 收起／回上層），不跟著直排轉向：
+      // 螢幕閱讀器使用者看不到版面是直排還是橫排（VoiceOver 審計 2026-12-18 S4）
+      const prevKey = 'ArrowUp', nextKey = 'ArrowDown', inKey = 'ArrowRight', outKey = 'ArrowLeft';
       let to = null;
       if (e.key === nextKey) to = sib[i + 1];
       else if (e.key === prevKey) to = sib[i - 1];
@@ -1768,11 +1782,25 @@
       e.preventDefault();
       if (to != null && to >= 0 && M.els.has(to)) { select(to); center(to); }
     });
-    // 焦點留在對話框裡
+    // 焦點留在對話框裡：Tab／Shift+Tab 在對話框內循環（以前從最後一顆按 Tab 會掉到 body、再跑到背後的頁首，VoiceOver 審計 2026-12-18 S2）
+    M.el.addEventListener('keydown', e => {
+      if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const f = tabbables();
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+    });
     M.el.addEventListener('focusout', e => {
       if (M.on && e.relatedTarget && !M.el.contains(e.relatedTarget) && !e.relatedTarget.closest('#dictSidebar')) setTimeout(() => { if (M.on) $('mmClose').focus(); }, 0);
     });
     window.addEventListener('resize', () => { if (M.on && !M.outline) render(true); });
+  }
+
+  const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  /** 心智圖裡目前看得見、Tab 走得到的元素（依文件順序） */
+  function tabbables() {
+    return [...M.el.querySelectorAll(TABBABLE)].filter(x => x.tabIndex >= 0 && !x.closest('[hidden],[inert],[aria-hidden="true"]') && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
   }
 
   /**

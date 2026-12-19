@@ -40,7 +40,8 @@ describe('閱讀框麵包屑 — 點擊在檔案樹中定位並閃爍', () => {
 
   test('展開所有上層資料夾，資料夾本身也展開', () => {
     assert.match(reveal, /expandTreeAncestors\(row\)/);
-    assert.match(reveal, /childrenEl\.classList\.add\('expanded'\)/);
+    // 資料夾本身也展開（file-tree.js setFolderOpen；還沒畫的下一層這時才畫）
+    assert.match(reveal, /setFolderOpen\(row, true\)/);
   });
 
   test('卷動到中央並重新觸發閃爍動畫', () => {

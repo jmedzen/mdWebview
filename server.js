@@ -150,13 +150,13 @@ setErrorSink(errorStore.record);
 
 const {
   sendCompressed, sendJSON, sendJSONCached, indexHtmlHeaders, escapeHtmlString,
-  safeJsonForScript, getIndexHtml, serveStatic, staticCache
+  safeJsonForScript, getIndexHtml, getAdminShellHtml, setIndexPreloadHook, serveStatic, staticCache
 } = require('./lib/static-cache');
 
 const { getAssetVersion } = require('./lib/asset-version');
 
 const {
-  extractBigramsFromText, normalizeLooseTerm
+  extractBigramsFromText, normalizeLooseTerm, trimSearchCtx
 } = require('./lib/text');
 
 const {
@@ -417,15 +417,16 @@ function scanTreeOnce() {
   return treeScanPending;
 }
 
-async function handleTree(req, res) {
+async function handleTree(req, res, lite = false) {
   setupTreeWatcher();
+  const shape = (tree) => (lite ? liteTreeFor(tree) : tree);
   // 同一個 cachedTree 物件只序列化、壓縮一次；帶 If-None-Match 的回訪直接 304
   if (cachedTree) {
-    return sendJSONCached(req, res, cachedTree);
+    return sendJSONCached(req, res, shape(cachedTree));
   }
   try {
     const tree = await scanTreeOnce();
-    sendJSONCached(req, res, tree);
+    sendJSONCached(req, res, shape(tree));
   } catch (err) {
     Logger.error('Tree', 'Failed to scan vault directory', err, req);
     sendJSON(res, 500, { error: 'Failed to load file tree' });
@@ -1258,51 +1259,53 @@ async function handleRender(req, res, query) {
       return;
     }
 
-    let raw = await fs.promises.readFile(resolved, 'utf-8');
+    // 已渲染過（同一檔、大小與修改時間沒變）：直接用快取的 HTML 與壓好的版本（lib/render-cache.js）
+    const cacheKey = `${resolved}|${etag}`;
+    let entry = renderCache.get(cacheKey);
+    if (!entry) {
+      let raw = await fs.promises.readFile(resolved, 'utf-8');
 
-    // Strip frontmatter before rendering (O(1) fast scanning without regex string-duplication)
-    const { body: renderedBody, frontmatter, lineOffset } = stripFrontmatter(raw);
+      // Strip frontmatter before rendering (O(1) fast scanning without regex string-duplication)
+      const { body: renderedBody, frontmatter, lineOffset } = stripFrontmatter(raw);
 
-    const abortCtrl = new AbortController();
-    req.on('close', () => {
-      try { abortCtrl.abort(); } catch (_) {}
-    });
+      const abortCtrl = new AbortController();
+      req.on('close', () => {
+        try { abortCtrl.abort(); } catch (_) {}
+      });
 
-    // Offload CPU-bound rendering to worker thread pool
-    const html = await renderWithWorker(renderedBody, filePath, lineOffset, abortCtrl.signal);
-    Logger.info('Render', `Loaded document: "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
+      // Offload CPU-bound rendering to worker thread pool
+      const html = await renderWithWorker(renderedBody, filePath, lineOffset, abortCtrl.signal);
+      entry = renderCache.set(cacheKey, html, frontmatter);
+      Logger.info('Render', `Loaded document: "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
+    } else {
+      Logger.info('Render', `Loaded document (render cache): "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
+    }
 
     // Encode frontmatter as base64 in response header (avoids JSON wrapping the HTML)
-    const metaHeader = Buffer.from(JSON.stringify(frontmatter), 'utf-8').toString('base64');
+    const metaHeader = Buffer.from(JSON.stringify(entry.meta), 'utf-8').toString('base64');
 
     const responseHeaders = Object.assign({
       'Content-Type': 'text/html; charset=utf-8',
       'ETag': etag,
       'Cache-Control': 'no-cache',
       'X-Document-Meta': metaHeader,
-      // Body varies with Accept-Encoding (gzip below); keep shared caches honest.
+      // Body varies with Accept-Encoding (br/gzip below); keep shared caches honest.
       'Vary': 'Accept-Encoding',
     }, SECURITY_HEADERS);
 
-    // Gzip compress if client supports it — reduces payload ~10x
-    const acceptEncoding = req.headers['accept-encoding'] || '';
-    if (acceptEncoding.includes('gzip')) {
-      zlib.gzip(Buffer.from(html, 'utf-8'), { level: zlib.constants.Z_BEST_SPEED }, (err, compressed) => {
-        if (err) {
-          res.writeHead(200, responseHeaders);
-          res.end(html);
-          return;
-        }
-        res.writeHead(200, Object.assign(responseHeaders, {
-          'Content-Encoding': 'gzip',
-          'Content-Length': compressed.length,
-        }));
-        res.end(compressed);
-      });
-    } else {
-      res.writeHead(200, responseHeaders);
-      res.end(html);
-    }
+    // 支援就送 Brotli，否則 gzip（壓好的版本跟著快取）
+    renderCache.compressed(cacheKey, entry, req.headers['accept-encoding'] || '', (err, out) => {
+      if (err || !out.encoding) {
+        res.writeHead(200, responseHeaders);
+        res.end(entry.html);
+        return;
+      }
+      res.writeHead(200, Object.assign(responseHeaders, {
+        'Content-Encoding': out.encoding,
+        'Content-Length': out.body.length,
+      }));
+      res.end(out.body);
+    });
   } catch (err) {
     if (err.message === 'Render cancelled by client' || req.destroyed) return;
     if (err.code === 'ENOENT') {
@@ -1402,6 +1405,8 @@ async function handleKepan(req, res, query) {
  * 檔案權限與 /api/kepan 相同：只限主經庫、不可經符號連結逃出根目錄。
  */
 const KEPAN_SUTRA_MAX_LINES = 300;
+// 同一篇講記在心智圖裡會連續查很多次：切好的行依大小＋修改時間快取（lib/file-lines-cache.js）
+const kepanLinesCache = require('./lib/file-lines-cache').createFileLinesCache();
 async function handleKepanSutra(req, res, query) {
   const r = resolveMdPath(query.path);
   if (!r) return sendJSON(res, 404, { error: 'File not found' });
@@ -1410,8 +1415,7 @@ async function handleKepanSutra(req, res, query) {
   if (!nums.length || nums.length > KEPAN_SUTRA_MAX_LINES) return sendJSON(res, 400, { error: 'Bad lines' });
   try {
     if (!(await isRealPathWithinRoot(r.root, r.resolved))) return sendJSON(res, 403, { error: 'Access denied' });
-    const text = await fs.promises.readFile(r.resolved, 'utf8');
-    const lines = text.split(/\r?\n/);
+    const lines = await kepanLinesCache.getLines(r.resolved);
     // 心智圖選字「複製（附出處）」：選的字從第幾行開始（find＝選取的字，lines 只給該科的行號）
     if (typeof query.find === 'string' && query.find) {
       return sendJSON(res, 200, { line: kepan.locateText(lines, nums[0], query.find.slice(0, 200)) });
@@ -1456,7 +1460,7 @@ async function handleKepanSutra(req, res, query) {
 
 /**
  * 傳回大型 Markdown 檔案的 Section Index（GET /api/section-index?path=...）。
- * 若檔案小於 LARGE_FILE_MIN_BYTES（1MB），回傳 `{ large: false }`，前端以普通模式渲染。
+ * 若檔案小於 VIRTUAL_MIN_BYTES（256 KB），回傳 `{ large: false }`，前端以普通模式渲染。
  * 若超過閾值，回傳 Section Index 供前端進行虛擬化分塊渲染。
  * Section Index 由 Worker Thread Pool 建立並快取於記憶體與磁碟（.bin）。
  *
@@ -1474,7 +1478,7 @@ async function handleSectionIndex(req, res, query) {
     if (!(await isRealPathWithinRoot(r.root, r.resolved))) {
       return sendJSON(res, 403, { error: 'Access denied' });
     }
-    if (stat.size < LARGE_FILE_MIN_BYTES) {
+    if (stat.size < VIRTUAL_MIN_BYTES) {
       return sendJSON(res, 200, { large: false });
     }
     const idx = await getSectionIndex(r.resolved, stat, r.relPath);
@@ -1595,7 +1599,7 @@ async function handleRenderChunk(req, res, query) {
     if (!(await isRealPathWithinRoot(r.root, r.resolved))) {
       return sendJSON(res, 403, { error: 'Access denied' });
     }
-    if (stat.size < LARGE_FILE_MIN_BYTES) {
+    if (stat.size < VIRTUAL_MIN_BYTES) {
       return handleRender(req, res, query); // small file: full render
     }
     const idx = await getSectionIndex(r.resolved, stat, r.relPath);
@@ -1742,7 +1746,9 @@ function flattenTreeToFiles(nodes, mdRoot) {
           fullPath: path.join(mdRoot, node.path),
           relPath: node.path,
           name: node.name + '.md',
-          size: node.size || 0
+          size: node.size || 0,
+          // 增量更新索引用（lib/index-incremental.js fileStamp）
+          mtimeMs: node.mtime ? new Date(node.mtime).getTime() || 0 : 0
         });
       }
     }
@@ -1757,6 +1763,43 @@ function flattenTreeToFiles(nodes, mdRoot) {
 // §11 章節索引後來插在中間。直接跳到 §12 (續) 才找得到函式。
 const SEARCH_INDEX_CACHE_FILE = path.join(INDEX_DIR, 'search-index-cache.json');
 const SEARCH_INDEX_CACHE_BIN = path.join(INDEX_DIR, 'search-index-cache.bin');
+// 每個檔案建索引當時的「大小:修改時間」（lib/index-incremental.js）：有它才能只重斷改過的檔案
+const SEARCH_INDEX_STAMPS = SEARCH_INDEX_CACHE_BIN + '.stamps.json';
+const { fileStamp: indexFileStamp, diffFiles: diffIndexFiles, updateIndexIncrementally } = require('./lib/index-incremental');
+
+async function saveIndexStampsAsync(vaultSig, stamps) {
+  if (!stamps) return;
+  const tmp = SEARCH_INDEX_STAMPS + '.tmp';
+  try {
+    await fs.promises.writeFile(tmp, JSON.stringify({ vaultSig, stamps: Array.from(stamps) }));
+    await fs.promises.rename(tmp, SEARCH_INDEX_STAMPS);
+  } catch (err) {
+    Logger.warn('Index', `Failed to save index file stamps: ${err.message}`);
+  }
+}
+
+async function loadIndexStampsAsync(vaultSig) {
+  try {
+    const d = JSON.parse(await fs.promises.readFile(SEARCH_INDEX_STAMPS, 'utf8'));
+    if (d && d.vaultSig === vaultSig && Array.isArray(d.stamps)) return new Map(d.stamps);
+  } catch (_) {}
+  return null;
+}
+
+/** 一個檔案的段落：大檔依辭條切（section index），其餘整檔一段。整個重建與增量更新共用。 */
+async function indexUnitsForFile(file) {
+  if ((file.size || 0) >= LARGE_FILE_MIN_BYTES) {
+    let idx = null;
+    try {
+      const stat = await fs.promises.stat(file.fullPath);
+      idx = await getSectionIndex(file.fullPath, stat, file.relPath);
+    } catch (_) {}
+    if (idx && idx.entries && idx.entries.length > 0) {
+      return idx.entries.map((e, ei) => ({ entryIndex: ei, headword: e.headword, byteOffset: e.offset, byteLength: e.len, lineStart: e.lineStart }));
+    }
+  }
+  return [{ entryIndex: -1, headword: '', byteOffset: 0, byteLength: file.size || 0, lineStart: 1 }];
+}
 
 let searchIndex = {
   ready: false,
@@ -1773,6 +1816,14 @@ let searchIndex = {
 // 這裡只留接線：啟動時建立一次，函式名稱不變，呼叫端不用改。
 const sectionIndexMod = require('./lib/section-index').create({ INDEX_DIR, Logger, executeIndexJob, invalidateDailyWordCache });
 const LARGE_FILE_MIN_BYTES = sectionIndexMod.LARGE_FILE_MIN_BYTES;
+const VIRTUAL_MIN_BYTES = sectionIndexMod.VIRTUAL_MIN_BYTES;
+const { liteTreeFor } = require('./lib/tree-lite');
+// 全庫搜尋：每部經前幾處帶長上下文（search-view.js srpHitsPerGroup 桌機 3、手機 2）
+const SEARCH_CTX_PER_FILE = 3;
+// 已渲染的經文 HTML（/api/render；鍵含檔案大小與修改時間，改檔自動失效）
+const renderCache = require('./lib/render-cache').createRenderCache({ maxBytes: 64 * 1024 * 1024 });
+// 讀經網址 /?file= 的經文預先下載（index.html <head> 加 preload，見 lib/index-preload.js）
+setIndexPreloadHook(require('./lib/index-preload').createIndexPreload({ resolveMdPath, virtualMinBytes: VIRTUAL_MIN_BYTES }));
 const SECTION_INDEX_MAX_CACHE = sectionIndexMod.SECTION_INDEX_MAX_CACHE;
 const SECTION_INDEX_DISK_MAX = sectionIndexMod.SECTION_INDEX_DISK_MAX;
 const sectionIndexCache = sectionIndexMod.sectionIndexCache;
@@ -2253,9 +2304,10 @@ let searchIndexRebuildPending = false;
  * @param {boolean} [forceRebuild=false] - 是否強制忽略磁碟快取全量重建
  * @returns {Promise<void>}
  */
-async function buildSearchIndexAsync(forceRebuild = false) {
+async function buildSearchIndexAsync(forceRebuild = false, opts = {}) {
+  // opts.full：一定整個重建（後台「重建索引」）；否則先試增量更新，只重斷改過的檔案
   if (searchIndex.building) {
-    if (forceRebuild) searchIndexRebuildPending = true;
+    if (forceRebuild) searchIndexRebuildPending = opts.full ? 'full' : (searchIndexRebuildPending || true);
     return;
   }
 
@@ -2282,15 +2334,50 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       return;
     }
 
+    let tryIncremental = forceRebuild && !opts.full;
     // Try loading index from disk cache first if not forced
     if (!forceRebuild) {
       const loadedFromCache = await loadSearchIndexFromCacheAsync(vaultSig);
       if (buildId !== activeIndexBuildId) return;
       if (loadedFromCache) {
+        searchIndex.fileStamps = await loadIndexStampsAsync(vaultSig);
         Logger.info('Index', `Loaded valid Bigram Index from disk cache for ${files.length} files (${searchIndex.bigrams.size} unique 2-grams) in ${Date.now() - indexStart}ms (Vault Unchanged)`);
-        searchIndex.building = false;
+        // 伺服器關著時改過的檔案（路徑沒變，簽章看不出來）：有逐檔紀錄就補做增量更新
+        const pending = searchIndex.fileStamps ? diffIndexFiles(files, searchIndex.fileStamps).changed.size : 0;
+        if (!pending) {
+          searchIndex.building = false;
+          return;
+        }
+        Logger.info('Index', `${pending} file(s) changed since the cached index was built; updating incrementally...`);
+        tryIncremental = true;
+      }
+    }
+
+    // 增量更新：只重斷新增／改過的檔案，其餘沿用舊索引（lib/index-incremental.js）
+    if (tryIncremental && searchIndex.ready && searchIndex.fileStamps) {
+      const incStart = Date.now();
+      const next = await updateIndexIncrementally({
+        oldIndex: searchIndex,
+        files,
+        vaultSig,
+        unitsForFile: (file) => indexUnitsForFile(file),
+        tokenize: (tasks, onResult) => runIndexWorkerPool(tasks,
+          (task) => ({ type: 'index-build-file', payload: { fullPath: task.fullPath, units: task.units } }),
+          onResult, Math.max(1, Math.min(os.cpus().length - 1, 8))),
+        isAborted: () => buildId !== activeIndexBuildId,
+      });
+      if (buildId !== activeIndexBuildId) return;
+      if (next) {
+        searchIndex = next;
+        searchCache.clear();
+        const rssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
+        Logger.info('Index', `Bigram Index updated incrementally #${buildId}: ${next.incremental.changed} changed, ${next.incremental.removed} removed, ${next.units.length} units (RSS: ${rssGb} GB) in ${Date.now() - incStart}ms`);
+        await saveSearchIndexBinCacheAsync(vaultSig, next.fileList, next.units, next.bigrams);
+        await saveIndexStampsAsync(vaultSig, next.fileStamps);
+        if (global.gc) global.gc();
         return;
       }
+      Logger.info('Index', `[Build #${buildId}] Too many changes for an incremental update; doing a full rebuild.`);
     }
 
     // 重建期間繼續用舊索引回答搜尋（過去會先清空，重建的 2～3 分鐘內每次搜尋都要掃完整個經文庫）。
@@ -2307,6 +2394,7 @@ async function buildSearchIndexAsync(forceRebuild = false) {
     const fileList = [];
     const fileMap = new Map();
     const units = [];
+    const fileStamps = new Map();
     let unitSeq = 0;
 
     for (let fIdx = 0; fIdx < files.length; fIdx++) {
@@ -2318,23 +2406,8 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       const fileId = fIdx;
       fileList[fileId] = { id: fileId, relPath: file.relPath, name: file.name, fullPath: file.fullPath };
       fileMap.set(file.relPath, fileId);
-
-      if ((file.size || 0) >= LARGE_FILE_MIN_BYTES) {
-        let idx = null;
-        try {
-          const stat = await fs.promises.stat(file.fullPath);
-          idx = await getSectionIndex(file.fullPath, stat, file.relPath);
-        } catch (_) {}
-        if (idx && idx.entries && idx.entries.length > 0) {
-          for (let ei = 0; ei < idx.entries.length; ei++) {
-            const e = idx.entries[ei];
-            units.push({ unitId: unitSeq++, fileId, entryIndex: ei, headword: e.headword, byteOffset: e.offset, byteLength: e.len, lineStart: e.lineStart });
-          }
-          continue;
-        }
-        // Fall through to a whole-file unit if the section index failed to build.
-      }
-      units.push({ unitId: unitSeq++, fileId, entryIndex: -1, headword: '', byteOffset: 0, byteLength: file.size || 0, lineStart: 1 });
+      fileStamps.set(file.relPath, indexFileStamp(file));
+      for (const u of await indexUnitsForFile(file)) units.push(Object.assign({ unitId: unitSeq++, fileId }, u));
     }
 
     // Group units by file path so each worker task reads one file handle and reuses it.
@@ -2402,7 +2475,8 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       fileList,
       fileMap,
       units,
-      bigrams: packedBigrams
+      bigrams: packedBigrams,
+      fileStamps
     };
 
     const buildRssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
@@ -2412,6 +2486,7 @@ async function buildSearchIndexAsync(forceRebuild = false) {
 
     // Save binary cache to disk for ultra-fast server restarts
     await saveSearchIndexBinCacheAsync(vaultSig, fileList, units, packedBigrams);
+    await saveIndexStampsAsync(vaultSig, fileStamps);
     if (global.gc) global.gc();
   } catch (err) {
     if (err instanceof RangeError) {
@@ -2424,8 +2499,9 @@ async function buildSearchIndexAsync(forceRebuild = false) {
       searchIndex.building = false;
     }
     if (searchIndexRebuildPending) {
+      const full = searchIndexRebuildPending === 'full';
       searchIndexRebuildPending = false;
-      buildSearchIndexAsync(true).catch(() => {});
+      buildSearchIndexAsync(true, { full }).catch(() => {});
     }
   }
 }
@@ -2817,6 +2893,9 @@ async function handleSearch(req, res, query) {
     searchMetrics.cacheMisses++;
     searchMetrics.totalSearchTimeMs += searchDuration;
     searchMetrics.lastSearchTimeMs = searchDuration;
+
+    // 每部經只有前 3 處帶長上下文 ctx（結果頁先顯示 2～3 處；展開時前端再要），回應小約 6 成
+    if (!isSingleFile && !isFilenameOnly) trimSearchCtx(results, SEARCH_CTX_PER_FILE);
 
     const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: stoppedEarly || (isFilenameOnly && results.length >= MAX_RESULTS), start: startAt, nextStart, truncatedFiles, perFileLimit: MAX_FILE_MATCHES, nameHits, nameHitsTotal };
     if (searchCache.size >= SEARCH_CACHE_MAX) {
@@ -3741,7 +3820,7 @@ async function handleRebuildIndex(req, res) {
   try {
     searchCache.clear();
     invalidateSectionIndexes();
-    buildSearchIndexAsync(true).catch(err => {
+    buildSearchIndexAsync(true, { full: true }).catch(err => {
       Logger.error('Index', 'Manual index rebuild error', err);
     });
     return sendJSON(res, 200, { success: true, message: 'Index rebuild initiated' });
@@ -3909,6 +3988,8 @@ function handleAdminClearCache(req, res) {
   const searchCount = searchCache.size;
   staticCache.clear();
   searchCache.clear();
+  renderCache.clear();
+  kepanLinesCache.clear();
   cachedSitemapXml = null;
   cachedTree = null;
   sitemapDirty = true;
@@ -4243,6 +4324,21 @@ const server = http.createServer((req, res) => {
   }
 
   // SEO & PWA routes
+  // 後台 HTML（首頁送出時抽掉，打開後台才載入；lib/static-cache.js splitAdminShell）
+  if (pathname === '/admin-shell.html' && req.method === 'GET') {
+    return getAdminShellHtml((err, html) => {
+      if (err) return sendJSON(res, 500, { error: 'Failed to load admin shell' });
+      const buf = Buffer.from(html, 'utf-8');
+      const etag = `"as-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)}"`;
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
+        return res.end();
+      }
+      sendCompressed(req, res, 200, Object.assign({
+        'Content-Type': 'text/html; charset=utf-8', 'ETag': etag, 'Cache-Control': 'no-cache'
+      }, SECURITY_HEADERS), buf);
+    });
+  }
   if (pathname === '/robots.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
     // A single-user library is private by definition and is never reachable by
     // a crawler, so answer with an explicit blanket disallow rather than
@@ -4276,6 +4372,9 @@ const server = http.createServer((req, res) => {
   // API routes
   if (pathname === '/api/tree' && req.method === 'GET') {
     return handleTree(req, res);
+  }
+  if (pathname === '/api/tree-lite' && req.method === 'GET') {
+    return handleTree(req, res, true);
   }
   if (pathname === '/api/file' && req.method === 'GET') {
     return handleFile(req, res, query);

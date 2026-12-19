@@ -123,7 +123,7 @@ describe('原始碼契約', () => {
   test('目錄樹重掃只跑一次，回應走 sendJSONCached', () => {
     const body = server.slice(server.indexOf('async function handleTree'), server.indexOf('// ── §7 SEO'));
     assert.ok(body.includes('scanTreeOnce()'));
-    assert.ok(body.includes('sendJSONCached(req, res, cachedTree)'));
+    assert.ok(body.includes('sendJSONCached(req, res, shape(cachedTree))'), '精簡版與完整版都走 sendJSONCached');
   });
 
   test('斷句快取預設上限大於預設聽經目錄的部數', () => {

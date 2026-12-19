@@ -9,7 +9,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, a11yAnnounce, closeMobileSidebars, escHtml, expandTreeAncestors, fallbackCopy, goHome, libraryProgressPct, openFile, shareFileUrl, sharePathCode, showToast, state, ttsEnabled, ttsSetStartMode, ttsStartFromLine, ttsUnlock } = host;
+    const { $, $$, a11yAnnounce, closeMobileSidebars, escHtml, expandTreeAncestors, fallbackCopy, findTreeRow, goHome, libraryProgressPct, openFile, shareFileUrl, sharePathCode, showToast, state, ttsEnabled, ttsSetStartMode, ttsStartFromLine, ttsUnlock } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17e FOLDER OVERVIEW（資料夾總覽：沒有手作總目錄的資料夾，列出整個資料夾的經目）
@@ -150,7 +150,7 @@
       pill.title = `資料夾總覽：${d || '經藏'}`;
     }
     $$('.tree-item-row.active').forEach(el => el.classList.remove('active'));
-    const row = d && document.querySelector(`.tree-folder[data-path="${CSS.escape(d)}"]`);
+    const row = d && findTreeRow(d, 'folder');
     if (row) { row.classList.add('active'); expandTreeAncestors(row); }
     closeMobileSidebars();
     renderFolderView();
@@ -214,7 +214,7 @@
     let html = `<div class="folder-page">
       ${d ? `<nav class="folder-crumbs" aria-label="資料夾路徑">${crumbs.join('')}</nav>` : ''}
       <header class="folder-head"><h1 id="folderTitle" tabindex="-1">${escHtml(name)}</h1>
-        ${d ? `<button type="button" class="folder-btn" id="folderShareBtn" aria-label="分享整個「${escHtml(name)}」資料夾">${FOLDER_ICON.share}<span class="folder-btn-label">分享資料夾</span></button>` : ''}</header>
+        ${d ? `<button type="button" class="folder-btn" id="folderShareBtn" aria-label="分享資料夾「${escHtml(name)}」">${FOLDER_ICON.share}<span class="folder-btn-label">分享資料夾</span></button>` : ''}</header>
       <p class="folder-sub">${subs.length ? `${subs.length} 個子資料夾 · ` : ''}共 ${all.length.toLocaleString()} 部 · 約 ${Math.max(1, Math.round(folderChars(totalBytes) / 10000)).toLocaleString()} 萬字${done || half ? ` · 讀完 ${done} 部、讀到一半 ${half} 部` : ''}</p>`;
 
     // 這個資料夾裡上次讀到的（還沒讀完的、最近的一部）

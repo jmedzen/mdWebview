@@ -383,34 +383,44 @@
     return Number.isFinite(min) ? min : Number(g.items[0] && g.items[0].line);
   }
 
+  /** 經名加書名號；檔名本身已有《》（如 T0251《般若波羅蜜多心經》）就不再包一層，免得念成雙書名號 */
+  function srpBook(fileName, raw) {
+    const n = String(fileName || '');
+    const t = n.includes('《') ? n : `《${n}》`;
+    return raw ? t : escHtml(t);
+  }
+
   function srpGroupHtml(g, idx, hil) {
     const k = srp.expanded.has(g.file) ? g.items.length : srpHitsPerGroup();
     const dir = g.file.includes('/') ? g.file.slice(0, g.file.lastIndexOf('/')).split('/').map(folderDisplayName).join(' › ') : '';
     const hits = g.items.slice(0, k).map((it, i) => {
       // 每處上方：品名／卷（伺服器依標題算出），辭典條目用詞目，都沒有才顯示行數
       const where = it.sec || it.headword || `第 ${it.line} 行`;
-      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}"><span class="srp-meta" title="第 ${escHtml(it.line)} 行">${escHtml(where)}</span><span class="srp-tx">${hil(srpTrimSnippet(it.ctx || it.snippet, it.ctx ? it.ctxAt : undefined))}</span></button>`;
+      // 名稱只放「哪裡」，整段片段當描述：VoiceOver 逐處瀏覽時不必每處都聽完六行（VoiceOver 審計 2026-12-18 M5）
+      return `<button type="button" class="srp-hit" data-file="${escHtml(g.file)}" data-line="${escHtml(it.line)}" data-g="${idx}" data-i="${i}" aria-label="${escHtml(where)}" aria-describedby="srpH${idx}_${i}"><span class="srp-meta" title="第 ${escHtml(it.line)} 行">${escHtml(where)}</span><span class="srp-tx" id="srpH${idx}_${i}">${hil(srpTrimSnippet(it.ctx || it.snippet, it.ctx ? it.ctxAt : undefined))}</span></button>`;
     }).join('');
     const rest = g.items.length - k;
     const shut = srpIsCollapsed(g.file);
     const name = escHtml(g.fileName);
+    const bk = srpBook(g.fileName);
     // 這部經處數超過每經上限（250）：伺服器只給了前面幾處，標出來並可就地載入本經全部
     const cut = srpFileCut(g.file);
     const cutNote = cut && (rest <= 0 || srp.expanded.has(g.file))
-      ? `<div class="srp-cut" role="note"><span>這部經處數很多，只列出前 ${g.items.length.toLocaleString()} 處。</span><button type="button" class="srp-cut-btn" data-srp-file-all="${idx}" aria-label="載入《${name}》全部各處">載入本經全部</button></div>` : '';
-    return `<section class="srp-group${shut ? ' shut' : ''}" data-g="${idx}" data-file="${escHtml(g.file)}" aria-labelledby="srpG${idx}">
+      ? `<div class="srp-cut" role="note"><span>這部經處數很多，只列出前 ${g.items.length.toLocaleString()} 處。</span><button type="button" class="srp-cut-btn" data-srp-file-all="${idx}" aria-label="載入${bk}全部各處">載入本經全部</button></div>` : '';
+    // 不給 section 名稱：有名稱就成了地標，結果一多 VoiceOver 地標轉盤會爆量；每部經用 h2 標題分隔即可
+    return `<section class="srp-group${shut ? ' shut' : ''}" data-g="${idx}" data-file="${escHtml(g.file)}">
       <header class="srp-gh">
-        <button type="button" class="srp-gtog" data-srp-toggle="${idx}" aria-expanded="${shut ? 'false' : 'true'}" aria-controls="srpGb${idx}" aria-label="${shut ? '展開' : '收合'}《${name}》">${SRP_ICON.caret}</button>
+        <button type="button" class="srp-gtog" data-srp-toggle="${idx}" aria-expanded="${shut ? 'false' : 'true'}" aria-controls="srpGb${idx}" aria-label="${shut ? '展開' : '收合'}${bk}">${SRP_ICON.caret}</button>
         <h2 class="srp-gt" id="srpG${idx}">${g.nameHit ? hil(g.fileName) : name}</h2>
         ${g.nameHit ? nameHitBadge() : ''}
         ${g.items.length ? `<span class="srp-gc">${g.items.length.toLocaleString()}${cut ? '+' : ''} 處</span>` : ''}
         ${dir ? `<span class="srp-gp">${escHtml(dir)}</span>` : ''}
-        <button type="button" class="srp-gopen" data-srp-open-file="${idx}" aria-label="打開《${name}》，到第一處">打開本經 ›</button>
+        <button type="button" class="srp-gopen" data-srp-open-file="${idx}" aria-label="打開${bk}，到第一處">打開本經 ›</button>
       </header>
       <div class="srp-gb" id="srpGb${idx}"${shut ? ' hidden' : ''}>
       ${hits}
       ${g.items.length ? '' : `<button type="button" class="srp-hit srp-namehit-row" data-file="${escHtml(g.file)}" data-line="1" data-g="${idx}" data-i="0" data-namehit="1"><span class="srp-tx">${srpHasMore(srp.data) ? '目前列出的經文結果裡沒有這部，' : '經文裡沒有這個詞，'}按這裡打開本經 ›</span></button>`}
-      ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示《${name}》其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()}${cut ? '+' : ''} 處 ▾</button>` : ''}
+      ${rest > 0 ? `<button type="button" class="srp-expand" data-srp-expand="${idx}" aria-label="顯示${bk}其餘 ${rest} 處">顯示這部其餘 ${rest.toLocaleString()}${cut ? '+' : ''} 處 ▾</button>` : ''}
       ${cutNote}
       </div>
     </section>`;
@@ -427,7 +437,7 @@
     sec.classList.toggle('shut', shut);
     const body = sec.querySelector('.srp-gb'); if (body) body.hidden = shut;
     const btn = sec.querySelector('.srp-gtog');
-    if (btn) { btn.setAttribute('aria-expanded', shut ? 'false' : 'true'); btn.setAttribute('aria-label', `${shut ? '展開' : '收合'}《${g.fileName}》`); }
+    if (btn) { btn.setAttribute('aria-expanded', shut ? 'false' : 'true'); btn.setAttribute('aria-label', `${shut ? '展開' : '收合'}${srpBook(g.fileName, true)}`); }
     if (!shut) srpMarkClip(sec);
     // 收合時標題列若黏在上面，把這一部捲回眼前，不要整頁跳走
     if (shut) {
@@ -445,7 +455,7 @@
       const body = sec.querySelector('.srp-gb'); if (body) body.hidden = srp.collapseAll;
       const btn = sec.querySelector('.srp-gtog');
       const g = srp.groups[Number(sec.getAttribute('data-g'))];
-      if (btn && g) { btn.setAttribute('aria-expanded', srp.collapseAll ? 'false' : 'true'); btn.setAttribute('aria-label', `${srp.collapseAll ? '展開' : '收合'}《${g.fileName}》`); }
+      if (btn && g) { btn.setAttribute('aria-expanded', srp.collapseAll ? 'false' : 'true'); btn.setAttribute('aria-label', `${srp.collapseAll ? '展開' : '收合'}${srpBook(g.fileName, true)}`); }
     });
     const b = document.querySelector('#srpBar [data-srp-collapse-all]');
     if (b) { const l = srp.collapseAll ? '全部展開' : '全部收合'; b.setAttribute('aria-label', l); b.title = l; b.setAttribute('aria-pressed', srp.collapseAll ? 'true' : 'false'); }
@@ -726,7 +736,7 @@
       const stat = $('srpStat');
       if (stat) { const b = stat.querySelector('b'); if (b) b.textContent = d.results.length.toLocaleString() + (srpHasMore(d) ? '+' : ''); }
       srpRenderSidebarToc();
-      a11yAnnounce(`《${g.fileName}》已列出全部 ${items.length.toLocaleString()} 處${one.capped ? '（單部上限）' : ''}`);
+      a11yAnnounce(`${srpBook(g.fileName, true)}已列出全部 ${items.length.toLocaleString()} 處${one.capped ? '（單部上限）' : ''}`);
     } catch (err) {
       if (btn) { btn.disabled = false; btn.textContent = '重試載入本經全部'; }
       showToast('載入失敗：' + (err.message || err), 'error');
@@ -822,7 +832,55 @@
       const next = fresh.querySelectorAll('.srp-hit')[k];
       if (next) next.focus({ preventScroll: true });
     }
-    a11yAnnounce(`已展開《${g.fileName}》全部 ${g.items.length} 處`);
+    a11yAnnounce(`已展開${srpBook(g.fileName, true)}全部 ${g.items.length} 處`);
+    srpFillGroupCtx(i);
+  }
+
+  /**
+   * 全庫搜尋回應裡每部經只有前 3 處帶長上下文 ctx（伺服器瘦身，2026-12 性能審計第 4 項）。
+   * 展開某部經時，向伺服器要這部經的各處（帶 ctx），依行號補上，再重畫這一組；拿不到就沿用短片段。
+   */
+  async function srpFillGroupCtx(i) {
+    const d = srp.data;
+    const g = srp.groups[i];
+    if (!d || !g || !g.items.some(it => it.ctx === undefined)) return;
+    if (g._ctxLoading) return;
+    g._ctxLoading = true;
+    try {
+      const res = await fetch(srpSearchUrl(d, { folder: g.file, ctx: true }));
+      if (!res.ok) return;
+      const one = await res.json();
+      if (srp.data !== d || srp.groups[i] !== g) return;
+      const byLine = new Map();
+      for (const r of (one.results || [])) {
+        if (r.file !== g.file || r.ctx === undefined) continue;
+        const list = byLine.get(Number(r.line)) || [];
+        list.push(r);
+        byLine.set(Number(r.line), list);
+      }
+      let changed = false;
+      for (const it of g.items) {
+        if (it.ctx !== undefined) continue;
+        const list = byLine.get(Number(it.line));
+        const hit = list && (list.find(r => r.snippet === it.snippet) || list[0]);
+        if (hit) { it.ctx = hit.ctx; it.ctxAt = hit.ctxAt; changed = true; }
+      }
+      if (!changed || !srp.expanded.has(g.file)) return;
+      const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+      if (!sec) return;
+      const hadFocus = sec.contains(document.activeElement) ? Array.from(sec.querySelectorAll('.srp-hit')).indexOf(document.activeElement) : -1;
+      sec.outerHTML = srpGroupHtml(g, i, searchHiliter(d));
+      const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+      if (fresh) {
+        srpMarkClip(fresh);
+        if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); }
+        if (hadFocus >= 0) { const el = fresh.querySelectorAll('.srp-hit')[hadFocus]; if (el) el.focus({ preventScroll: true }); }
+      }
+    } catch (_) {
+      // 沿用短片段
+    } finally {
+      g._ctxLoading = false;
+    }
   }
 
   /** 從結果頁打開一處：記下位置（回來時還原），並在經文頁頂顯示逐處導覽。 */

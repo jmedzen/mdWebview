@@ -7,7 +7,10 @@
 
 const CACHE_VERSION = 'v__APP_VERSION__'; // 由 server 在送出時換成 package.json 的版本
 const SHELL_CACHE = `mdwebview-shell-${CACHE_VERSION}`;
-const CONTENT_CACHE = `mdwebview-content-${CACHE_VERSION}`;
+// 已讀經文的離線快取不綁網站版本：以前用 CACHE_VERSION 命名，每次部署（指紋一變）就整個清掉，
+// 手機斷網時之前讀過的經全打不開。經文 API 是 network-first，有網路時永遠拿新的，舊條目只在斷網時用。
+// 只有 /api/render、section-index 等回應的「格式」改到舊前端讀不懂時，才手動把 v2 往上加。
+const CONTENT_CACHE = 'mdwebview-content-v2';
 // 每個前端檔案自己的內容指紋（{ '/app.js': '<版本>-<雜湊>', … }），由 server 在送出時填入。
 // 改版時只有內容變了的檔案網址會變；沒變的檔案從舊快取直接搬進新快取，不必重新下載。
 const ASSET_FILE_VERSIONS = /*__ASSET_FILE_VERSIONS__*/{};
@@ -39,6 +42,8 @@ const SHELL_ASSETS = [
   '/search-view.js',
   '/library-sync-client.js',
   '/folder-view.js',
+  '/file-tree.js',
+  '/lazy-admin-shell.js',
   '/related-sites.js',
   '/reader-footer.js',
   '/listen-view.js',
@@ -50,6 +55,7 @@ const SHELL_ASSETS = [
   '/ui-icons.js',
   '/shortcuts-help.js',
   '/global-keys.js',
+  '/a11y-extra.js',
   '/footnote-peek.js',
   '/reading-font.js',
   '/notes-export.js',
@@ -133,7 +139,8 @@ const CONTENT_PATHS = [
 // 一樣是 network-first：有網路時永遠拿新的，只有斷網才用存著的。
 const STATE_CACHE = 'mdwebview-state-v1';
 const STATE_PATHS = [
-  '/api/tree',            // 經目（也決定大檔走分段載入）
+  '/api/tree',            // 經目（舊版前端）
+  '/api/tree-lite',       // 經目精簡版（目前前端讀這個；也決定大檔走分段載入）
   '/api/tts/status',      // 朗讀是否開放、音色清單：沒有它朗讀鈕整個藏起來
   '/api/tts/silence.wav', // iOS 先播一段靜音解鎖 <audio>
   '/api/listen/catalog',  // 聽經目錄
@@ -235,10 +242,27 @@ self.addEventListener('install', event => {
   );
 });
 
+async function migrateOldContentCache(keys) {
+  try {
+    const old = keys.filter(k => k.startsWith('mdwebview-content-') && k !== CONTENT_CACHE);
+    if (!old.length) return;
+    const target = await caches.open(CONTENT_CACHE);
+    if ((await target.keys()).length) return;
+    // 最後一個（最新部署）的舊快取最有可能是使用者最近讀的
+    const src = await caches.open(old[old.length - 1]);
+    for (const req of await src.keys()) {
+      const res = await src.match(req);
+      if (res) await target.put(req, res);
+    }
+  } catch (_) { /* 搬不了就算了：頂多少了離線舊條目 */ }
+}
+
 // 2. Activate: Clear old cache versions and claim active clients
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys => {
+    caches.keys().then(async keys => {
+      // 從舊的「綁版本」經文快取搬到固定名稱的快取（只做一次：新快取還沒有東西時）
+      await migrateOldContentCache(keys);
       return Promise.all(
         keys.map(key => {
           // Only delete cache names owned by this app. Other applications on
