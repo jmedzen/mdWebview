@@ -18717,3 +18717,108 @@ mark.search-keyword-highlight.search-keyword-current {
 .kepan-row.is-here .kepan-count { color: color-mix(in srgb, var(--text-muted) 70%, var(--text-primary)); }
 .kepan-row.is-here .kepan-mark { color: color-mix(in srgb, var(--accent) 85%, var(--text-primary)); }
 .tts-hint button { color: color-mix(in srgb, var(--tts-accent-text) 78%, var(--text-primary)); }
+
+/* ═══════════════════════════════════════════════════════════
+   意見回饋（feedback-ui.js：使用者選單「意見回饋」表單；admin-feedback.js：後台「讀者回饋」頁）
+   ═══════════════════════════════════════════════════════════ */
+.feedback-card { max-width: 520px; width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto; }
+.feedback-label {
+  font-family: 'Inter', sans-serif;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.feedback-kinds {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.feedback-kind-btn {
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: calc(16px * var(--ui-font-scale, 1));
+  cursor: pointer;
+}
+.feedback-kind-btn + .feedback-kind-btn { border-left: 1px solid var(--border-color); }
+.feedback-kind-btn[aria-checked="true"] { background: var(--accent); color: var(--bg-primary); font-weight: 600; }
+.feedback-kind-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; position: relative; z-index: 1; }
+.feedback-form textarea {
+  min-height: 140px;
+  resize: vertical;
+  font-size: calc(16px * var(--ui-font-scale, 1)); /* iOS 小於 16px 會自動放大畫面 */
+  line-height: 1.6;
+}
+.feedback-count {
+  align-self: flex-end;
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.feedback-count.is-over { color: var(--danger); font-weight: 600; }
+.feedback-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  color: var(--text-primary);
+}
+.feedback-check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.feedback-check span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.feedback-page {
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.feedback-note { margin: -8px 0 0; font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-muted); }
+.feedback-error { margin: 0; font-size: calc(14px * var(--ui-font-scale, 1)); }
+@media (max-width: 480px) {
+  .feedback-overlay { padding: 12px; align-items: flex-end; }
+  .feedback-card { padding: 20px 18px calc(18px + env(safe-area-inset-bottom, 0px)); width: 100%; }
+  .feedback-kinds { align-self: stretch; }
+  .feedback-kind-btn { flex: 1; }
+  .feedback-card .modal-right-actions { flex: 1; justify-content: flex-end; }
+  .feedback-card .modal-actions .modal-btn { min-height: 44px; }
+}
+
+/* 後台「讀者回饋」 */
+.admin-fb-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border-subtle); }
+.admin-fb-list > .admin-errors-empty { border-bottom: 1px solid var(--border-subtle); }
+.admin-fb-item { padding: 12px 4px; border-bottom: 1px solid var(--border-subtle); }
+.admin-fb-item.is-handled .admin-fb-msg { color: var(--text-secondary); }
+.admin-fb-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.admin-fb-kind {
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  padding: 1px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.admin-fb-kind.is-bug { border-color: var(--danger); color: var(--danger); background: var(--danger-bg); }
+.admin-fb-kind.is-idea { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: color-mix(in srgb, var(--accent) 85%, var(--text-primary)); }
+.admin-fb-done { font-size: calc(12px * var(--ui-font-scale, 1)); color: var(--success); }
+.admin-fb-msg {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+.admin-fb-meta {
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.admin-fb-meta a { color: inherit; text-decoration: underline; }
+.admin-fb-email { opacity: .85; }
+.admin-fb-dot { margin: 0 2px; }
+.admin-fb-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }

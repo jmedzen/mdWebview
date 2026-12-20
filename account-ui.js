@@ -117,6 +117,9 @@
     if ($('userMenuRegisterBtn')) $('userMenuRegisterBtn').hidden = cfg.registrationMode === 'closed';
 
     if ($('userMenuAccountBtn')) $('userMenuAccountBtn').hidden = !user;
+    // 意見回饋：有帳號功能就顯示；沒登入時註明要登入（按了先開登入卡片，見 feedback-ui.js）
+    if ($('userMenuFeedbackBtn')) $('userMenuFeedbackBtn').hidden = !accounts && !user;
+    if ($('userMenuFeedbackSub')) $('userMenuFeedbackSub').textContent = user ? '建議、問題回報' : '登入後使用';
     const showAdmin = state.isSingleUser || state.isAdmin;
     if ($('userMenuAdminBtn')) $('userMenuAdminBtn').hidden = !showAdmin;
     if ($('userMenuAdminLabel')) $('userMenuAdminLabel').textContent = state.isSingleUser ? '系統設定' : '後台系統設定';
@@ -900,6 +903,9 @@
           } else if (authUi.afterLogin === 'tts') {
             authUi.afterLogin = '';
             ttsResumeAfterLogin();
+          } else if (authUi.afterLogin === 'feedback') {
+            authUi.afterLogin = '';
+            document.dispatchEvent(new CustomEvent('mdw:open-feedback'));
           } else if (authUi.afterLogin === 'quoteCard') {
             authUi.afterLogin = '';
             const pending = takePendingQuoteCard();
