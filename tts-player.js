@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt } = host;
+    const { $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17c READ ALOUD（朗讀：TTS 播放器）
@@ -1393,6 +1393,25 @@
     ttsRt.sampleAudio.play().catch(() => {});
   }
 
+  /**
+   * 聽經時把正在念的這句劃線（UI/UX 報告第 9 項）：用跟讀高亮的範圍建一處黃色劃線，
+   * 隔天就會出現在首頁「今日複習」。同一句只劃一次；畫面不在朗讀的那一篇時不劃。
+   */
+  function ttsMarkCurrent() {
+    if (!ttsRt.active || !ttsRt.lastRange || state.currentFile !== ttsRt.path) {
+      showToast('回到朗讀的那一篇，才能劃下正在念的句子', 'info');
+      return;
+    }
+    const key = `${ttsRt.path}|${ttsRt.pos}`;
+    if (ttsRt.markedKey === key) return;
+    const id = createHighlightFromRange(ttsRt.lastRange.cloneRange(), 'y', { quiet: true });
+    if (!id) return;
+    ttsRt.markedKey = key;
+    showToast('已劃下這句，之後會出現在首頁「今日複習」', 'success');
+    ttsAnnounce('已劃線');
+    renderTtsBar();
+  }
+
   function renderTtsBar() {
     notifyTtsState();
     const bar = $('ttsBar');
@@ -1447,6 +1466,16 @@
     rateBtn.textContent = `${rate} 倍`; rateBtn.setAttribute('aria-label', `語速 ${rate} 倍，按一下調整`);
     const voiceBtn = $('ttsVoiceBtn');
     voiceBtn.textContent = v ? ttsVoiceShortName(v.name) : '音色'; voiceBtn.title = v ? v.name : ''; voiceBtn.setAttribute('aria-label', `音色：${v ? v.name : '未選擇'}，按一下更換`);
+    const markBtn = $('ttsMarkBtn');
+    if (markBtn) {
+      const can = !!ttsRt.lastRange && state.currentFile === ttsRt.path && hlSupported();
+      const done = can && ttsRt.markedKey === `${ttsRt.path}|${ttsRt.pos}`;
+      markBtn.hidden = !can;
+      markBtn.disabled = done;
+      markBtn.textContent = done ? '已劃線' : '劃線';
+      markBtn.title = ttsKeyLabel('把正在念的這句劃線（Alt+H），之後會出現在首頁「今日複習」');
+      markBtn.setAttribute('aria-label', done ? '這句已劃線' : '把正在念的這句劃線');
+    }
     const away = state.currentFile !== ttsRt.path || (!!ttsRt.lastRange && !ttsRangeVisible(ttsRt.lastRange)) || (!ttsRt.lastRange && !!it);
     $('ttsBackBtn').hidden = !away;
     // 面板
@@ -3157,6 +3186,7 @@
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
     on('ttsPlayBtn', 'click', () => ttsTogglePlay());
     on('ttsPrevBtn', 'click', () => ttsStep(-1));
+    on('ttsMarkBtn', 'click', () => ttsMarkCurrent());
     on('ttsNextBtn', 'click', () => ttsStep(1));
     const stopAndRefocus = () => { ttsStop(); const b = $('ttsStartBtn'); if (b) b.focus(); };
     on('ttsCloseBtn', 'click', stopAndRefocus);
@@ -3255,6 +3285,7 @@
       else if (!ttsRt.active) return;
       else if (e.code === 'ArrowRight') { e.preventDefault(); ttsStep(1); }
       else if (e.code === 'ArrowLeft') { e.preventDefault(); ttsStep(-1); }
+      else if (e.code === 'KeyH') { e.preventDefault(); ttsMarkCurrent(); }
       else if (e.code === 'ArrowUp') { e.preventDefault(); ttsNudgeRate(1); }
       else if (e.code === 'ArrowDown') { e.preventDefault(); ttsNudgeRate(-1); }
     });
