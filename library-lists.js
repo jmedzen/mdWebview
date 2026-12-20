@@ -202,7 +202,20 @@
     updateLibraryCount();
   }
 
-    return { addRecentFile, resolveBookmarkLine, updateRecentProgress, renderRecentFilesList, toggleBookmark, updateBookmarkButtonUI, renderBookmarksList };
+    /**
+     * 打開一篇時記下它的篇名（frontmatter 的 title，UI/UX 報告第 3 項）：歷程、書籤、書架、今日複習用篇名，
+     * 不再是「長老-本地分T10」這類檔名。不動時間戳（不算一次變更），下次有其他變動同步時一起帶上去。
+     */
+    function rememberDocTitle(filePath, title) {
+      const t = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!filePath || !t) return;
+      for (const [kind, list] of [['h', state.recentFiles], ['b', state.bookmarks]]) {
+        const it = (list || []).find(x => x.filePath === filePath);
+        if (it && it.fileName !== t) { it.fileName = t; persistLibrary(kind, { progressOnly: true }); }
+      }
+    }
+
+    return { addRecentFile, resolveBookmarkLine, updateRecentProgress, renderRecentFilesList, toggleBookmark, updateBookmarkButtonUI, renderBookmarksList, rememberDocTitle };
   }
 
   const api = { create };

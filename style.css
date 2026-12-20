@@ -18855,3 +18855,7 @@ mark.search-keyword-highlight.search-keyword-current {
 @media (max-width: 899px) {
   .mm-intro { max-height: 50%; }
 }
+
+/* 學習者 UX（2026-12-20，UI/UX 報告第 3 項）：手機書架清單寫完整篇名（例：《瑜伽師地論》本地分（卷一．Tape 10）），
+   不再只寫書名號裡的經名——同一部的各講才分得出來；最多兩行 */
+.home-item-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }

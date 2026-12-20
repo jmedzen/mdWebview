@@ -317,7 +317,7 @@
         : (pct === null ? '' : `<em>${pct >= 99 ? '讀完' : pct + '%'}</em>`) + '<u aria-hidden="true">›</u>';
       return `<button type="button" class="home-item${i === 0 ? ' is-latest' : ''}" role="listitem" data-file="${escHtml(r.filePath)}"${r.line ? ` data-line="${Number(r.line) || ''}"` : ''}${i === 0 ? ' data-continue="1"' : ''}>`
         + `<span class="home-cover tone-${bookTone(r.filePath)}" aria-hidden="true"></span>`
-        + `<span class="home-item-main"><span class="home-item-title">${escHtml(bookSlipTitle(libraryTitleOf(r)))}</span>`
+        + `<span class="home-item-main"><span class="home-item-title">${escHtml(libraryTitleOf(r))}</span>`
         + `<span class="home-item-sub">${escHtml(sub)}</span>`
         + (pct === null ? '' : `<span class="home-item-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></span>`)
         + `</span><span class="home-item-end">${end}</span></button>`;
