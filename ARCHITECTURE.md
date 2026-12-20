@@ -303,6 +303,7 @@ sequenceDiagram
 | **罕見字字型分塊** | `vendor/fonts/rare/rare-*-<10 碼雜湊>.woff2` 檔名本身帶內容雜湊，由 `rare-font.css` 以相對網址引用、不帶 `?v=` → 一律 `immutable`（否則每換一頁要重新驗證幾十個字型檔）。見 §26 | `HASHED_FONT_RE` |
 | **帶 `?v=` 的資源** | `?v=` **等於目前指紋** → `public, max-age=31536000, immutable`；`?v=` 與目前指紋不同（舊頁面、手打網址）→ `no-cache`，避免舊網址把新內容永久釘在瀏覽器；沒有 `?v=` → `no-cache`（圖片 1 天）。Cache-Control 在**每次請求**依網址計算，不存進記憶體快取項目（否則先到的網址決定所有人的政策）。 | `staticCacheControl()` |
 | **ETag** | 內容雜湊（`W/"<sha1 前 20 碼>"`），不再用 `size-mtime`——同大小的修改搭配被正規化的 mtime 會被誤回 304。 | `contentEtag()` |
+| **2026-12-20 第二批** | 宋體粗體不再下載（瀏覽器合成，少 7 塊 777 KB）；Inter 自架（`vendor/fonts/inter/`，不再連 Google）；罕見字 `rare-font.css` 改 `media=print` 由 `i18n/boot.js` 切換；送出的首頁與後台 HTML 去掉註解（`stripHtmlComments()`）；`favicon.svg` 內嵌圖縮成 64 色（38→11 KB）；經文 HTML 快取第一次用 brotli 5 級，之後背景改壓 11 級（`lib/render-cache.js`）；SW 對首頁與經目等狀態資料等網路 3 秒，沒回應且有快取就先用快取（`networkFirstWithGrace()`）。 | 性能報告第 3、7、10、11、12 項 |
 | **Service Worker** | `?v=` 等於該檔指紋（或全站版本）、或檔名帶雜湊的字型塊：快取有就直接用，不再背景重抓（2026-12-20；過去每次開站約 55 個檔都背景重抓並重寫快取）。`sw.js` 不進記憶體快取，每次現讀現換 `CACHE_VERSION`（否則只改 `app.js` 時 sw.js 位元組不變，SW 永遠不更新）。請求的 `?v=` 與 SW 版本不同 → network-first，不會供應過期 JS／CSS。`md-worker.js` 也帶 `?v=`（其 `importScripts` 沿用同一個查詢字串）。 | `sw.js`、`md-worker.js` |
 | **不重新整理的分頁** | `GET /api/version` 回 `{ version, assetVersion }`（`no-store`）。前端把載入當下的 `__APP_CONFIG__.assetVersion` 與它比對：分頁回前景、網路恢復、bfcache 還原、前景每 15 分鐘，不同就顯示常駐橫幅「重新載入／稍後」；SW 裝好新版時也走同一條比對（頁面本來就是新的就不顯示）。不自動重新整理，以免打斷閱讀。 | `app.js` §16.4 |
 
@@ -357,6 +358,10 @@ flowchart TD
 **虛擬化判定（`isVirtualizedFile(filePath)`，~L1968）**：一律以 `String(filePath).startsWith('dict:')` 為真，否則再比較 `(state.fileSizes.get(filePath) || 0) >= LARGE_FILE_MIN_BYTES`。此 Helper 存在的理由是：**辭典檔（`dict:`）永遠走虛擬分塊路徑，但它們並不在主樹的 `state.fileSizes` 對照表中**（`/api/tree` 不含任何 `dict:` 節點——實測 7,598 個檔案節點、0 個 dict 節點）。因此單憑檔案大小判斷會把辭典檔誤判為一般檔案，讓 `restoreReadProgress()` 補送延遲的絕對 `content.scrollTo`，覆蓋掉 `openFile` 剛完成的逐行定位。凡需判斷「這是不是虛擬檔案」處都應走此 Helper。
 
 **深度跳轉定位對齊（v3.7.6）**：`scrollToLine`（~L995）與 `scrollToLineVirtual`（~L2338）過去以 `hlRes.firstMark`（寬鬆模式多區塊高亮視窗中的**第一個** highlight）作為 `scrollTarget`，可能距要求行甚遠，導致跳轉落在錯誤偏移（實測切換檔案後最大偏差 +371,784 px；非虛擬路徑亦曾偏差 +528 px）。現行兩者皆以 `target`（即要求行號對應的 anchor 元素）為 `scrollTarget`。`scrollToLineVirtual` 另加一段**有界自我修正對齊迴圈**（最多 4 次嘗試）：量測 `target.getBoundingClientRect().top - #content.getBoundingClientRect().top - 12` 並重新捲動，直到誤差 ≤ 2 px，若無進展即中止。該迴圈受 `state.virtual !== v`、`jumpToken = state._openToken` 快照與 `target.isConnected` 三方守衛，且**迴圈內絕不重新解析 anchor 或重查 DOM**（曾因重新解析而在切檔後取到最後一個 anchor，把畫面甩到文末）。迴圈使用專屬的 `v._lineJumpRaf` RAF 控制代碼（**不可**重用 `v._scrollRaf`，後者是 `setupVirtualScroll` 的節流閘門），並由 `teardownVirtual()`（~L2707）取消。
+
+---
+
+**單一段落太大時再切（2026-12-20 性能報告第 5 項，`lib/chunk-split.js`）**：分塊以最深一層標題為單位，一個標題底下幾百 KB（〈入中論頌〉一段 591 KB）或整篇沒有標題時，那一塊仍整塊渲染。`/api/section-index` 與 `/api/render-chunk` 現在都先用 `expandIndexForChunks()` 把超過 192 KB 的段落（第一塊連同檔首前言一起算）在約 128 KB 處、空行之後的一般段落開頭切開，補上合成條目（`synthetic`，送給前端時 `syn: 1`）；前端大綱與詞頭對照略過它們。不切在程式碼區塊、引言、表格、清單前。章節索引本身與搜尋索引不變；兩個端點的 ETag 加上 `-s2`，舊快取的條目編號不會混用。全庫抽樣 57 篇 ≥ 256 KB 的經，每塊都在 256 KB 以內。
 
 ---
 

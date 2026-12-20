@@ -3441,6 +3441,7 @@
     for (let i = 0; i < entries.length; i++) {
       while (gi < groups.length && (groups[gi].first ?? 0) <= i) pushGroup(groups[gi++]);
       const e = entries[i];
+      if (e.syn) continue; // 伺服器只為分塊而切的段落（lib/chunk-split.js），沒有標題，大綱不列
       nodes.push({ kind: 'entry', entryIndex: i, h: e.h || '', level: e.level || 1, ls: e.ls || 1 });
     }
     while (gi < groups.length) pushGroup(groups[gi++]);
@@ -3890,6 +3891,7 @@
     state.virtual = v;
 
     si.entries.forEach((e, i) => {
+      if (e.syn) return;
       if (e.h && !v.headwordMap.has(e.h)) v.headwordMap.set(e.h, i);
       const clean = (e.h || '').replace(/^【/, '').replace(/】$/, '').trim();
       if (clean && !v.entryMap.has(clean)) v.entryMap.set(clean, i);

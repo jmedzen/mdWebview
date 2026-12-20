@@ -1483,12 +1483,13 @@ async function handleSectionIndex(req, res, query) {
     if (stat.size < VIRTUAL_MIN_BYTES) {
       return sendJSON(res, 200, { large: false });
     }
-    const idx = await getSectionIndex(r.resolved, stat, r.relPath);
+    // 單一段落（或沒有標題的整篇）太大時再切成小塊（lib/chunk-split.js，2026-12-20 性能報告第 5 項）
+    const idx = await expandIndexForChunks(await getSectionIndex(r.resolved, stat, r.relPath), r.resolved, stat, r.relPath);
     if (!idx || idx.entries.length === 0) {
       return sendJSON(res, 200, { large: false });
     }
 
-    const etag = `W/"${stat.size}-${stat.mtimeMs}-fm"`;
+    const etag = `W/"${stat.size}-${stat.mtimeMs}-fm-s2"`; // -s2：條目含 lib/chunk-split.js 的合成條目，舊快取的編號對不上
     if (req.headers['if-none-match'] === etag) {
       Logger.info('Render', `Loaded document (virtualized 304): "${r.relPath}"`, req, { path: r.relPath });
       res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
@@ -1497,12 +1498,16 @@ async function handleSectionIndex(req, res, query) {
     }
 
     // Trimmed client payload: only what the frontend needs for TOC + navigation.
-    const entries = idx.entries.map(e => ({
-      h: e.headword,
-      ls: e.lineStart,
-      le: e.lineEnd,
-      level: e.level || (e.groupIdx > 0 ? e.groupIdx : 1)
-    }));
+    const entries = idx.entries.map(e => {
+      const o = {
+        h: e.headword,
+        ls: e.lineStart,
+        le: e.lineEnd,
+        level: e.level || (e.groupIdx > 0 ? e.groupIdx : 1)
+      };
+      if (e.synthetic) o.syn = 1; // 只為分塊而切的段落：前端大綱不列
+      return o;
+    });
     // Groups are the shallower headings (e.g. 卷/品 above the deepest-level
     // entries). The TOC interleaves them with entries, so it needs their level
     // and source line; without them the sidebar outline showed only the deepest
@@ -1604,7 +1609,8 @@ async function handleRenderChunk(req, res, query) {
     if (stat.size < VIRTUAL_MIN_BYTES) {
       return handleRender(req, res, query); // small file: full render
     }
-    const idx = await getSectionIndex(r.resolved, stat, r.relPath);
+    // 與 /api/section-index 用同一份展開後的條目，前端送來的 from/to 才對得上
+    const idx = await expandIndexForChunks(await getSectionIndex(r.resolved, stat, r.relPath), r.resolved, stat, r.relPath);
     if (!idx || idx.entries.length === 0) {
       return handleRender(req, res, query);
     }
@@ -1626,7 +1632,7 @@ async function handleRenderChunk(req, res, query) {
 
     // Answer conditional requests BEFORE reading and rendering: the ETag only
     // depends on the file version and the clamped range, so a 304 needs neither.
-    const etag = `W/"${stat.size}-${stat.mtimeMs}-${from}-${to}-fm"`;
+    const etag = `W/"${stat.size}-${stat.mtimeMs}-${from}-${to}-fm-s2"`;
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
       res.end();
@@ -1820,6 +1826,7 @@ const sectionIndexMod = require('./lib/section-index').create({ INDEX_DIR, Logge
 const LARGE_FILE_MIN_BYTES = sectionIndexMod.LARGE_FILE_MIN_BYTES;
 const VIRTUAL_MIN_BYTES = sectionIndexMod.VIRTUAL_MIN_BYTES;
 const { liteTreeFor } = require('./lib/tree-lite');
+const { expandIndexForChunks, clearChunkSplitCache } = require('./lib/chunk-split');
 // 全庫搜尋：每部經前幾處帶長上下文（search-view.js srpHitsPerGroup 桌機 3、手機 2）
 const SEARCH_CTX_PER_FILE = 3;
 // 已渲染的經文 HTML（/api/render；鍵含檔案大小與修改時間，改檔自動失效）
@@ -4009,6 +4016,7 @@ function handleAdminClearCache(req, res) {
   staticCache.clear();
   searchCache.clear();
   renderCache.clear();
+  clearChunkSplitCache();
   kepanLinesCache.clear();
   cachedSitemapXml = null;
   cachedTree = null;
