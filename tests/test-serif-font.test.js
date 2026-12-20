@@ -42,3 +42,9 @@ test('字型塊網址帶雜湊 → immutable 長快取', () => {
   const f = fs.readdirSync(dir).find(x => x.endsWith('.woff2'));
   assert.equal(staticCacheControl(`/vendor/fonts/serif/${f}`, '.woff2'), 'public, max-age=31536000, immutable');
 });
+
+test('粗體不另外下載（2026-12-20 性能報告第 3 項）：只有 400 的 @font-face，粗體由瀏覽器合成', () => {
+  assert.doesNotMatch(css, /font-weight:700/);
+  assert.ok(!fs.readdirSync(dir).some(f => /^serif-700-/.test(f)), '700 的字型塊已移除');
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'style.css'), 'utf8'), /font-synthesis\s*:\s*none/, '不能關掉合成粗體');
+});
