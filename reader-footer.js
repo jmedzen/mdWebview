@@ -38,6 +38,20 @@
   const rfIcon = (k) => `<svg class="rf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${RF_ICON[k]}</svg>`;
   const rfName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
+  /** wikilink 的導覽字：去掉箭頭與空白（講記常寫「← 前一篇」「後一篇 →」）。 */
+  function manualNavLabel(a) {
+    return MANUAL_NAV_LABELS[String(a.textContent || '').replace(/[←→‹›«»<>\s]/g, '')] || '';
+  }
+
+  /** 這一段是否只由「前一篇／目錄／後一篇」wikilink 與分隔符（·、｜、—）組成。 */
+  function isManualNavPara(p) {
+    const links = Array.from(p.querySelectorAll('a.wikilink'));
+    if (!links.length || links.some(a => !manualNavLabel(a))) return false;
+    let rest = p.textContent;
+    for (const a of links) rest = rest.replace(a.textContent, '');
+    return !/[^\s·・|｜、,，—–-]/.test(rest);
+  }
+
   /**
    * 檔尾手寫導覽：最後幾個段落裡，只由「前一篇／目錄／後一篇」wikilink 與分隔符組成的那一段。
    * 找到就加 class（有頁尾時 CSS 收起），連同緊接在前的分隔線；目標記在 readerFooterRt.manual。
@@ -47,19 +61,16 @@
       if (!container || !state.currentFile || state.currentFile.startsWith('dict:')) return;
       const kids = Array.from(container.children).filter(el => !/^(SCRIPT|STYLE)$/.test(el.tagName) && !el.classList.contains('chunk-spacer'));
       const tail = kids.slice(-3);
+      // 檔首也常有同樣一行（UI/UX 報告第 1 項）：手機上收起，讓正文早一點出來（桌機照舊顯示）
+      for (const p of kids.slice(0, 2)) if (p.tagName === 'P' && isManualNavPara(p)) p.classList.add('doc-manual-nav-head');
       let found = null;
       for (const p of tail) {
-        if (p.tagName !== 'P') continue;
-        const links = Array.from(p.querySelectorAll('a.wikilink'));
-        if (!links.length || links.some(a => !MANUAL_NAV_LABELS[a.textContent.trim()])) continue;
-        let rest = p.textContent;
-        for (const a of links) rest = rest.replace(a.textContent, '');
-        if (/[^\s·・|｜、,，]/.test(rest)) continue;
+        if (p.tagName !== 'P' || !isManualNavPara(p)) continue;
         const nav = {};
-        for (const a of links) {
+        for (const a of p.querySelectorAll('a.wikilink')) {
           const f = (a.getAttribute('data-wikilink-file') || '').trim().replace(/\.md$/i, '');
           const path = f && (wikilinkIndex.get(f) || wikilinkIndex.get(f.toLowerCase()));
-          if (path) nav[MANUAL_NAV_LABELS[a.textContent.trim()]] = path;
+          if (path) nav[manualNavLabel(a)] = path;
         }
         p.classList.add('doc-manual-nav');
         const prevEl = p.previousElementSibling;

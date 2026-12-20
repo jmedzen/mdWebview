@@ -1,6 +1,6 @@
 {
   "name": "mdWebview",
-  "version": "5.13.1",
+  "version": "5.13.2",
   "description": "Web-based Obsidian-like Markdown Reader for Buddhist Sutra Commentaries",
   "main": "server.js",
   "scripts": {
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.0",
+    "esbuild": "0.28.2",
     "marked": "^18.0.6"
   },
   "engines": {

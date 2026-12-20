@@ -170,9 +170,31 @@
     renderHomeGreeting();
     renderHomeVerse();
     renderHomeContinue();
+    renderHomePaths();
     renderHomeNotice();
     renderHomeSuggest();
     renderHomeCue();
+  }
+
+  /** 入門次第：站長排的讀經路線（reading-paths.js，UI/UX 報告第 13 項）。 */
+  function renderHomePaths() {
+    const box = $('homePaths');
+    if (!box || !root.MdwReadingPaths) return;
+    const data = state._homeData || {};
+    const local = new Map();
+    for (const b of state.bookmarks || []) if (b && b.filePath && typeof b.pct === 'number') local.set(b.filePath, { pct: libraryProgressPct(b), line: b.line || 0 });
+    for (const r of state.recentFiles || []) if (r && r.filePath && typeof r.pct === 'number') local.set(r.filePath, { pct: libraryProgressPct(r), line: r.line || 0 });
+    root.MdwReadingPaths.render(box, data.readingPaths, {
+      escHtml,
+      resolve: p => resolveSuggestPath(p),
+      progressOf: p => {
+        const a = local.get(p);
+        const b = root.MdwReadMap && root.MdwReadMap.get(p);
+        if (a && b) return (b.pct || 0) > (a.pct || 0) ? b : a;
+        return a || b || null;
+      },
+      open: (p, line) => openFile(p, line),
+    });
   }
 
   function renderHomeGreeting() {
@@ -317,7 +339,7 @@
         : (pct === null ? '' : `<em>${pct >= 99 ? '讀完' : pct + '%'}</em>`) + '<u aria-hidden="true">›</u>';
       return `<button type="button" class="home-item${i === 0 ? ' is-latest' : ''}" role="listitem" data-file="${escHtml(r.filePath)}"${r.line ? ` data-line="${Number(r.line) || ''}"` : ''}${i === 0 ? ' data-continue="1"' : ''}>`
         + `<span class="home-cover tone-${bookTone(r.filePath)}" aria-hidden="true"></span>`
-        + `<span class="home-item-main"><span class="home-item-title">${escHtml(bookSlipTitle(libraryTitleOf(r)))}</span>`
+        + `<span class="home-item-main"><span class="home-item-title">${escHtml(libraryTitleOf(r))}</span>`
         + `<span class="home-item-sub">${escHtml(sub)}</span>`
         + (pct === null ? '' : `<span class="home-item-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></span>`)
         + `</span><span class="home-item-end">${end}</span></button>`;
@@ -332,7 +354,7 @@
 
   /** 第一屏底下的「向下」提示：下面沒有書架、公告、今日內容時就不顯示。 */
   function homeBelowTarget() {
-    for (const id of ['homeContinue', 'homeReview', 'homeNotice', 'homeColumns']) {
+    for (const id of ['homeContinue', 'homeReview', 'homePaths', 'homeNotice', 'homeColumns']) {
       const el = $(id);
       if (el && !el.hidden) return el;
     }

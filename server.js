@@ -60,6 +60,8 @@ const { Worker } = require('worker_threads');
 const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
 const nameMatch = require('./lib/name-match');
+const searchRank = require('./lib/search-rank');
+const readingPaths = require('./lib/reading-paths');
 const { normalizeRelatedSites } = require('./lib/related-sites');
 /** 全文搜尋一次最多列幾部「經名相符」的經（其餘請改選「只比對經名」）。 */
 const NAME_HITS_LIMIT = 50;
@@ -2512,6 +2514,15 @@ const dictIndexMod = require('./lib/dict-index').create({ ChunkedBinaryWriter, I
 const DICT_INDEX_CACHE_BIN = dictIndexMod.DICT_INDEX_CACHE_BIN;
 function cleanHeadword(...args) { return dictIndexMod.cleanHeadword(...args); }
 function scanDictFiles(...args) { return dictIndexMod.scanDictFiles(...args); }
+const termCard = require('./lib/term-card').create({
+  scanDictFiles: () => (getDictionaryPath() ? scanDictFiles() : Promise.resolve([])),
+  getSectionIndex: (...a) => getSectionIndex(...a),
+  cleanHeadword: (...a) => cleanHeadword(...a),
+  readDictExcerpt: home.readDictExcerpt,
+  fold: s => searchVariants.fold(s),
+  builtinRows: () => require('./lib/tts-lexicon').builtinRows(),
+  sendJSON: (...a) => sendJSON(...a),
+});
 function loadDictIndexFromBinCacheAsync(...args) { return dictIndexMod.loadDictIndexFromBinCacheAsync(...args); }
 function saveDictIndexBinCacheAsync(...args) { return dictIndexMod.saveDictIndexBinCacheAsync(...args); }
 function buildDictIndexAsync(...args) { return dictIndexMod.buildDictIndexAsync(...args); }
@@ -2839,7 +2850,8 @@ async function handleSearch(req, res, query) {
         g.units.push(u);
       }
       // 候選檔照固定順序排（索引段落順序／檔案樹順序），「載入更多」才能用「第幾個檔」當游標接著掃
-      const allTasks = Array.from(byFile.values());
+      // 含關鍵詞的段落多的檔先掃（lib/search-rank.js；順序固定，「載入更多」的游標照樣接得上）
+      const allTasks = searchRank.orderTasks(Array.from(byFile.values()));
       const scanTasks = startAt > 0 ? allTasks.slice(startAt) : allTasks;
       const concurrency = Math.max(1, Math.min(os.cpus().length - 1, 8));
 
@@ -2894,6 +2906,8 @@ async function handleSearch(req, res, query) {
     searchMetrics.totalSearchTimeMs += searchDuration;
     searchMetrics.lastSearchTimeMs = searchDuration;
 
+    // 相關度：這一頁的結果整部經一起依「經名相符 → 處數多 → 原順序」排（lib/search-rank.js）
+    if (!isSingleFile && !isFilenameOnly) searchRank.rankResultsByFile(results, nameHits.map(h => h.file));
     // 每部經只有前 3 處帶長上下文 ctx（結果頁先顯示 2～3 處；展開時前端再要），回應小約 6 成
     if (!isSingleFile && !isFilenameOnly) trimSearchCtx(results, SEARCH_CTX_PER_FILE);
 
@@ -3492,8 +3506,14 @@ async function handleSuggestList(req, res) {
       const j = Math.floor(interleaveRng() * (i + 1));
       [items[i], items[j]] = [items[j], items[i]];
     }
+    // 入門次第：站長排的讀經路線（lib/reading-paths.js，UI/UX 報告第 13 項）；不受推薦開關影響
+    const paths = readingPaths.publicPaths(sl.readingPaths, {
+      exists: p => { const r = resolveMdPath(p); return !!r && fs.existsSync(r.resolved); },
+      isBlacklisted,
+    });
     sendJSONCached(req, res, {
       items,
+      readingPaths: paths,
       adminPickCount,
       hotPickCount,
       dailyWordCount: dailyWordPicks.length,
@@ -4415,6 +4435,10 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/dict-search' && req.method === 'GET') {
     return handleDictSearch(req, res, query);
   }
+  // 名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（lib/term-card.js，UI/UX 報告第 6 項）
+  if (pathname === '/api/term-card' && req.method === 'GET') {
+    return termCard.handle(req, res, query);
+  }
   if (pathname === '/api/dict-event' && req.method === 'POST') {
     if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
     return handleDictEvent(req, res);
@@ -4806,7 +4830,9 @@ const server = http.createServer((req, res) => {
             // 每日經文：文字框（一行一句）或陣列；沒送就沿用（包括「從未設定 → 用預設清單」）
             dailyVerses: sl.dailyVerses !== undefined ? home.parseVerses(sl.dailyVerses) : existing.dailyVerses,
             // 每日經文每幾小時換一句（1–168，預設 6）
-            dailyVerseRotateHours: sl.dailyVerseRotateHours !== undefined ? home.normalizeRotateHours(sl.dailyVerseRotateHours) : (existing.dailyVerseRotateHours ?? home.DEFAULT_VERSE_ROTATE_HOURS)
+            dailyVerseRotateHours: sl.dailyVerseRotateHours !== undefined ? home.normalizeRotateHours(sl.dailyVerseRotateHours) : (existing.dailyVerseRotateHours ?? home.DEFAULT_VERSE_ROTATE_HOURS),
+            // 入門次第：文字框（一段一條路線）或陣列；沒送就沿用
+            readingPaths: sl.readingPaths !== undefined ? readingPaths.parse(sl.readingPaths) : (existing.readingPaths || [])
           };
           config.settings.suggestListUpdatedAt = Date.now();
           invalidateDailyWordCache();

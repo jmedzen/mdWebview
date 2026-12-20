@@ -96,6 +96,8 @@
 
   /** 把目前讀到的位置（百分比、行號）記在最近閱讀那一筆上，給「書籤與歷程」顯示與跳回。 */
   function updateRecentProgress(filePath, pct, line) {
+    // 每一篇讀到幾 % 另存一份（歷程只留 20 篇；總目錄與資料夾總覽用，read-map.js）
+    if (root.MdwReadMap) root.MdwReadMap.record(filePath, pct, line);
     const where = readingSectionLabel();
     const bm = (state.bookmarks || []).find(i => i.filePath === filePath);
     if (bm && where && bm.where !== where) {
@@ -202,7 +204,20 @@
     updateLibraryCount();
   }
 
-    return { addRecentFile, resolveBookmarkLine, updateRecentProgress, renderRecentFilesList, toggleBookmark, updateBookmarkButtonUI, renderBookmarksList };
+    /**
+     * 打開一篇時記下它的篇名（frontmatter 的 title，UI/UX 報告第 3 項）：歷程、書籤、書架、今日複習用篇名，
+     * 不再是「長老-本地分T10」這類檔名。不動時間戳（不算一次變更），下次有其他變動同步時一起帶上去。
+     */
+    function rememberDocTitle(filePath, title) {
+      const t = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!filePath || !t) return;
+      for (const [kind, list] of [['h', state.recentFiles], ['b', state.bookmarks]]) {
+        const it = (list || []).find(x => x.filePath === filePath);
+        if (it && it.fileName !== t) { it.fileName = t; persistLibrary(kind, { progressOnly: true }); }
+      }
+    }
+
+    return { addRecentFile, resolveBookmarkLine, updateRecentProgress, renderRecentFilesList, toggleBookmark, updateBookmarkButtonUI, renderBookmarksList, rememberDocTitle };
   }
 
   const api = { create };

@@ -499,6 +499,9 @@
           <!-- 今日複習：每天從自己劃過的句子挑幾則，想一想再看全句（review-cards.js 畫內容） -->
           <section class="home-review" id="homeReview" hidden aria-labelledby="homeReviewLabel"></section>
 
+          <!-- 入門次第：站長排的讀經路線（reading-paths.js） -->
+          <section class="home-paths" id="homePaths" hidden aria-labelledby="homePathsLabel"></section>
+
           <div class="home-notice" id="homeNotice" hidden role="note" aria-label="公告">
             <div class="home-notice-head">
               <span class="home-notice-tag">公告</span>
@@ -3600,6 +3603,18 @@
                 <span class="suggest-hint">經文庫裡的相對路徑（.md 副檔名可省略），每行一個。可直接從上方搜尋框點擊快速加入。</span>
               </div>
 
+              <!-- 入門次第（讀經路線） -->
+              <div class="suggest-section">
+                <div class="suggest-section-header">
+                  <div class="suggest-section-title">
+                    <span class="suggest-section-icon">🧭</span>
+                    入門次第（讀經路線）
+                  </div>
+                </div>
+                <textarea id="suggestReadingPaths" class="suggest-textarea" rows="8" spellcheck="false" placeholder="一條路線一段：「#」開頭是路線名稱（｜後面是一句說明），下面每行一篇，依閱讀順序。例如：&#10;# 初學入門｜先讀短的，認識般若&#10;玅境長老講記/心經/長老-般若波羅蜜多心經.md｜心經講記&#10;玅境長老講記/金剛經/長老-1996金剛經講記.md｜金剛經講記"></textarea>
+                <span class="suggest-hint">首頁「入門次第」顯示前兩條，其餘收在「其他路線」，最多 6 條、每條 40 篇。每篇行尾可用全形「｜」寫首頁要顯示的篇名，省略時用檔名；「//」開頭的行是備註。讀者會看到每條路線讀了幾篇和「下一篇」（進度只記在讀者自己的裝置）。不受上方「在首頁顯示推薦」開關影響；清空文字框就不顯示。黑名單裡的檔案、找不到的路徑會略過。</span>
+              </div>
+
               <!-- Blacklist -->
               <div class="suggest-section">
                 <div class="suggest-section-header">
@@ -3769,6 +3784,8 @@
         <div class="tts-ctl-l">
           <button type="button" class="tts-chip" id="ttsRateBtn">1 倍</button>
           <button type="button" class="tts-chip tts-voice-chip" id="ttsVoiceBtn">音色</button>
+          <!-- 聽經時把正在念的這句劃線（Alt+H），之後進今日複習（UI/UX 報告第 9 項） -->
+          <button type="button" class="tts-chip tts-mark-btn" id="ttsMarkBtn" hidden>劃線</button>
         </div>
         <div class="tts-ctl-c">
           <button type="button" class="tts-btn" id="ttsPrevBtn" aria-label="上一句" title="上一句（Alt+←）">
@@ -3990,6 +4007,10 @@
   <script src="reading-font.js?v=__APP_VERSION__" defer></script>
   <script src="notes-export.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
+  <script src="section-label.js?v=__APP_VERSION__" defer></script>
+  <script src="read-map.js?v=__APP_VERSION__" defer></script>
+  <script src="term-card.js?v=__APP_VERSION__" defer></script>
+  <script src="reading-paths.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>
   <script src="notes-panel.js?v=__APP_VERSION__" defer></script>
   <script src="tts-player.js?v=__APP_VERSION__" defer></script>

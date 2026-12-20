@@ -75,6 +75,10 @@
    lazy-admin-shell.js        後台畫面（HTML）延遲載入：首頁不送後台 HTML，打開後台才抓 /admin-shell.html
    reader-footer.js    卷終頁尾（原 §17f）
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
+   section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
+   read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
+   reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
+   term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
    suggest-list.js     首頁推薦清單（原 §3）
@@ -4203,6 +4207,7 @@
 
   function renderContentHeader(filePath, fm) {
     updateActiveFileUI(filePath, fm);
+    if (fm && fm.title && !filePath.startsWith('dict:')) rememberDocTitle(filePath, fm.title);
     const header = $('contentHeader');
     const displayPath = filePath.startsWith('dict:') ? filePath.slice(5) : filePath;
     const parts = displayPath.split('/');
@@ -4631,11 +4636,31 @@
     ft.hidden = !!h1 && (derived || normTitle(h1.textContent) === normTitle(titleText));
   }
 
+  /** 總目錄頁：每一講後面加讀到幾 %、篇名下加「已讀完 N 篇・繼續讀」（read-map.js，UI/UX 報告第 5 項）。 */
+  function annotateTocProgress(container) {
+    try {
+      const fp = state.currentFile;
+      if (!window.MdwReadMap || !container || !fp || fp.startsWith('dict:')) return;
+      if (!folderIndexName(fp.split('/').pop())) return;
+      const fromLists = path => {
+        const r = (state.recentFiles || []).find(x => x.filePath === path) || (state.bookmarks || []).find(x => x.filePath === path);
+        return r && typeof r.pct === 'number' ? { pct: r.pct, line: r.line || 0, ts: r.ts || 0 } : null;
+      };
+      window.MdwReadMap.annotate(container, {
+        resolve: f => wikilinkIndex.get(f) || wikilinkIndex.get(f.toLowerCase()) || null,
+        progressOf: path => fromLists(path) || window.MdwReadMap.get(path),
+        escHtml,
+        open: (path, line) => openFile(path, line || undefined),
+      });
+    } catch (err) { log.warn('總目錄進度標示失敗', err); }
+  }
+
   function postProcessMarkdownDOM(container) {
     if (!container) return;
     foldCbetaHeader(container);
     dedupeDocTitle(container);
     markManualDocNav(container);
+    annotateTocProgress(container);
     balanceTableColumns(container);
     renderMath(container);
     renderMermaid(container);
@@ -7921,6 +7946,7 @@
   function toggleBookmark(...args) { return libraryListsMod().toggleBookmark(...args); }
   function updateBookmarkButtonUI(...args) { return libraryListsMod().updateBookmarkButtonUI(...args); }
   function renderBookmarksList(...args) { return libraryListsMod().renderBookmarksList(...args); }
+  function rememberDocTitle(...args) { return libraryListsMod().rememberDocTitle(...args); }
 
   // ═══════════════════════════════════════════════════════════
   // §16 TOAST NOTIFICATIONS → 已搬到 toast.js（2026-12）
@@ -8026,7 +8052,7 @@
   // ttsRt 帳號程式也會用，留在這裡宣告；window.mdwTts（心智圖朗讀用）也留在這裡，載入時就要有。
   let _ttsPlayerMod = null;
   function ttsPlayerMod() {
-    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
+    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
     return _ttsPlayerMod;
   }
   function ttsPrefs(...args) { return ttsPlayerMod().ttsPrefs(...args); }
@@ -12106,6 +12132,7 @@
       popupPinned = false;
       popup.classList.remove('visible');
       setMoreOpen(false);
+      if (window.MdwTermCard) window.MdwTermCard.clear(popup);
     };
 
     // 彈窗放在 range 旁：觸控放下方（避開系統選單），滑鼠放上方
@@ -12177,6 +12204,7 @@
       clearTimeout(selectionTimer);
       selectionTimer = null;
       currentRange = null;
+      if (window.MdwTermCard) window.MdwTermCard.clear(popup);
       setPopupMode(h.id, h.c);
       popup.classList.toggle('touch', lastInputWasTouch);
       popup.classList.add('visible');
@@ -12229,6 +12257,13 @@
       popup.classList.toggle('touch', lastInputWasTouch);
       popup.classList.add('visible');
       placePopupNear(range);
+      // 選的是一個詞：小選單上方顯示辭典釋義開頭與讀音（term-card.js，UI/UX 報告第 6 項）
+      if (window.MdwTermCard) {
+        window.MdwTermCard.update(popup, currentSelectedText, {
+          openDict: () => dictBtn.click(),
+          reposition: () => { if (currentRange && popup.classList.contains('visible')) placePopupNear(currentRange); },
+        });
+      }
       {
         const brief = text.length > 12 ? text.slice(0, 12) + '…' : text;
         a11yAnnounce(lastInputWasTouch

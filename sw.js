@@ -66,6 +66,10 @@ const SHELL_ASSETS = [
   '/tts-player.js',
   '/account-ui.js',
   '/review-cards.js',
+  '/section-label.js',
+  '/read-map.js',
+  '/term-card.js',
+  '/reading-paths.js',
   '/search-input-clear.js',
   '/admin-tts.js',
   '/admin-listen.js',
@@ -111,6 +115,9 @@ const SHELL_ASSETS = [
 ];
 
 const MAX_CONTENT_CACHE_ITEMS = 150;
+
+// 檔名本身帶內容雜湊的字型塊（罕見字 mdRare、自架思源宋體）：內容一變檔名就變，等同 ?v= 指紋。
+const HASHED_ASSET_RE = /^\/vendor\/fonts\/.+-[0-9a-f]{10}\.woff2$/;
 
 // 朗讀（TTS）音檔：以內容雜湊為網址、永不改變，所以快取名稱不綁 app 版本——升版時不會被清掉。
 // 不放進 CONTENT_CACHE（那裡只留 150 筆）。播放過與預取的句子都會留在這裡，離線也能重聽。
@@ -414,8 +421,14 @@ self.addEventListener('fetch', event => {
   // 以前一開始就用 ignoreSearch 比對：快取裡同時有新舊兩版 app.js 時可能拿到舊的，
   // 配上新的 index.html（後台 HTML 已抽掉）→ 舊 app.js 綁 adminSettingsForm 出錯
   //（2026-12-20 iOS Safari 回報 null is not an object (evaluating '$('adminSettingsForm').addEventListener')）。
+  //
+  // 網址本身就代表內容、永不改變的檔（?v= 等於該檔指紋或全站版本、檔名帶雜湊的字型塊）：
+  // 快取有就直接用，不再背景重抓（2026-12-20 性能報告第 2 項）。過去每次開站約 55 個檔都在背景
+  // 再抓一次並重寫進快取（約 2.6 MB），內容不會變，只是耗電、耗流量；iPhone 清掉 HTTP 快取時還會整份重下。
+  const immutable = !!reqVersion || HASHED_ASSET_RE.test(url.pathname);
   event.respondWith(
     caches.match(req).then(cached => {
+      if (cached && immutable) return cached;
       const fetchPromise = fetch(req)
         .then(networkRes => {
           if (networkRes && networkRes.status === 200) {

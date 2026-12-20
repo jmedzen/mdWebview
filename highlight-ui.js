@@ -294,6 +294,8 @@
       updateHighlightLostBar();
       return;
     }
+    // 記下每處劃線所在的科／小標題，今日複習卡用（section-label.js，只記本機）
+    if (window.MdwSectionLabel) window.MdwSectionLabel.rememberAll(list);
     const idx = buildHighlightTextIndex(body);
     const ls = idx.lineStarts;
     const virtual = isVirtualMode();
@@ -1078,7 +1080,7 @@
       html += `<button type="button" class="search-note-item" data-note-open="${escHtml(h.id)}">`
         + `<span class="search-note-quote" data-color="${escHtml(h.c)}">${escHtml(h.q.length > 40 ? `${h.q.slice(0, 40)}…` : h.q)}</span>`
         + `<span class="search-note-text" data-no-t2s>${escHtml(h.n.length > 90 ? `${h.n.slice(0, 90)}…` : h.n)}</span>`
-        + `<span class="search-note-file">${escHtml(titleOf(h.filePath))}・第 ${h.line} 行</span></button>`;
+        + `<span class="search-note-file">${escHtml(titleOf(h.filePath))}・${escHtml((window.MdwSectionLabel && window.MdwSectionLabel.lookup(h.id)) || `第 ${h.line} 行`)}</span></button>`;
     }
     if (hits.length > shown.length) html += `<div class="search-notes-more">其餘 ${hits.length - shown.length} 則可在「書籤與歷程」用篩選框找</div>`;
     return html + '</div>';

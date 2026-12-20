@@ -11983,6 +11983,9 @@ html[data-display-script="hans"] {
 }
 .user-menu-label {
   color: var(--text-primary);
+  /* 色票多時標籤不能被擠窄（「主題」曾被擠成上下兩行） */
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .user-menu-seg {
   display: flex;
@@ -12011,7 +12014,7 @@ html[data-display-script="hans"] {
 /* 色票下方寫主題名稱（UX 第 10 項），不必一個個試；整顆（色票＋名稱）都能點 */
 .user-menu-themes {
   display: grid;
-  grid-template-columns: repeat(5, 54px);
+  grid-template-columns: repeat(5, minmax(44px, 54px));
   gap: 6px 4px;
 }
 .user-menu-theme {
@@ -18822,3 +18825,182 @@ mark.search-keyword-highlight.search-keyword-current {
 .admin-fb-email { opacity: .85; }
 .admin-fb-dot { margin: 0 2px; }
 .admin-fb-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+/* ==========================================================================
+   學習者 UX 第一批（2026-12-20，UI/UX 報告第 4、10、11 項）
+   ========================================================================== */
+/* 第 4 項：前一科／後一科膠囊和正文分得開——邊線與陰影加深；捲動時淡出，停下來再出現
+   （kepan-sidebar.js NAV_QUIET_MS）。膠囊裡有焦點時不淡出。 */
+.kepan-nav {
+  border-color: var(--border);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
+  transition: opacity .2s var(--ease-std), visibility .2s var(--ease-std);
+}
+.kepan-nav .kepan-nav-btn:not(:disabled) { color: var(--text-primary); }
+.kepan-nav.is-quiet { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .kepan-nav { transition: none; } }
+/* 第 4、10 項：觸控時前後科按鈕與地標列路徑至少 44px 可點（路徑連結外觀不變，用 ::after 擴大點擊區） */
+@media (pointer: coarse) {
+  .kepan-nav-btn { min-height: 44px; }
+  /* 路徑列可捲動（overflow 會裁掉超出的點擊區）：上下各墊 10px 再用負邊距抵掉，外觀與高度不變，
+     ::after 往上下各擴 10px 仍在墊出的範圍內，點擊高度約 44px */
+  .kepan-path { padding: 10px 0; margin-top: -6px; margin-bottom: -10px; max-height: calc(5.2em + 20px); }
+  .kepan-path a, .kepan-path-more { position: relative; }
+  .kepan-path a::after, .kepan-path-more::after { content: ''; position: absolute; inset: -10px -2px; }
+}
+/* 第 11 項：心智圖第一次打開的說明卡不擋在圖中央——桌機貼左下，手機最多半個畫面高 */
+@media (min-width: 900px) {
+  .mm-intro { left: 16px; transform: none; width: min(380px, calc(100% - 32px)); max-height: calc(100% - 120px); }
+}
+@media (max-width: 899px) {
+  .mm-intro { max-height: 50%; }
+}
+
+/* 學習者 UX（2026-12-20，UI/UX 報告第 3 項）：手機書架清單寫完整篇名（例：《瑜伽師地論》本地分（卷一．Tape 10）），
+   不再只寫書名號裡的經名——同一部的各講才分得出來；最多兩行 */
+.home-item-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* 學習者 UX（2026-12-20，UI/UX 報告第 1 項）：手機讀講記，讓正文早一點出來
+   ① 往下讀時地標列收成一行：目前的科＋全論位置（kepan-sidebar.js setCompact），點一下展開 */
+@media (max-width: 768px) {
+  .kepan-bar.is-compact { display: flex; align-items: center; gap: 10px; padding-top: 4px; padding-bottom: 4px; cursor: pointer; }
+  .kepan-bar.is-compact .kepan-landmark { order: 2; flex: none; }
+  .kepan-bar.is-compact .kepan-landmark > :not(.kepan-pos) { display: none; }
+  .kepan-bar.is-compact .kepan-path { order: 1; flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; max-height: none; overflow: hidden; flex-wrap: nowrap; }
+  .kepan-bar.is-compact .kepan-path > * { display: none; }
+  .kepan-bar.is-compact .kepan-path > a.is-current { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kepan-bar.is-compact .kepan-path a::after { content: none; }
+  /* ② 檔首作者手寫的「← 前一篇 · 目錄 · 後一篇 →」收起（reader-footer.js 標 doc-manual-nav-head；頁尾與前後科已有同樣功能） */
+  .markdown-body .doc-manual-nav-head { display: none; }
+}
+/* ③ 頁頂：資料夾路徑與日期併成一格，連結／加書籤兩顆圖示放右邊，少一行 */
+@media (max-width: 600px) {
+  .content-header:has(> .file-path-row.is-doc) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center;
+    margin-bottom: 12px; padding-bottom: 8px;
+  }
+  .content-header:has(> .file-path-row.is-doc) > .file-path-row { display: contents; }
+  .content-header:has(> .file-path-row.is-doc) .file-path { grid-column: 1; grid-row: 1; align-self: end; }
+  .content-header:has(> .file-path-row.is-doc) > .file-meta { grid-column: 1; grid-row: 2; margin-top: 2px; align-self: start; font-size: calc(12px * var(--ui-font-scale, 1)); }
+  .content-header:has(> .file-path-row.is-doc) .copy-link-btn { grid-column: 2; grid-row: 1 / span 2; }
+  .content-header:has(> .file-path-row.is-doc) .bookmark-btn { grid-column: 3; grid-row: 1 / span 2; }
+  .content-header:has(> .file-path-row.is-doc) > :not(.file-path-row):not(.file-meta) { grid-column: 1 / -1; }
+}
+
+/* 學習者 UX（2026-12-20，UI/UX 報告第 5 項）：總目錄頁每一講的進度（read-map.js） */
+.markdown-body .toc-prog {
+  display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; vertical-align: 1px;
+  font-family: var(--ui-font, sans-serif); font-size: calc(12px * var(--ui-font-scale, 1)); line-height: 1.6; font-weight: 500;
+  color: var(--text-secondary, var(--text-muted)); background: var(--bg-secondary); border: 1px solid var(--border-subtle);
+  white-space: nowrap; text-decoration: none;
+}
+.markdown-body .toc-prog.is-done { color: var(--accent); border-color: var(--accent); background: transparent; }
+.markdown-body .toc-prog.is-last { color: var(--bg-primary); background: var(--accent); border-color: var(--accent); }
+.markdown-body .toc-summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 1.2em; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-secondary);
+  font-family: var(--ui-font, sans-serif); font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-secondary, var(--text-muted));
+}
+.markdown-body .toc-summary-go {
+  min-height: 36px; padding: 4px 14px; border: none; border-radius: 999px; background: var(--accent); color: var(--bg-primary);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.markdown-body .toc-summary-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .markdown-body .toc-summary-go { min-height: 44px; } }
+@media print { .markdown-body .toc-prog, .markdown-body .toc-summary { display: none; } }
+
+/* 學習者 UX（2026-12-20，UI/UX 報告第 6 項）：名相小卡——選一個詞時，選字小選單上方的辭典釋義開頭與讀音（term-card.js） */
+.selection-share-popup .sel-term {
+  order: -1; flex: 1 0 100%; contain: inline-size; margin: 0 0 6px; padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-primary);
+  font-family: var(--cjk-serif), serif; font-size: calc(14px * var(--ui-font-scale, 1)); line-height: 1.55;
+}
+.selection-share-popup .sel-term[hidden] { display: none; }
+.sel-term-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.sel-term-word { font-size: 1.08em; font-weight: 700; }
+.sel-term-rd { color: var(--text-secondary, var(--text-muted)); font-size: .92em; white-space: nowrap; }
+.sel-term-zy { color: var(--accent); font-family: var(--ui-font, sans-serif); letter-spacing: .04em; }
+.sel-term-def {
+  margin-top: 2px; color: var(--text-secondary, var(--text-muted));
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sel-term-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; font-family: var(--ui-font, sans-serif); font-size: calc(12px * var(--ui-font-scale, 1)); color: var(--text-muted); }
+.selection-share-popup .sel-term-open {
+  display: inline-flex; flex-direction: row; min-width: 0; gap: 0;
+  min-height: 32px; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: transparent;
+  color: var(--accent); font: inherit; font-weight: 600; cursor: pointer;
+}
+.selection-share-popup .sel-term-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .selection-share-popup .sel-term-open { min-height: 44px; padding: 2px 16px; } }
+.selection-share-popup.has-term.visible { flex-wrap: wrap; }
+.selection-share-popup.touch.has-term.visible { flex-wrap: nowrap; }
+.selection-share-popup.touch .sel-term { flex: none; contain: none; margin-bottom: 4px; }
+.selection-share-popup.touch .sel-term-open { min-height: 44px; padding: 2px 16px; }
+
+/* 學習者 UX（2026-12-20，UI/UX 報告第 13 項）：首頁「入門次第」——站長排的讀經路線（reading-paths.js）
+   放在今日複習下面，卡片樣式同書架與複習卡（bg-primary、16px 圓角、elev-4）。 */
+.home-paths {
+  width: 100%;
+  max-width: 880px;
+  box-sizing: border-box;
+  margin-top: 88px;
+  text-align: left;
+}
+.rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rp-grid.single { grid-template-columns: minmax(0, 1fr); }
+.rp-card {
+  display: flex; flex-direction: column; min-width: 0;
+  padding: 20px 22px 18px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--elev-4);
+}
+.rp-title { margin: 0; font-family: var(--cjk-serif), serif; font-size: calc(20px * var(--ui-font-scale, 1)); font-weight: 700; letter-spacing: 0.06em; color: var(--text-primary); }
+.rp-desc { margin: 4px 0 0; font-size: calc(14px * var(--ui-font-scale, 1)); line-height: 1.6; color: var(--text-secondary); }
+.rp-prog { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: calc(12px * var(--ui-font-scale, 1)); color: var(--text-muted); }
+.rp-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--bg-tertiary); overflow: hidden; }
+.rp-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.rp-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-steps { list-style: none; margin: 10px 0 14px; padding: 0; }
+.rp-card:not(.is-all) .rp-step.rp-far { display: none; }
+.rp-open {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; margin: 0 -8px;
+  box-sizing: content-box; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; text-align: left; color: var(--text-primary); cursor: pointer;
+}
+.rp-steps .rp-open:hover, .rp-steps .rp-open:focus-visible { background: var(--bg-secondary); }
+.rp-mark {
+  flex: 0 0 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted);
+}
+.rp-step.is-done .rp-mark { background: var(--accent); border-color: var(--accent); color: var(--bg-primary); }
+.rp-step.is-next .rp-mark { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.rp-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--cjk-serif), serif; font-size: calc(16px * var(--ui-font-scale, 1));
+}
+.rp-step.is-done .rp-name { color: var(--text-secondary); }
+.rp-step.is-next .rp-name { font-weight: 700; }
+.rp-st { flex-shrink: 0; font-size: calc(12px * var(--ui-font-scale, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.rp-step.is-next .rp-st { color: var(--accent); }
+.rp-all { align-self: flex-start; margin: -10px 0 14px; }
+.rp-card .rp-next {
+  margin: auto 0 0; width: auto; box-sizing: border-box; justify-content: center; min-height: 44px; padding: 8px 16px;
+  border-radius: 999px; background: var(--accent); color: var(--bg-primary); font-weight: 600;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+.rp-card .rp-next:hover { filter: brightness(1.08); }
+.rp-card .rp-next:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rp-finished { margin: 14px 0 0; font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-secondary); }
+.rp-finished .rp-open { display: inline; width: auto; min-height: 0; margin: 0 0 0 6px; padding: 0; }
+.rp-more { margin-top: 14px; }
+.rp-more > summary { cursor: pointer; padding: 8px 0; font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-secondary); }
+.rp-more > .rp-grid { margin-top: 8px; }
+@media (max-width: 768px) {
+  .home-paths { margin-top: 64px; }
+  .rp-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .rp-card { padding: 16px 16px 14px; }
+  .rp-open { min-height: 44px; }
+}
