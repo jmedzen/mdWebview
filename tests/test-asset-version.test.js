@@ -293,7 +293,9 @@ describe('B. 伺服器：指紋、sw.js、/api/version 同源，Cache-Control �
     const worker = await request(`/md-worker.js?v=${asset}`);
     assert.equal(worker.statusCode, 200);
     assert.equal(worker.headers['cache-control'], 'public, max-age=31536000, immutable');
-    assert.ok(worker.body.includes("importScripts('marked.min.js' + ((self.location && self.location.search) || ''))"));
+    // 送出的是去註解壓縮版（lib/minify-asset.js），引號與空白會變；比對去掉空白、統一引號後的寫法
+    const flat = worker.body.replace(/\s+/g, '').replace(/"/g, "'");
+    assert.match(flat, /importScripts\('marked\.min\.js'\+\(*self\.location&&self\.location\.search\)*\|\|''\)\)?/);
   });
 });
 
