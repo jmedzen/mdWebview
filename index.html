@@ -219,6 +219,10 @@
             <button type="button" class="user-menu-item" id="userMenuAccountBtn" hidden>
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>我的帳號</span>
             </button>
+            <!-- 意見回饋（feedback-ui.js）：只有登入的使用者能送；沒登入按了先開登入卡片。單機模式隱藏 -->
+            <button type="button" class="user-menu-item" id="userMenuFeedbackBtn" aria-haspopup="dialog" hidden>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span><span>意見回饋</span><small id="userMenuFeedbackSub">建議、問題回報</small>
+            </button>
             <button type="button" class="user-menu-item" id="userMenuAdminBtn" hidden>
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span id="userMenuAdminLabel">後台系統設定</span>
             </button>
@@ -1505,6 +1509,7 @@
           <div class="admin-nav-group" data-web-only>
             <div class="admin-nav-group-title">讀者與登入</div>
             <button type="button" class="admin-nav-item" data-page="users" data-pane="users" data-cards="users"><span class="admin-nav-icon" aria-hidden="true">👥</span><span class="admin-nav-label">使用者</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="feedback" data-pane="feedback" data-cards=""><span class="admin-nav-icon" aria-hidden="true">💬</span><span class="admin-nav-label">讀者回饋</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="registration" data-save="registration" data-pane="users" data-cards="registration,invites"><span class="admin-nav-icon" aria-hidden="true">📝</span><span class="admin-nav-label">註冊與邀請碼</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="sso" data-save="sso" data-pane="accountsys" data-cards="sso"><span class="admin-nav-icon" aria-hidden="true">🔑</span><span class="admin-nav-label">登入方式</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="legal" data-save="legal" data-pane="accountsys" data-cards="legal"><span class="admin-nav-icon" aria-hidden="true">📄</span><span class="admin-nav-label">條款與隱私</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
@@ -3090,6 +3095,23 @@
       </div>
 
       <!-- Tab 2: System Logs -->
+      <!-- 讀者回饋（admin-feedback.js）：登入的使用者從右上角選單「意見回饋」送來的建議與問題回報 -->
+      <div class="admin-tab-pane" id="adminPaneFeedback" style="display: none;">
+        <div class="admin-logs-header">
+          <div class="admin-log-categories" id="adminFeedbackCats" role="group" aria-label="處理狀態">
+            <button type="button" class="log-cat-btn active" data-status="open" aria-pressed="true">未處理</button>
+            <button type="button" class="log-cat-btn" data-status="handled" aria-pressed="false">已處理</button>
+            <button type="button" class="log-cat-btn" data-status="all" aria-pressed="false">全部</button>
+          </div>
+          <div class="admin-logs-actions">
+            <button type="button" id="adminFeedbackRefreshBtn" class="modal-btn secondary-btn small-btn">🔄 重新整理</button>
+          </div>
+        </div>
+        <p class="admin-errors-summary" id="adminFeedbackSummary" aria-live="polite"></p>
+        <p class="admin-errors-note">只有登入的讀者能送出（每人每小時 5 則、每天 20 則）。處理完按「標記已處理」，清單就只留還沒看過的。不會寄信通知，導覽的燈號會顯示未處理幾則。</p>
+        <ol class="admin-fb-list" id="adminFeedbackList"></ol>
+      </div>
+
       <!-- 近期錯誤（admin-errors.js）：伺服器 Logger.error＋讀者瀏覽器回報，同一種合併成一列 -->
       <div class="admin-tab-pane" id="adminPaneErrors" style="display: none;">
         <div class="admin-logs-header">
@@ -3961,6 +3983,7 @@
   <script src="keyboard-avoid.js?v=__APP_VERSION__" defer></script>
   <script src="ui-icons.js?v=__APP_VERSION__" defer></script>
   <script src="shortcuts-help.js?v=__APP_VERSION__" defer></script>
+  <script src="feedback-ui.js?v=__APP_VERSION__" defer></script>
   <script src="global-keys.js?v=__APP_VERSION__" defer></script>
   <script src="a11y-extra.js?v=__APP_VERSION__" defer></script>
   <script src="footnote-peek.js?v=__APP_VERSION__" defer></script>
