@@ -18936,3 +18936,71 @@ mark.search-keyword-highlight.search-keyword-current {
 .selection-share-popup.touch.has-term.visible { flex-wrap: nowrap; }
 .selection-share-popup.touch .sel-term { flex: none; contain: none; margin-bottom: 4px; }
 .selection-share-popup.touch .sel-term-open { min-height: 44px; padding: 2px 16px; }
+
+/* 學習者 UX（2026-12-20，UI/UX 報告第 13 項）：首頁「入門次第」——站長排的讀經路線（reading-paths.js）
+   放在今日複習下面，卡片樣式同書架與複習卡（bg-primary、16px 圓角、elev-4）。 */
+.home-paths {
+  width: 100%;
+  max-width: 880px;
+  box-sizing: border-box;
+  margin-top: 88px;
+  text-align: left;
+}
+.rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rp-grid.single { grid-template-columns: minmax(0, 1fr); }
+.rp-card {
+  display: flex; flex-direction: column; min-width: 0;
+  padding: 20px 22px 18px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--elev-4);
+}
+.rp-title { margin: 0; font-family: var(--cjk-serif), serif; font-size: calc(20px * var(--ui-font-scale, 1)); font-weight: 700; letter-spacing: 0.06em; color: var(--text-primary); }
+.rp-desc { margin: 4px 0 0; font-size: calc(14px * var(--ui-font-scale, 1)); line-height: 1.6; color: var(--text-secondary); }
+.rp-prog { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: calc(12px * var(--ui-font-scale, 1)); color: var(--text-muted); }
+.rp-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--bg-tertiary); overflow: hidden; }
+.rp-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.rp-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-steps { list-style: none; margin: 10px 0 14px; padding: 0; }
+.rp-card:not(.is-all) .rp-step.rp-far { display: none; }
+.rp-open {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; margin: 0 -8px;
+  box-sizing: content-box; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; text-align: left; color: var(--text-primary); cursor: pointer;
+}
+.rp-steps .rp-open:hover, .rp-steps .rp-open:focus-visible { background: var(--bg-secondary); }
+.rp-mark {
+  flex: 0 0 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted);
+}
+.rp-step.is-done .rp-mark { background: var(--accent); border-color: var(--accent); color: var(--bg-primary); }
+.rp-step.is-next .rp-mark { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.rp-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--cjk-serif), serif; font-size: calc(16px * var(--ui-font-scale, 1));
+}
+.rp-step.is-done .rp-name { color: var(--text-secondary); }
+.rp-step.is-next .rp-name { font-weight: 700; }
+.rp-st { flex-shrink: 0; font-size: calc(12px * var(--ui-font-scale, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.rp-step.is-next .rp-st { color: var(--accent); }
+.rp-all { align-self: flex-start; margin: -10px 0 14px; }
+.rp-card .rp-next {
+  margin: auto 0 0; width: auto; box-sizing: border-box; justify-content: center; min-height: 44px; padding: 8px 16px;
+  border-radius: 999px; background: var(--accent); color: var(--bg-primary); font-weight: 600;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+.rp-card .rp-next:hover { filter: brightness(1.08); }
+.rp-card .rp-next:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rp-finished { margin: 14px 0 0; font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-secondary); }
+.rp-finished .rp-open { display: inline; width: auto; min-height: 0; margin: 0 0 0 6px; padding: 0; }
+.rp-more { margin-top: 14px; }
+.rp-more > summary { cursor: pointer; padding: 8px 0; font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-secondary); }
+.rp-more > .rp-grid { margin-top: 8px; }
+@media (max-width: 768px) {
+  .home-paths { margin-top: 64px; }
+  .rp-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .rp-card { padding: 16px 16px 14px; }
+  .rp-open { min-height: 44px; }
+}

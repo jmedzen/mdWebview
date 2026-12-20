@@ -69,6 +69,7 @@ const SHELL_ASSETS = [
   '/section-label.js',
   '/read-map.js',
   '/term-card.js',
+  '/reading-paths.js',
   '/search-input-clear.js',
   '/admin-tts.js',
   '/admin-listen.js',
