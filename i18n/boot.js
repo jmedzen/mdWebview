@@ -12,10 +12,10 @@
  *
  * 真正的偏好判定與寫入仍由 app.js 負責，這裡不寫入 localStorage。
  */
-// Google Fonts 的樣式表以 media="print" 載入（不擋住第一次繪製），載完再套用到畫面。
+// 介面字型 Inter（webFontsCss，2026-12-20 起自架）的樣式表以 media="print" 載入（不擋住第一次繪製），載完再套用到畫面。
 // CSP 不允許 inline onload，所以在這支同步腳本裡切換。
-// 自架的思源宋體（serifFontCss）同樣處理。
-['webFontsCss', 'serifFontCss'].forEach(function (id) {
+// 自架的思源宋體（serifFontCss）、罕見字補字 mdRare（rareFontCss，2026-12-20 性能報告第 12 項）同樣處理。
+['webFontsCss', 'serifFontCss', 'rareFontCss'].forEach(function (id) {
   var l = null;
   try { l = document.getElementById(id); } catch (_) { /* 非瀏覽器環境 */ }
   if (!l) return;
