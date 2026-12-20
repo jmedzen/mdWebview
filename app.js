@@ -76,6 +76,7 @@
    reader-footer.js    卷終頁尾（原 §17f）
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
    section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
+   read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
    suggest-list.js     首頁推薦清單（原 §3）
@@ -4633,11 +4634,31 @@
     ft.hidden = !!h1 && (derived || normTitle(h1.textContent) === normTitle(titleText));
   }
 
+  /** 總目錄頁：每一講後面加讀到幾 %、篇名下加「已讀完 N 篇・繼續讀」（read-map.js，UI/UX 報告第 5 項）。 */
+  function annotateTocProgress(container) {
+    try {
+      const fp = state.currentFile;
+      if (!window.MdwReadMap || !container || !fp || fp.startsWith('dict:')) return;
+      if (!folderIndexName(fp.split('/').pop())) return;
+      const fromLists = path => {
+        const r = (state.recentFiles || []).find(x => x.filePath === path) || (state.bookmarks || []).find(x => x.filePath === path);
+        return r && typeof r.pct === 'number' ? { pct: r.pct, line: r.line || 0, ts: r.ts || 0 } : null;
+      };
+      window.MdwReadMap.annotate(container, {
+        resolve: f => wikilinkIndex.get(f) || wikilinkIndex.get(f.toLowerCase()) || null,
+        progressOf: path => fromLists(path) || window.MdwReadMap.get(path),
+        escHtml,
+        open: (path, line) => openFile(path, line || undefined),
+      });
+    } catch (err) { log.warn('總目錄進度標示失敗', err); }
+  }
+
   function postProcessMarkdownDOM(container) {
     if (!container) return;
     foldCbetaHeader(container);
     dedupeDocTitle(container);
     markManualDocNav(container);
+    annotateTocProgress(container);
     balanceTableColumns(container);
     renderMath(container);
     renderMermaid(container);

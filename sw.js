@@ -67,6 +67,7 @@ const SHELL_ASSETS = [
   '/account-ui.js',
   '/review-cards.js',
   '/section-label.js',
+  '/read-map.js',
   '/search-input-clear.js',
   '/admin-tts.js',
   '/admin-listen.js',

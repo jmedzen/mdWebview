@@ -80,12 +80,20 @@
     return (node && node.children || []).find(n => n.type === 'file' && folderIndexName(n.name)) || null;
   }
 
-  /** 閱讀進度：歷程（最多 20 筆）優先，其次書籤。 */
+  /** 閱讀進度：歷程（最多 20 筆）優先，其次書籤，再其次 read-map.js 另存的每篇進度。 */
   function folderProgress() {
     const map = new Map();
     for (const b of state.bookmarks || []) if (b && b.filePath && typeof b.pct === 'number') map.set(b.filePath, { pct: libraryProgressPct(b), line: b.line || 0, ts: b.ts || 0 });
     for (const r of state.recentFiles || []) if (r && r.filePath) map.set(r.filePath, { pct: typeof r.pct === 'number' ? libraryProgressPct(r) : null, line: r.line || 0, ts: r.ts || 0 });
-    return map;
+    return { get: path => folderProgressOf(map, path) };
+  }
+
+  /** 某一篇讀到哪裡：歷程、書籤優先，其次 read-map.js 另存的每篇進度（歷程只留 20 篇）。 */
+  function folderProgressOf(map, path) {
+    const p = map.get(path);
+    if (p && typeof p.pct === 'number') return p;
+    const g = root.MdwReadMap && root.MdwReadMap.get(path);
+    return g || p || null;
   }
 
   const folderChars = (bytes) => Math.round((bytes || 0) / 3); // UTF-8 漢字約 3 位元組
