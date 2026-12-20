@@ -33,6 +33,7 @@
   // 觸控裝置每列 44px（點擊範圍至少 44×44，style.css §T 同步）
   const ROW_HEIGHT = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 44 : 28;
   const JUMP_GAP = 12;         // 跳到某科時，標題頂端與黏性地標列底緣的間距（同 app.js 跳行）
+  const NAV_QUIET_MS = 600;    // 前一科／後一科膠囊：停止捲動多久後再出現
 
   // ───────────── 純函式 ─────────────
 
@@ -1323,10 +1324,21 @@
     const content = $('content');
     if (content) {
       let raf = 0;
+      // 前一科／後一科膠囊：捲動時淡出、停下約 0.6 秒再出現，免得讀的時候壓在正文上
+      let quietTimer = 0;
+      const nav = $('kepanNav');
+      const quiet = () => {
+        if (!nav || nav.hidden || nav.contains(document.activeElement)) return;
+        nav.classList.add('is-quiet');
+        clearTimeout(quietTimer);
+        quietTimer = setTimeout(() => nav.classList.remove('is-quiet'), NAV_QUIET_MS);
+      };
       content.addEventListener('scroll', () => {
+        quiet();
         if (raf) return;
         raf = requestAnimationFrame(() => { raf = 0; spy(); });
       }, { passive: true });
+      if (nav) nav.addEventListener('focusin', () => { clearTimeout(quietTimer); nav.classList.remove('is-quiet'); });
     }
     // 圖片載入、字級調整等會改變標題位置
     if (typeof ResizeObserver === 'function' && $('markdownBody')) {
