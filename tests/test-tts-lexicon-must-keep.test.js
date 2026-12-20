@@ -174,3 +174,16 @@ test('規則不會被轉兩次：前面規則的輸出不含後面規則的詞�
   }
   assert.deepEqual(bad, []);
 });
+
+test('行 讀 ㄏㄥˋ 的詞（2026-12-20 使用者要求），動詞與行相的 行 仍念 xíng', () => {
+  fs.rmSync(process.env.TTS_LEXICON_PATH, { force: true }); lexicon.resetCache();
+  assert.equal(say('大行普賢菩薩，大願大行'), '大横普賢菩薩，大願大横');
+  assert.equal(say('六年苦行，難行苦行'), '六年苦横，難行苦横');
+  assert.equal(say('六度萬行，廣修萬行'), '六度萬横，廣修萬横');
+  assert.equal(say('普賢行願品，菩薩行願'), '普賢横願品，菩薩横願');
+  // 保護：四行相、五願的所行願、動詞
+  assert.equal(say('謂無常行、苦行、空行、無我行'), '謂無常行、苦形、空行、無我行');
+  assert.equal(say('發心願、受生願、所行願'), '發心願、受生願、所形願');
+  assert.equal(say('能大行其道'), '能大形其道');
+  assert.equal(say('《觀普賢行法經》'), '《觀普賢形法經》');
+});
