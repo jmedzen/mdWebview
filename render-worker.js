@@ -38,6 +38,29 @@ function setScanGates(text) {
 }
 
 marked.setOptions({ breaks: true, gfm: true, headerIds: true, mangle: false });
+// ── 經文「[字](反切)」不是連結 ───────────────────────────────────────────────
+// CBETA 經文常見「[口*睘](上於玄反下於冀反)」：方括號是組字式或校勘，緊接的圓括號是
+// 反切、音義夾註。Markdown 會把它當成連結，反切文字被藏起來，相對網址又被搜尋引擎
+// 當成 /上於玄反下於冀反 去爬（Google Search Console 一堆 404）。網址看起來不像真的
+// 連結（沒有協定、沒有 / . # ? 之類，且含漢字）時，照原文輸出。
+// render-worker.js（伺服器）與 md-worker.js（瀏覽器）各有一份，改一邊要同步改另一邊。
+const CJK_CHAR_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]|[\ud840-\ud87f][\udc00-\udfff]/;
+function isAnnotationLinkHref(href) {
+  const h = String(href == null ? '' : href).trim();
+  if (!h) return false;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(h)) return false; // http:、mailto: 等
+  if (/[\/\\.#?=&%]/.test(h)) return false;         // 路徑、檔名、錨點、查詢參數
+  return CJK_CHAR_RE.test(h);
+}
+marked.use({
+  renderer: {
+    link(token) {
+      if (token && isAnnotationLinkHref(token.href)) return escapeHtml(token.raw);
+      return false; // 其餘照 marked 預設
+    }
+  }
+});
+
 marked.use({
   tokenizer: {
     del(src) {

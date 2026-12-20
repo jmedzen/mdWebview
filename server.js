@@ -51,6 +51,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { RENDERER_TAG } = require('./lib/renderer-tag');
 const zlib = require('zlib');
 const os = require('os');
 const net = require('net');
@@ -812,12 +813,12 @@ async function handleCrawlerSsr(req, res, filePath, query) {
       // Inject structured links to suggest list or vault
       try {
         const sl = config.settings.suggestList || {};
-        if (sl.adminList && sl.adminList.length > 0) {
+        // 推薦清單可能是麵包屑文字或資料夾：整理後確認存在才列（lib/crawler-home-links.js）
+        const homeLinks = crawlerHomeLinks.buildLinks(sl.adminList, 15);
+        if (homeLinks.length > 0) {
           crawlBody += `<h2 style="font-size:1.4rem;margin:24px 0 12px;">精選推薦經文</h2><ul>`;
-          for (const item of sl.adminList.slice(0, 15)) {
-            const cleanPath = String(item).trim();
-            const displayName = path.basename(cleanPath, '.md');
-            crawlBody += `<li><a href="${escapeHtmlString(baseUrl)}/?file=${encodeURIComponent(cleanPath)}">${escapeHtmlString(displayName)}</a></li>`;
+          for (const link of homeLinks) {
+            crawlBody += `<li><a href="${escapeHtmlString(baseUrl)}/?${link.param}=${encodeURIComponent(link.path)}">${escapeHtmlString(link.name)}</a></li>`;
           }
           crawlBody += `</ul>`;
         }
@@ -1253,7 +1254,7 @@ async function handleRender(req, res, query) {
     if (!(await isRealPathWithinRoot(root, resolved))) {
       return sendJSON(res, 403, { error: 'Access denied' });
     }
-    const etag = `W/"${stat.size}-${stat.mtimeMs}"`;
+    const etag = `W/"${stat.size}-${stat.mtimeMs}-${RENDERER_TAG}"`; // 渲染程式改了，舊 ETag 也要失效
     if (req.headers['if-none-match'] === etag) {
       Logger.info('Render', `Loaded document (cached 304): "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
       res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
@@ -1632,7 +1633,7 @@ async function handleRenderChunk(req, res, query) {
 
     // Answer conditional requests BEFORE reading and rendering: the ETag only
     // depends on the file version and the clamped range, so a 304 needs neither.
-    const etag = `W/"${stat.size}-${stat.mtimeMs}-${from}-${to}-fm-s2"`;
+    const etag = `W/"${stat.size}-${stat.mtimeMs}-${from}-${to}-fm-s2-${RENDERER_TAG}"`;
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
       res.end();
@@ -3364,6 +3365,7 @@ function handleShortDirRedirect(...args) { return folderApiMod.handleShortDirRed
 function handleDirShareLink(...args) { return folderApiMod.handleDirShareLink(...args); }
 function handleFolderCard(...args) { return folderApiMod.handleFolderCard(...args); }
 function handleFileBrief(...args) { return folderApiMod.handleFileBrief(...args); }
+const crawlerHomeLinks = require('./lib/crawler-home-links').create({ getMdRoot, resolveMdPath, hasHiddenSegment });
 
 // ── 公告說明文章（lib/announcement-articles.js；存在經論資料庫以外的資料夾） ──────────
 
