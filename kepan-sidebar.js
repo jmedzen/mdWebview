@@ -34,6 +34,8 @@
   const ROW_HEIGHT = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 44 : 28;
   const JUMP_GAP = 12;         // 跳到某科時，標題頂端與黏性地標列底緣的間距（同 app.js 跳行）
   const NAV_QUIET_MS = 600;    // 前一科／後一科膠囊：停止捲動多久後再出現
+  const COMPACT_TOP_PX = 160;  // 手機：捲過這麼多才把地標列收成一行
+  const COMPACT_LOCK_MS = 160; // 收合／展開時補捲動位置，這段時間的捲動事件不算讀者在捲
 
   // ───────────── 純函式 ─────────────
 
@@ -1333,8 +1335,37 @@
         clearTimeout(quietTimer);
         quietTimer = setTimeout(() => nav.classList.remove('is-quiet'), NAV_QUIET_MS);
       };
+      // 手機往下讀時地標列收成一行（目前的科＋位置），往上捲、回到頁頂或點一下再展開（UI/UX 報告第 1 項）
+      const narrowMq = window.matchMedia ? window.matchMedia('(max-width: 768px)') : { matches: false };
+      let lastTop = content.scrollTop, compactAt = 0;
+      const bar = $('kepanBar');
+      const setCompact = on => {
+        if (!bar || bar.hidden || bar.classList.contains('is-compact') === on) return;
+        const stuck = bar.getBoundingClientRect().top <= content.getBoundingClientRect().top + 1;
+        const before = bar.offsetHeight;
+        bar.classList.toggle('is-compact', on);
+        bar.title = on ? '點一下展開科判路徑' : '';
+        // 地標列在版面裡（sticky）：高度一變，下面的正文跟著上下移；黏在頂端時把捲動位置補回來，字不跳
+        const d = bar.offsetHeight - before;
+        if (d && stuck) { compactAt = Date.now(); content.scrollTop += d; }
+        lastTop = content.scrollTop;
+      };
+      if (bar) {
+        bar.addEventListener('click', e => {
+          if (!bar.classList.contains('is-compact')) return;
+          e.preventDefault(); e.stopPropagation();
+          setCompact(false);
+        }, true);
+      }
       content.addEventListener('scroll', () => {
         quiet();
+        const top = content.scrollTop, dy = top - lastTop;
+        lastTop = top;
+        if (narrowMq.matches && Date.now() - compactAt > COMPACT_LOCK_MS) {
+          if (top < COMPACT_TOP_PX) setCompact(false);
+          else if (dy > 6) setCompact(true);
+          else if (dy < -24) setCompact(false);
+        } else if (!narrowMq.matches && bar && bar.classList.contains('is-compact')) setCompact(false);
         if (raf) return;
         raf = requestAnimationFrame(() => { raf = 0; spy(); });
       }, { passive: true });
