@@ -37,9 +37,10 @@ FAMILY = 'Noto Serif TC'
 HEAD_TIERS = [400, 700, 900]
 CHUNK = 250
 UNSEEN_CHUNK = 1000  # 本藏沒出現過、字型裡有的字（介面文字、筆記等偶爾用到）依碼位切
-# 粗體（700）只做最常用的前幾塊（約 3 千字，標題幾乎都在裡面）：其餘字瀏覽器會用 400 那塊
-# 再合成粗體。少一半的檔案，CSS 也小一半。
-BOLD_SLICES = 7
+# 粗體（700）不另外下載（2026-12-20 性能報告第 3 項）：過去最常用的 7 塊共 777 KB，介面的粗體字
+# 讓首頁也要下載前 3 塊（512 KB）。現在一律由瀏覽器用 400 那塊合成粗體；電腦已裝思源宋體時
+# 400 的 local() 仍會用到本機字型。要恢復真粗體，把這裡改回 7 並重跑（要給 700 的 TTF）。
+BOLD_SLICES = 0
 LOCAL = {
     400: ["NotoSerifTC-Regular", "NotoSerifCJKtc-Regular", "SourceHanSerifTC-Regular"],
     700: ["NotoSerifTC-Bold", "NotoSerifCJKtc-Bold", "SourceHanSerifTC-Bold"],
@@ -111,10 +112,12 @@ def make(args):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (2, 3) or (BOLD_SLICES and len(sys.argv) != 3):
         print(__doc__)
         sys.exit(1)
-    srcs = {400: sys.argv[1], 700: sys.argv[2]}
+    srcs = {400: sys.argv[1]}
+    if BOLD_SLICES:
+        srcs[700] = sys.argv[2]
     os.makedirs(OUT_DIR, exist_ok=True)
     for f in os.listdir(OUT_DIR):
         if f.startswith('serif-') and f.endswith('.woff2'):
@@ -122,7 +125,7 @@ def main():
     cmap = set(TTFont(srcs[400]).getBestCmap())
     slices = plan(cmap)
     css = []
-    total = {400: 0, 700: 0}
+    total = {400: 0, 700: 0}  # 700 在 BOLD_SLICES=0 時維持 0
     with ProcessPoolExecutor() as ex:
         for w, src in srcs.items():
             use = slices if w == 400 else slices[:BOLD_SLICES]
@@ -145,8 +148,9 @@ def main():
     head = (
         "/* 思源宋體 Noto Serif TC（SIL OFL 1.1）依大覺藏集字頻切塊。\n"
         " * 由 tools/serif-font/build-serif-font.py 產生，請勿手改。\n"
-        f" * 400：{len(slices)} 塊；700：最常用的 {BOLD_SLICES} 塊（其餘字合成粗體）。400 合計 {total[400] // 1024} KB、700 合計 {total[700] // 1024} KB；"
-        "瀏覽器只下載頁面用到的塊。 */\n"
+        + (f" * 400：{len(slices)} 塊；700：最常用的 {BOLD_SLICES} 塊（其餘字合成粗體）。400 合計 {total[400] // 1024} KB、700 合計 {total[700] // 1024} KB；"
+           if BOLD_SLICES else f" * 400：{len(slices)} 塊，合計 {total[400] // 1024} KB；粗體一律由瀏覽器合成（不下載 700）；")
+        + "瀏覽器只下載頁面用到的塊。 */\n"
     )
     with open(os.path.join(OUT_DIR, 'serif-font.css'), 'w', encoding='utf-8') as f:
         f.write(head + '\n'.join(css) + '\n')
