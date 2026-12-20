@@ -271,6 +271,8 @@
       const dailyVerses = ($('suggestDailyVerses') || {}).value || '';
       const parsedVerseRotate = parseInt(($('suggestDailyVerseRotateHours') || {}).value, 10);
       const dailyVerseRotateHours = Number.isFinite(parsedVerseRotate) ? Math.max(1, Math.min(168, parsedVerseRotate)) : 6;
+      // 入門次第原樣送出，由伺服器 lib/reading-paths.js parse 解析與限長
+      const readingPathsText = ($('suggestReadingPaths') || {}).value;
 
       // Collect checked dictionaries
       const checkedDicts = [];
@@ -307,6 +309,7 @@
                 dailyWordRotateHour,
                 dailyVerses,
                 dailyVerseRotateHours,
+                ...(readingPathsText !== undefined ? { readingPaths: readingPathsText } : {}),
                 enabled
               }
             }
@@ -573,6 +576,8 @@
       if (dailyCountEl && settings) dailyCountEl.value = sl.dailyWordCount ?? 3;
       if (dailyRotateEl && settings) dailyRotateEl.value = sl.dailyWordRotateHour ?? 12;
       if (enabledEl && settings) enabledEl.checked = sl.enabled === true;
+      const pathsEl = $('suggestReadingPaths');
+      if (pathsEl && settings && window.MdwReadingPaths) pathsEl.value = window.MdwReadingPaths.toText(sl.readingPaths || []);
 
       // 每日經文：從未設定時文字框顯示伺服器的預設清單；同時抓兩個來源的筆數與狀態
       const versesEl = $('suggestDailyVerses');

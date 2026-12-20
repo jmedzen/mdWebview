@@ -77,6 +77,7 @@
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
    section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
    read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
+   reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
    term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）

@@ -61,6 +61,7 @@ const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
 const nameMatch = require('./lib/name-match');
 const searchRank = require('./lib/search-rank');
+const readingPaths = require('./lib/reading-paths');
 const { normalizeRelatedSites } = require('./lib/related-sites');
 /** 全文搜尋一次最多列幾部「經名相符」的經（其餘請改選「只比對經名」）。 */
 const NAME_HITS_LIMIT = 50;
@@ -3505,8 +3506,14 @@ async function handleSuggestList(req, res) {
       const j = Math.floor(interleaveRng() * (i + 1));
       [items[i], items[j]] = [items[j], items[i]];
     }
+    // 入門次第：站長排的讀經路線（lib/reading-paths.js，UI/UX 報告第 13 項）；不受推薦開關影響
+    const paths = readingPaths.publicPaths(sl.readingPaths, {
+      exists: p => { const r = resolveMdPath(p); return !!r && fs.existsSync(r.resolved); },
+      isBlacklisted,
+    });
     sendJSONCached(req, res, {
       items,
+      readingPaths: paths,
       adminPickCount,
       hotPickCount,
       dailyWordCount: dailyWordPicks.length,
@@ -4823,7 +4830,9 @@ const server = http.createServer((req, res) => {
             // 每日經文：文字框（一行一句）或陣列；沒送就沿用（包括「從未設定 → 用預設清單」）
             dailyVerses: sl.dailyVerses !== undefined ? home.parseVerses(sl.dailyVerses) : existing.dailyVerses,
             // 每日經文每幾小時換一句（1–168，預設 6）
-            dailyVerseRotateHours: sl.dailyVerseRotateHours !== undefined ? home.normalizeRotateHours(sl.dailyVerseRotateHours) : (existing.dailyVerseRotateHours ?? home.DEFAULT_VERSE_ROTATE_HOURS)
+            dailyVerseRotateHours: sl.dailyVerseRotateHours !== undefined ? home.normalizeRotateHours(sl.dailyVerseRotateHours) : (existing.dailyVerseRotateHours ?? home.DEFAULT_VERSE_ROTATE_HOURS),
+            // 入門次第：文字框（一段一條路線）或陣列；沒送就沿用
+            readingPaths: sl.readingPaths !== undefined ? readingPaths.parse(sl.readingPaths) : (existing.readingPaths || [])
           };
           config.settings.suggestListUpdatedAt = Date.now();
           invalidateDailyWordCache();
