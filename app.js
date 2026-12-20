@@ -77,6 +77,7 @@
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
    section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
    read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
+   term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
    suggest-list.js     首頁推薦清單（原 §3）
@@ -12130,6 +12131,7 @@
       popupPinned = false;
       popup.classList.remove('visible');
       setMoreOpen(false);
+      if (window.MdwTermCard) window.MdwTermCard.clear(popup);
     };
 
     // 彈窗放在 range 旁：觸控放下方（避開系統選單），滑鼠放上方
@@ -12201,6 +12203,7 @@
       clearTimeout(selectionTimer);
       selectionTimer = null;
       currentRange = null;
+      if (window.MdwTermCard) window.MdwTermCard.clear(popup);
       setPopupMode(h.id, h.c);
       popup.classList.toggle('touch', lastInputWasTouch);
       popup.classList.add('visible');
@@ -12253,6 +12256,13 @@
       popup.classList.toggle('touch', lastInputWasTouch);
       popup.classList.add('visible');
       placePopupNear(range);
+      // 選的是一個詞：小選單上方顯示辭典釋義開頭與讀音（term-card.js，UI/UX 報告第 6 項）
+      if (window.MdwTermCard) {
+        window.MdwTermCard.update(popup, currentSelectedText, {
+          openDict: () => dictBtn.click(),
+          reposition: () => { if (currentRange && popup.classList.contains('visible')) placePopupNear(currentRange); },
+        });
+      }
       {
         const brief = text.length > 12 ? text.slice(0, 12) + '…' : text;
         a11yAnnounce(lastInputWasTouch
