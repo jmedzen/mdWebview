@@ -8050,7 +8050,7 @@
   // ttsRt 帳號程式也會用，留在這裡宣告；window.mdwTts（心智圖朗讀用）也留在這裡，載入時就要有。
   let _ttsPlayerMod = null;
   function ttsPlayerMod() {
-    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
+    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
     return _ttsPlayerMod;
   }
   function ttsPrefs(...args) { return ttsPlayerMod().ttsPrefs(...args); }
