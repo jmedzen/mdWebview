@@ -119,6 +119,25 @@ const MAX_CONTENT_CACHE_ITEMS = 150;
 // 檔名本身帶內容雜湊的字型塊（罕見字 mdRare、自架思源宋體）：內容一變檔名就變，等同 ?v= 指紋。
 const HASHED_ASSET_RE = /^\/vendor\/fonts\/.+-[0-9a-f]{10}\.woff2$/;
 
+// 弱網路（2026-12-20 性能報告第 7 項）：首頁 HTML 與經目、朗讀狀態這類「最後一次的樣子」仍是網路優先，
+// 但網路超過 NETWORK_GRACE_MS 還沒回應、手上又有快取時，先用快取把畫面顯示出來；網路之後回來照樣存進快取，
+// 下次開站就是新的（頁面版本不同時，app.js 的新版提示會請讀者重新載入）。沒有快取就照舊一直等網路。
+const NETWORK_GRACE_MS = 3000;
+function networkFirstWithGrace(networkPromise, cachedPromise, graceMs = NETWORK_GRACE_MS) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (res) => { if (!settled && res) { settled = true; resolve(res); } return !!res; };
+    const timer = setTimeout(() => {
+      cachedPromise.then(c => { done(c); }).catch(() => {});
+    }, graceMs);
+    networkPromise.then((res) => { clearTimeout(timer); done(res); }, (err) => {
+      clearTimeout(timer);
+      if (settled) return;
+      cachedPromise.then(c => { if (!done(c)) { settled = true; reject(err); } }, () => { settled = true; reject(err); });
+    });
+  });
+}
+
 // 朗讀（TTS）音檔：以內容雜湊為網址、永不改變，所以快取名稱不綁 app 版本——升版時不會被清掉。
 // 不放進 CONTENT_CACHE（那裡只留 150 筆）。播放過與預取的句子都會留在這裡，離線也能重聽。
 const TTS_CACHE = 'mdwebview-tts-v1';
@@ -322,23 +341,22 @@ self.addEventListener('fetch', event => {
 
   // B. Navigation requests (HTML page loads) -> Network-First, fallback to cached App Shell
   if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then(networkRes => {
-          if (networkRes && networkRes.status === 200 && (url.pathname === '/' || url.pathname === '/index.html')) {
-            const copy = networkRes.clone();
-            event.waitUntil(
-              caches.open(SHELL_CACHE).then(cache => cache.put('/', copy)).catch(() => {})
-            );
-          }
-          return networkRes;
-        })
-        .catch(() => {
-          return caches.match('/', { ignoreSearch: true }).then(cached => {
-            return cached || caches.match('/index.html', { ignoreSearch: true });
-          });
-        })
-    );
+    const cachedShell = () => caches.match('/', { ignoreSearch: true }).then(cached => {
+      return cached || caches.match('/index.html', { ignoreSearch: true });
+    });
+    const network = fetch(req)
+      .then(networkRes => {
+        if (networkRes && networkRes.status === 200 && (url.pathname === '/' || url.pathname === '/index.html')) {
+          const copy = networkRes.clone();
+          event.waitUntil(
+            caches.open(SHELL_CACHE).then(cache => cache.put('/', copy)).catch(() => {})
+          );
+        }
+        return networkRes;
+      });
+    event.waitUntil(network.catch(() => {}));
+    // 帶 ?file= 等參數的讀經網址：首頁殼一樣，經文由頁面自己再抓
+    event.respondWith(networkFirstWithGrace(network, cachedShell()).catch(() => cachedShell()));
     return;
   }
 
@@ -450,13 +468,17 @@ self.addEventListener('fetch', event => {
 
 async function handleStatePath(event, req, url) {
   const key = offlineKey(req.url);
-  try {
-    const networkRes = await fetch(req);
+  const network = fetch(req).then((networkRes) => {
     if (networkRes && networkRes.status === 200) {
       const copy = networkRes.clone();
       event.waitUntil(caches.open(STATE_CACHE).then(cache => cache.put(key, copy)).catch(() => {}));
     }
     return networkRes;
+  });
+  event.waitUntil(network.catch(() => {}));
+  const cachedState = caches.open(STATE_CACHE).then(cache => cache.match(key, { ignoreVary: true })).catch(() => null);
+  try {
+    return await networkFirstWithGrace(network, cachedState);
   } catch (err) {
     try {
       const cached = await (await caches.open(STATE_CACHE)).match(key, { ignoreVary: true });

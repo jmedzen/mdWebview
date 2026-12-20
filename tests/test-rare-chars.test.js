@@ -59,7 +59,9 @@ test('經文字型變數與分享卡都把 mdRare 排在 Noto 後面', () => {
   assert.match(css, /--cjk-serif: 'Noto Serif TC', 'mdRare';/);
   assert.match(css, /--cjk-sans: 'Noto Sans TC', 'mdRare';/);
   assert.match(css, /'Noto Serif TC', 'mdRare';\n/);           // 簡體顯示
-  assert.match(read('index.html'), /<link rel="stylesheet" href="vendor\/fonts\/rare\/rare-font\.css\?v=__APP_VERSION__">/);
+  // 2026-12-20 起與宋體一樣以 media=print 載入、由 i18n/boot.js 切換，不擋第一次繪製
+  assert.match(read('index.html'), /<link id="rareFontCss" href="vendor\/fonts\/rare\/rare-font\.css\?v=__APP_VERSION__" rel="stylesheet" media="print">/);
+  assert.match(read('i18n/boot.js'), /'rareFontCss'/);
   assert.match(read('share-card.js'), /const SERIF = '"Noto Serif TC",[^']*"mdRare"/);
 });
 
