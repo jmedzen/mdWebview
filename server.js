@@ -60,6 +60,7 @@ const { Worker } = require('worker_threads');
 const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
 const nameMatch = require('./lib/name-match');
+const searchRank = require('./lib/search-rank');
 const { normalizeRelatedSites } = require('./lib/related-sites');
 /** 全文搜尋一次最多列幾部「經名相符」的經（其餘請改選「只比對經名」）。 */
 const NAME_HITS_LIMIT = 50;
@@ -2839,7 +2840,8 @@ async function handleSearch(req, res, query) {
         g.units.push(u);
       }
       // 候選檔照固定順序排（索引段落順序／檔案樹順序），「載入更多」才能用「第幾個檔」當游標接著掃
-      const allTasks = Array.from(byFile.values());
+      // 含關鍵詞的段落多的檔先掃（lib/search-rank.js；順序固定，「載入更多」的游標照樣接得上）
+      const allTasks = searchRank.orderTasks(Array.from(byFile.values()));
       const scanTasks = startAt > 0 ? allTasks.slice(startAt) : allTasks;
       const concurrency = Math.max(1, Math.min(os.cpus().length - 1, 8));
 
@@ -2894,6 +2896,8 @@ async function handleSearch(req, res, query) {
     searchMetrics.totalSearchTimeMs += searchDuration;
     searchMetrics.lastSearchTimeMs = searchDuration;
 
+    // 相關度：這一頁的結果整部經一起依「經名相符 → 處數多 → 原順序」排（lib/search-rank.js）
+    if (!isSingleFile && !isFilenameOnly) searchRank.rankResultsByFile(results, nameHits.map(h => h.file));
     // 每部經只有前 3 處帶長上下文 ctx（結果頁先顯示 2～3 處；展開時前端再要），回應小約 6 成
     if (!isSingleFile && !isFilenameOnly) trimSearchCtx(results, SEARCH_CTX_PER_FILE);
 
