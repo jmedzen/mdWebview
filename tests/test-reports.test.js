@@ -215,6 +215,21 @@ describe('report content', () => {
     assert.match(out.text, /熱門搜尋/);
   });
 
+  test('mail layout fits a phone: mobile CSS, light-only, no extra bar column', async () => {
+    const r = await reports.buildReport('daily', { now: NOW, settings: reports.normalizeSettings({ timezone: TZ }) });
+    const { html } = reports.renderReport(r, { imageSrc: c => `cid:${c.id}` });
+    assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1">/);
+    assert.match(html, /<meta name="color-scheme" content="light only">/);
+    assert.match(html, /@media only screen and \(max-width:480px\)\{[^}]*\.wrap\{/);
+    assert.match(html, /\.kpi\{width:50% !important\}/);
+    assert.match(html, /class="kpi" style="display:inline-block/);
+    // 長條改放在名稱下方：表頭不再有空白的長條欄，也不再佔 34% 寬
+    assert.doesNotMatch(html, /width:34%/);
+    assert.doesNotMatch(html, /<th[^>]*>名稱<\/th><th[^>]*><\/th>/);
+    // 新會員表只剩兩欄
+    assert.doesNotMatch(html, />Email 驗證<\/th>/);
+  });
+
   test('preview embeds SVG charts as data URIs', async () => {
     const p = await reports.renderPreview('daily');
     assert.match(p.html, /data:image\/svg\+xml;base64,/);
