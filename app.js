@@ -62,6 +62,7 @@
    admin-seo.js        後台：SEO 分頁（原 §21.6）
    admin-errors.js     後台「近期錯誤」頁（app.js 用 adminErrors() 建立）
    admin-announce.js   後台：公告說明文章（首頁公告點進去的文章；app.js 用 adminAnnounce() 建立）
+   admin-feedback.js   後台「讀者回饋」頁：建議／問題回報清單、標記已處理（app.js 用 adminFeedback() 建立）（新功能）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
    pwa-install.js      PWA 安裝引導（原 §16.5）
    home-page.js        首頁（原 §4）
@@ -82,6 +83,7 @@
    keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
+   feedback-ui.js      使用者選單「意見回饋」：登入的使用者送建議／問題回報（新功能）
    footnote-peek.js    註腳就地預覽：點註號開卡片／底部面板、滑過預覽、到篇末（原 §20 註腳點擊一段）
    reading-font.js     字型切換：明體、黑體、楷體（右上角選單第一層；罕見字由 mdRare 補字）（新功能）
    notes-export.js     筆記篩選與匯出：顏色／有筆記／日期篩選，匯出或列印這一篇、全部，依科判分組（新功能）
@@ -9434,6 +9436,7 @@
     setupMobileTabBar();
     setupEmojiIconSwap();
     setupShortcutsHelp();
+    setupFeedback();
     setupA11yTrees();
     setupA11yTabs();
     setupTts();
@@ -9954,7 +9957,8 @@
     'admin-listen.js',
     'admin-accounts.js',
     'admin-errors.js',
-    'admin-announce.js'
+    'admin-announce.js',
+    'admin-feedback.js'
   ];
   let adminScriptsPromise = null;
   /** 載入全部後台檔案（只載一次）；回傳的 Promise 在全部載完後完成。 */
@@ -10811,7 +10815,7 @@
     logs: 'adminPaneLogs', analytics: 'adminPaneAnalytics', suggest: 'adminPaneSuggest',
     users: 'adminPaneUsers', accountsys: 'adminPaneAccountSystem', reports: 'adminPaneReports',
     backup: 'adminPaneBackup', overview: 'adminPaneOverview', tts: 'adminPaneTts', listen: 'adminPaneListen',
-    errors: 'adminPaneErrors'
+    errors: 'adminPaneErrors', feedback: 'adminPaneFeedback'
   };
   const ADMIN_HASH_PREFIX = '#admin';
   let adminCurrentPane = null;
@@ -10867,6 +10871,7 @@
       case 'tts': loadAdminTtsPane(); break;
       case 'listen': loadAdminListenPane(); break;
       case 'errors': adminErrors().load(); break;
+      case 'feedback': adminFeedback().load(); break;
       default: break;
     }
   }
@@ -11033,6 +11038,18 @@
     return adminErrorsInst;
   }
 
+  // 讀者回饋頁（admin-feedback.js）：第一次用到才建立
+  let adminFeedbackInst = null;
+  function adminFeedback() {
+    if (!adminFeedbackInst) {
+      const mod = window.MdwAdminFeedback;
+      adminFeedbackInst = mod ? mod.create({
+        escHtml, showToast, setAdminPageLight, timezone: getEffectiveTimezone
+      }) : { load() {}, updateLight() {} };
+    }
+    return adminFeedbackInst;
+  }
+
   /** 日誌頁的燈：近 24 小時有錯誤就亮黃燈。 */
   function updateLogsPageLight(data) {
     if (!data) { setAdminPageLight('logs', 'warn', '無法讀取系統日誌'); return; }
@@ -11077,6 +11094,7 @@
     if (adminCurrentPane !== 'hardware' && adminCurrentPane !== 'overview') steps.push(() => get('/api/admin/hardware').then(updateHardwarePageLight));
     if (adminCurrentPane !== 'logs') steps.push(() => get('/api/admin/logs').then(updateLogsPageLight));
     if (adminCurrentPane !== 'errors') steps.push(() => get('/api/admin/errors').then(d => adminErrors().updateLight(d)));
+    if (!state.isSingleUser && adminCurrentPane !== 'feedback') steps.push(() => get('/api/admin/feedback?status=open&limit=1').then(d => adminFeedback().updateLight(d)));
     if (!state.isSingleUser && adminCurrentPane !== 'overview' && adminCurrentPane !== 'analytics') {
       steps.push(() => get(`/api/admin/analytics?range=7d&tz=${encodeURIComponent(getEffectiveTimezone())}`).then(updateAnalyticsPageLight));
     }
@@ -11492,6 +11510,14 @@
     return _shortcutsHelpMod;
   }
   function setupShortcutsHelp(...args) { return shortcutsHelpMod().setupShortcutsHelp(...args); }
+
+  // 使用者選單「意見回饋」→ feedback-ui.js（新功能）
+  let _feedbackUiMod = null;
+  function feedbackUiMod() {
+    if (!_feedbackUiMod) _feedbackUiMod = window.MdwFeedbackUi.create({ $, escHtml, showToast, state, userMenuAction, openAccountAuth });
+    return _feedbackUiMod;
+  }
+  function setupFeedback(...args) { return feedbackUiMod().setupFeedback(...args); }
 
   // 全站鍵盤快捷鍵 → 已搬到 global-keys.js（2026-12）
   let _globalKeysMod = null;
