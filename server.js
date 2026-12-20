@@ -2513,6 +2513,15 @@ const dictIndexMod = require('./lib/dict-index').create({ ChunkedBinaryWriter, I
 const DICT_INDEX_CACHE_BIN = dictIndexMod.DICT_INDEX_CACHE_BIN;
 function cleanHeadword(...args) { return dictIndexMod.cleanHeadword(...args); }
 function scanDictFiles(...args) { return dictIndexMod.scanDictFiles(...args); }
+const termCard = require('./lib/term-card').create({
+  scanDictFiles: () => (getDictionaryPath() ? scanDictFiles() : Promise.resolve([])),
+  getSectionIndex: (...a) => getSectionIndex(...a),
+  cleanHeadword: (...a) => cleanHeadword(...a),
+  readDictExcerpt: home.readDictExcerpt,
+  fold: s => searchVariants.fold(s),
+  builtinRows: () => require('./lib/tts-lexicon').builtinRows(),
+  sendJSON: (...a) => sendJSON(...a),
+});
 function loadDictIndexFromBinCacheAsync(...args) { return dictIndexMod.loadDictIndexFromBinCacheAsync(...args); }
 function saveDictIndexBinCacheAsync(...args) { return dictIndexMod.saveDictIndexBinCacheAsync(...args); }
 function buildDictIndexAsync(...args) { return dictIndexMod.buildDictIndexAsync(...args); }
@@ -4418,6 +4427,10 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/dict-search' && req.method === 'GET') {
     return handleDictSearch(req, res, query);
+  }
+  // 名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（lib/term-card.js，UI/UX 報告第 6 項）
+  if (pathname === '/api/term-card' && req.method === 'GET') {
+    return termCard.handle(req, res, query);
   }
   if (pathname === '/api/dict-event' && req.method === 'POST') {
     if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
