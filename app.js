@@ -75,6 +75,7 @@
    lazy-admin-shell.js        後台畫面（HTML）延遲載入：首頁不送後台 HTML，打開後台才抓 /admin-shell.html
    reader-footer.js    卷終頁尾（原 §17f）
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
+   section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
    suggest-list.js     首頁推薦清單（原 §3）
@@ -4203,6 +4204,7 @@
 
   function renderContentHeader(filePath, fm) {
     updateActiveFileUI(filePath, fm);
+    if (fm && fm.title && !filePath.startsWith('dict:')) rememberDocTitle(filePath, fm.title);
     const header = $('contentHeader');
     const displayPath = filePath.startsWith('dict:') ? filePath.slice(5) : filePath;
     const parts = displayPath.split('/');
@@ -7921,6 +7923,7 @@
   function toggleBookmark(...args) { return libraryListsMod().toggleBookmark(...args); }
   function updateBookmarkButtonUI(...args) { return libraryListsMod().updateBookmarkButtonUI(...args); }
   function renderBookmarksList(...args) { return libraryListsMod().renderBookmarksList(...args); }
+  function rememberDocTitle(...args) { return libraryListsMod().rememberDocTitle(...args); }
 
   // ═══════════════════════════════════════════════════════════
   // §16 TOAST NOTIFICATIONS → 已搬到 toast.js（2026-12）

@@ -198,11 +198,18 @@
     }
   }
 
+  /** 劃線在哪一科或哪個小標題底下（UI/UX 報告第 3 項）；找不到時照舊寫行號。 */
+  function npWhere(h) {
+    const SL = window.MdwSectionLabel;
+    const w = SL ? SL.at(h.line) : '';
+    return w || `第 ${h.line} 行`;
+  }
+
   function notesPanelCardHtml(h, lost) {
     const note = hasNote(h);
     return `<li class="np-card${note ? ' has-note' : ''}${lost ? ' is-lost' : ''}" data-np-id="${escHtml(h.id)}" data-color="${escHtml(h.c)}">`
       + `<button type="button" class="np-go" data-np-go="${escHtml(h.id)}" title="${lost ? '找不到原處' : '到這處劃線'}">`
-      + `<span class="np-line" data-no-t2s>第 ${h.line} 行${lost ? '・找不到原處' : ''}</span>`
+      + `<span class="np-line" data-no-t2s title="第 ${h.line} 行">${escHtml(npWhere(h))}${lost ? '・找不到原處' : ''}</span>`
       + `<span class="np-quote">${escHtml(h.q)}</span></button>`
       + (note ? `<div class="np-note" data-no-t2s>${escHtml(h.n)}</div>` : '')
       + `<div class="np-acts"><button type="button" class="np-edit" data-np-edit="${escHtml(h.id)}">${note ? '編輯筆記' : '寫筆記'}</button></div>`
@@ -218,7 +225,9 @@
     const q = notesPanel.q.trim().toLowerCase();
     // 篩選（顏色、只看筆記、日期）在 notes-export.js；這裡和文字搜尋並用
     const list = all.filter(h => noteFilterOk(h) && (!q || highlightMatches(h, q)));
-    const key = `${fp}|${q}|${noteFilterKey()}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${hlRt.lost[h.id] ? 1 : 0}`).join(',')}`;
+    const SL = window.MdwSectionLabel;
+    if (SL && all.length) SL.rememberAll(all);
+    const key = `${fp}|${q}|${noteFilterKey()}|${SL ? SL.count() : 0}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${hlRt.lost[h.id] ? 1 : 0}`).join(',')}`;
     const noteN = all.filter(hasNote).length;
     const shown = noteFilterActive() && list.length !== all.length ? `顯示 ${list.length}／` : '';
     $('notesPanelCount').textContent = all.length ? `${shown}${all.length} 處劃線・${noteN} 則筆記` : '';

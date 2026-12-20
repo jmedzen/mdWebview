@@ -132,8 +132,16 @@
     }
 
     function titleOf(h) {
-      const b = (state.bookmarks || []).find(x => x.filePath === h.filePath);
+      // 書籤、歷程記的是篇名（打開時從 frontmatter 的 title 記下，UI/UX 報告第 3 項），比檔名好認
+      const b = (state.bookmarks || []).find(x => x.filePath === h.filePath)
+        || (state.recentFiles || []).find(x => x.filePath === h.filePath);
       return libraryTitleOf(b || { filePath: h.filePath });
+    }
+    /** 這處劃線在哪一科或小標題（section-label.js 記在本機）；沒記到就寫行號。 */
+    function whereOf(h) {
+      const SL = root.MdwSectionLabel;
+      const w = SL ? SL.lookup(h.id) : '';
+      return w || `第 ${Number(h.line) || 1} 行`;
     }
 
     function sentenceHtml(h, revealed) {
@@ -197,7 +205,7 @@
         + `<span class="rv-count">${n} / ${tot}</span><span class="rv-bar" aria-hidden="true"><i style="width:${((n - 1) / tot) * 100}%"></i></span>`
         + `<button type="button" class="rv-menu-btn" data-rv="menu" aria-label="更多" aria-haspopup="menu" aria-expanded="${rt.menu}">⋯</button></div>`
         + menu
-        + `<div class="rv-src"><span class="rv-dot" style="background:var(--hl-${escHtml(h.c || 'r')})"></span>${escHtml(titleOf(h))} · 第 ${Number(h.line) || 1} 行${dots}${lost}</div>`
+        + `<div class="rv-src"><span class="rv-dot" style="background:var(--hl-${escHtml(h.c || 'r')})"></span>${escHtml(titleOf(h))} · <span title="第 ${Number(h.line) || 1} 行">${escHtml(whereOf(h))}</span>${dots}${lost}</div>`
         // 不用 aria-label：它會蓋掉句子本身，VoiceOver 只念「全句，按鈕」（VoiceOver 審計 2026-12-18 M1）
         + `<div class="rv-text" data-rv="reveal" tabindex="0"${rt.revealed ? '' : ' role="button"'}>${sentenceHtml(h, rt.revealed)}${rt.revealed ? '' : '<span class="sr-only">，點一下看全句</span>'}</div>`
         + body

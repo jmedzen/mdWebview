@@ -144,7 +144,8 @@ describe('偏好設定與樣式', () => {
 
   test('style.css 檔尾有一段註腳預覽，用既有顏色變數，列印時隱藏', () => {
     const i = css.indexOf('§40 註腳就地預覽');
-    assert.ok(i > css.length * 0.9, '樣式要加在 style.css 檔尾');
+    // 之後的新功能也一律加在檔尾，這一段會慢慢往前移；只要求在後段（2026-12-20 由 0.9 放寬）
+    assert.ok(i > css.length * 0.8, '樣式要加在 style.css 檔尾');
     const seg = css.slice(i);
     assert.ok(seg.includes('.fn-peek.sheet'));
     assert.ok(seg.includes('var(--bg-primary)') && seg.includes('var(--border-color)'));

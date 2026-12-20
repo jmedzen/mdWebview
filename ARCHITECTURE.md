@@ -1878,6 +1878,11 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **檔案搬移／刪除**：主樹載入後（`reconcileMovedLibraryFiles`），書籤或劃線指向的檔案不在了，先找同檔名、再找同經號（如 T0251），恰好一個候選就把書籤與劃線一起搬過去；找不到就保留，抽屜顯示「此文件已不在文庫」，劃線仍可展開、複製、刪除。
 - **同步**：同書籤的規則，本機異動走 `persistLibrary('l')`（以 id 為 key，墓碑 `tl`、待送出 `dl`）。`POST /api/me/sync` 多一個 `highlights[]`（每次最多 200 筆，每帳號 5000 處）；資料庫遷移 v4 新增 `highlights` 表（`user_id, id, path, data(JSON), updated_at, deleted_at, seq`）。`/api/me/export` 與偏好設定匯出入都包含劃線。
 
+### 紀錄寫篇名與所在科（2026-12-20，UI/UX 報告第 3 項）
+
+- 打開一篇時 `rememberDocTitle()`（library-lists.js）把 frontmatter `title` 記成歷程與書籤的 `fileName`（不動 `ts`，下次同步一起帶上）；書架、書籤與歷程、今日複習因此寫「《瑜伽師地論》本地分（卷一．Tape 10）」而不是檔名。手機書架清單寫完整篇名（最多兩行）。
+- `section-label.js`（`window.MdwSectionLabel`）從畫面上的標題（`.line-anchor[data-line]`）找某行所在的科或小標題，科判階梯取最後一段（「辰一 顯色」）。本篇筆記卡片寫所在科（行號在 title）；畫劃線時 `rememberAll()` 把每處劃線的所在科記在 localStorage `mdw-section-where-v1`（只在本機、不同步，最多 3000 筆），今日複習卡與搜尋頁「我的筆記」用它，沒記到照舊寫行號。測試 `tests/test-section-label.test.js`。
+
 ### 每日經句：換一句與早安圖（v4.13.0）
 
 - 首頁經句下 `#homeVerseShuffle`「換一句」（`/api/daily-verse/random`，只換自己畫面）與 `#homeVerseShare`「分享早安圖」。畫面上這句存在 `state._homeVerseCurrent`；換一句或分享連結指定的句子放 `state._homeVerseOverride`，優先於伺服器時段挑的那句。經句代號 `home.verseId()` = `verseKey` 的 SHA-1 前 10 碼，清單順序變了也不變。
