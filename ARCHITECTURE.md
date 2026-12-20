@@ -298,12 +298,12 @@ sequenceDiagram
 |----|------|------|
 | **資源指紋** | `index.html` 的每個 `?v=` 都換成**該檔自己的**內容指紋（v5.2.9，#348，`getAssetFileVersion()`；`index.html` 裡寫 `檔名?v=__APP_VERSION__`，伺服器依檔名代換），所以只改 `app.js` 時其他資源的網址不變，SW 只重抓有變動的檔（200 回應從 33 個降到 7 個）。`sw.js` 的 `CACHE_VERSION` 與 `/api/version` 仍是 `<package 版本>-<所有前端檔案的合併雜湊>`（例：`4.31.8-94a269be93`），`sw.js` 另外內嵌逐檔指紋表 `ASSET_FILE_VERSIONS`（`assetVersionFor()`）。內容有任何變動指紋就變，**不必記得升版號**。掃描範圍＝根目錄的 `.js/.css/.html/.json/.svg/.png/.ico/字型`（排除 `server.js`、`render-worker.js`、`index-worker.js`、`package*.json`、`config.json`）＋ `i18n/` ＋ `vendor/`；文件與 `lib/` 不納入。每 5 秒最多 stat 一次，size／mtime 簽章不變就不重讀。 | `lib/asset-version.js` |
 | **HTML** | `Cache-Control: no-cache`，不送 ETag（每次回應的 CSP nonce 不同）。v5.2.9 起組好的首頁 HTML 會快取（`indexRenderCache`，設定與模板沒變就沿用），每次請求只把 nonce 佔位符換成新的 nonce。 | `lib/static-cache.js` |
-| **壓縮** | 靜態檔每種編碼只壓一次並快取；支援 Brotli（`app.js`：gzip 約 390 KB → br 約 250 KB），Brotli 在 libuv 執行緒池非同步壓，還沒壓好時先送 gzip 最快等級的現壓版本。KaTeX、Pele 只在頁面有數學式或圖表時才載入；Google Fonts 不擋首次繪製。 | `sendCompressed()` |
+| **壓縮** | 靜態檔每種編碼只壓一次並快取；支援 Brotli（`app.js`：gzip 約 390 KB → br 約 250 KB），Brotli 在 libuv 執行緒池非同步壓，還沒壓好時先送 gzip 最快等級的現壓版本。KaTeX、Pele 只在頁面有數學式或圖表時才載入；Google Fonts 不擋首次繪製。**送出前先去註解壓縮**（2026-12-20）：根目錄與 `i18n/` 的 `.js`、`.css` 讀進記憶體快取時用 esbuild 壓縮（`lib/minify-asset.js`，頂層名稱不改），ETag 與指紋仍以原始檔計算；首頁 53 支腳本 br 498 KB → 292 KB、`style.css` 98 KB → 62 KB。`vendor/`、`*.min.js`、`sw.js` 不動；`MDW_MINIFY=0` 關掉（除錯看原始行號）。 | `sendCompressed()`、`lib/minify-asset.js` |
 | **JSON 快取協商** | `/api/tree`、`/api/suggest-list`、`/api/listen/catalog` 用 `sendJSONCached()`：ETag＋`Cache-Control: no-cache`，`If-None-Match` 相同回 304，gzip 結果依 ETag 重用（v5.2.8，#343）。三條路由各自的伺服器端快取：目錄樹只允許一個重掃、同一棵樹只序列化一次；首頁熱門閱讀改加總 `analyticsStore.daily`（10 分鐘快取、single-flight，不再每次重讀 7 天原始日誌）；聽經目錄以檔案簽章（大小＋mtime＋斷句設定＋字典版本）快取解析結果。 | `lib/static-cache.js` |
 | **罕見字字型分塊** | `vendor/fonts/rare/rare-*-<10 碼雜湊>.woff2` 檔名本身帶內容雜湊，由 `rare-font.css` 以相對網址引用、不帶 `?v=` → 一律 `immutable`（否則每換一頁要重新驗證幾十個字型檔）。見 §26 | `HASHED_FONT_RE` |
 | **帶 `?v=` 的資源** | `?v=` **等於目前指紋** → `public, max-age=31536000, immutable`；`?v=` 與目前指紋不同（舊頁面、手打網址）→ `no-cache`，避免舊網址把新內容永久釘在瀏覽器；沒有 `?v=` → `no-cache`（圖片 1 天）。Cache-Control 在**每次請求**依網址計算，不存進記憶體快取項目（否則先到的網址決定所有人的政策）。 | `staticCacheControl()` |
 | **ETag** | 內容雜湊（`W/"<sha1 前 20 碼>"`），不再用 `size-mtime`——同大小的修改搭配被正規化的 mtime 會被誤回 304。 | `contentEtag()` |
-| **Service Worker** | `sw.js` 不進記憶體快取，每次現讀現換 `CACHE_VERSION`（否則只改 `app.js` 時 sw.js 位元組不變，SW 永遠不更新）。請求的 `?v=` 與 SW 版本不同 → network-first，不會供應過期 JS／CSS。`md-worker.js` 也帶 `?v=`（其 `importScripts` 沿用同一個查詢字串）。 | `sw.js`、`md-worker.js` |
+| **Service Worker** | `?v=` 等於該檔指紋（或全站版本）、或檔名帶雜湊的字型塊：快取有就直接用，不再背景重抓（2026-12-20；過去每次開站約 55 個檔都背景重抓並重寫快取）。`sw.js` 不進記憶體快取，每次現讀現換 `CACHE_VERSION`（否則只改 `app.js` 時 sw.js 位元組不變，SW 永遠不更新）。請求的 `?v=` 與 SW 版本不同 → network-first，不會供應過期 JS／CSS。`md-worker.js` 也帶 `?v=`（其 `importScripts` 沿用同一個查詢字串）。 | `sw.js`、`md-worker.js` |
 | **不重新整理的分頁** | `GET /api/version` 回 `{ version, assetVersion }`（`no-store`）。前端把載入當下的 `__APP_CONFIG__.assetVersion` 與它比對：分頁回前景、網路恢復、bfcache 還原、前景每 15 分鐘，不同就顯示常駐橫幅「重新載入／稍後」；SW 裝好新版時也走同一條比對（頁面本來就是新的就不顯示）。不自動重新整理，以免打斷閱讀。 | `app.js` §16.4 |
 
 ### 搜尋引擎爬蟲（SSR）
@@ -1316,6 +1316,7 @@ flowchart TD
 | 帳號 | `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY` | — | Cloudflare Turnstile |
 | 帳號 | `GOOGLE_CLIENT_ID`／`_SECRET`、`FACEBOOK_APP_ID`／`_SECRET`、`APPLE_CLIENT_ID`、`APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY_PATH`／`APPLE_PRIVATE_KEY` | — | 第三方登入 |
 | 帳號 | `SCRYPT_LN`、`USERS_DB_JOURNAL` | 預設成本、`wal` | 密碼雜湊成本；資料庫日誌模式（`delete` 給不支援 WAL 的檔案系統） |
+| 效能 | `MDW_MINIFY` | 開 | `0` 時前端 JS／CSS 照原檔送出，不去註解壓縮（`lib/minify-asset.js`） |
 | 效能 | `MDW_RENDER_POOL_SIZE`、`MDW_INDEX_POOL_SIZE` | `max(2, CPU-1)`、`max(2, min(4, CPU-1))` | Worker 池大小（§12） |
 | 效能 | `SHARE_CARD_WORKER`、`SHARE_CARD_WORKERS` | 開、可用核心數 − 1（上限 4） | 早安圖畫圖執行緒（`0`／`off` 改在主執行緒畫） |
 | 效能 | `SHARE_CARD_CACHE_DIR`、`SHARE_CARD_CACHE_MB` | `<INDEX_DIR>/share-card`、200 | 早安圖成品快取（`off` 關閉） |
