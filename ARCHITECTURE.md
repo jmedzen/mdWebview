@@ -647,6 +647,7 @@ flowchart TD
 - **入口**：檔案樹資料夾列右邊的 🗂️ 總覽鈕（2026-12-06 由「總覽 ›」文字改為 emoji，title／aria-label 保留「總覽」；取代原本的檔案數膠囊，點擊區以 `::after` 加大；檔案樹鍵盤 Enter 開總覽、空白鍵展開）、經文上方路徑列的資料夾段、首頁「瀏覽全部經目」（最上層）。
 - **預覽摘要**：`GET /api/file-brief?path=`（路徑穿越擋掉；超過 8 MB 只讀前 2 MB），回譯者、卷數、前 12 個標題（含行號）、開頭一段、字數。
 - **分享**：短連結 `/D<14碼>`（與 `/F` 同一套 cyrb53 雜湊，`dirCode()`；伺服器用經文清單推出所有資料夾反查，`resolveDir()`）。`/?dir=` 的首頁 HTML 換成資料夾自己的 og 標題、描述（前幾部經名）與 `/api/folder-card.jpg`。分享對話框三種：連結預覽（`size=og` 1200×630）、目錄卡片（`size=portrait` 1080×1350，米色紙底＋QR）、純文字目錄。圖由 `lib/folder-card.js` 以早安圖同一套 `@napi-rs/canvas` 與字型畫出。
+- **總目錄頁的每講進度**（2026-12-20，UI/UX 報告第 5 項）：有手作總目錄的資料夾直接開總目錄，看不到上面的「讀到幾 %」。`read-map.js` 另存每篇讀到幾 %（localStorage `mdw-read-map-v1`，最多 5000 篇、只在本機；讀完的不會倒退），捲動存進度時記（library-lists.js `updateRecentProgress`）。打開總目錄時（`folderIndexName`），`annotateTocProgress()` 在每個連到經文的 wikilink 後面加「讀完／N%／上次讀到 N%」，篇名下加「這部共 N 篇：已讀完 X 篇・讀了一部分 Y 篇」與「繼續讀」。資料夾總覽查不到歷程時也用它。測試 `tests/test-read-map.test.js`。
 - **測試**：`tests/test-folder-overview.test.js`（總目錄判斷、檔名拆解、預覽摘要、/D 反查、app.js 與 lib 函式逐字相同、/D 轉址、/?dir= og、/api/file-brief）。
 
 ---

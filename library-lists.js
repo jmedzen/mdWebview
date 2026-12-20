@@ -96,6 +96,8 @@
 
   /** 把目前讀到的位置（百分比、行號）記在最近閱讀那一筆上，給「書籤與歷程」顯示與跳回。 */
   function updateRecentProgress(filePath, pct, line) {
+    // 每一篇讀到幾 % 另存一份（歷程只留 20 篇；總目錄與資料夾總覽用，read-map.js）
+    if (root.MdwReadMap) root.MdwReadMap.record(filePath, pct, line);
     const where = readingSectionLabel();
     const bm = (state.bookmarks || []).find(i => i.filePath === filePath);
     if (bm && where && bm.where !== where) {
