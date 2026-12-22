@@ -354,16 +354,34 @@
 
   /** 第一屏底下的「向下」提示：下面沒有書架、公告、今日內容時就不顯示。 */
   function homeBelowTarget() {
-    for (const id of ['homeContinue', 'homeReview', 'homePaths', 'homeNotice', 'homeColumns']) {
+    // 還沒劃過線時，複習卡排在最後（review-cards.js placeHomeReview），這裡照實際的先後找
+    for (const id of reviewIsLast() ? ['homeContinue', 'homePaths', 'homeNotice', 'homeColumns', 'homeReview']
+      : ['homeContinue', 'homeReview', 'homePaths', 'homeNotice', 'homeColumns']) {
       const el = $(id);
       if (el && !el.hidden) return el;
     }
     return null;
   }
 
+  function reviewIsLast() {
+    const box = $('homeReview');
+    return !!box && box.dataset.place === 'last';
+  }
+
+  /** 捲動提示寫「向下 · 下面第一個區塊的名稱」（2026-12-21 UI/UX 審計第 4 項：新讀者沒有書架）。 */
+  function homeCueText(el) {
+    const names = { homeContinue: '我的書架', homeReview: '今日複習', homePaths: '入門次第', homeNotice: '公告' };
+    let name = names[el.id];
+    if (!name) name = $('homeWord') && !$('homeWord').hidden ? '每日一詞' : '今日推薦';
+    return `向下 · ${name}`;
+  }
+
   function renderHomeCue() {
     const cue = $('homeScrollCue');
-    if (cue) cue.hidden = !homeBelowTarget();
+    if (!cue) return;
+    const target = homeBelowTarget();
+    cue.hidden = !target;
+    if (target) cue.textContent = homeCueText(target);
   }
 
   // ── 首頁搜尋 ─────────────────────────────────────────────

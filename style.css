@@ -19004,3 +19004,11 @@ mark.search-keyword-highlight.search-keyword-current {
   .rp-card { padding: 16px 16px 14px; }
   .rp-open { min-height: 44px; }
 }
+
+/* ── UI/UX 審計第一批（2026-12-21） ──────────────────────────────
+   第 7 項：標題一律靠左，只有內文兩端對齊——大字級換行時字距才不會被拉開。
+   第 8 項：手機心智圖說明卡的「更多說明」收合列。 */
+.markdown-body :is(h1, h2, h3, h4, h5, h6),
+.content-header .file-title { text-align: start; }
+.mm-intro-more { margin: 0 0 10px; }
+.mm-intro-more > summary { min-height: 44px; line-height: 44px; cursor: pointer; color: var(--text-secondary); }
