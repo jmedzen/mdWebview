@@ -81,6 +81,7 @@
    reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
    sutra-names.js      常用經名找本經（首頁、側欄）與「相關經論」（卷終、經文資訊）（新功能）
    user-guide.js       「使用說明」入口：右上角選單與首頁頁尾，經藏最上層有指南檔時才顯示（新功能）
+   bone-link.js        通往白骨觀 3D 骨骼頁 /bones 的入口：《禪祕要法經》經名下、選到骨名時（新功能；頁面本身是 bone-view.js 等，不在這裡載入）
    term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
@@ -4338,6 +4339,7 @@
       html += `<div class="file-meta">${escHtml(meta.join(' · '))}</div>`;
     }
     header.innerHTML = html;
+    if (window.MdwBoneLink) window.MdwBoneLink.decorateHeader(header, filePath);
 
     header.querySelectorAll('.file-path-link').forEach((seg) => {
       const folder = seg.getAttribute('data-folder-path');

@@ -225,6 +225,10 @@
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>我的帳號</span>
             </button>
             <!-- 意見回饋（feedback-ui.js）：只有登入的使用者能送；沒登入按了先開登入卡片。單機模式隱藏 -->
+            <!-- 白骨觀 3D 骨骼頁（lib/bone-page.js）：普通連結，與首頁的「白骨觀」同一頁 -->
+            <a class="user-menu-item" id="userMenuBonesBtn" href="/bones">
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a8 8 0 0 0-8 8c0 2.6 1.2 4.3 3 5.4V20h10v-3.6c1.8-1.1 3-2.8 3-5.4a8 8 0 0 0-8-8z"/><circle cx="8.9" cy="11.5" r="1.7"/><circle cx="15.1" cy="11.5" r="1.7"/><path d="M12 14v1.5M10 17.5V20M14 17.5V20"/></svg></span><span>白骨觀</span>
+            </a>
             <!-- 使用說明：經藏最上層有指南檔時才顯示（user-guide.js） -->
             <button type="button" class="user-menu-item" id="userMenuGuideBtn" hidden>
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.3M12 16.7h.01"/></svg></span><span>使用說明</span>
@@ -502,9 +506,10 @@
               <ul class="home-search-results" id="homeSearchResults" role="listbox" hidden></ul>
             </form>
             <div class="home-quick">
-              <!-- 順序：聽經、繼續聽、隨手翻一卷、全部經目（使用者指定，2026-12） -->
+              <!-- 順序：聽經、繼續聽、白骨觀、隨手翻一卷、全部經目（使用者指定，2026-12） -->
               <button type="button" class="home-chip home-chip-listen" id="homeListen" hidden><span aria-hidden="true">🎧 </span>聽經</button>
               <button type="button" class="home-chip home-chip-listen" id="homeResume" hidden><span aria-hidden="true">▶ </span><span id="homeResumeText">繼續聽</span></button>
+              <a class="home-chip home-chip-link" id="homeBones" href="/bones"><svg class="home-chip-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3a8 8 0 0 0-8 8c0 2.6 1.2 4.3 3 5.4V20h10v-3.6c1.8-1.1 3-2.8 3-5.4a8 8 0 0 0-8-8z"/><circle cx="8.9" cy="11.5" r="1.7"/><circle cx="15.1" cy="11.5" r="1.7"/><path d="M12 14v1.5M10 17.5V20M14 17.5V20"/></svg>白骨觀</a>
               <button type="button" class="home-chip" id="homeRandom">隨手翻一卷</button>
               <button type="button" class="home-chip" id="homeBrowse">瀏覽全部經目</button>
             </div>
@@ -4072,6 +4077,7 @@
   <script src="html-page.js?v=__APP_VERSION__" defer></script>
   <script src="section-label.js?v=__APP_VERSION__" defer></script>
   <script src="read-map.js?v=__APP_VERSION__" defer></script>
+  <script src="bone-link.js?v=__APP_VERSION__" defer></script>
   <script src="term-card.js?v=__APP_VERSION__" defer></script>
   <script src="reading-paths.js?v=__APP_VERSION__" defer></script>
   <script src="user-guide.js?v=__APP_VERSION__" defer></script>
