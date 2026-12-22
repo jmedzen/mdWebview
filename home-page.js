@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop } = host;
+    const { $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop, pinHomeHits } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §4 HOME（首頁）
@@ -470,10 +470,11 @@
     if (!input || !ul) return;
     const q = input.value.trim();
     if (!q) { closeHomeSearchResults(); return; }
-    const hits = homeTitleMatches(homeAllFiles(), q);
+    const files = homeAllFiles();
+    const hits = pinHomeHits(homeTitleMatches(files, q), q, files, 6); // 常用經名：本經排第一（sutra-names.js）
     ul.innerHTML = hits.map((f, i) =>
       `<li role="option" id="homeSearchOpt${i}" class="home-search-opt" data-path="${escHtml(f.path)}">`
-      + `<span class="home-search-name">${escHtml(f.name)}</span>`
+      + `<span class="home-search-name">${f.main ? '<span class="main-badge">本經</span>' : ''}${escHtml(f.name)}</span>`
       + `<span class="home-search-folder">${escHtml(f.folder)}</span></li>`).join('')
       + `<li role="option" id="homeSearchOpt${hits.length}" class="home-search-opt is-fulltext" data-query="${escHtml(q)}">`
       + `<span class="home-search-name">在全文中搜尋「${escHtml(q)}」</span><span class="home-search-folder">Enter</span></li>`;

@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex } = host;
+    const { $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex, fillRelated } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17f 卷終頁尾（2026-12 頁尾審計方案 B 第一期）
@@ -184,12 +184,15 @@
       + acts.map(([a, i, l, n]) => `<button type="button" class="rf-act" data-rf-act="${a}"${n ? ` aria-label="${l}（${n} 處）"` : ''}>`
         + `<i class="rf-act-ico">${rfIcon(i)}${n ? `<em aria-hidden="true">${n}</em>` : ''}</i><span>${l}</span></button>`).join('')
       + `</div>`;
+    // 相關經論：本經、講記、註疏、異譯（sutra-names.js；資料回來才填）
+    html += '<div class="rf-texts"></div>';
     // 最後一行：相關網站（related-sites.js；與首頁頁尾同一份後台設定）
     if (root.MdwRelatedSites) html += root.MdwRelatedSites.html(appConfig.relatedSites, 'rf-related');
     el.innerHTML = html;
     el.hidden = false;
     if (wrapper) wrapper.classList.add('has-reader-footer');
     updateReaderFooterFav(filePath);
+    fillRelated(el.querySelector('.rf-texts'), filePath, 'rt-footer');
   }
 
   /** 分享本篇：手機、平板用系統分享；桌機複製短連結。 */

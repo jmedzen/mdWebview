@@ -19012,3 +19012,43 @@ mark.search-keyword-highlight.search-keyword-current {
 .content-header .file-title { text-align: start; }
 .mm-intro-more { margin: 0 0 10px; }
 .mm-intro-more > summary { min-height: 44px; line-height: 44px; cursor: pointer; color: var(--text-secondary); }
+
+/* ── UI/UX 審計第二批（2026-12-22）：本經標籤、相關經論、後台經名對照 ──────
+   sutra-names.js：.main-badge（首頁、側欄、全文搜尋共用）、.tree-mains、.rt*
+   admin-sutra-names.js：.sn-* */
+.main-badge {
+  display: inline-block; flex-shrink: 0; margin-inline-end: 6px; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+  font-size: calc(12px * var(--ui-font-scale, 1)); line-height: 1.7; font-weight: 600; font-family: var(--font-ui, inherit);
+  color: var(--bg-primary); background: var(--accent);
+}
+.srp-namehit-badge.is-main { color: var(--bg-primary); background: var(--accent); font-weight: 600; }
+.tree-mains { padding: 4px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border-subtle); }
+.tree-main {
+  display: flex; align-items: baseline; width: 100%; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 8px;
+  background: none; color: var(--text-primary); font: inherit; font-size: var(--sidebar-font-size); text-align: start; cursor: pointer;
+}
+.tree-main-name { min-width: 0; overflow-wrap: anywhere; }
+.rt { text-align: start; }
+.rt-title { margin: 0 0 4px; font-size: 1em; font-weight: 600; color: var(--text-secondary); }
+.rt-label { margin: 14px 0 4px; font-size: 0.8125em; font-weight: 600; color: var(--text-secondary); }
+.rt-n { margin-inline-start: 6px; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.rt-list { list-style: none; margin: 0; padding: 0; }
+.rt-list > li { margin: 0; padding: 0; border-top: 1px solid var(--border-subtle); }
+.rt-item {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; width: 100%; min-height: 44px; padding: 9px 4px; border: 0;
+  background: none; color: var(--text-primary); font: inherit; text-align: start; cursor: pointer;
+}
+.rt-name { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.rt-from { font-size: 0.8125em; color: var(--text-muted); }
+@media (hover: hover) { :is(.rt-item, .tree-main):hover { background: var(--accent-dim); } }
+:is(.rt-item, .tree-main, .rt-more > summary, .sn-problem):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.rt-more > summary { display: flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 0.875em; color: var(--text-secondary); cursor: pointer; border-top: 1px solid var(--border-subtle); }
+.rt-footer { margin-top: 28px; }
+.rt-meta { margin: 12px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
+.markdown-body .rt-list { margin: 0; padding: 0; }
+.markdown-body .rt-list > li { margin: 0; line-height: inherit; }
+.sn-text { width: 100%; min-height: 50vh; font-size: max(14px, 1em); line-height: 1.8; }
+.sn-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.sn-problems { margin: 0 0 10px; padding: 0; list-style: none; }
+.sn-problem { width: 100%; min-height: 36px; padding: 6px 4px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+#sutraNamesState:not(:empty)::after { content: '・'; }

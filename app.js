@@ -62,6 +62,7 @@
    admin-seo.js        後台：SEO 分頁（原 §21.6）
    admin-errors.js     後台「近期錯誤」頁（app.js 用 adminErrors() 建立）
    admin-announce.js   後台：公告說明文章（首頁公告點進去的文章；app.js 用 adminAnnounce() 建立）
+   admin-sutra-names.js 後台「經名對照」頁：常用經名對照表（app.js 用 adminSutraNames() 建立）（新功能）
    admin-feedback.js   後台「讀者回饋」頁：建議／問題回報清單、標記已處理（app.js 用 adminFeedback() 建立）（新功能）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
    pwa-install.js      PWA 安裝引導（原 §16.5）
@@ -78,6 +79,7 @@
    section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
    read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
    reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
+   sutra-names.js      常用經名找本經（首頁、側欄）與「相關經論」（卷終、經文資訊）（新功能）
    user-guide.js       「使用說明」入口：右上角選單與首頁頁尾，經藏最上層有指南檔時才顯示（新功能）
    term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
    listen-view.js      聽經目錄（原 §17d）
@@ -2221,7 +2223,7 @@
   // HOME_NOTICE_COLLAPSED 後台設定頁也會用，所以留在這裡宣告、傳進去。
   let _homePageMod = null;
   function homePageMod() {
-    if (!_homePageMod) _homePageMod = window.MdwHomePage.create({ $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop });
+    if (!_homePageMod) _homePageMod = window.MdwHomePage.create({ $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a) });
     return _homePageMod;
   }
   function renderHome(...args) { return homePageMod().renderHome(...args); }
@@ -2272,6 +2274,7 @@
       populateSearchFolderSelect(state.treeData);
       renderFileTree();
       userGuideMod().refresh();
+      sutraNamesMod().load().then(() => { if (state.fileTreeFilter) renderFileTree(); });
       reconcileMovedLibraryFiles();
       refreshReaderFooter();
     } catch (err) {
@@ -2404,7 +2407,7 @@
   // 資料夾展開才畫下一層）。這裡只留轉接：第一次用到才建立，呼叫端不用改。
   let _fileTreeMod = null;
   function fileTreeMod() {
-    if (!_fileTreeMod) _fileTreeMod = window.MdwFileTree.create({ $, $$, state, escHtml, openFile, openFolderView, sortTreeNodes, filterTreeNodes, parseSidebarFilterTerms, countFiles, updateCollapseBtnUI });
+    if (!_fileTreeMod) _fileTreeMod = window.MdwFileTree.create({ $, $$, state, escHtml, openFile, openFolderView, sortTreeNodes, filterTreeNodes, parseSidebarFilterTerms, countFiles, updateCollapseBtnUI, renderTreeMains: (q) => sutraNamesMod().renderTreeMains(q) });
     return _fileTreeMod;
   }
   function renderTreeNodes(...args) { return fileTreeMod().renderTreeNodes(...args); }
@@ -4623,6 +4626,7 @@
     det.appendChild(sum);
     container.insertBefore(det, first);
     det.appendChild(first);
+    sutraNamesMod().addToDocMeta(det); // 經文資訊裡：相關經論（sutra-names.js）
   }
 
   // 內文開頭的 # 標題和頁頂經名相同（或頁頂經名是由檔名推來的）就只留內文那個，頁頂收起。
@@ -8177,7 +8181,7 @@
   // 下面的「表格欄寬平衡」是閱讀區的版面輔助，不屬於頁尾，留在 app.js。
   let _readerFooterMod = null;
   function readerFooterMod() {
-    if (!_readerFooterMod) _readerFooterMod = window.MdwReaderFooter.create({ $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex });
+    if (!_readerFooterMod) _readerFooterMod = window.MdwReaderFooter.create({ $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex, fillRelated: (...a) => sutraNamesMod().fillRelated(...a) });
     return _readerFooterMod;
   }
   function goAdjacentDoc(...args) { return readerFooterMod().goAdjacentDoc(...args); }
@@ -9992,7 +9996,8 @@
     'admin-accounts.js',
     'admin-errors.js',
     'admin-announce.js',
-    'admin-feedback.js'
+    'admin-feedback.js',
+    'admin-sutra-names.js'
   ];
   let adminScriptsPromise = null;
   /** 載入全部後台檔案（只載一次）；回傳的 Promise 在全部載完後完成。 */
@@ -10849,7 +10854,8 @@
     logs: 'adminPaneLogs', analytics: 'adminPaneAnalytics', suggest: 'adminPaneSuggest',
     users: 'adminPaneUsers', accountsys: 'adminPaneAccountSystem', reports: 'adminPaneReports',
     backup: 'adminPaneBackup', overview: 'adminPaneOverview', tts: 'adminPaneTts', listen: 'adminPaneListen',
-    errors: 'adminPaneErrors', feedback: 'adminPaneFeedback'
+    errors: 'adminPaneErrors', feedback: 'adminPaneFeedback',
+    sutranames: 'adminPaneSutraNames'
   };
   const ADMIN_HASH_PREFIX = '#admin';
   let adminCurrentPane = null;
@@ -10906,6 +10912,7 @@
       case 'listen': loadAdminListenPane(); break;
       case 'errors': adminErrors().load(); break;
       case 'feedback': adminFeedback().load(); break;
+      case 'sutranames': adminSutraNames().load(); break;
       default: break;
     }
   }
@@ -11070,6 +11077,17 @@
       }) : { load() {}, refreshLight() {}, updateLight() {} };
     }
     return adminErrorsInst;
+  }
+
+  // 經名對照頁（admin-sutra-names.js）：第一次用到才建立
+  let adminSutraNamesInst = null;
+  function adminSutraNames() {
+    if (!adminSutraNamesInst) {
+      adminSutraNamesInst = window.MdwAdminSutraNames.create({
+        escHtml, showToast, setAdminPageLight, reloadNames: () => sutraNamesMod().load(true)
+      });
+    }
+    return adminSutraNamesInst;
   }
 
   // 讀者回饋頁（admin-feedback.js）：第一次用到才建立
@@ -11543,6 +11561,13 @@
     if (!_shortcutsHelpMod) _shortcutsHelpMod = window.MdwShortcutsHelp.create({ $, escHtml, userMenuAction });
     return _shortcutsHelpMod;
   }
+  // 常用經名找本經、相關經論 → sutra-names.js
+  let _sutraNamesMod = null;
+  function sutraNamesMod() {
+    if (!_sutraNamesMod) _sutraNamesMod = window.MdwSutraNames.create({ $, escHtml, log, openFile, openFolderView, state });
+    return _sutraNamesMod;
+  }
+
   // 「使用說明」入口 → user-guide.js
   let _userGuideMod = null;
   function userGuideMod() {

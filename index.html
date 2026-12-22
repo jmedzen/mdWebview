@@ -1510,6 +1510,7 @@
             <button type="button" class="admin-nav-item" data-page="reading" data-save="config" data-pane="config" data-cards="reading"><span class="admin-nav-icon" aria-hidden="true">🎨</span><span class="admin-nav-label">閱讀預設</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,readerfooter,announce,announcearticles"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="suggest" data-save="suggest" data-pane="suggest" data-cards=""><span class="admin-nav-icon" aria-hidden="true">📖</span><span class="admin-nav-label">推薦閱讀</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="sutranames" data-pane="sutranames" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🏷️</span><span class="admin-nav-label">經名對照</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="listen" data-pane="listen" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🎧</span><span class="admin-nav-label">聽經目錄</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="seo" data-save="seo" data-pane="seo" data-cards="" data-web-only><span class="admin-nav-icon" aria-hidden="true">🔍</span><span class="admin-nav-label">搜尋引擎與分享</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
           </div>
@@ -3102,6 +3103,20 @@
       </div>
 
       <!-- Tab 2: System Logs -->
+      <!-- 經名對照（admin-sutra-names.js）：常用經名找本經、相關經論共用的一張表 -->
+      <div class="admin-tab-pane" id="adminPaneSutraNames" style="display: none;">
+        <p class="admin-errors-note">讀者搜尋這裡的常用名稱時，本經排第一並標「本經」；經文最後和「經文資訊」的「相關經論」也用這張表。一行一部，新增、修改、刪除就是改這裡的文字，按「儲存」立即生效。每一欄的寫法在表的開頭。</p>
+        <p class="admin-errors-summary"><span id="sutraNamesState"></span><span id="sutraNamesSummary" aria-live="polite"></span></p>
+        <ol class="sn-problems" id="sutraNamesProblems"></ol>
+        <label class="sr-only" for="sutraNamesText">經名對照表</label>
+        <textarea id="sutraNamesText" class="suggest-textarea sn-text" rows="24" wrap="off" spellcheck="false"></textarea>
+        <div class="sn-actions">
+          <button type="button" id="sutraNamesSaveBtn" class="modal-btn submit-btn">儲存</button>
+          <button type="button" id="sutraNamesCheckBtn" class="modal-btn secondary-btn">只檢查，不儲存</button>
+          <button type="button" id="sutraNamesResetBtn" class="modal-btn secondary-btn">回復預設</button>
+        </div>
+      </div>
+
       <!-- 讀者回饋（admin-feedback.js）：登入的使用者從右上角選單「意見回饋」送來的建議與問題回報 -->
       <div class="admin-tab-pane" id="adminPaneFeedback" style="display: none;">
         <div class="admin-logs-header">
@@ -4016,6 +4031,7 @@
   <script src="term-card.js?v=__APP_VERSION__" defer></script>
   <script src="reading-paths.js?v=__APP_VERSION__" defer></script>
   <script src="user-guide.js?v=__APP_VERSION__" defer></script>
+  <script src="sutra-names.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>
   <script src="notes-panel.js?v=__APP_VERSION__" defer></script>
   <script src="tts-player.js?v=__APP_VERSION__" defer></script>
