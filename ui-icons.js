@@ -68,6 +68,12 @@
     sunrise: '<path d="M3 18h18M6 14a6 6 0 0 1 12 0M12 3v4M5 8l1.5 1.5M19 8l-1.5 1.5"/>',
     flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+    chat: '<path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h8M8 13h5"/>',
+    hourglass: '<path d="M6 3h12M6 21h12M7 3v4l5 5 5-5V3M7 21v-4l5-5 5 5v4"/>',
+    stopwatch: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M10 3h4M12 3v3"/>',
+    play: '<path d="M7 4.5l12 7.5-12 7.5z"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
   };
   const EMOJI_TO_ICON = {
     '⚙️': 'gear', '⚙': 'gear', '✉️': 'mail', '🌐': 'globe', '🎧': 'headphones', '🎨': 'type', '🏠': 'home', '🏡': 'layout',
@@ -78,21 +84,24 @@
     '📑': 'pages', '📢': 'megaphone', '📱': 'phone', '🗺️': 'map', '⚡': 'zap', '🧠': 'brain', '🎟️': 'ticket', '🤖': 'bot',
     '📨': 'send', '🧪': 'flask', '🎙️': 'mic', '📏': 'ruler', '📚': 'books', '🖼️': 'image', '📤': 'upload', '🔗': 'link',
     '⚠️': 'alert', '🔥': 'flame', '🌅': 'sunrise', '🚩': 'flag', '🧭': 'compass',
+    '💬': 'chat', '⏳': 'hourglass', '⌛': 'hourglass', '⏱️': 'stopwatch', '▶️': 'play', '🎯': 'target', '✅': 'check',
   };
   function uiIconSvg(name, size = 18) {
     const d = UI_ICON_PATHS[name];
     if (!d) return '';
     return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
   }
-  const ICON_SLOT_SEL = '.admin-nav-icon, .config-card-icon, .analytics-card-icon, .card-icon, .suggest-section-icon, .panel-placeholder-icon, .status-icon, .install-card-icon, .modal-icon, .active-file-icon, .placeholder-icon, .search-result-file-icon, .admin-side-brand > span[aria-hidden], .admin-search-btn > span[aria-hidden]';
+  const ICON_SLOT_SEL = '.admin-nav-icon, .config-card-icon, .analytics-card-icon, .card-icon, .suggest-section-icon, .panel-placeholder-icon, .status-icon, .install-card-icon, .modal-icon, .active-file-icon, .placeholder-icon, .search-result-file-icon, .admin-palette-icon, .admin-side-brand > span[aria-hidden], .admin-search-btn > span[aria-hidden]';
   function swapEmojiIcons(root) {
     if (!root || !root.querySelectorAll) return;
     const slots = root.matches && root.matches(ICON_SLOT_SEL) ? [root] : [];
     root.querySelectorAll(ICON_SLOT_SEL).forEach(el => slots.push(el));
     for (const el of slots) {
       if (el.firstElementChild) continue;
-      const name = EMOJI_TO_ICON[(el.textContent || '').trim()];
+      const emoji = (el.textContent || '').trim();
+      const name = EMOJI_TO_ICON[emoji];
       if (!name) continue;
+      el.dataset.emoji = emoji; // 換成 SVG 後就沒有文字了；後台搜尋清單要靠它知道是哪個圖示
       const big = el.classList.contains('modal-icon') ? 22 : (el.classList.contains('placeholder-icon') || el.classList.contains('panel-placeholder-icon')) ? 28 : 18;
       el.innerHTML = uiIconSvg(name, big);
       el.classList.add('has-ui-icon');
@@ -118,7 +127,7 @@
     }
   }
 
-    return { setupEmojiIconSwap };
+    return { setupEmojiIconSwap, swapEmojiIcons, ICON_SLOT_SEL };
   }
 
   const api = { create };

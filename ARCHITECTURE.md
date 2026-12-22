@@ -1687,7 +1687,7 @@ flowchart TD
 - **緩動曲線**（`:root`）：進場 `--ease-out`、退場 `--ease-in`、狀態切換（hover、顏色）`--ease-std`；退場用 `animateOut()`／`cancelLeave()`（app.js DOM Helpers）。
 - **陰影四級**（§2b）：`--elev-1`～`--elev-4`（小元件／卡片與下拉／選單與浮動面板／對話框）。淺色主題多疊一層近距離暗影；深色主題（夜藍、苔夜、Gruvbox）加一圈亮邊，浮層底色稍微提亮。帶顏色的光暈、內陰影、側欄抽屜側影不在四級內。
 - **字級階梯**：介面字級收斂到 12／14／16／18（手機最小字見 §24b），零碎的 13、15 等由測試擋下。
-- **圖示**：帳號選單、偏好設定分頁、辭典面板的表情符號改成同一套線條 SVG（`tests/test-staging-icons.test.js`）；標題列辭典鈕是「辭」字。主題色票下方寫名稱（52×44）。
+- **圖示**：帳號選單、偏好設定分頁、辭典面板的表情符號改成同一套線條 SVG（`tests/test-staging-icons.test.js`）；標題列辭典鈕是「辭」字。主題色票下方寫名稱（52×44）。後台與卡片的圖示位置由 `ui-icons.js` 把 emoji 換成線條 SVG：新加的 emoji 要一起補進 `EMOJI_TO_ICON`（`tests/test-ui-icons.test.js` 會檢查；🪷 是品牌標誌，保留）。
 
 ---
 
