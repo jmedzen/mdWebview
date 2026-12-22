@@ -170,6 +170,21 @@ describe('接線', () => {
     assert.match(read('a11y-extra.js'), /querySelectorAll\('\.split-b'\)\) el\.inert = open/);
   });
 
+  // 2026-12-22 使用者回報：滑到分隔線上沒有動態。原本亮起的規則優先度輸給平常的樣子，灰色把手反而變成底色、看不見
+  test('分隔線滑過去、拖拉、鍵盤焦點時，和側邊欄把手一樣亮起整條強調色線；左右、上下都有', () => {
+    const sec = css.slice(css.indexOf('/* 分隔線：看起來細'), css.indexOf('body.split-dragging { user-select'));
+    const side = css.slice(css.indexOf('/* ── §10 Resize Handle'), css.indexOf('/* ── §11 Content Area'));
+    const motion = /transition: (opacity [^;]+);/;
+    assert.equal(motion.exec(sec)[1], motion.exec(side)[1], '動態和側邊欄把手相同');
+    assert.match(sec, /\.split-divider::after \{[^}]*background: var\(--accent\); opacity: 0;/);
+    assert.match(sec, /body\.split-on \.split-divider:is\(:hover, :focus-visible, \.active\)::after \{ opacity: 1; box-shadow: 0 0 10px var\(--accent-dim\); \}/);
+    assert.match(sec, /body\.split-lr \.split-divider:is\(:hover, :focus-visible, \.active\)::after \{ transform: translateX\(-50%\) scaleY\(1\); \}/);
+    assert.match(sec, /body\.split-tb \.split-divider:is\(:hover, :focus-visible, \.active\)::after \{ transform: translateY\(-50%\) scaleX\(1\); \}/);
+    const states = [...sec.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^.*:(?:hover|focus-visible).*\{/gm)].map(m => m[0]);
+    assert.ok(states.length >= 3);
+    for (const r of states) assert.match(r, /^body\.split-(on|lr|tb) /, `優先度會輸給平常的樣子：${r}`);
+  });
+
   test('分隔線可以用鍵盤，選經文的視窗由對話框管理看著', () => {
     assert.match(src, /div\.tabIndex = 0;[\s\S]{0,120}setAttribute\('role', 'separator'\)/);
     assert.match(html, /class="split-picker" role="dialog" aria-modal="true" aria-labelledby="splitPickerTitle"/);
@@ -252,6 +267,30 @@ describe('瀏覽器實測', () => {
     assert.ok(a2.w > a.w + 120, '第一篇變寬');
     assert.deepEqual(p.errors, []);
     await p.context().close();
+  });
+
+  test('側邊欄開著、收起，兩篇、三篇，左右、上下：滑到分隔線上都亮起整條線', async (t) => {
+    if (why) { t.skip(why); return; }
+    for (const split of ['lr', 'tb']) {
+      const p = await open(split, { width: 1440, height: 900 }, { third: true });
+      await p.locator('.split-divider').nth(1).waitFor();
+      for (const collapsed of [false, true]) {
+        if (await p.evaluate(() => document.getElementById('sidebar').classList.contains('collapsed')) !== collapsed) await p.click('#sidebarToggle');
+        await p.waitForTimeout(400);
+        for (const i of [0, 1]) {
+          await p.mouse.move(5, 5);
+          await p.locator('.split-divider').nth(i).hover();
+          await p.waitForTimeout(400);
+          const [opacity, len, full] = await p.locator('.split-divider').nth(i).evaluate((e, lr) => {
+            const c = getComputedStyle(e, '::after'), r = e.getBoundingClientRect();
+            return [c.opacity, parseFloat(lr ? c.height : c.width), lr ? r.height : r.width];
+          }, split === 'lr');
+          assert.equal(opacity, '1', `${split} 第 ${i + 1} 條，側邊欄${collapsed ? '收起' : '開著'}`);
+          assert.ok(Math.abs(len - full) < 1);
+        }
+      }
+      await p.context().close();
+    }
   });
 
   test('手機上下：兩格疊放、沒有東西超出畫面，標題列各有經名', async (t) => {

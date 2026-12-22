@@ -1,5 +1,5 @@
 // 離線段落・訪客（2026-12-08）：後台沒開放訪客生成時，選到還沒生成的句子，
-// 確認面板一開始就說要註冊或登入，按下去開登入視窗，不存半成品。
+// 確認面板一開始就說要登入，按下去開登入視窗，不存半成品。
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -13,10 +13,10 @@ const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 
 describe('離線段落・訪客：結構', () => {
   const app = require('./helpers/frontend-src').readFrontendSrc();
-  test('有還沒生成的句子、且訪客不能生成：先提示註冊或登入，不開始下載', () => {
+  test('有還沒生成的句子、且訪客不能生成：先提示登入，不開始下載', () => {
     assert.match(app, /if \(ttsRt\.status && ttsRt\.status\.generateBlocked === 'login'\) await refreshTtsStatus\(true\);/);
     assert.match(app, /const blocked = \(\) => !!cur\.missing && !cur\.allIn && !!ttsRt\.status && ttsRt\.status\.generateBlocked === 'login';/);
-    assert.match(app, /title: `需要\$\{join\}才能存這段`/);
+    assert.match(app, /title: '需要登入才能存這段'/);
     assert.match(app, /if \(blocked\(\)\) \{ openAccountAuth\('login', \{ desc: '登入後再選一次那段經文，就能存成離線朗讀。' \}\); return; \}/);
   });
 });
@@ -113,7 +113,7 @@ describe('離線段落・訪客：瀏覽器', () => {
     if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
   });
 
-  test('訪客選還沒生成的段落 → 面板寫「需要註冊或登入」→ 按下去開登入視窗，清單裡沒有半成品', { skip, timeout: 90000 }, async (t) => {
+  test('訪客選還沒生成的段落 → 面板寫「需要登入」→ 按下去開登入視窗，清單裡沒有半成品', { skip, timeout: 90000 }, async (t) => {
     if (!browser) return t.skip('chromium 無法啟動');
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addInitScript(() => { try { localStorage.setItem('mdWebview-tts-hint-seen', '1'); } catch (_) {} });
@@ -139,9 +139,9 @@ describe('離線段落・訪客：瀏覽器', () => {
       await page.click('#selectionOfflineBtn');
       await page.waitForSelector('.tts-psheet-wrap:not([hidden]) [data-ps="ok"]', { timeout: 10000 });
       const sheet = await page.evaluate(() => document.querySelector('.tts-psheet').innerText);
-      assert.match(sheet, /需要註冊或登入才能存這段/, sheet);
-      assert.match(sheet, /2 句還沒有朗讀音檔，要註冊會員並登入後才能生成/, sheet);
-      assert.equal(await page.evaluate(() => document.querySelector('.tts-psheet [data-ps="ok"]').textContent), '註冊或登入');
+      assert.match(sheet, /需要登入才能存這段/, sheet);
+      assert.match(sheet, /2 句還沒有朗讀音檔，登入後才能生成；第一次使用也按「登入」/, sheet);
+      assert.equal(await page.evaluate(() => document.querySelector('.tts-psheet [data-ps="ok"]').textContent), '登入');
       if (process.env.SHOT_DIR) await page.waitForTimeout(600);
       if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'guest-sheet-phone375.png') });
       await page.click('.tts-psheet [data-ps="ok"]');

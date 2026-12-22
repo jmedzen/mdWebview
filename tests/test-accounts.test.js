@@ -153,13 +153,13 @@ describe('account HTTP API', () => {
 
   test('register → must verify → verify link logs in → /api/me', async () => {
     const email = 'reader1@example.org';
-    const reg = await request('/api/auth/register', { method: 'POST', body: Object.assign({ email, password: 'reader-pass-1' }, human) });
-    assert.equal(reg.status, 200);
+    const reg = await request('/api/auth/register', { method: 'POST', body: Object.assign({ email }, human) });
+    assert.equal(reg.status, 200, 'sign-up asks for an email only');
     assert.equal(reg.json.ok, true);
+    assert.equal(db.getUserByEmail(email).password_hash, null);
 
     const early = await request('/api/auth/login', { method: 'POST', body: { identifier: email, password: 'reader-pass-1' } });
-    assert.equal(early.status, 403);
-    assert.equal(early.json.code, 'EMAIL_NOT_VERIFIED');
+    assert.equal(early.status, 401, 'no password exists yet');
 
     const ask = await request('/api/auth/verify', { method: 'POST', body: { token: lastToken(email, 'verify') } });
     assert.equal(ask.status, 409, 'the person who opens the link sets the password');
@@ -217,6 +217,47 @@ describe('account HTTP API', () => {
     assert.equal((await login('set-by-owner-1')).status, 200);
     const old = await request('/api/auth/verify', { method: 'POST', body: { token: first, password: 'late-comer-1' } });
     assert.equal(old.status, 400, 'the other pending links are revoked');
+  });
+
+  test('accounts made before sign-up stopped asking for a password: still need the owner to set one', async () => {
+    const passwords = require('../lib/password.js');
+    const email = 'made-before@example.org';
+    const user = db.createUser({ email, displayName: 'old', passwordHash: await passwords.hashPassword('typed-back-then-1') });
+    const token = db.createEmailToken(user.id, 'verify', 60 * 60 * 1000);
+    const login = password => request('/api/auth/login', { method: 'POST', body: { identifier: email, password } });
+    assert.equal((await login('typed-back-then-1')).json.code, 'EMAIL_NOT_VERIFIED');
+    assert.deepEqual((await request('/api/auth/lookup', { method: 'POST', body: { identifier: email } })).json, { next: 'verify', email });
+    const ask = await request('/api/auth/verify', { method: 'POST', body: { token } });
+    assert.equal(ask.json.code, 'PASSWORD_REQUIRED');
+    assert.equal(sessionCookie(ask), null);
+    assert.equal(db.getUserByEmail(email).email_verified_at, null, 'opening the link alone confirms nothing');
+    assert.equal((await request('/api/auth/verify', { method: 'POST', body: { token, password: 'owner-sets-this-1' } })).status, 200);
+    assert.equal((await login('typed-back-then-1')).status, 401);
+    assert.equal((await login('owner-sets-this-1')).status, 200);
+  });
+
+  test('forgot password also finishes an account that never set one', async () => {
+    const email = 'reset-pending@example.org';
+    await request('/api/auth/register', { method: 'POST', body: Object.assign({ email }, human) });
+    await request('/api/auth/reset-request', { method: 'POST', body: Object.assign({ email }, human) });
+    const done = await request('/api/auth/reset', { method: 'POST', body: { token: lastToken(email, 'reset'), password: 'via-reset-1234' } });
+    assert.equal(done.status, 200);
+    assert.equal((await request('/api/auth/login', { method: 'POST', body: { identifier: email, password: 'via-reset-1234' } })).status, 200);
+  });
+
+  test('Turnstile: the action checked by each mail form matches the one the page mounts', async () => {
+    process.env.TURNSTILE_SITE_KEY = 'site-key';
+    process.env.TURNSTILE_SECRET_KEY = 'test-secret';
+    let action = '';
+    globalThis.fetch = async (url, opts) => String(url).startsWith('https://challenges.cloudflare.com/')
+      ? new Response(JSON.stringify({ success: true, hostname: 'reader.example', action }), { status: 200 })
+      : realFetch(url, opts);
+    // 前端 updateTurnstile() 用卡片的 view 當 action
+    for (const [view, route] of [['register', 'register'], ['forgot', 'reset-request'], ['resend', 'resend-verification']]) {
+      action = view;
+      const r = await request(`/api/auth/${route}`, { method: 'POST', body: Object.assign({ email: 'ts-action@example.org', turnstileToken: 'tok' }, human) });
+      assert.equal(r.status, 200, `${route}: ${r.body}`);
+    }
   });
 
   test('honeypot and too-fast forms are silently dropped', async () => {
