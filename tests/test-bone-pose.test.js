@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const { BONES } = require('../bone-names.js');
+const { BONES, STEPS } = require('../bone-names.js');
 const pose = require('../bone-pose.js');
 
 const parts = []; // { key, seg, v: 站姿頂點, f: 三角面 }
@@ -114,6 +114,20 @@ describe('盤腿坐姿', () => {
   test('坐下的過程中，沒有原本分開的骨互相穿過', () => {
     const rest = new Set(hits(0)); // 模型裡有些關節本來就貼著，例如指節
     for (let i = 1; i < 24; i++) assert.deepEqual(hits(i / 24).filter((x) => !rest.has(x)), [], `t＝${i}/24`);
+  });
+
+  test('自觀的鏡頭：每一節、每個視角，連同進出的路線，都離骨頭 6 公分以上', () => {
+    const ps = place(1), near = (c) => { let d = 9; for (const { v } of ps) for (let i = 0; i < v.length; i += 3) d = Math.min(d, Math.hypot(v[i] - c[0], v[i + 1] - c[1], v[i + 2] - c[2])); return d; };
+    STEPS.slice(0, 12).forEach((s, n) => {
+      const lo = [9, 9, 9], hi = [-9, -9, -9];
+      for (const x of ps) if (s[3].some((id) => x.p.key === id || x.p.key === id + 'L')) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], x.lo[k]); hi[k] = Math.max(hi[k], x.hi[k]); }
+      const c = lo.map((v, k) => (v + hi[k]) / 2);
+      pose.LEAN.forEach((_, i) => {
+        const eye = pose.eyeAt(c, i); assert.ok(near(eye) > .06, `${s[0]} 視角 ${i}`);
+        if (n % 4) return;
+        for (const out of [[.4, 1.2, 1.6], [-.4, 1.2, 1.6]]) for (let t = 0; t <= 1; t += .05) assert.ok(near(pose.curve(pose.wayIn(out, eye), t)) > .06, `${s[0]} 視角 ${i} 路線 ${t.toFixed(2)}`);
+      });
+    });
   });
 
   test('左腳、左手在上（《禪祕要法經》：結跏趺坐……左手著右手上）', () => {
