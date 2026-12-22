@@ -64,6 +64,7 @@
 27. [無障礙（VoiceOver）與螢幕鍵盤](#27-無障礙voiceover與螢幕鍵盤)
 28. [對讀](#28-對讀2026-12)
 29. [互動網頁](#29-互動網頁pagehtml2026-12)
+30. [白骨觀 3D 骨骼頁](#30-白骨觀-3d-骨骼頁bones2026-12)
 
 ---
 
@@ -93,6 +94,7 @@
 | `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
+| `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前四個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -893,6 +895,7 @@ flowchart TD
 | `lib/constants.js` | 集中定義系統全域常數、MIME 類型、安全性 HTTP 標頭與版本資訊 | `APP_ROOT`, `PORT`, `CONFIG_PATH`, `APP_VERSION`, `MAX_LOG_BUFFER`, `CRAWLER_UA_REGEX`, `LOG_DIR`, `INDEX_DIR`, `ANALYTICS_STORE_PATH`, `MIME_TYPES`, `SECURITY_HEADERS` |
 | `lib/index-dir.js` | 索引快取檔名清單與舊位置遷移：啟動時把 `LOG_DIR` 裡的 `*-index-cache.*` 搬到 `INDEX_DIR`（同檔案系統 rename；跨掛載點 EXDEV 改為複製→改名→刪舊檔；目的地已有檔以新為準；失敗只記警告，索引照常重建） | `INDEX_CACHE_FILES`, `migrateLegacyIndexFiles` |
 | `lib/watch-filter.js` | 檔案監視事件過濾（v4.30）：只有 `.md`、目錄或無法判斷的異動才觸發全文／辭典索引重建，附件（PDF、圖片…）的改寫不算 | `isIndexRelevantChange` |
+| `lib/bone-page.js` | 白骨觀 3D 骨骼頁 `GET /bones`（§30） | `handle`、`isBoneRoute`、`locateSteps`、`findSutraPath` |
 | `lib/html-page.js`、`lib/html-page-bridge.js` | 互動網頁（§29）：路徑檢查、隔離標頭、標題與簡介、給搜尋引擎的純文字；bridge 是放進頁面 `<head>` 最前面的小幫手（在瀏覽器跑） | `create`、`isPagePath`、`stripDocExt`、`describe`、`pagesInTree` |
 | `lib/utils.js` | 零依賴通用公用函數：字串跳脫、時區轉換、PRNG、安全解碼與路徑遍歷防護 | `escapeXml`, `formatTimestampInTz`, `mulberry32`, `getCrawlerName`, `isCrawlerRequest`, `isBotEntry`, `extractAnalyticsPath`, `getRootRealpath`, `isRealPathWithinRoot`, `flattenMarkdownFiles`, `getClientIP`, `getBaseUrl`, `safeDecodeURI`, `safeDecodeURIComponent` |
 | `lib/config.js` | 系統設定生命週期管理：3 層優先序載入、原子儲存、`fs.watch` 熱重載、Markdown/辭典根路徑解析與記憶化快取 | `config`, `loadConfig`, `saveConfig`, `setupConfigWatcher`, `resetConfigWatcher`, `getMdRoot`, `deriveDictRoot`, `getDictionaryPath`, `invalidateMdRootMemo`, `isRealPathWithinMdRoot` |
@@ -2665,6 +2668,32 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 `openFile()` 換好網址與標題列後交給 `htmlPageMod().open()`：先問 `/api/html-page/info`（找不到、斷網都在這一步顯示錯誤卡），再建立內嵌頁。深淺色、字級、上次的選擇與位置放在內嵌頁的 `name` 裡，頁面第一行程式就讀得到，不會先閃一下別的樣子。讀到幾成由頁面回報，記在歷程、書籤與標題列的進度線；重新打開時回到原位。對讀的每一格都可以是互動網頁。
 
 測試：`tests/test-html-page.test.js`。
+
+---
+
+## 30. 白骨觀 3D 骨骼頁（/bones，2026-12）
+
+獨立頁面，不載入首頁殼；`GET /bones` 由 `lib/bone-page.js` 產生（主題色與條款頁共用 `LEGAL_THEME_CSS`）。兩種用法：「觀修」照《禪祕要法經》卷上 15 步，「查骨名」查 206 塊骨。
+
+| 檔案 | 內容 |
+|---|---|
+| `lib/bone-page.js` | 頁面 HTML；在經庫裡找《禪祕要法經》，逐字比對算出每一步經文的行號與字數位置（`#boneInfo`）。經庫沒有這部經時照常開，只是沒有出處連結與朗讀 |
+| `bone-names.js` | 骨名、別名、經文用字、說明，觀修次第 `STEPS`，查詢 `find()`（簡繁、異體字）。純資料與純函式，伺服器與測試也直接 `require` |
+| `bone-view.js` | three.js 舞台、鏡頭、標名、觀修、查骨名、網址狀態；畫面有變才重畫 |
+| `bone-voice.js` | 「念經文」：用 `/api/tts/resolve`（`exact`）與 `/api/tts/speak`，音色與語速沿用讀者在閱讀頁選的 |
+| `bone-link.js` | 閱讀器裡的入口（首頁按鈕與右上角選單是 `index.html` 裡的連結）：《禪祕要法經》經名下一行（`renderContentHeader` 呼叫）、選到骨名時選字小選單多一顆（`term-card.js` 呼叫） |
+| `vendor/three/three-bones.min.js` | three.js 0.186.1，只含用到的類別，打包成全域 `THREE` |
+| `vendor/bones/bones-model.js` | 骨骼模型（傳輸約 1.5 MB）。**BodyParts3D，© The Database Center for Life Science，CC BY 4.0：頁面「說明」裡的出處不可拿掉** |
+
+- 網址：`/bones?step=5`、`/bones?bone=femur`、`/bones?q=髀骨`、`/bones?names`；畫面變動時隨時更新，重新整理或分享都回到同一處。
+- 「自動」：每 `st.secs` 秒往下一節，其間每 `st.turn` 秒（預設 8，可選不換）由 `armView()` 沿弧線轉到 `VIEWS` 的下一個角度；讀者自己轉動畫面就重新計時。「暫停」（空白鍵）停在當下的角度，不換視角也不換節；「靜觀」裡也有暫停。
+- 「操作說明」（頁首按鈕）列出滑鼠、觸控、鍵盤操作，改了操作方式要一起改 `lib/bone-page.js` 的表。
+- 查到好幾種骨時，模型上一起標紅並列出；今名完全相同，或只有一種骨叫這個名字時直接選它。
+- 模型沒有聽小骨（查到時標出顳骨）；薦骨與尾骨原本一塊，依高度切開。重做模型與 three.js 的步驟寫在 `tools/bones/build-model.mjs` 檔頭。
+- 改 `STEPS` 的經文必須逐字照藏經，否則定位不到（測試會擋）。古今骨名對應與說明是編者所擬。
+- Service Worker：`/bones` 存自己的一份（`cache.put('/bones')`），離線時不會換成首頁殼；three.js 與模型不預先快取，開過一次才存。
+
+測試：`tests/test-bone-page.test.js`。
 
 ---
 

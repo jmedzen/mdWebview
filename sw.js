@@ -71,6 +71,7 @@ const SHELL_ASSETS = [
   '/review-cards.js',
   '/section-label.js',
   '/read-map.js',
+  '/bone-link.js',
   '/term-card.js',
   '/reading-paths.js',
   '/user-guide.js',
@@ -347,6 +348,20 @@ self.addEventListener('fetch', event => {
   }
 
   // B. Navigation requests (HTML page loads) -> Network-First, fallback to cached App Shell
+  // 白骨觀 /bones 是獨立頁面：存自己的一份，離線或網路慢時不要換成首頁殼
+  if (req.mode === 'navigate' && url.pathname === '/bones') {
+    const cachedPage = () => caches.match('/bones');
+    const network = fetch(req).then(res => {
+      if (res && res.status === 200) {
+        const copy = res.clone();
+        event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.put('/bones', copy)).catch(() => {}));
+      }
+      return res;
+    });
+    event.waitUntil(network.catch(() => {}));
+    event.respondWith(networkFirstWithGrace(network, cachedPage()));
+    return;
+  }
   if (req.mode === 'navigate') {
     const cachedShell = () => caches.match('/', { ignoreSearch: true }).then(cached => {
       return cached || caches.match('/index.html', { ignoreSearch: true });

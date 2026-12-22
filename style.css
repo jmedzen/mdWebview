@@ -19297,3 +19297,47 @@ body:is(.split-dragging, .panel-resizing) .html-page-frame { pointer-events: non
   background: var(--bg-tertiary);
   color: var(--text-secondary);
 }
+
+/* ================================================================
+   白骨觀入口（bone-link.js；頁面本身的樣式在 bone-view.css）
+   首頁按鈕、右上角選單、《禪祕要法經》經名下的一行、選到骨名時選字小選單多的一顆
+   ================================================================ */
+.home-chip-link { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+.home-chip-ico { width: 1.2em; height: 1.2em; flex: none; }
+.bone-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  margin-top: 10px;
+  width: fit-content;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  text-decoration: none;
+}
+a.user-menu-item { text-decoration: none; box-sizing: border-box; }
+.bone-entry svg, .sel-bone svg { width: 1.25em; height: 1.25em; flex: none; }
+.selection-share-popup .sel-bone {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  order: -1;
+  flex: 1 0 100%;
+  contain: inline-size; /* 不把小選單撐寬 */
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--accent);
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  text-decoration: none;
+}
+.selection-share-popup .sel-bone[hidden] { display: none; }
+.selection-share-popup.has-bone.visible { flex-wrap: wrap; }
+.selection-share-popup.touch.has-bone.visible { flex-wrap: nowrap; }
+@media (pointer: coarse) { .selection-share-popup .sel-bone { min-height: 44px; } }
+:is(.bone-entry, .sel-bone):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media print { .bone-entry { display: none; } }
