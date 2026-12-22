@@ -23,6 +23,13 @@
     return { level: 'warn', text: `${c.open} 則未處理${c.openBugs ? `（問題回報 ${c.openBugs}）` : ''}` };
   }
 
+  /** 是不是本站裡的路徑。瀏覽器把反斜線當斜線、會略過換行與 Tab，照同樣規則解析後網域要不變才算。純函式。 */
+  function isSitePath(p) {
+    const s = String(p || '');
+    if (!s.startsWith('/')) return false;
+    try { return new URL(s, 'https://site.invalid').origin === 'https://site.invalid'; } catch (_) { return false; }
+  }
+
   /** 瀏覽器字串簡化成「Safari · iOS」。純函式。 */
   function shortUa(ua) {
     const s = String(ua || '');
@@ -67,7 +74,7 @@
       }
       list.innerHTML = items.map(it => {
         const who = it.user ? `${esc(it.user.name || '（未填名稱）')}${it.user.email ? ` <span class="admin-fb-email">${esc(it.user.email)}</span>` : ''}` : '（帳號已刪除）';
-        const page = it.page && it.page.startsWith('/') && !it.page.startsWith('//')
+        const page = isSitePath(it.page)
           ? `<a href="${esc(it.page)}" target="_blank" rel="noopener">${esc(decodeSafe(it.page))}</a>` : '';
         const meta = [
           `<span>${who}</span>`,
@@ -164,7 +171,7 @@
     return { load, updateLight };
   }
 
-  const api = { create, lightFor, shortUa };
+  const api = { create, isSitePath, lightFor, shortUa };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MdwAdminFeedback = api;
 })(typeof window !== 'undefined' ? window : globalThis);

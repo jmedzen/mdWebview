@@ -411,6 +411,13 @@
     if (action === 'verify' || action === 'email') {
       const url = action === 'verify' ? '/api/auth/verify' : '/api/auth/confirm-email';
       const r = await accountApi(url, { method: 'POST', body: { token: p.token || '' } });
+      if (r.data && r.data.code === 'PASSWORD_REQUIRED') {
+        // 註冊後第一次確認信箱：在這裡設定密碼才啟用
+        authUi.resetToken = p.token || '';
+        openAccountAuth('confirm');
+        if (r.data.email) $('accountAuthDesc').textContent = `信箱：${r.data.email}。請設定登入用的密碼，和註冊時填的一樣也可以。`;
+        return;
+      }
       if (r.ok) {
         if (r.data.user) setAccountUser(r.data.user);
         else await refreshAccountMe();
@@ -560,7 +567,8 @@
     register: { title: '註冊', submit: '建立帳號' },
     forgot: { title: '忘記密碼', submit: '寄送重設連結' },
     resend: { title: '重寄驗證信', submit: '重寄驗證信' },
-    reset: { title: '設定新密碼', submit: '更新密碼並登入' }
+    reset: { title: '設定新密碼', submit: '更新密碼並登入' },
+    confirm: { title: '確認 Email', submit: '確認並登入' }
   };
 
   function openAccountAuth(view = 'login', opts = {}) {
@@ -568,7 +576,7 @@
     setAuthView(view);
     if (opts.desc) $('accountAuthDesc').textContent = opts.desc;
     openOverlay('accountAuthOverlay');
-    const first = view === 'reset' ? $('accountPassword') : $('accountEmail');
+    const first = view === 'reset' || view === 'confirm' ? $('accountPassword') : $('accountEmail');
     if (first) setTimeout(() => first.focus(), 50);
   }
 
@@ -599,7 +607,8 @@
       register: cfg.registrationPaused ? '註冊功能尚未設定完成，請稍後再來。' : '用 Email 註冊，我們會寄一封驗證信給你。',
       forgot: '輸入註冊時的 Email，我們會寄一封重設密碼的連結（1 小時內有效）。',
       resend: '輸入註冊時的 Email，我們會再寄一次驗證信。',
-      reset: '請設定新的密碼。更新後，其他裝置都會登出。'
+      reset: '請設定新的密碼。更新後，其他裝置都會登出。',
+      confirm: '請設定登入用的密碼，和註冊時填的一樣也可以。'
     };
     $('accountAuthDesc').textContent = descs[view];
     clearAuthFieldErrors();
@@ -714,12 +723,12 @@
   const AUTH_DONE = {
     register: {
       title: '註冊申請已送出',
-      steps: ['打開信箱，找一封來自本站的驗證信', '點信裡的驗證連結（24 小時內有效）', '驗證完成後，回到這裡登入'],
+      steps: ['打開信箱，找一封來自本站的驗證信', '點信裡的驗證連結（24 小時內有效）', '設定密碼後就會自動登入'],
       resend: true
     },
     resend: {
       title: '驗證信已重新寄出',
-      steps: ['打開信箱，找最新的那一封驗證信', '點信裡的驗證連結（24 小時內有效）', '驗證完成後，回到這裡登入'],
+      steps: ['打開信箱，找最新的那一封驗證信', '點信裡的驗證連結（24 小時內有效）', '設定密碼後就會自動登入'],
       resend: false
     },
     forgot: {
@@ -950,8 +959,8 @@
         r = await accountApi('/api/auth/reset-request', { method: 'POST', body: Object.assign({ email }, antiBot) });
       } else if (view === 'resend') {
         r = await accountApi('/api/auth/resend-verification', { method: 'POST', body: Object.assign({ email }, antiBot) });
-      } else if (view === 'reset') {
-        r = await accountApi('/api/auth/reset', { method: 'POST', body: { token: authUi.resetToken, password } });
+      } else if (view === 'reset' || view === 'confirm') {
+        r = await accountApi(view === 'reset' ? '/api/auth/reset' : '/api/auth/verify', { method: 'POST', body: { token: authUi.resetToken, password } });
         if (r.ok) {
           authUi.resetToken = '';
           closeOverlay('accountAuthOverlay');

@@ -54,7 +54,7 @@ describe('相關網站：接線', () => {
   test('預設值、公開設定白名單、後台存檔整理', () => {
     assert.match(read('lib/config.js'), /relatedSites: require\('\.\/related-sites'\)\.DEFAULT_RELATED_SITES/);
     const server = read('server.js');
-    assert.match(server.match(/PUBLIC_STATUS_SETTINGS = Object\.freeze\(\[([\s\S]*?)\]\)/)[1], /'relatedSites'/);
+    assert.ok(require('../lib/public-settings').PUBLIC_SETTINGS.includes('relatedSites'));
     assert.match(server, /config\.settings\.relatedSites = normalizeRelatedSites\(relatedSites\)/);
     assert.match(read('app.js'), /readerFooterVerse, relatedSites,/);
   });
