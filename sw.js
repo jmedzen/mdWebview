@@ -71,6 +71,7 @@ const SHELL_ASSETS = [
   '/term-card.js',
   '/reading-paths.js',
   '/user-guide.js',
+  '/sutra-names.js',
   '/search-input-clear.js',
   '/admin-tts.js',
   '/admin-listen.js',
@@ -83,6 +84,7 @@ const SHELL_ASSETS = [
   '/admin-seo.js',
   '/admin-errors.js',
   '/admin-feedback.js',
+  '/admin-sutra-names.js',
   '/admin-announce.js',
   '/share-card.js',
   '/marked.min.js',
@@ -174,6 +176,7 @@ const STATE_PATHS = [
   '/api/tts/silence.wav', // iOS 先播一段靜音解鎖 <audio>
   '/api/listen/catalog',  // 聽經目錄
   '/api/listen/ready',    // 聽經目錄各部經是否已生成
+  '/api/sutra-names',     // 常用經名對照表：離線時首頁、側欄照樣找得到本經
   '/api/suggest-list'     // 首頁推薦、每日一詞
 ];
 

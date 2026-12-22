@@ -82,6 +82,7 @@
       if (g) map.delete(h.file);
       else g = { file: h.file, fileName: h.fileName, items: [] };
       g.nameHit = true;
+      if (h.main) g.main = true;
       named.push(g);
     }
     const groups = named.concat(Array.from(map.values()));
@@ -102,8 +103,8 @@
   function searchHasAny(data) { return !!data && ((data.results && data.results.length > 0) || searchNameHits(data).length > 0); }
   /** 經名相符總數（含超過上限沒列出的）。 */
   function searchNameTotal(data) { return Math.max(searchNameHits(data).length, Number(data && data.nameHitsTotal) || 0); }
-  /** 「經名相符」小標籤。 */
-  function nameHitBadge() { return '<span class="srp-namehit-badge" title="經名含有搜尋的字">經名相符</span>'; }
+  /** 「經名相符」小標籤；常用經名對照表指到的本經標「本經」（後台「經名對照」）。 */
+  function nameHitBadge(main) { if (main) return '<span class="srp-namehit-badge is-main" title="這部經常用您搜尋的名稱">本經</span>'; return '<span class="srp-namehit-badge" title="經名含有搜尋的字">經名相符</span>'; }
   /** 經名相符超過上限：提示改用「只比對經名」看全部。 */
   function nameHitsMoreHtml(data) {
     const all = searchNameTotal(data), shown = searchNameHits(data).length;
@@ -121,7 +122,7 @@
     const rows = list.map(h => {
       const dir = h.file.includes('/') ? h.file.slice(0, h.file.lastIndexOf('/')).split('/').map(folderDisplayName).join(' › ') : '';
       return `<div class="search-result-item search-namehit-item" data-file="${escHtml(h.file)}" data-line="1" data-namehit="1">
-            <span class="search-namehit-name">${hil(h.fileName)}</span>
+            <span class="search-namehit-name">${h.main ? '<span class="main-badge">本經</span>' : ''}${hil(h.fileName)}</span>
             ${dir ? `<span class="search-namehit-dir">${escHtml(dir)}</span>` : ''}
           </div>`;
     }).join('');
@@ -412,7 +413,7 @@
       <header class="srp-gh">
         <button type="button" class="srp-gtog" data-srp-toggle="${idx}" aria-expanded="${shut ? 'false' : 'true'}" aria-controls="srpGb${idx}" aria-label="${shut ? '展開' : '收合'}${bk}">${SRP_ICON.caret}</button>
         <h2 class="srp-gt" id="srpG${idx}">${g.nameHit ? hil(g.fileName) : name}</h2>
-        ${g.nameHit ? nameHitBadge() : ''}
+        ${g.nameHit ? nameHitBadge(g.main) : ''}
         ${g.items.length ? `<span class="srp-gc">${g.items.length.toLocaleString()}${cut ? '+' : ''} 處</span>` : ''}
         ${dir ? `<span class="srp-gp">${escHtml(dir)}</span>` : ''}
         <button type="button" class="srp-gopen" data-srp-open-file="${idx}" aria-label="打開${bk}，到第一處">打開本經 ›</button>

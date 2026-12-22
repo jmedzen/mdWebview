@@ -61,6 +61,7 @@ const { Worker } = require('worker_threads');
 const { marked } = require('marked');  // Still needed for inline fallback
 const searchVariants = require('./i18n/search-variants');
 const nameMatch = require('./lib/name-match');
+const sutraNamesServer = require('./lib/sutra-names-server');
 const searchRank = require('./lib/search-rank');
 const readingPaths = require('./lib/reading-paths');
 const { normalizeRelatedSites } = require('./lib/related-sites');
@@ -2743,6 +2744,12 @@ async function handleSearch(req, res, query) {
       nameHits = nm.hits;
       nameHitsTotal = nm.total;
     }
+    // 查詢是常用經名（「金剛經」「心經」）：本經排第一（後台「經名對照」，lib/sutra-names.js）
+    if (startAt === 0 && !/\.md$/i.test(folderFilter)) {
+      const pinned = sutraNamesApi.pinHits(cachedTree, q, nameHits, files, NAME_HITS_LIMIT);
+      nameHits = pinned.hits;
+      nameHitsTotal += pinned.added;
+    }
     let usedIndex = false;
     let candidateUnits = null; // narrowed unit list (entry-level for large files); null = full scan
 
@@ -3456,6 +3463,20 @@ async function handleAdminAnnouncementArticles(req, res, pathname) {
  * @param {http.IncomingMessage} req - HTTP 請求物件
  * @param {http.ServerResponse}  res - HTTP 回應物件
  */
+// 常用經名對照表與相關經論（lib/sutra-names-server.js）
+const sutraNamesApi = sutraNamesServer.create({
+  getSettings: () => config.settings,
+  saveConfig,
+  getTree: async () => { setupTreeWatcher(); return cachedTree || scanTreeOnce(); },
+  flattenTree: (tree) => flattenTreeToFiles(tree, getMdRoot()),
+  fold: searchVariants.fold,
+  requireAdmin, sendJSON, sendJSONCached,
+  readBody: readBodyOr413,
+  onChange: () => searchCache.clear(),
+  log: (msg, req) => Logger.info('Admin', msg, req),
+  logError: (msg, err, req) => Logger.error('SutraNames', msg, err, req),
+});
+
 async function handleSuggestList(req, res) {
   try {
     const sl = config.settings.suggestList || {};
@@ -5025,6 +5046,9 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/suggest-list' && req.method === 'GET') {
     return handleSuggestList(req, res);
+  }
+  if (sutraNamesApi.owns(pathname)) {
+    return sutraNamesApi.handle(req, res, pathname, query);
   }
 
     // Static files

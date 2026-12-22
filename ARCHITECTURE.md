@@ -663,6 +663,13 @@ flowchart TD
 - `user-guide.js`（`window.MdwUserGuide`）：經藏最上層有「0-使用者教學」「使用說明」這類檔時，右上角選單與首頁頁尾顯示「使用說明」；經目載入後由 `loadTree()` 呼叫 `refresh()`。
 - `resetHomeScroll()` 下一幀的補寫只在首頁還顯示時做，不會蓋掉搜尋結果頁還原的捲動位置（第 2 項）。
 
+### 常用經名對照、相關經論（2026-12-22，UI/UX 審計第 1、A 項）
+
+- 一張文字表，內建在 `lib/sutra-names-default.txt`（格式寫在檔頭），後台「經名對照」（`admin-sutra-names.js`）可改；改過的存 `settings.sutraNames`，與內建相同時不存。儲存後清 `searchCache`，立即生效。
+- `lib/sutra-names.js`（純函式）：`parse()`、`build(text, paths, { fold })` → `mainsFor(q)`、`relatedFor(file)`、`problems`；`lib/sutra-names-server.js` 依「檔案樹＋表」快取索引並處理 `GET /api/sutra-names`、`GET /api/related-texts?file=`、`GET/POST /api/admin/sutra-names`（`check: true` 只檢查）。
+- **本經排第一**：全文搜尋由 `pinHits()` 放到 `nameHits` 最前並標 `main`；首頁與側欄由 `sutra-names.js`（`pinHomeHits`、`renderTreeMains`，側欄那幾列在 `#fileTree` 外的 `#treeMains`）處理。完全相同的名稱才算；前端打字途中先給開頭相符的（最多 3 部）。
+- **相關經論**：講記／註疏依表頭的資料夾分，標題含常用名稱或「講註用字」就算（長的先認），資料夾名稱結尾是經名的整個算；同一套合成一項。講記、註疏、異譯也連回本經。卷終頁尾由 `fillRelated()` 填，「經文資訊」展開時才填。測試 `tests/test-sutra-names.test.js`。
+
 ### 6.1 資料夾總覽與分享資料夾（v5.3.x，#376）
 
 沒有手作總目錄的資料夾（大正藏、卍續藏等大多數），自動呈現整個資料夾的經目；也可以把整個資料夾分享出去。
@@ -988,6 +995,7 @@ flowchart TD
 | `/api/dict-event` | POST | `handleDictEvent()` | ❌ | 辭典查閱行為日誌 Beacon |
 | `/api/tree-filter-event` | POST | `handleTreeFilterEvent()` | ❌ | 檔案瀏覽器篩選日誌與搜尋統計 Beacon（前端於注音/拼音組字結束且輸入靜止 1.2s 後發送） |
 | `/api/dict-files` | GET | `handleDictFiles()` | ❌ | 辭典來源檔案清單 |
+| `/api/sutra-names`、`/api/related-texts` | GET | `lib/sutra-names-server.js` | ❌ | 常用經名對照表、一篇的相關經論 |
 | `/api/suggest-list` | GET | `handleSuggestList()` | ❌ | 首頁推薦經論、熱門榜、每日單詞（附釋義摘要）、每日經文與公告 |
 | `/api/admin/setup` | POST | 伺服器首次管理員初始化 | ❌ | 首次部署管理員帳號與 siteUrl 設定 |
 | `/api/admin/login` | POST | PBKDF2 驗證 (`lib/auth.js`) | ❌ | 管理員登入（防暴力破解鎖定 15m） |
