@@ -97,7 +97,7 @@
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    title-card.js       經名與小卡
-   split-view.js       對讀：左右或上下同時開兩篇，第二篇是同站內嵌頁（新功能）
+   split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
@@ -959,7 +959,7 @@
     if (!splitMod().isPane) fetchSuggestList(); // 首頁的每日經文、公告、每日一詞與推薦（不再開站彈窗）
 
     // Open file from URL query or hash on first load; if home/frontpage specified, show welcome screen; if none, attempt restoring last read progress
-    if (splitMod().isPane) { splitMod().paneBoot(); return; } // 對讀的第二篇：開哪一篇由主頁決定
+    if (splitMod().isPane) { splitMod().paneBoot(); return; } // 對讀的內嵌頁：開哪一篇由主頁決定
     const urlInfo = getFileFromURL();
     const themeReloadSpot = takeThemeReloadSpot();
     if (themeReloadSpot) {
@@ -981,7 +981,7 @@
       restoreReadProgress();
     }
 
-    splitMod().bootSplit(); // 網址帶 ?with=：接著打開第二篇
+    splitMod().bootSplit(); // 網址帶 ?with=：接著打開其他篇
 
     // Handle browser back / forward
     const handleUrlChange = async () => {
@@ -2124,7 +2124,7 @@
   }
 
   function goHome(clearUrl = true) {
-    if (clearUrl && splitMod().isPane) { window.parent.mdwSplit.closeSlot('b'); return; } // 對讀的第二篇沒有首頁：關掉它
+    if (clearUrl && splitMod().isPane) { splitMod().closeSelf(); return; } // 對讀的內嵌頁沒有首頁：關掉它
     // Invalidate every pending open, including operations that cannot be aborted
     // (for example response-body decoding), before changing the visible screen.
     state._openToken++;
@@ -2545,7 +2545,7 @@
     if (!_titleCardMod) _titleCardMod = window.MdwTitleCard.create({
       $, docTitleParts, escHtml, isNarrowView, isPhoneOrTablet, openFile, openFolderView, openSidebarTab, revealInFileTree, state, toggleBookmark,
       onActiveFileChange: syncSearchScopeForFile,
-      openSplitPicker: () => splitMod().openPicker(splitMod().isOn() ? 'a' : 'b'),
+      openSplitPicker: () => splitMod().openPicker(splitMod().isOn() ? 0 : 'new'),
       splitOn: () => splitMod().isOn() || splitMod().isPane,
       readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
       readerFooterShare: (...a) => readerFooterMod().readerFooterShare(...a),
@@ -2555,7 +2555,7 @@
   function updateActiveFileUI(...args) { titleCardMod().updateActiveFileUI(...args); splitMod().onMainFileChange(!!args[0]); }
   function setupTitleCard(...args) { return titleCardMod().setupTitleCard(...args); }
 
-  // 對讀（左右／上下同時開兩篇）→ split-view.js（2026-12）
+  // 對讀（左右／上下同時開兩篇或三篇）→ split-view.js（2026-12）
   let _splitMod = null;
   function splitMod() {
     if (!_splitMod) {

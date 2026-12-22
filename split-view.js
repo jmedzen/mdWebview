@@ -1,50 +1,68 @@
 /* ================================================================
-   mdWebview — 對讀：同時打開兩篇（split-view.js）
+   mdWebview — 對讀：同時打開兩篇或三篇（split-view.js）
 
    2026-12-22 新功能。左右或上下並排讀兩篇經文，隨時切換、拖拉分隔線調整比例。
+   同日加第三篇：只在 iPad 與電腦、視窗夠寬時提供；手機最多兩篇。
 
-   做法：第一篇就是原本的閱讀器（#content），一行都不改；第二篇是同一個網站的內嵌頁
-   （<iframe id="splitFrame">），跑同一份程式。閱讀器是「一頁一篇」的設計
-   （虛擬捲動、大綱、科判、劃線、朗讀、辭典各有一份狀態），內嵌頁讓第二篇直接有全部功能，
-   窄的那一邊也自動用手機版面；關掉對讀就移除內嵌頁，單篇閱讀完全不受影響。
+   做法：第一篇就是原本的閱讀器（#content），一行都不改；其餘每一篇是同一個網站的內嵌頁
+   （<iframe class="split-frame">），跑同一份程式。閱讀器是「一頁一篇」的設計
+   （虛擬捲動、大綱、科判、劃線、朗讀、辭典各有一份狀態），內嵌頁讓每一篇直接有全部功能，
+   窄的那一格也自動用手機版面；關掉對讀就移除內嵌頁，單篇閱讀完全不受影響。
 
-   兩邊怎麼溝通（同源，直接呼叫，不用 postMessage）：
+   位置（slot）從 0 起算：0 是第一篇（主頁自己），1、2 是 rt.panes[0]、rt.panes[1]。
+   內嵌頁一搬動就會重新載入，所以對調是兩邊互換經文，不搬元素。
+
+   兩邊怎麼溝通（同源，直接呼叫，不用 postMessage；內嵌頁用自己的 frameElement 表明身分）：
    - 主頁：window.mdwSplit（create() 的回傳值），內嵌頁呼叫 paneReady、paneChanged…
    - 內嵌頁：window.mdwPane（paneBoot() 建立），主頁呼叫 open、info、pauseTts…
-   劃線、書籤、歷程、排版偏好存在 localStorage，兩邊用 storage 事件互相更新。
+   劃線、書籤、歷程、排版偏好存在 localStorage，各邊用 storage 事件互相更新。
 
-   網址：?file=<第一篇>&with=<第二篇>&split=lr|tb（可帶 withline=）。只有主頁寫網址與上一頁紀錄。
+   網址：?file=<第一篇>&with=<第二篇>&with2=<第三篇>&split=lr|tb（可帶 withline=、with2line=）。
+   只有主頁寫網址與上一頁紀錄。
    拆檔規則見 ARCHITECTURE.md §0.1.1；說明見 §28。純函式供 Node 測試。
    ================================================================ */
 (function (root) {
   'use strict';
 
-  const PARAMS = ['with', 'withline', 'split'];
-  const FRAME_ID = 'splitFrame';
+  const PARAM_RE = /^(?:with\d?|with\d?line|split)$/;
+  const FRAME_CLASS = 'split-frame';
   const STORE_KEY = 'mdw-split-v1';
   const SPOT_KEY = 'mdw-split-spot';
-  const MIN_PCT = 20, MAX_PCT = 80;
-  const NARROW_MQ = '(max-width: 699px)';
+  const HEAVY_KEY = 'mdw-split-heavy';
+  const MAX_TEXTS = 3;                       // 連第一篇在內
+  const MIN_PCT = 20;                        // 一格最小佔幾 %
+  const NARROW_MQ = '(max-width: 699px)';    // 放不下三篇；兩篇時預設上下
+  const MID_MQ = '(max-width: 899px)';       // 三篇左右排太擠（iPad 直放），預設上下
+  const PHONE_SCREEN = 600;
   const READY_MS = 20000;
   const PICK_MAX = 40;
 
-  /** 網址參數 → 第二篇；沒有對讀時回 null。 */
+  // 第 i 篇內嵌頁（0 起算）在網址上的參數名：with、with2、with3…
+  const paramOf = (i) => (i ? 'with' + (i + 1) : 'with');
+
+  /** 網址參數 → { files: [{ file, line }], dir }；沒有對讀時回 null。 */
   function parseSplit(search) {
     const p = new URLSearchParams(search || '');
-    const file = (p.get('with') || '').trim();
-    if (!file) return null;
-    const line = parseInt(p.get('withline'), 10);
+    const files = [];
+    for (let i = 0; i < MAX_TEXTS - 1; i++) {
+      const file = (p.get(paramOf(i)) || '').trim();
+      if (!file) continue;
+      const line = parseInt(p.get(paramOf(i) + 'line'), 10);
+      files.push({ file, line: line > 0 ? line : null });
+    }
     const dir = p.get('split');
-    return { file, line: line > 0 ? line : null, dir: dir === 'lr' || dir === 'tb' ? dir : null };
+    return files.length ? { files, dir: dir === 'lr' || dir === 'tb' ? dir : null } : null;
   }
 
-  /** 把對讀的參數寫進網址（b 為 null 就拿掉）。只有讀經與資料夾總覽的網址帶得上。 */
-  function splitUrl(url, b, dir) {
+  /** 把對讀的參數寫進網址（list 空的就拿掉）。只有讀經與資料夾總覽的網址帶得上。 */
+  function splitUrl(url, list, dir) {
     const m = /^([^?#]*)(\?[^#]*)?(#[\s\S]*)?$/.exec(String(url));
-    const parts = (m[2] || '').slice(1).split('&').filter(s => s && !PARAMS.includes(s.split('=')[0]));
-    if (b && b.file && parts.some(s => /^(file|dir)=/.test(s))) {
-      parts.push('with=' + encodeURIComponent(b.file).replace(/%2F/g, '/'));
-      if (b.line) parts.push('withline=' + b.line);
+    const parts = (m[2] || '').slice(1).split('&').filter(s => s && !PARAM_RE.test(s.split('=')[0]));
+    if (list && list.length && parts.some(s => /^(file|dir)=/.test(s))) {
+      list.forEach((o, i) => {
+        parts.push(paramOf(i) + '=' + encodeURIComponent(o.file).replace(/%2F/g, '/'));
+        if (o.line) parts.push(paramOf(i) + 'line=' + o.line);
+      });
       parts.push('split=' + dir);
     }
     return m[1] + (parts.length ? '?' + parts.join('&') : '') + (m[3] || '');
@@ -56,32 +74,68 @@
     try { return decodeURIComponent(a) === decodeURIComponent(b); } catch (_) { return false; }
   }
 
-  const clampPct = (n) => { const v = Number(n); return Number.isFinite(v) ? Math.max(MIN_PCT, Math.min(MAX_PCT, Math.round(v))) : 50; };
+  const clampPct = (n) => { const v = Number(n); return Number.isFinite(v) ? Math.max(MIN_PCT, Math.min(100 - MIN_PCT, Math.round(v))) : 50; };
 
-  /** 存的偏好 → 完整的一份；壞資料用預設值。寬螢幕預設左右，窄螢幕預設上下，各記各的。 */
+  /** 平均分成 n 格的百分比，加起來正好 100。 */
+  const evenSizes = (n) => Array.from({ length: n }, (_, i) => Math.floor(100 / n) + (i < 100 % n ? 1 : 0));
+
+  /** 存的 n 格比例；不完整、有一格太小或加起來不是 100 就平均分。 */
+  function normalizeSizes(v, n) {
+    const ok = Array.isArray(v) && v.length === n && v.every(x => Number.isInteger(x) && x >= MIN_PCT) && v.reduce((a, b) => a + b, 0) === 100;
+    return ok ? v.slice() : evenSizes(n);
+  }
+
+  /** 移動第 i 條分隔線：只動它兩旁的兩格，其他格不變。 */
+  function moveDivider(sizes, i, value) {
+    const sum = sizes[i] + sizes[i + 1];
+    const v = Math.max(MIN_PCT, Math.min(sum - MIN_PCT, Math.round(Number(value) || 0)));
+    const out = sizes.slice();
+    out[i] = v; out[i + 1] = sum - v;
+    return out;
+  }
+
+  /**
+   * 存的偏好 → 完整的一份；壞資料用預設值。
+   * 兩篇：寬螢幕預設左右、窄螢幕預設上下，各記各的。三篇另外記（wide3、mid3 沒選過是 null）。
+   */
   function normalizePrefs(o) {
     const v = o && typeof o === 'object' ? o : {};
     const dir = (x, def) => (x === 'lr' || x === 'tb' ? x : def);
-    return { wide: dir(v.wide, 'lr'), narrow: dir(v.narrow, 'tb'), lr: clampPct(v.lr === undefined ? 50 : v.lr), tb: clampPct(v.tb === undefined ? 50 : v.tb) };
+    return {
+      wide: dir(v.wide, 'lr'), narrow: dir(v.narrow, 'tb'), wide3: dir(v.wide3, null), mid3: dir(v.mid3, null),
+      lr: clampPct(v.lr === undefined ? 50 : v.lr), tb: clampPct(v.tb === undefined ? 50 : v.tb),
+      lr3: normalizeSizes(v.lr3, 3), tb3: normalizeSizes(v.tb3, 3)
+    };
   }
 
-  /** 每一邊的叫法：左右對讀叫左邊／右邊，上下對讀叫上面／下面。 */
-  function sideName(slot, dir) {
-    return dir === 'tb' ? (slot === 'b' ? '下面' : '上面') : (slot === 'b' ? '右邊' : '左邊');
+  /** 每一格的叫法：左右排叫左邊／右邊（三篇多一個中間），上下排叫上面／下面。 */
+  function sideName(slot, n, dir) {
+    const names = dir === 'tb' ? ['上面', '下面'] : ['左邊', '右邊'];
+    return slot === 0 ? names[0] : slot === n - 1 ? names[1] : '中間';
+  }
+
+  /**
+   * 是不是手機（手機最多兩篇）。iPad 的瀏覽器會自稱是 Mac，手機要求「電腦版網站」時也會，
+   * 所以自稱認不出來的，再看有沒有觸控與螢幕短邊：iPad 短邊至少 744，手機都不到 600。
+   */
+  function isPhoneDevice({ ua = '', touch = 0, screenMin = 0 } = {}) {
+    if (/iPhone|iPod/.test(ua) || (/Android/.test(ua) && /Mobile/.test(ua))) return true;
+    return touch > 0 && screenMin > 0 && screenMin < PHONE_SCREEN;
   }
 
   const ICON = {
     lr: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
     tb: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/>',
     swap: '<path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
+    add: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 8.5v7M8.5 12h7"/>',
     pick: '<path d="M4 19V6a2 2 0 0 1 2-2h12v16H6a2 2 0 0 1-2-2zM9 9h5M9 13h5"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   const ico = (k) => `<svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[k]}</svg>`;
 
-  /** 自己是不是對讀的內嵌頁：就是主頁放的那個內嵌頁、而且上層真的是開著對讀功能的同一個網站。 */
+  /** 自己是不是對讀的內嵌頁：是主頁放的內嵌頁、而且上層真的是開著對讀功能的同一個網站。 */
   function detectPane(win) {
-    try { return win.parent !== win && !!win.frameElement && win.frameElement.id === FRAME_ID && !!win.parent.mdwSplit; } catch (_) { return false; }
+    try { return win.parent !== win && !!win.frameElement && win.frameElement.classList.contains(FRAME_CLASS) && !!win.parent.mdwSplit; } catch (_) { return false; }
   }
 
   function create(host) {
@@ -91,21 +145,43 @@
     const parentApi = isPane ? root.parent.mdwSplit : null;
     const html = document.documentElement;
     const narrowMq = root.matchMedia ? root.matchMedia(NARROW_MQ) : null;
+    const midMq = root.matchMedia ? root.matchMedia(MID_MQ) : null;
     const isNarrow = () => (narrowMq ? narrowMq.matches : root.innerWidth < 700);
+    const isMid = () => (midMq ? midMq.matches : root.innerWidth < 900);
+    const nav = root.navigator || {};
+    const phone = isPhoneDevice({ ua: nav.userAgent, touch: nav.maxTouchPoints, screenMin: root.screen ? Math.min(root.screen.width, root.screen.height) : 0 });
+    /** 現在最多能同時開幾篇：手機兩篇；iPad、電腦在視窗夠寬時三篇。 */
+    const maxTexts = () => (phone || isNarrow() ? 2 : MAX_TEXTS);
     const baseName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
+    // panes：第二篇起，每一篇 { file, line, want, api, frame, timer, el, div }
+    // parked：視窗變窄放不下、先收起來的 [{ file, line, spot }]，變寬就放回來
     const rt = {
-      on: false, dir: 'lr', b: null, want: null, pane: null, frame: null, timer: 0,
-      active: 'a', keepOnce: false, spot: null, pillHome: null, pickSlot: 'b', pickFrom: null, user: undefined, boot: null
+      on: false, dir: 'lr', panes: [], parked: [], active: 0, dirKey: '', dir2: null, uid: 0,
+      keepOnce: false, spot: null, pillHome: null, pickSlot: 'new', pickFrom: null, user: undefined, boot: null
     };
+    const count = () => rt.panes.length + 1;
+    const side = (slot) => sideName(slot, count(), rt.dir);
+    const slotOfFrame = (frame) => rt.panes.findIndex(p => p.frame === frame) + 1;
+    /** 網址上要寫的第二篇起：畫面上的，加上暫時收起來的。 */
+    const listAll = () => (rt.boot ? rt.boot.files : [...rt.panes, ...rt.parked]);
 
-    // ── 偏好：方向（寬、窄螢幕各記一份）與兩種方向的比例，只存在這台裝置 ──
+    // ── 偏好：方向（寬、窄螢幕各記一份，三篇另外記）與各格的比例，只存在這台裝置 ──
     function loadPrefs() {
       try { return normalizePrefs(JSON.parse(root.localStorage.getItem(STORE_KEY) || '{}')); } catch (_) { return normalizePrefs(null); }
     }
     function savePrefs(change) {
       try { root.localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign(loadPrefs(), change))); } catch (_) { /* 無痕模式存不了就算了 */ }
     }
+
+    const dirKeyFor = (n) => (n > 2 ? (isMid() ? 'mid3' : 'wide3') : (isNarrow() ? 'narrow' : 'wide'));
+    /** 這個寬度、這個篇數記得的方向。三篇沒選過：直放的 iPad 上下排，更寬就和兩篇一樣。 */
+    const prefDir = (n) => { const p = loadPrefs(); return p[dirKeyFor(n)] || (isMid() ? 'tb' : p.wide); };
+    function sizes() {
+      const p = loadPrefs();
+      return count() > 2 ? normalizeSizes(p[rt.dir + '3'], count()) : [p[rt.dir], 100 - p[rt.dir]];
+    }
+    const saveSizes = (arr) => savePrefs(arr.length > 2 ? { [rt.dir + '3']: arr } : { [rt.dir]: arr[0] });
 
     // ── 讀到哪裡：寬度一變整篇重排，要讓最上面那一行留在原位 ──────────
 
@@ -167,7 +243,7 @@
       if (el) c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 12;
     }
 
-    // ── 網址與上一頁：對讀開著時，主頁寫的每個網址都帶著第二篇 ──────────
+    // ── 網址與上一頁：對讀開著時，主頁寫的每個網址都帶著其他篇 ──────────
 
     const nativeHistory = (kind, url, st) => root.History.prototype[kind].call(root.history, st === undefined ? null : st, '', url);
     const here = () => root.location.pathname + root.location.search + root.location.hash;
@@ -177,7 +253,7 @@
         if (!on) { delete root.history[kind]; continue; }
         root.history[kind] = (st, _title, url) => {
           if (url === undefined || url === null) { root.History.prototype[kind].call(root.history, st, ''); return; }
-          const next = splitUrl(url, rt.b, rt.dir);
+          const next = splitUrl(url, listAll(), rt.dir);
           // 同一個網址不重複記一筆，免得按上一頁沒有反應
           if (kind === 'pushState' && sameUrl(new URL(next, root.location.href).href, root.location.href)) return;
           nativeHistory(kind, next, st);
@@ -188,39 +264,60 @@
 
     // ── 畫面 ──────────────────────────────────────────────────
 
-    function barButtonsHtml(slot) {
-      return `<button type="button" class="control-btn split-btn" data-split-act="pick" data-split-slot="${slot}" title="換一篇" aria-label="換一篇">${ico('pick')}</button>`
-        + `<button type="button" class="control-btn split-btn" data-split-act="close" data-split-slot="${slot}" title="關閉這一篇，留下另一篇" aria-label="關閉這一篇，留下另一篇">${ico('close')}</button>`;
+    function barButtonsHtml() {
+      return `<button type="button" class="control-btn split-btn" data-split-act="pick" title="換一篇" aria-label="換一篇">${ico('pick')}</button>`
+        + `<button type="button" class="control-btn split-btn" data-split-act="close" title="關閉這一篇" aria-label="關閉這一篇">${ico('close')}</button>`;
     }
 
+    const ORDINAL = ['一', '二', '三', '四'];
+
     function syncUi() {
-      const body = document.body;
+      const body = document.body, n = count();
       body.classList.toggle('split-on', rt.on);
       body.classList.toggle('split-lr', rt.on && rt.dir === 'lr');
       body.classList.toggle('split-tb', rt.on && rt.dir === 'tb');
-      for (const id of ['splitBarA', 'splitDivider', 'splitB', 'splitTools', 'splitTarget']) { const el = $(id); if (el) el.hidden = !rt.on; }
+      body.classList.toggle('split-many', rt.on && n > 2);
+      for (const id of ['splitBarA', 'splitTools', 'splitTarget']) { const el = $(id); if (el) el.hidden = !rt.on; }
+      markHeavy();
       if (!rt.on) return;
-      const pct = loadPrefs()[rt.dir];
-      setPct(pct);
+      rt.dirKey = dirKeyFor(n);
+      applySizes(sizes());
       for (const b of document.querySelectorAll('[data-split-dir]')) b.setAttribute('aria-pressed', b.dataset.splitDir === rt.dir ? 'true' : 'false');
-      const div = $('splitDivider');
-      if (div) div.setAttribute('aria-orientation', rt.dir === 'lr' ? 'vertical' : 'horizontal');
+      const add = $('splitAdd');
+      if (add) add.hidden = n >= maxTexts();
+      rt.panes.forEach((p, i) => {
+        p.div.setAttribute('aria-orientation', rt.dir === 'lr' ? 'vertical' : 'horizontal');
+        p.div.setAttribute('aria-controls', i ? rt.panes[i - 1].el.id : 'splitA');
+        p.div.setAttribute('aria-label', n > 2 ? `調整${side(i)}和${side(i + 1)}的大小` : '調整兩篇的大小');
+        nameFrame(p);
+      });
       const box = $('splitTarget');
-      if (box) for (const b of box.querySelectorAll('[data-split-target]')) b.textContent = sideName(b.dataset.splitTarget, rt.dir);
-      setActive(rt.active);
+      if (box) {
+        const btns = box.querySelectorAll('[data-split-target]');
+        btns.forEach((b, i) => { b.hidden = i >= n; if (i < n) b.textContent = side(i); });
+      }
+      setActive(Math.min(rt.active, n - 1));
       syncBox();
     }
 
-    function setPct(pct) {
-      const box = $('readerSplit'), div = $('splitDivider');
-      if (box) { box.style.setProperty('--split-a', pct); box.style.setProperty('--split-b', 100 - pct); }
-      if (div) {
-        div.setAttribute('aria-valuenow', String(pct));
-        div.setAttribute('aria-valuetext', `${sideName('a', rt.dir)}佔 ${pct}%`);
-      }
+    function nameFrame(p, title) {
+      if (title) p.title = title;
+      if (p.frame) p.frame.title = `對讀的第${ORDINAL[rt.panes.indexOf(p) + 1]}篇${p.title ? `：${p.title}` : ''}`;
     }
 
-    /** 第一篇那一格的邊界寫進 CSS 變數：朗讀列、回到頂部、前後條、頁內搜尋貼著它，不蓋到第二篇。 */
+    function applySizes(arr) {
+      const a = $('splitA');
+      if (a) a.style.setProperty('--split-size', arr[0]);
+      rt.panes.forEach((p, i) => {
+        p.el.style.setProperty('--split-size', arr[i + 1]);
+        p.div.setAttribute('aria-valuemin', String(MIN_PCT));
+        p.div.setAttribute('aria-valuemax', String(arr[i] + arr[i + 1] - MIN_PCT));
+        p.div.setAttribute('aria-valuenow', String(arr[i]));
+        p.div.setAttribute('aria-valuetext', `${side(i)}佔 ${arr[i]}%` + (arr.length > 2 ? `，${side(i + 1)}佔 ${arr[i + 1]}%` : ''));
+      });
+    }
+
+    /** 第一篇那一格的邊界寫進 CSS 變數：朗讀列、回到頂部、前後條、頁內搜尋貼著它，不蓋到別篇。 */
     function syncBox() {
       const a = $('splitA');
       if (!rt.on || !a) return;
@@ -232,14 +329,24 @@
       a.classList.toggle('is-narrow', r.width < 620);
     }
 
-    /** 正在讀的那一邊：標題列加重，左側欄點選的經文開在這一邊。 */
+    /** 對調哪兩格：正在讀的那一格和它後面那一格；已經是最後一格就和前面那一格。 */
+    const swapPair = () => { const i = rt.active; return i + 1 < count() ? [i, i + 1] : [i - 1, i]; };
+
+    /** 正在讀的那一格：標題列加重，左側欄點選的經文開在這一格。 */
     function setActive(slot) {
-      rt.active = slot === 'b' ? 'b' : 'a';
-      const a = $('splitA'), b = $('splitB'), box = $('splitTarget');
-      if (a) a.classList.toggle('is-active', rt.active === 'a');
-      if (b) b.classList.toggle('is-active', rt.active === 'b');
-      if (rt.pane) rt.pane.setActive(rt.active === 'b');
-      if (box) for (const x of box.querySelectorAll('[data-split-target]')) x.setAttribute('aria-pressed', x.dataset.splitTarget === rt.active ? 'true' : 'false');
+      rt.active = slot > 0 && slot < count() ? slot : 0;
+      const a = $('splitA'), box = $('splitTarget'), swapBtn = document.querySelector('[data-split-act="swap"]');
+      if (a) a.classList.toggle('is-active', rt.active === 0);
+      rt.panes.forEach((p, i) => {
+        p.el.classList.toggle('is-active', rt.active === i + 1);
+        if (p.api) p.api.setActive(rt.active === i + 1);
+      });
+      if (box) for (const x of box.querySelectorAll('[data-split-target]')) x.setAttribute('aria-pressed', Number(x.dataset.splitTarget) === rt.active ? 'true' : 'false');
+      if (swapBtn && rt.on) {
+        const [i, j] = swapPair(), label = count() > 2 ? `${side(i)}和${side(j)}對調` : '兩篇對調';
+        swapBtn.title = label;
+        swapBtn.setAttribute('aria-label', label);
+      }
     }
 
     /** 經名藥丸：對讀時搬到第一篇的標題列，結束後放回標題列中間。小卡、進度都照原本的程式。 */
@@ -255,114 +362,204 @@
       }
     }
 
-    // ── 第二篇的內嵌頁 ────────────────────────────────────────
+    // ── 內嵌頁 ────────────────────────────────────────────────
 
-    function paneState(kind) {
-      const el = $('splitBState');
-      if (!el) return;
+    function paneState(p, kind) {
+      const el = p.el.querySelector('.split-state'), nth = `第${ORDINAL[rt.panes.indexOf(p) + 1]}篇`;
       el.hidden = !kind;
-      el.className = 'split-state' + (kind === 'error' ? ' is-error' : '');
-      if (kind === 'loading') el.innerHTML = '<div class="spinner large" aria-hidden="true"></div><p role="status">正在打開第二篇…</p>';
+      el.classList.toggle('is-error', kind === 'error');
+      if (kind === 'loading') el.innerHTML = `<div class="spinner large" aria-hidden="true"></div><p role="status">正在打開${nth}…</p>`;
       else if (kind === 'error') {
-        el.innerHTML = '<p role="alert">第二篇打不開。可能是網路不穩，或網站的設定不允許內嵌頁。</p><div class="split-state-acts">'
+        el.innerHTML = `<p role="alert">${nth}打不開。可能是網路不穩，或網站的設定不允許內嵌頁。</p><div class="split-state-acts">`
           + '<button type="button" class="state-card-btn primary" data-split-act="retry">再試一次</button>'
-          + '<button type="button" class="state-card-btn" data-split-act="close" data-split-slot="b">結束對讀</button></div>';
+          + `<button type="button" class="state-card-btn" data-split-act="close">${count() > 2 ? '關閉這一篇' : '結束對讀'}</button></div>`;
       } else el.innerHTML = '';
     }
 
-    function mountFrame() {
-      unmountFrame();
-      const box = $('splitB');
-      if (!box) return;
-      paneState('loading');
+    /** 一次只啟動一個內嵌頁：前一個好了才開下一個，免得 iPad 一下子載入三份閱讀器。 */
+    function mountNext() {
+      if (rt.panes.some(p => p.frame && !p.api)) return;
+      const p = rt.panes.find(x => !x.frame && !x.failed);
+      if (!p) return;
       const f = document.createElement('iframe');
-      f.id = FRAME_ID;
-      f.title = '對讀的第二篇';
-      // 不帶 ?file=：第二篇是主頁叫它開的，不算一次「從分享連結進站」
+      f.className = FRAME_CLASS;
+      // 不帶 ?file=：開哪一篇由主頁決定，不算一次「從分享連結進站」
       f.src = '/?pane=1';
-      box.appendChild(f);
-      rt.frame = f;
-      rt.timer = setTimeout(() => { if (rt.frame === f && !rt.pane) { unmountFrame(); paneState('error'); } }, READY_MS);
+      p.frame = f;
+      nameFrame(p);
+      p.el.appendChild(f);
+      p.timer = setTimeout(() => {
+        if (p.frame !== f || p.api) return;
+        unmountFrame(p);
+        p.failed = true;
+        paneState(p, 'error');
+        mountNext();
+      }, READY_MS);
     }
-    function unmountFrame() {
-      clearTimeout(rt.timer);
-      rt.pane = null;
-      if (rt.frame) rt.frame.remove();
-      rt.frame = null;
+    function unmountFrame(p) {
+      clearTimeout(p.timer);
+      p.api = null;
+      if (p.frame) p.frame.remove();
+      p.frame = null;
+    }
+    function remount(p, want) {
+      unmountFrame(p);
+      p.failed = false;
+      p.want = want;
+      paneState(p, 'loading');
+      mountNext();
+    }
+
+    /** 在最後面加一格（分隔線＋內嵌頁）。網址、方向、焦點由呼叫的人處理。 */
+    function addPane(o) {
+      const box = $('readerSplit');
+      const div = document.createElement('div'), el = document.createElement('div');
+      div.className = 'split-divider';
+      div.tabIndex = 0;
+      div.title = '拖拉調整大小（雙擊回到平均）';
+      div.setAttribute('role', 'separator');
+      el.className = 'split-b';
+      el.id = 'splitPane' + (++rt.uid);
+      el.innerHTML = '<div class="split-state" hidden></div>';
+      const p = { file: o.file, line: o.line || null, want: o, api: null, frame: null, timer: 0, failed: false, title: '', el, div };
+      setupDivider(p);
+      rt.panes.push(p);
+      box.append(div, el);
+      paneState(p, 'loading');
+      mountNext();
+    }
+    function removePane(p) {
+      document.body.classList.remove('split-dragging'); // 拖到一半剛好被收起來
+      unmountFrame(p);
+      p.div.remove();
+      p.el.remove();
+      rt.panes.splice(rt.panes.indexOf(p), 1);
+      mountNext(); // 它可能正擋著下一個啟動
     }
 
     /** 內嵌頁啟動好了（第一次，或它自己重新載入之後）。 */
-    function paneReady(api) {
-      if (!rt.on || !rt.frame) return;
-      clearTimeout(rt.timer);
-      rt.pane = api;
-      paneState('');
-      const o = rt.want || rt.b;
-      rt.want = null;
-      if (o && o.focus) rt.frame.focus();
-      if (o) api.open(o);
-      api.setActive(rt.active === 'b');
+    function paneReady(frame, api) {
+      const p = rt.panes.find(x => x.frame === frame);
+      if (!rt.on || !p) return;
+      clearTimeout(p.timer);
+      p.api = api;
+      paneState(p, '');
+      const o = p.want || { file: p.file, line: p.line };
+      p.want = null;
+      if (o.focus) frame.focus();
+      api.open(o);
+      api.setActive(rt.panes[rt.active - 1] === p);
+      mountNext();
     }
 
     /** 內嵌頁換了一篇（裡面的連結、上一篇下一篇、它自己的檔案樹）。 */
-    function paneChanged(d) {
-      if (!rt.on || !d || !d.file) return;
-      if (rt.frame) rt.frame.title = `對讀的第二篇：${d.title || baseName(d.file)}`;
-      if (rt.b && rt.b.file === d.file) return;
-      rt.b = { file: d.file, line: null };
+    function paneChanged(frame, d) {
+      const p = rt.panes.find(x => x.frame === frame);
+      if (!rt.on || !p || !d || !d.file) return;
+      nameFrame(p, d.title || baseName(d.file));
+      if (p.file === d.file) return;
+      p.file = d.file; p.line = null;
       writeUrl('pushState');
     }
 
-    function showInB(o, { url = 'pushState' } = {}) {
-      rt.b = { file: o.file, line: o.line || null };
+    /** 在第 slot 格（1 起算）打開一篇。 */
+    function showIn(slot, o, { url = 'pushState' } = {}) {
+      const p = rt.panes[slot - 1];
+      if (!p) return;
+      p.file = o.file; p.line = o.line || null;
       if (url) writeUrl(url);
-      if (rt.pane) { if (o.focus && rt.frame) rt.frame.focus(); rt.pane.open(o); }
-      else { rt.want = o; if (!rt.frame) mountFrame(); }
+      if (p.api) { if (o.focus && p.frame) p.frame.focus(); p.api.open(o); }
+      else if (p.failed) remount(p, o);
+      else p.want = o;
+    }
+
+    /** 這一格現在讀到哪裡；內嵌頁還沒好就用要開的那一篇。 */
+    function infoOf(slot) {
+      if (!slot) return info();
+      const p = rt.panes[slot - 1], d = p && p.api && p.api.info();
+      return d && d.file ? d : p && { file: p.file, line: p.line, scrollTop: 0 };
+    }
+
+    /**
+     * 三篇很吃記憶體。畫面上開著三篇時留個記號，正常離開、切到背景就擦掉；
+     * 下次進站記號還在，表示上次是被瀏覽器中斷的，就先只開兩篇，不會一直重來。
+     */
+    function markHeavy() {
+      try {
+        if (rt.on && count() > 2 && document.visibilityState !== 'hidden') root.sessionStorage.setItem(HEAVY_KEY, '1');
+        else root.sessionStorage.removeItem(HEAVY_KEY);
+      } catch (_) { /* 無痕模式存不了就算了 */ }
     }
 
     // ── 開、關、換方向、對調 ──────────────────────────────────
 
+    /** 要開的幾篇，現在放得下哪些；手機放不下的就不開，視窗太窄的先收著。 */
+    function fit(files) {
+      const room = maxTexts() - 1;
+      return { show: files.slice(0, room), rest: phone ? [] : files.slice(room), dropped: phone && files.length > room };
+    }
+
     /**
      * 開始對讀。
-     * @param {{ file: string, line?: ?number, query?: ?string, mode?: string, dir?: ?string, spot?: object }} o 第二篇
+     * @param {{ files: { file: string, line?: ?number, query?: ?string, mode?: string, spot?: object, focus?: boolean }[], dir?: ?string }} o 第二篇起
      * @param {{ url?: ''|'pushState'|'replaceState' }} [opt]
      */
     function openSplit(o, { url = 'pushState' } = {}) {
-      if (!o || !o.file) return;
-      if (rt.on) {
-        if (o.dir && o.dir !== rt.dir) setDir(o.dir, { save: false, url: '' });
-        showInB(o, { url });
-        return;
-      }
+      if (rt.on || !o || !o.files || !o.files.length) return;
+      const { show, rest, dropped } = fit(o.files);
       rt.spot = captureSpot();
       rt.on = true;
-      rt.active = 'a';
-      rt.dir = o.dir || loadPrefs()[isNarrow() ? 'narrow' : 'wide'];
-      rt.b = { file: o.file, line: o.line || null };
+      rt.active = 0;
+      rt.dir2 = null;
+      rt.dir = o.dir || prefDir(show.length + 1);
+      rt.parked = rest;
       patchHistory(true);
       movePill(true);
+      for (const f of show) addPane(f);
       syncUi();
-      rt.want = o;
       if (url) writeUrl(url);
-      mountFrame();
-      a11yAnnounce(`已開始對讀，${sideName('b', rt.dir)}是${baseName(o.file)}`);
+      a11yAnnounce(`已開始對讀，${show.map((f, i) => `${side(i + 1)}是${baseName(f.file)}`).join('，')}`);
+      if (dropped) showToast('手機一次最多對讀兩篇，第三篇沒有打開', 'info', 5000);
+      else if (rest.length) sayParked();
+    }
+    const sayParked = () => showToast('視窗太窄，第三篇先收起來，放寬後會回來', 'info', 5000);
+
+    /** 加一篇（iPad、電腦、視窗夠寬時）。左右排在直放的 iPad 上太擠，沒選過方向就改成上下。 */
+    function addText(o) {
+      if (!rt.on) return;
+      if (count() >= maxTexts()) { showToast(`這個視窗一次最多對讀${maxTexts() === 2 ? '兩' : '三'}篇`, 'info'); return; }
+      const n = count() + 1, was = rt.dir;
+      const next = loadPrefs()[dirKeyFor(n)] || (isMid() && was === 'lr' ? 'tb' : was);
+      rt.spot = captureSpot();
+      rt.dir = next;
+      rt.dir2 = next !== was ? was : null;
+      rt.active = n - 1;
+      addPane(o);
+      syncUi();
+      writeUrl('pushState');
+      if (next !== was) showToast(next === 'tb' ? '三篇改成上下排，每一篇比較寬' : '三篇改成左右排', 'info', 3000);
+      a11yAnnounce(`已加開第${ORDINAL[n - 1]}篇，${side(n - 1)}是${baseName(o.file)}`);
     }
 
-    /** 結束對讀；keep='b' 時留下第二篇，在原本的閱讀區接著讀。 */
-    async function closeSplit({ keep = 'a', url = 'replaceState' } = {}) {
+    /** 少一篇之後：剛才因為加第三篇而改的方向，改回來。 */
+    function backToTwo() {
+      if (count() === 2 && rt.dir2) { rt.dir = rt.dir2; }
+      rt.dir2 = null;
+    }
+
+    /** 結束對讀；keep=1 時留下第二篇，在原本的閱讀區接著讀。 */
+    async function closeSplit({ keep = 0, url = 'replaceState' } = {}) {
       if (!rt.on) return;
-      const rest = keep === 'b' ? (rt.pane ? rt.pane.info() : null) || rt.b : null;
-      const target = rest && (rest.file ? rest : rt.b);
+      const target = keep ? infoOf(keep) : null;
       const ae = document.activeElement;
-      const focusLost = !!(ae && ae.closest && ae.closest('#splitBarA, #splitB, #splitTools, #splitDivider'));
+      const focusLost = !!(ae && ae.closest && ae.closest('#splitBarA, .split-b, #splitTools, .split-divider'));
       rt.spot = captureSpot();
       rt.keepOnce = true;
       rt.on = false;
-      unmountFrame();
-      paneState('');
+      for (const p of rt.panes.splice(0)) { unmountFrame(p); p.div.remove(); p.el.remove(); }
+      rt.parked = [];
       patchHistory(false);
       movePill(false);
-      rt.b = null; rt.want = null;
       syncUi();
       if (url) nativeHistory(url, splitUrl(here(), null, ''));
       a11yAnnounce('已結束對讀');
@@ -372,44 +569,127 @@
     }
 
     function setDir(dir, { save = true, url = 'replaceState' } = {}) {
-      if (!rt.on || dir === rt.dir || (dir !== 'lr' && dir !== 'tb')) return;
+      if (!rt.on || (dir !== 'lr' && dir !== 'tb')) return;
+      if (save) { savePrefs({ [dirKeyFor(count())]: dir }); rt.dir2 = null; }
+      if (dir === rt.dir) return;
       rt.spot = captureSpot();
       rt.dir = dir;
-      if (save) { savePrefs({ [isNarrow() ? 'narrow' : 'wide']: dir }); a11yAnnounce(dir === 'lr' ? '改成左右對讀' : '改成上下對讀'); }
+      if (save) a11yAnnounce(dir === 'lr' ? '改成左右對讀' : '改成上下對讀');
       syncUi();
       if (url) writeUrl(url);
     }
 
+    /** 換到主頁的閱讀區：開那一篇、捲到剛才的位置。 */
+    const openMainAt = (d) => Promise.resolve(openFile(d.file)).then(() => goSpot(d));
+
     function swap() {
-      const a = info(), b = rt.pane && rt.pane.info();
-      if (!rt.on || !a.file || !b || !b.file) { showToast('兩邊都打開經文後才能對調', 'info'); return; }
-      showInB({ file: a.file, spot: a }, { url: '' });
-      openFile(b.file).then(() => goSpot(b));
-      writeUrl('replaceState');
+      if (!rt.on) return;
+      const [i, j] = swapPair(), a = infoOf(i), b = infoOf(j);
+      if (!a || !b || !a.file || !b.file || !rt.panes[j - 1].api || (i && !rt.panes[i - 1].api)) { showToast('兩邊都打開經文後才能對調', 'info'); return; }
+      showIn(j, { file: a.file, spot: a }, { url: '' });
+      if (i) { showIn(i, { file: b.file, spot: b }, { url: '' }); writeUrl('pushState'); }
+      else { openMainAt(b); writeUrl('replaceState'); }
+      a11yAnnounce(`${side(i)}和${side(j)}已對調`);
     }
 
-    /** 關掉其中一邊：留下另一篇。內嵌頁按 ✕ 也走這裡。 */
-    const closeSlot = (slot) => closeSplit({ keep: slot === 'a' ? 'b' : 'a' });
+    /** 關掉其中一格，留下其他篇；收起來的那一篇會補上。只剩一篇就結束對讀。 */
+    function closeSlot(slot) {
+      if (!rt.on || slot < 0 || slot >= count()) return;
+      if (count() === 2 && !rt.parked.length) { closeSplit({ keep: slot ? 0 : 1 }); return; }
+      const name = side(slot), first = slot ? null : infoOf(1);
+      const active = rt.active > slot ? rt.active - 1 : rt.active === slot ? 0 : rt.active;
+      rt.spot = captureSpot();
+      const next = rt.parked.shift();
+      if (next) {
+        // 只有兩格：剩下那一格改放收起來的那一篇
+        showIn(1, next.spot ? { file: next.file, spot: next.spot } : next, { url: '' });
+      } else {
+        removePane(rt.panes[slot ? slot - 1 : 0]);
+        backToTwo();
+      }
+      rt.active = active;
+      syncUi();
+      if (first) openMainAt(first);
+      else writeUrl('replaceState');
+      a11yAnnounce(`已關閉${name}那一篇`);
+      const pill = $('headerActiveFile');
+      if (document.activeElement === document.body && pill && pill.tabIndex === 0) pill.focus({ preventScroll: true });
+    }
 
-    /** 相關經論的「對讀」：開在這一篇的旁邊。在第二篇按的，就開到第一篇那一邊。 */
+    /** 視窗變寬、變窄、轉向：放不下的第三篇收起來，放得下就放回來；方向用這個寬度記得的那個。 */
+    function onRoomChange() {
+      if (!rt.on) return;
+      const room = maxTexts() - 1;
+      let changed = false;
+      if (rt.panes.length > room) {
+        rt.spot = captureSpot();
+        while (rt.panes.length > room) {
+          const p = rt.panes[rt.panes.length - 1], spot = p.api && p.api.info();
+          rt.parked.unshift({ file: p.file, line: p.line, spot: spot && spot.file === p.file ? spot : null });
+          removePane(p);
+        }
+        backToTwo();
+        changed = true;
+        sayParked();
+      } else if (rt.parked.length && rt.panes.length < room) {
+        rt.spot = captureSpot();
+        while (rt.parked.length && rt.panes.length < room) {
+          const o = rt.parked.shift();
+          addPane(o.spot ? { file: o.file, spot: o.spot } : o);
+        }
+        changed = true;
+      }
+      const key = dirKeyFor(count());
+      if (key !== rt.dirKey) {
+        const dir = prefDir(count());
+        if (dir !== rt.dir) {
+          if (!changed) rt.spot = captureSpot();
+          if (count() > 2) rt.dir2 = rt.dir2 || rt.dir;
+          rt.dir = dir;
+          changed = true;
+        }
+      }
+      syncUi();
+      if (changed) writeUrl('replaceState');
+    }
+
+    /** 上一頁、下一頁：畫面跟著網址走。 */
+    function onPop() {
+      const want = parseSplit(root.location.search);
+      if (!want) { closeSplit({ url: '' }); return; }
+      if (!rt.on) { openSplit(want, { url: '' }); return; }
+      const { show, rest } = fit(want.files);
+      rt.spot = captureSpot();
+      rt.parked = rest;
+      while (rt.panes.length > show.length) removePane(rt.panes[rt.panes.length - 1]);
+      show.forEach((f, i) => {
+        if (!rt.panes[i]) addPane(f);
+        else if (rt.panes[i].file !== f.file) showIn(i + 1, f, { url: '' });
+      });
+      if (want.dir) rt.dir = want.dir;
+      syncUi();
+    }
+
+    /** 相關經論的「對讀」：開在這一篇的旁邊。在內嵌頁按的，就開到第一篇那一格。 */
     function openBeside(file) {
       if (isPane) parentApi.openMain(file);
-      else if (state.currentFile) openSplit({ file, focus: true });
+      else if (rt.on) showIn(rt.active || 1, { file, focus: true });
+      else if (state.currentFile) openSplit({ files: [{ file, focus: true }] });
       else openFile(file);
     }
 
-    /** 左側欄（檔案樹、本經、搜尋結果）點選的經文：對讀時開在選定的那一邊。 */
+    /** 左側欄（檔案樹、本經、搜尋結果）點選的經文：對讀時開在選定的那一格。 */
     function openFromSidebar(file, line, query, mode) {
-      if (!rt.on || rt.active !== 'b') return openFile(file, line, query, mode);
+      if (!rt.on || !rt.active) return openFile(file, line, query, mode);
       closeMobileSidebars();
-      showInB({ file, line, query, mode, focus: true });
+      showIn(rt.active, { file, line, query, mode, focus: true });
       return Promise.resolve();
     }
 
     /** app.js 換篇、回首頁時通知（updateActiveFileUI）。 */
     function onMainFileChange(hasFile) {
       if (isPane) {
-        if (hasFile) parentApi.paneChanged({ file: state.currentFile, title: baseName(state.currentFile) });
+        if (hasFile) parentApi.paneChanged(root.frameElement, { file: state.currentFile, title: baseName(state.currentFile) });
         return;
       }
       if (hasFile || !rt.on) return;
@@ -422,24 +702,25 @@
 
     // ── 分隔線 ────────────────────────────────────────────────
 
-    function setupDivider() {
-      const div = $('splitDivider'), box = $('readerSplit');
-      if (!div || !box) return;
+    function setupDivider(p) {
+      const div = p.div, box = $('readerSplit');
       let drag = null, raf = 0;
-      const commit = (pct) => { savePrefs({ [rt.dir]: pct }); setPct(pct); syncBox(); };
+      const index = () => rt.panes.indexOf(p);
+      const show = (arr) => { applySizes(arr); syncBox(); };
+      const commit = (arr) => { saveSizes(arr); show(arr); };
       const end = (e) => {
         if (!drag) return;
         cancelAnimationFrame(raf); raf = 0;
         try { div.releasePointerCapture(e.pointerId); } catch (_) {}
-        const pct = drag.pct;
+        const arr = drag.arr;
         drag = null;
         document.body.classList.remove('split-dragging');
         div.classList.remove('active');
-        if (pct !== null) commit(pct);
+        if (arr) commit(arr);
       };
       div.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        drag = { pct: null };
+        drag = { arr: null, from: sizes() };
         try { div.setPointerCapture(e.pointerId); } catch (_) {}
         // 內嵌頁會吃掉指標事件：拖拉時先讓它不接
         document.body.classList.add('split-dragging');
@@ -448,19 +729,22 @@
       });
       div.addEventListener('pointermove', (e) => {
         if (!drag) return;
-        const r = box.getBoundingClientRect();
-        drag.pct = clampPct(rt.dir === 'lr' ? (e.clientX - r.left) / r.width * 100 : (e.clientY - r.top) / r.height * 100);
-        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (drag && drag.pct !== null) { setPct(drag.pct); syncBox(); } });
+        const r = box.getBoundingClientRect(), i = index();
+        const at = rt.dir === 'lr' ? (e.clientX - r.left) / r.width * 100 : (e.clientY - r.top) / r.height * 100;
+        drag.arr = moveDivider(drag.from, i, at - drag.from.slice(0, i).reduce((a, b) => a + b, 0));
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (drag && drag.arr) show(drag.arr); });
       });
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) div.addEventListener(t, end);
-      div.addEventListener('dblclick', () => commit(50));
+      div.addEventListener('dblclick', () => commit(evenSizes(count())));
       div.addEventListener('keydown', (e) => {
-        const cur = Number(div.getAttribute('aria-valuenow')) || 50, step = e.shiftKey ? 10 : 2;
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        const arr = sizes(), i = index(), step = e.shiftKey ? 10 : 2;
         const back = rt.dir === 'lr' ? 'ArrowLeft' : 'ArrowUp', fwd = rt.dir === 'lr' ? 'ArrowRight' : 'ArrowDown';
-        const pct = e.key === fwd ? cur + step : e.key === back ? cur - step : e.key === 'Home' ? MIN_PCT : e.key === 'End' ? MAX_PCT : e.key === 'Enter' ? 50 : null;
-        if (pct === null || e.altKey || e.ctrlKey || e.metaKey) return;
+        const next = e.key === 'Enter' ? evenSizes(count()) : e.key === fwd ? moveDivider(arr, i, arr[i] + step) : e.key === back ? moveDivider(arr, i, arr[i] - step)
+          : e.key === 'Home' ? moveDivider(arr, i, 0) : e.key === 'End' ? moveDivider(arr, i, 100) : null;
+        if (!next) return;
         e.preventDefault();
-        commit(clampPct(pct));
+        commit(next);
       });
     }
 
@@ -468,14 +752,14 @@
 
     const pickerOpen = () => { const o = $('splitPickerOverlay'); return !!o && !o.hidden; };
 
-    /** 選一篇開在 slot 那一邊；沒在對讀時就是選第二篇。from：從哪一篇出發（列它的相關經論）。 */
+    /** 選一篇。slot：第幾格換成選的這一篇；'new'：加在最後面。from：從哪一篇出發（列它的相關經論）。 */
     function openPicker(slot, from) {
-      if (isPane) { parentApi.openPicker(slot, state.currentFile); return; }
+      if (isPane) { parentApi.openPickerFor(root.frameElement, state.currentFile); return; }
       const o = $('splitPickerOverlay'), input = $('splitPickerInput'), title = $('splitPickerTitle');
       if (!o || !input || !title) return;
       rt.pickSlot = slot;
       rt.pickFrom = from || state.currentFile;
-      title.textContent = rt.on ? `換${sideName(slot, rt.dir)}這一篇` : '選第二篇來對讀';
+      title.textContent = slot === 'new' ? `選第${ORDINAL[count()]}篇來對讀` : `換${side(slot)}這一篇`;
       input.value = '';
       renderPicker();
       o.hidden = false;
@@ -526,8 +810,9 @@
     function choosePicked(path) {
       const slot = rt.pickSlot;
       closePicker();
-      if (!rt.on) openSplit({ file: path, focus: true });
-      else if (slot === 'b') showInB({ file: path, focus: true });
+      if (!rt.on) openSplit({ files: [{ file: path, focus: true }] });
+      else if (slot === 'new') addText({ file: path, focus: true });
+      else if (slot) showIn(slot, { file: path, focus: true });
       else openFile(path);
     }
 
@@ -564,10 +849,14 @@
       for (const t of ['pointerdown', 'mousedown', 'click']) document.body.dispatchEvent(new root.MouseEvent(t, { bubbles: true }));
     }
 
-    /** 只有一邊出聲：這邊開始朗讀，另一邊就暫停（tts-player.js 呼叫）。 */
+    /** 只有一篇出聲：這裡開始朗讀，其他篇就暫停（tts-player.js 呼叫）。 */
     function onTtsPlay() {
-      if (isPane) parentApi.pauseMainTts();
-      else if (rt.pane) rt.pane.pauseTts();
+      if (isPane) parentApi.pauseOthers(root.frameElement);
+      else pauseOthers(null);
+    }
+    function pauseOthers(frame) {
+      if (frame) pauseTts();
+      for (const p of rt.panes) if (p.api && p.frame !== frame) p.api.pauseTts();
     }
     const pauseTts = () => { if (root.mdwTts && root.mdwTts.isPlaying && root.mdwTts.isPlaying()) root.mdwTts.toggle(); };
 
@@ -576,25 +865,30 @@
       const id = user ? String(user.id || user.email || user.username || 'user') : '';
       const changed = rt.user !== undefined && rt.user !== id;
       rt.user = id;
-      if (isPane || !changed || !rt.on || !rt.pane) return;
-      const spot = rt.pane.info();
-      rt.want = spot.file ? { file: spot.file, spot } : null;
-      mountFrame();
+      if (isPane || !changed || !rt.on) return;
+      for (const p of rt.panes.filter(x => x.api)) {
+        const spot = p.api.info();
+        remount(p, spot.file ? { file: spot.file, spot } : null);
+      }
     }
 
     function onAct(e) {
       const el = e.target.closest && e.target.closest('[data-split-act], [data-split-dir], [data-split-target]');
       if (!el) return;
       const { splitAct: act, splitDir: dir, splitTarget: target } = el.dataset;
-      const slot = el.dataset.splitSlot || 'b';
+      const box = el.closest('.split-b');
+      const slot = box ? rt.panes.findIndex(p => p.el === box) + 1 : 0; // 不在內嵌頁那幾格裡的，就是第一篇自己的標題列
       if (dir) setDir(dir);
-      else if (target) setActive(target);
-      else if (act === 'open') openPicker('b');
+      else if (target) setActive(Number(target));
+      else if (act === 'open' || act === 'add') openPicker('new');
       else if (act === 'pick') openPicker(slot);
       else if (act === 'swap') swap();
-      else if (act === 'retry') { rt.want = rt.want || rt.b; mountFrame(); }
-      else if (act === 'close') { if (isPane) parentApi.closeSlot('b'); else closeSlot(slot); }
+      else if (act === 'retry' && slot) { const p = rt.panes[slot - 1]; remount(p, p.want || { file: p.file, line: p.line }); }
+      else if (act === 'close') { if (isPane) closeSelf(); else closeSlot(slot); }
     }
+
+    /** 內嵌頁關掉自己（標題列的 ✕、裡面的「回首頁」）。 */
+    const closeSelf = () => parentApi.closeFrame(root.frameElement);
 
     // ── 啟動 ──────────────────────────────────────────────────
 
@@ -603,43 +897,40 @@
       // 上一頁紀錄由主頁管：這裡換篇只改自己的網址，不多記一筆
       root.history.pushState = function (st, t, url) { root.history.replaceState(st, t, url); };
       const right = document.querySelector('.app-header .header-right');
-      if (right) right.insertAdjacentHTML('beforeend', barButtonsHtml('b'));
-      document.addEventListener('pointerdown', (e) => { if (e.isTrusted) parentApi.paneTouched(); }, true);
-      document.addEventListener('focusin', () => parentApi.setActive('b'));
+      if (right) right.insertAdjacentHTML('beforeend', barButtonsHtml());
+      document.addEventListener('pointerdown', (e) => { if (e.isTrusted) parentApi.paneTouched(root.frameElement); }, true);
+      document.addEventListener('focusin', () => parentApi.paneFocused(root.frameElement));
     }
 
     function setupMain() {
-      // 網址帶著第二篇：開第一篇的時候就要留著這些參數，不能被 openFile 寫掉
+      // 網址帶著其他篇：開第一篇的時候就要留著這些參數，不能被 openFile 寫掉
       const want = parseSplit(root.location.search);
       if (want) {
-        rt.boot = want; rt.b = want;
-        rt.dir = want.dir || loadPrefs()[isNarrow() ? 'narrow' : 'wide'];
+        rt.boot = want;
+        rt.dir = want.dir || prefDir(fit(want.files).show.length + 1);
         patchHistory(true);
-        nativeHistory('replaceState', splitUrl(here(), want, rt.dir), root.history.state);
+        nativeHistory('replaceState', splitUrl(here(), want.files, rt.dir), root.history.state);
       }
       const bar = $('splitBarA');
-      if (bar) bar.insertAdjacentHTML('beforeend', `<div class="split-bar-btns">${barButtonsHtml('a')}</div>`);
+      if (bar) bar.insertAdjacentHTML('beforeend', `<div class="split-bar-btns">${barButtonsHtml()}</div>`);
       const a = $('splitA');
-      const touched = (e) => { if (rt.on && e.isTrusted) setActive('a'); };
+      const touched = (e) => { if (rt.on && e.isTrusted) setActive(0); };
       if (a) for (const t of ['pointerdown', 'focusin']) a.addEventListener(t, touched, true);
-      document.addEventListener('pointerdown', (e) => { if (e.isTrusted && rt.pane) rt.pane.closeMenus(); }, true);
-      setupDivider();
+      document.addEventListener('pointerdown', (e) => { if (e.isTrusted) for (const p of rt.panes) if (p.api) p.api.closeMenus(); }, true);
       setupPicker();
       root.addEventListener('resize', syncBox);
       if (a && typeof root.ResizeObserver === 'function') new root.ResizeObserver(syncBox).observe($('content') || a);
-      // 轉向：寬、窄螢幕各記得自己的方向
-      if (narrowMq && narrowMq.addEventListener) narrowMq.addEventListener('change', () => { if (rt.on) setDir(loadPrefs()[isNarrow() ? 'narrow' : 'wide'], { save: false }); });
-      root.addEventListener('popstate', () => {
-        const want = parseSplit(root.location.search);
-        if (!want) { closeSplit({ url: '' }); return; }
-        if (!rt.on) { openSplit(want, { url: '' }); return; }
-        if (want.dir) setDir(want.dir, { save: false, url: '' });
-        if (!rt.b || rt.b.file !== want.file) showInB(want, { url: '' });
-      });
-      // 重新整理後接回兩邊讀到的位置（只在這個分頁）
+      // 轉向、拖拉視窗：等停下來再決定
+      let room = 0;
+      for (const mq of [narrowMq, midMq]) if (mq && mq.addEventListener) mq.addEventListener('change', () => { clearTimeout(room); room = setTimeout(onRoomChange, 200); });
+      root.addEventListener('popstate', onPop);
+      document.addEventListener('visibilitychange', markHeavy);
+      // 重新整理後接回每一篇讀到的位置（只在這個分頁）
       root.addEventListener('pagehide', () => {
+        try { root.sessionStorage.removeItem(HEAVY_KEY); } catch (_) {}
         if (!rt.on) return;
-        try { root.sessionStorage.setItem(SPOT_KEY, JSON.stringify({ a: info(), b: rt.pane ? rt.pane.info() : null })); } catch (_) {}
+        const panes = [...rt.panes.map((_, i) => infoOf(i + 1)), ...rt.parked.map(o => o.spot).filter(Boolean)];
+        try { root.sessionStorage.setItem(SPOT_KEY, JSON.stringify({ a: info(), panes })); } catch (_) {}
       });
     }
 
@@ -665,37 +956,56 @@
         info, closeMenus, pauseTts,
         setActive: (on) => document.body.classList.toggle('is-active-pane', on)
       };
-      parentApi.paneReady(root.mdwPane);
+      parentApi.paneReady(root.frameElement, root.mdwPane);
     }
 
-    /** 主頁：網址帶 ?with= 就接著打開第二篇。重新整理的話，回到兩邊剛才讀的位置。 */
+    /** 主頁：網址帶 ?with= 就接著打開其他篇。重新整理的話，回到每一篇剛才讀的位置。 */
     function bootSplit() {
       const want = rt.boot;
       rt.boot = null;
-      let spot = null;
-      try { spot = JSON.parse(root.sessionStorage.getItem(SPOT_KEY) || 'null'); root.sessionStorage.removeItem(SPOT_KEY); } catch (_) {}
+      let spot = null, broken = false;
+      try {
+        spot = JSON.parse(root.sessionStorage.getItem(SPOT_KEY) || 'null');
+        broken = !!root.sessionStorage.getItem(HEAVY_KEY);
+        root.sessionStorage.removeItem(SPOT_KEY);
+      } catch (_) {}
       if (!want) return;
-      if (!state.currentFile && !document.body.classList.contains('folder-open')) { rt.b = null; patchHistory(false); return; }
+      if (!state.currentFile && !document.body.classList.contains('folder-open')) { patchHistory(false); return; }
       const nav = root.performance && root.performance.getEntriesByType ? root.performance.getEntriesByType('navigation')[0] : null;
       if (!spot || !nav || nav.type !== 'reload') spot = null;
-      if (spot && spot.b && spot.b.file === want.file) { want.spot = spot.b; want.line = null; }
-      openSplit(want, { url: '' });
+      const files = want.files.map((f, i) => {
+        const at = spot && spot.panes && spot.panes[i];
+        return at && at.file === f.file ? { file: f.file, spot: at } : f;
+      });
+      // 複製分頁也會把記號帶過去，那不算中斷
+      const retreat = broken && files.length > 1 && !(nav && nav.type === 'back_forward');
+      openSplit({ files: retreat ? files.slice(0, 1) : files, dir: want.dir }, { url: '' });
+      if (retreat || phone) writeUrl('replaceState');
+      if (retreat) showToast('上次開三篇時頁面中斷了，這次先開兩篇', 'info', 6000);
       if (spot && spot.a) requestAnimationFrame(() => goSpot(spot.a));
     }
 
     return {
-      isPane, setupSplit, paneBoot, bootSplit, openSplit, openPicker, openBeside, openFromSidebar, onMainFileChange, onAccountChange, onTtsPlay, closeSplit, closeSlot, setDir, swap,
-      isOn: () => rt.on,
+      isPane, setupSplit, paneBoot, bootSplit, openSplit, addText, openPicker, openBeside, openFromSidebar, onMainFileChange, onAccountChange, onRoomChange, onTtsPlay, closeSplit, closeSlot, closeSelf, setDir, setActive, swap,
+      isOn: () => rt.on, maxTexts,
       // 給內嵌頁呼叫的
-      paneReady, paneChanged, setActive,
-      paneTouched: () => { setActive('b'); closeMenus(); },
-      pauseMainTts: pauseTts,
-      openMain: (file) => { setActive('a'); openFile(file); },
+      paneReady, paneChanged, pauseOthers,
+      paneFocused: (frame) => { const i = slotOfFrame(frame); if (i) setActive(i); },
+      paneTouched: (frame) => {
+        const i = slotOfFrame(frame);
+        if (!i) return;
+        setActive(i);
+        closeMenus();
+        for (const p of rt.panes) if (p.api && p.frame !== frame) p.api.closeMenus();
+      },
+      closeFrame: (frame) => { const i = slotOfFrame(frame); if (i) closeSlot(i); },
+      openPickerFor: (frame, from) => { const i = slotOfFrame(frame); if (i) openPicker(i, from); },
+      openMain: (file) => { setActive(0); openFile(file); },
       login: host.openAccountAuth
     };
   }
 
-  const api = { create, parseSplit, splitUrl, sameUrl, normalizePrefs, clampPct, sideName, detectPane };
+  const api = { create, parseSplit, splitUrl, sameUrl, normalizePrefs, normalizeSizes, evenSizes, moveDivider, clampPct, sideName, isPhoneDevice, detectPane };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MdwSplitView = api;
 })(typeof window !== 'undefined' ? window : globalThis);
