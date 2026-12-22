@@ -43,9 +43,9 @@
         </div>`;
         } else {
           html += `<div class="tree-item">
-          <div class="tree-item-row tree-file" style="padding-left:${8 + level * 16 + 16}px" data-path="${escHtml(node.path)}">
-            <span class="tree-icon">📄</span>
-            <span class="tree-name">${escHtml(node.name)}</span>
+          <div class="tree-item-row tree-file${node.page ? ' tree-page' : ''}" style="padding-left:${8 + level * 16 + 16}px" data-path="${escHtml(node.path)}">
+            <span class="tree-icon">${node.page ? '🌐' : '📄'}</span>
+            <span class="tree-name">${escHtml(node.name)}${node.page ? '<span class="tree-page-tag">互動</span>' : ''}</span>
           </div>
         </div>`;
         }
@@ -214,7 +214,7 @@
   /**
    * 把 /api/tree-lite 的精簡經目補回 /api/tree 的結構：
    * 資料夾 { name, children } → 加 path、type:'directory'；
-   * 檔案 { name, size, mtime } → 加 path（名稱＋.md）、type:'file'。
+   * 檔案 { name, size, mtime } → 加 path（名稱＋.md，互動網頁是 .page.html）、type:'file'。
    */
   function expandLite(nodes, parentPath) {
     if (!Array.isArray(nodes)) return [];
@@ -226,7 +226,7 @@
         n.type = 'directory';
         expandLite(n.children, n.path);
       } else {
-        n.path = base + n.name + '.md';
+        n.path = base + n.name + (n.page ? '.page.html' : '.md'); // page：互動網頁（html-page.js）
         n.type = 'file';
         if (n.mtime === undefined) n.mtime = null;
       }

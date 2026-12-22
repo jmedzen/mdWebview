@@ -18,7 +18,7 @@
   function addRecentFile(filePath, title) {
     if (!filePath) return;
     const cleanPath = filePath.startsWith('dict:') ? filePath.slice(5) : filePath;
-    const fileName = title || cleanPath.split('/').pop().replace(/\.md$/, '');
+    const fileName = title || cleanPath.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let list = state.recentFiles || [];
     const prev = list.find(item => item.filePath === filePath);
     list = list.filter(item => item.filePath !== filePath);
@@ -143,7 +143,7 @@
       showToast('⚠️ 請先開啟一本經文檔案', 'warning');
       return false;
     }
-    const fileName = title || filePath.split('/').pop().replace(/\.md$/, '');
+    const fileName = title || filePath.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let list = state.bookmarks || [];
     const idx = list.findIndex(item => item.filePath === filePath);
     let isBookmarked = false;

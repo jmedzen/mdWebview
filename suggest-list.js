@@ -53,6 +53,8 @@
 
     if (!cleanPath) return '';
 
+    if (root.MdwHtmlPage && root.MdwHtmlPage.isPage(cleanPath)) return cleanPath; // 互動網頁：副檔名是名字的一部分
+
     const cleanNoExt = cleanPath.replace(/\.md$/i, '').trim();
     const baseName = cleanNoExt.split('/').pop().trim();
 

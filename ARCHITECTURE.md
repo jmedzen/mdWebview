@@ -63,6 +63,7 @@
 26. [罕見字：顯示與朗讀](#26-罕見字顯示與朗讀)
 27. [無障礙（VoiceOver）與螢幕鍵盤](#27-無障礙voiceover與螢幕鍵盤)
 28. [對讀](#28-對讀2026-12)
+29. [互動網頁](#29-互動網頁pagehtml2026-12)
 
 ---
 
@@ -91,6 +92,7 @@
 | `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
 | `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
+| `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -891,6 +893,7 @@ flowchart TD
 | `lib/constants.js` | 集中定義系統全域常數、MIME 類型、安全性 HTTP 標頭與版本資訊 | `APP_ROOT`, `PORT`, `CONFIG_PATH`, `APP_VERSION`, `MAX_LOG_BUFFER`, `CRAWLER_UA_REGEX`, `LOG_DIR`, `INDEX_DIR`, `ANALYTICS_STORE_PATH`, `MIME_TYPES`, `SECURITY_HEADERS` |
 | `lib/index-dir.js` | 索引快取檔名清單與舊位置遷移：啟動時把 `LOG_DIR` 裡的 `*-index-cache.*` 搬到 `INDEX_DIR`（同檔案系統 rename；跨掛載點 EXDEV 改為複製→改名→刪舊檔；目的地已有檔以新為準；失敗只記警告，索引照常重建） | `INDEX_CACHE_FILES`, `migrateLegacyIndexFiles` |
 | `lib/watch-filter.js` | 檔案監視事件過濾（v4.30）：只有 `.md`、目錄或無法判斷的異動才觸發全文／辭典索引重建，附件（PDF、圖片…）的改寫不算 | `isIndexRelevantChange` |
+| `lib/html-page.js`、`lib/html-page-bridge.js` | 互動網頁（§29）：路徑檢查、隔離標頭、標題與簡介、給搜尋引擎的純文字；bridge 是放進頁面 `<head>` 最前面的小幫手（在瀏覽器跑） | `create`、`isPagePath`、`stripDocExt`、`describe`、`pagesInTree` |
 | `lib/utils.js` | 零依賴通用公用函數：字串跳脫、時區轉換、PRNG、安全解碼與路徑遍歷防護 | `escapeXml`, `formatTimestampInTz`, `mulberry32`, `getCrawlerName`, `isCrawlerRequest`, `isBotEntry`, `extractAnalyticsPath`, `getRootRealpath`, `isRealPathWithinRoot`, `flattenMarkdownFiles`, `getClientIP`, `getBaseUrl`, `safeDecodeURI`, `safeDecodeURIComponent` |
 | `lib/config.js` | 系統設定生命週期管理：3 層優先序載入、原子儲存、`fs.watch` 熱重載、Markdown/辭典根路徑解析與記憶化快取 | `config`, `loadConfig`, `saveConfig`, `setupConfigWatcher`, `resetConfigWatcher`, `getMdRoot`, `deriveDictRoot`, `getDictionaryPath`, `invalidateMdRootMemo`, `isRealPathWithinMdRoot` |
 | `lib/auth.js` | 管理員權限閘門（讀 `lib/session.js` 的 session 並檢查 role=admin）、時序安全比對、滑動視窗 API 限流（30 req/s）、CSRF 同源驗證 | `loginAttempts`, `MAX_ATTEMPTS`, `LOCK_DURATION`, `MAX_LOGIN_ENTRIES`, `checkApiRateLimit`, `timingSafeCompare`, `hashPassword`（僅舊格式）, `verifySameOrigin`, `getAdminUser`, `isAuthenticated`, `isAuthorizedAdmin`, `requireAdmin`, `readJSONBody` |
@@ -1017,6 +1020,8 @@ flowchart TD
 | `/F<14碼>[L<行>]` | GET／HEAD | `handleShortFileRedirect()` | ❌ | 經文某一行的短分享連結（選字分享、頁首「連結」鈕、點行號複製都用它）：反查路徑後 302 轉到 `/?file=…&line=…`；找不到（改名、刪除）回首頁。辭典與帶 `q` 參數的頁面仍用純 ASCII 的長連結 `?file=` |
 | `/D<14碼>` | GET／HEAD | `handleShortDirRedirect()` | ❌ | 資料夾短分享連結：反查資料夾後 302 轉到 `/?dir=…`（首頁 HTML，og 換成資料夾名、前幾部經名、`/api/folder-card.jpg`）；找不到回首頁 |
 | `/api/file-brief?path=` | GET | `handleFileBrief()` | ❌ | 資料夾總覽右側預覽：譯者、卷數、前 12 個標題（含行號）、開頭一段、字數；超過 8 MB 只讀前 2 MB |
+| `/api/html-page?path=` | GET | `lib/html-page.js` `handlePage()` | ❌ | 互動網頁本身，帶 CSP `sandbox`；只收經文庫裡的 `.page.html`，最大 8 MB；直接在分頁打開時 302 到 `/?file=` |
+| `/api/html-page/info?path=` | GET | `lib/html-page.js` `handleInfo()` | ❌ | 互動網頁的標題與簡介；閱讀器打開時先問，也在這裡記一次閱讀（`peek=1` 不記） |
 | `/api/folder-card.jpg` | GET | `lib/folder-card.js` | ❌ | 分享資料夾的圖：`dir`、`size=og`（1200×630 連結預覽）或 `portrait`（1080×1350 目錄卡片含 QR）（§6.1） |
 | `/api/share-card/quote` | POST | `handleCreateShareQuote()` | 登入 | 選字製作早安圖：`{path, line, text}` → 伺服器核對原文、建立選句 `{quote}`（v4.17.0） |
 | `/api/share-card/quote` | GET | `handleGetShareQuote()` | ❌ | `?id=` 選句內容（已隱藏回 404） |
@@ -2593,6 +2598,57 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - 要做第四篇：`MAX_TEXTS`、側欄多一顆按鈕、`lr4`／`tb4` 比例；田字排列要另外寫樣式。
 
 測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面三項）。
+
+## 29. 互動網頁（.page.html，2026-12）
+
+有自己的版面與按鈕的頁面（例：金剛經三譯對照，讀者自己選要看哪幾譯）可以放進經文資料夾，原樣打開。
+
+### 29.1 哪些檔案算
+
+檔名結尾是 **`.page.html`** 的才算，例如 `金剛經三譯對照.page.html`，目錄裡顯示「金剛經三譯對照」並標「互動」。一般的 `.html`（另存的網頁、匯出檔）照舊不列、也打不開，所以資料夾裡原有的檔案不會突然冒出來。
+
+| 地方 | 行為 |
+|:---|:---|
+| 目錄樹、資料夾總覽、上下篇、書籤、歷程、短連結、分享資料夾、統計 | 和經文一樣（節點多一個 `page: 1`；`/api/tree-lite` 也帶） |
+| 搜尋 | 「經名相符」與「只比對經名」找得到；內文不進全文索引 |
+| `[[ ]]` | 可以指到互動網頁；和經文同名時指經文 |
+| 大綱、科判、劃線、筆記、朗讀、頁內搜尋、只搜本頁 | 不適用：按鈕收起或說明原因。Ctrl/⌘ F 交給瀏覽器自己的尋找 |
+| 搜尋引擎 | 列入 sitemap；爬蟲版是標題、簡介與純文字（`describe()`）。頁面本身的網址 `noindex` |
+| 離線 | 不快取，斷網時顯示「目前沒有網路」 |
+
+### 29.2 隔離
+
+頁面的程式碰不到網站的 cookie、localStorage、登入、書籤與後台。
+
+- 回應標頭 `Content-Security-Policy: sandbox …`（**沒有** `allow-same-origin`）：瀏覽器把頁面當成另一個來源。內嵌頁的 `sandbox` 屬性是第二道，兩邊的清單要一樣（測試會比對）。**永遠不要加 `allow-same-origin`**，加了等於把整個網站交給頁面。
+- 直接打開檔案網址（`Sec-Fetch-Dest: document`）轉回閱讀器；沒送這個標頭的舊瀏覽器拿到的仍是帶 `sandbox` 的回應，一樣隔離。
+- CSP 其餘部分：不能連線、不能送表單、不能內嵌別的網頁、不能載入外部程式；換不掉外面的閱讀器（沒有 `allow-top-navigation`）。
+- 頁面和閱讀器只用 `postMessage`。`html-page.js` 只收自己那個內嵌頁送來的訊息，內容逐項檢查：站內連結只開目錄裡真的有的檔案，代存的資料只收字串、限 64 KB。
+
+### 29.3 寫頁面的人要知道的
+
+| 項目 | 可以 | 不可以 |
+|:---|:---|:---|
+| 程式 | 寫在頁面裡的 `<script>`、`onclick` | 外部程式（CDN）、`eval`、連網（`fetch`）、Worker |
+| 樣式、字型 | 寫在頁面裡的 `<style>`；Google Fonts；`data:` 字型 | 其他網站的樣式表與字型 |
+| 圖片、聲音 | `data:` 或 SVG 直接嵌在檔案裡 | 旁邊的圖檔、別的網站的圖 |
+| 記住選擇 | `localStorage` 照平常寫：小幫手換成一份由閱讀器代存的（每頁 64 KB、每台裝置最近 30 頁、不隨帳號同步）。滿了會丟 `QuotaExceededError` | cookie、IndexedDB；`sessionStorage` 只在這次有效 |
+| 深淺色 | `<html>` 上的 `data-theme="light"`／`"dark"` 跟著閱讀器，載入前就設好、切換時更新；`color-scheme` 一併設，`light-dark()` 可用 | 靠 `prefers-color-scheme` 判斷（那是裝置的，不是閱讀器的） |
+| 字級 | 閱讀器的 A＋／A− 會把整頁等比縮放（`zoom`） | — |
+| 頁內連結 | `#編號`，黏在頂端的列照常可用 | — |
+| 站內經文 | `/?file=路徑&line=行號`、`/?dir=資料夾`，或相對路徑 `T0235.md` | 目錄裡沒有的檔案（會提示找不到） |
+| 外部連結 | 自動開新分頁 | 在原地換掉閱讀器 |
+| 其他 | 表單元件、`<details>`、`<dialog>`、複製到剪貼簿 | `alert`／`confirm`、下載檔案、送出表單 |
+
+檔案要是 UTF-8、單一檔案、8 MB 以內；手機寬度約 360–430px，對讀時更窄。小幫手的程式在頁面自己的程式之前執行（`<head>` 最前面）。
+
+### 29.4 流程
+
+`openFile()` 換好網址與標題列後交給 `htmlPageMod().open()`：先問 `/api/html-page/info`（找不到、斷網都在這一步顯示錯誤卡），再建立內嵌頁。深淺色、字級、上次的選擇與位置放在內嵌頁的 `name` 裡，頁面第一行程式就讀得到，不會先閃一下別的樣子。讀到幾成由頁面回報，記在歷程、書籤與標題列的進度線；重新打開時回到原位。對讀的每一格都可以是互動網頁。
+
+測試：`tests/test-html-page.test.js`。
+
+---
 
 ## 公告說明文章（2026-12）
 

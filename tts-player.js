@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt } = host;
+    const { $, isHtmlPage, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17c READ ALOUD（朗讀：TTS 播放器）
@@ -348,6 +348,7 @@
 
   async function ttsBegin(loader) {
     if (!state.currentFile) return;
+    if (isHtmlPage(state.currentFile)) { showToast('這一頁是互動網頁，不能朗讀', 'info'); return; }
     const mode = ttsRt.nextMode; ttsRt.nextMode = '';
     ttsHaltCurrent();
     ttsUnlock(); // 先解鎖再做任何 await
@@ -1181,12 +1182,13 @@
 
   /** 右上角的朗讀鍵只在開著經文時出現；經文區塊標上語言，讓 VoiceOver 選對中文語音。 */
   function syncTtsEntry() {
-    document.body.classList.toggle('tts-has-file', !!state.currentFile);
+    const canRead = !!state.currentFile && !isHtmlPage(state.currentFile);
+    document.body.classList.toggle('tts-has-file', canRead);
     const lang = isHansDisplay() ? 'zh-Hans' : 'zh-Hant';
     const body = $('markdownBody'); if (body && body.lang !== lang) body.lang = lang;
     const chant = $('ttsChantCurrent'); if (chant && chant.lang !== lang) chant.lang = lang;
     if (ttsRt.active) renderTtsBar(); else syncTtsStartBtn();
-    if (state.currentFile && ttsEnabled()) setTimeout(maybeShowTtsHint, 1200);
+    if (canRead && ttsEnabled()) setTimeout(maybeShowTtsHint, 1200);
   }
 
   function ttsScheduleRepaint() {
@@ -1736,7 +1738,7 @@
     let found = null;
     (function walk(nodes) {
       if (!Array.isArray(nodes) || found !== null) return;
-      const files = nodes.filter(n => n.type === 'file');
+      const files = nodes.filter(n => n.type === 'file' && !n.page); // 互動網頁不能朗讀，跳過
       const k = files.findIndex(n => n.path === path);
       if (k >= 0) { found = files[k + 1] ? files[k + 1].path : ''; return; }
       for (const n of nodes) if (n.children) walk(n.children);
@@ -1980,6 +1982,7 @@
   async function ttsDownloadOffline(forPath, voiceId) {
     const path = (typeof forPath === 'string' && forPath) || ttsRt.path || state.currentFile;
     const v = (typeof voiceId === 'string' && ttsVoices().find(x => x.id === voiceId)) || ttsVoice(); // voiceId：離線段落面板「改存整篇」選的音色
+    if (path && isHtmlPage(path)) { showToast('這一頁是互動網頁，不能朗讀', 'info'); return; }
     if (!path || !v || ttsRt.offlineBusy) return;
     ttsTrack('feature', { key: 'offline' });
     if (!window.caches) { renderTtsOffline('這個瀏覽器不支援離線儲存。'); return; }

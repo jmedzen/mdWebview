@@ -117,6 +117,7 @@ const shareQr = require('./lib/share-qr');
 const shareLink = require('./lib/share-link');
 const folderOverview = require('./lib/folder-overview');
 const folderCard = require('./lib/folder-card');
+const htmlPage = require('./lib/html-page');
 const ssrGuard = require('./lib/ssr-guard');
 const shareStats = require('./lib/share-stats');
 const tts = require('./lib/tts');
@@ -263,6 +264,8 @@ function setupTreeWatcher() {
           return;
         }
 
+        // 互動網頁（.page.html）：目錄與 sitemap 要更新，全文索引不收、不用重建
+        if (filename && htmlPage.isPagePath(filename)) { cachedTree = null; searchCache.clear(); sitemapDirty = true; return; }
         // 索引只收 .md：附件（PDF、圖片…）的異動不重建，免得反覆重建把 RSS 墊高
         if (!isIndexRelevantChange(mdRoot, eventType, filename)) return;
 
@@ -375,19 +378,15 @@ async function scanDirAsync(dir, relativePath) {
           }
         })
       );
-    } else if (entry.name.endsWith('.md')) {
+    } else if (entry.name.endsWith('.md') || htmlPage.isPagePath(entry.name)) {
       promises.push(
         fs.promises.stat(fullPath)
           .then(st => ({ size: st.size, mtime: st.mtime }))
           .catch(() => ({ size: 0, mtime: null }))
           .then(({ size, mtime }) => {
-            result.push({
-              name: entry.name.replace(/\.md$/, ''),
-              path: relPath,
-              type: 'file',
-              size,
-              mtime
-            });
+            const node = { name: htmlPage.stripDocExt(entry.name), path: relPath, type: 'file', size, mtime };
+            if (htmlPage.isPagePath(entry.name)) node.page = 1; // 互動網頁（lib/html-page.js）
+            result.push(node);
           })
       );
     }
@@ -855,8 +854,9 @@ async function handleCrawlerSsr(req, res, filePath, query) {
   const fullPath = path.join(getMdRoot(), filePath);
   const resolved = path.resolve(fullPath);
   const relative = path.relative(getMdRoot(), resolved);
+  const isPage = htmlPage.isPagePath(resolved); // 互動網頁：標題、簡介與純文字（lib/html-page.js describe）
   if (relative.startsWith('..') || path.isAbsolute(relative) ||
-      hasHiddenSegment(relative) || !isMarkdownPath(resolved)) {
+      hasHiddenSegment(relative) || !(isMarkdownPath(resolved) || isPage)) {
     res.writeHead(403, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
     return res.end('Access denied');
   }
@@ -871,7 +871,9 @@ async function handleCrawlerSsr(req, res, filePath, query) {
     // 渲染失敗或排滿時回 503，不再退回主執行緒的 marked.parse（大檔會卡住整個伺服器）。
     const st = await fs.promises.stat(resolved);
     const { title, description, bodyHtml } = await ssrGuard.getOrRender(`${resolved}|${st.size}|${st.mtimeMs}`, async () => {
+      if (isPage && st.size > htmlPage.MAX_PAGE_BYTES) throw new Error('page too large');
       const rawMarkdown = await fs.promises.readFile(resolved, 'utf-8');
+      if (isPage) return htmlPage.describe(rawMarkdown, htmlPage.stripDocExt(path.basename(filePath)));
       const fallbackName = path.basename(filePath, '.md');
       const meta = extractMarkdownMetadata(rawMarkdown, fallbackName);
       // Render markdown to static HTML (strip frontmatter and pass lineOffset)
@@ -1739,6 +1741,8 @@ async function collectFilesAsync(dir, relativePath = '') {
       );
     } else if (entry.name.endsWith('.md')) {
       files.push({ fullPath, relPath, name: entry.name });
+    } else if (htmlPage.isPagePath(entry.name)) {
+      files.push({ fullPath, relPath, name: entry.name, page: true }); // 短連結、分享資料夾要認得互動網頁
     }
   }
   await Promise.all(promises);
@@ -1751,7 +1755,7 @@ function flattenTreeToFiles(nodes, mdRoot) {
     for (const node of nodeList) {
       if (node.type === 'directory' && node.children) {
         walk(node.children);
-      } else if (node.type === 'file') {
+      } else if (node.type === 'file' && !node.page) { // 互動網頁不進全文索引、經名對照
         files.push({
           fullPath: path.join(mdRoot, node.path),
           relPath: node.path,
@@ -2727,12 +2731,14 @@ async function handleSearch(req, res, query) {
     }
 
     let files = flattenTreeToFiles(cachedTree, getMdRoot());
+    let pages = htmlPage.pagesInTree(cachedTree, getMdRoot()); // 互動網頁：只比對名稱，不搜內文
     const isFilenameOnly = targetFolder === '__FILENAME_ONLY__';
     const folderFilter = isFilenameOnly ? '' : targetFolder;
 
     // Filter files by target directory or specific file path if specified
     if (folderFilter) {
       files = files.filter(f => f.relPath === folderFilter || f.relPath.startsWith(folderFilter + '/'));
+      pages = pages.filter(f => f.relPath.startsWith(folderFilter + '/'));
     }
 
     const initialFileCount = files.length;
@@ -2740,7 +2746,7 @@ async function handleSearch(req, res, query) {
     let nameHits = [];
     let nameHitsTotal = 0;
     if (!isFilenameOnly && startAt === 0 && !/\.md$/i.test(folderFilter)) {
-      const nm = nameMatch.matchFileNames(files, terms, { loose: mode === 'loose', normalize: normalizeLooseTerm, fold: variants ? searchVariants.fold : null, limit: NAME_HITS_LIMIT });
+      const nm = nameMatch.matchFileNames(files.concat(pages), terms, { loose: mode === 'loose', normalize: normalizeLooseTerm, fold: variants ? searchVariants.fold : null, limit: NAME_HITS_LIMIT });
       nameHits = nm.hits;
       nameHitsTotal = nm.total;
     }
@@ -2796,9 +2802,9 @@ async function handleSearch(req, res, query) {
     const MAX_FILE_MATCHES = isSingleFile ? 5000 : 250;
 
     if (isFilenameOnly) {
-      for (const file of files) {
+      for (const file of files.concat(pages)) {
         if (results.length >= MAX_RESULTS) break;
-        const cleanName = file.name.replace(/\.md$/, '');
+        const cleanName = htmlPage.stripDocExt(file.name);
         // 字組比對：兩邊都換成字組代表字再比對（fold 不改變長度）
         const norm = s => (variants ? searchVariants.fold(s) : s).toLowerCase();
         const cleanNameLower = norm(mode === 'loose' ? normalizeLooseTerm(cleanName) : cleanName);
@@ -3187,7 +3193,7 @@ async function computeHotList(blackList, now) {
         if (!viewCount) continue;
         const docPath = rawDocPath.trim().replace(/\\/g, '/');
         if (!docPath || isBlacklisted(docPath)) continue;
-        const fileName = docPath.split('/').pop().replace(/\.md$/, '');
+        const fileName = docPath.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
         windows.forEach((days, idx) => {
           if (dayEndTime >= now - (days * 24 * 60 * 60 * 1000)) {
             const m = windowMaps[idx];
@@ -3372,6 +3378,7 @@ function handleShortDirRedirect(...args) { return folderApiMod.handleShortDirRed
 function handleDirShareLink(...args) { return folderApiMod.handleDirShareLink(...args); }
 function handleFolderCard(...args) { return folderApiMod.handleFolderCard(...args); }
 function handleFileBrief(...args) { return folderApiMod.handleFileBrief(...args); }
+const htmlPageApi = htmlPage.create({ getMdRoot, hasHiddenSegment, isRealPathWithinRoot, sendJSON, sendCompressed, SECURITY_HEADERS, Logger });
 const crawlerHomeLinks = require('./lib/crawler-home-links').create({ getMdRoot, resolveMdPath, hasHiddenSegment });
 
 // ── 公告說明文章（lib/announcement-articles.js；存在經論資料庫以外的資料夾） ──────────
@@ -4309,7 +4316,7 @@ const server = http.createServer((req, res) => {
       httpMetrics.recentRequestTimes.splice(0, httpMetrics.recentRequestTimes.length - MAX_RECENT_REQUEST_TIMES);
     }
 
-    const isSpecialTagRoute = pathname === '/api/search' || pathname === '/api/search-file' || pathname === '/api/render' || pathname === '/api/tree-filter-event' || pathname === '/api/share-card/event';
+    const isSpecialTagRoute = pathname === '/api/search' || pathname === '/api/search-file' || pathname === '/api/render' || pathname === '/api/html-page' || pathname === '/api/html-page/info' || pathname === '/api/tree-filter-event' || pathname === '/api/share-card/event';
     if (!isSpecialTagRoute && (pathname.startsWith('/api/') || pathname.startsWith('/admin/') || res.statusCode >= 400 || duration > 50)) {
       Logger.info('HTTP', `${req.method} ${pathname}${logSearch || ''} -> ${res.statusCode} (${duration}ms)`, req, { durationMs: duration });
     } else {
@@ -4435,6 +4442,13 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/render' && req.method === 'GET') {
     return handleRender(req, res, query);
+  }
+  // 互動網頁（.page.html）：頁面本身帶隔離標頭，只給閱讀器的內嵌頁用（lib/html-page.js）
+  if (pathname === '/api/html-page' && req.method === 'GET') {
+    return htmlPageApi.handlePage(req, res, query);
+  }
+  if (pathname === '/api/html-page/info' && req.method === 'GET') {
+    return htmlPageApi.handleInfo(req, res, query);
   }
   if (pathname === '/api/file-brief' && req.method === 'GET') {
     return handleFileBrief(req, res, query);

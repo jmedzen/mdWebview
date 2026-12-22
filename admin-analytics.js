@@ -302,7 +302,7 @@
     ];
     const vname = new Map((d.voices || []).map(v => [v.id, v.name || v.voice]));
     const sortRows = (obj, label) => Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => [label(k), n]);
-    const docs = sortRows(d.kinds.doc, k => k.replace(/\.md$/i, '')).slice(0, 20);
+    const docs = sortRows(d.kinds.doc, k => k.replace(/(?:\.md|\.page\.html)$/i, '')).slice(0, 20);
     body.innerHTML = `<div class="analytics-cards-grid tts-analytics-cards">${cards.map(([i, v, l]) => `<div class="analytics-card"><div class="analytics-card-icon" aria-hidden="true">${i}</div><div class="analytics-card-content"><div class="analytics-card-value">${escHtml(v)}</div><div class="analytics-card-label">${escHtml(l)}</div></div></div>`).join('')}</div>
       ${ttsAnalyticsTrend(d)}
       <div class="tts-analytics-grid">

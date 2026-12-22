@@ -152,7 +152,7 @@
     const phone = isPhoneDevice({ ua: nav.userAgent, touch: nav.maxTouchPoints, screenMin: root.screen ? Math.min(root.screen.width, root.screen.height) : 0 });
     /** 現在最多能同時開幾篇：手機兩篇；iPad、電腦在視窗夠寬時三篇。 */
     const maxTexts = () => (phone || isNarrow() ? 2 : MAX_TEXTS);
-    const baseName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+    const baseName = (p) => String(p || '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
 
     // panes：第二篇起，每一篇 { file, line, want, api, frame, timer, el, div }
     // parked：視窗變窄放不下、先收起來的 [{ file, line, spot }]，變寬就放回來
@@ -887,6 +887,13 @@
       else if (act === 'close') { if (isPane) closeSelf(); else closeSlot(slot); }
     }
 
+    /** 在互動網頁裡按了一下（html-page.js）：外面收不到真正的點擊，由它通知是哪一格。 */
+    function pageTouched() {
+      if (isPane) { parentApi.paneTouched(root.frameElement); return; }
+      if (rt.on) setActive(0);
+      for (const p of rt.panes) if (p.api) p.api.closeMenus();
+    }
+
     /** 內嵌頁關掉自己（標題列的 ✕、裡面的「回首頁」）。 */
     const closeSelf = () => parentApi.closeFrame(root.frameElement);
 
@@ -986,7 +993,7 @@
     }
 
     return {
-      isPane, setupSplit, paneBoot, bootSplit, openSplit, addText, openPicker, openBeside, openFromSidebar, onMainFileChange, onAccountChange, onRoomChange, onTtsPlay, closeSplit, closeSlot, closeSelf, setDir, setActive, swap,
+      isPane, setupSplit, paneBoot, bootSplit, openSplit, addText, openPicker, openBeside, openFromSidebar, onMainFileChange, onAccountChange, onRoomChange, onTtsPlay, closeSplit, closeSlot, closeSelf, pageTouched, setDir, setActive, swap,
       isOn: () => rt.on, maxTexts,
       // 給內嵌頁呼叫的
       paneReady, paneChanged, pauseOthers,
