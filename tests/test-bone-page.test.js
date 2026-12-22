@@ -135,6 +135,7 @@ describe('頁面', () => {
     assert.match(html, /<button id="aboutBtn"[^>]*>操作說明<\/button>/);
     for (const s of ['按住左鍵拖曳', '按住右鍵拖曳', '滾輪', '一指拖曳', '方向鍵']) assert.ok(html.includes(s), s);
     assert.match(html, /<button id="hold">暫停<\/button>/);
+    for (const id of ['bPose', 'cPose']) assert.match(html, new RegExp(`<button id="${id}">盤腿坐</button>`), id);
   });
 
   test('網址只認 /bones', () => {
@@ -144,7 +145,7 @@ describe('頁面', () => {
 
   test('頁面用到的檔案都存在、都打包進映像；模型與 three.js 不放進首頁', () => {
     const docker = read('Dockerfile'), index = read('index.html'), sw = read('sw.js');
-    for (const f of ['bone-view.js', 'bone-voice.js', 'bone-names.js', 'bone-view.css']) {
+    for (const f of ['bone-view.js', 'bone-voice.js', 'bone-names.js', 'bone-pose.js', 'bone-view.css']) {
       assert.ok(docker.includes(` ${f} `), `Dockerfile COPY 要有 ${f}`);
       assert.ok(!index.includes(f), `${f} 不該在首頁載入`);
     }
