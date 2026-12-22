@@ -115,19 +115,19 @@
   const real = id => SMALL[id] ? 'temporal' : id;
   const boxOf = (list, side) => { const b = new THREE.Box3(); for (const i of list) { const r = real(i); for (const s of BY[r].pair ? (side === 'B' ? ['L', 'R'] : [side]) : ['']) if (BOX[r + s]) b.union(BOX[r + s]); } return b; };
 
-  let ctrl, dirty = true, flight = null, last = 0;
+  let ctrl, eyed = false, upright = false, dirty = true, flight = null, last = 0;
   const paint = () => { dirty = true; };
   if (renderer) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     stage.prepend(renderer.domElement);
     const cv = renderer.domElement; cv.tabIndex = 0; cv.addEventListener('webglcontextrestored', paint); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '人體骨骼模型。拖曳換視角，右鍵或兩指拖曳平移，滾輪或兩指縮放；方向鍵換視角，Shift 加方向鍵平移，加減鍵縮放。');
     ctrl = new OrbitControls(cam, cv); ctrl.enableDamping = !calm; ctrl.dampingFactor = .12; ctrl.minDistance = .12; ctrl.maxDistance = 7; ctrl.zoomToCursor = false;
-    ctrl.addEventListener('change', paint); ctrl.addEventListener('start', () => { flight = null; armView(); $('tip').hidden = true; });
+    ctrl.addEventListener('change', paint); ctrl.addEventListener('start', () => { flight = null; upright = true; armView(); $('tip').hidden = true; });
     new ResizeObserver(() => { size(); aim(true); }).observe(stage);
     cv.addEventListener('keydown', e => {
       const pan = e.shiftKey && { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (pan) { // Shift＋方向鍵平移：骨頭往按的方向移動
-        e.preventDefault(); e.stopPropagation(); flight = null; armView();
+        e.preventDefault(); e.stopPropagation(); flight = null; upright = true; armView();
         const far = cam.position.distanceTo(ctrl.target) * .05, d = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 0).multiplyScalar(pan[0] * far).addScaledVector(new THREE.Vector3().setFromMatrixColumn(cam.matrix, 1), pan[1] * far);
         cam.position.add(d); ctrl.target.add(d); paint(); return;
       }
@@ -135,7 +135,7 @@
       if (a || e.key === '+' || e.key === '=' || e.key === '-') { e.preventDefault(); e.stopPropagation();
         const v = cam.position.clone().sub(ctrl.target), s = new THREE.Spherical().setFromVector3(v);
         if (a) { s.theta += a[0]; s.phi = Math.min(3, Math.max(.1, s.phi + a[1])); } else s.radius = Math.min(7, Math.max(.12, s.radius * (e.key === '-' ? 1.15 : .87)));
-        flight = null; armView(); cam.position.copy(ctrl.target).add(new THREE.Vector3().setFromSpherical(s)); paint(); }
+        flight = null; upright = true; armView(); cam.position.copy(ctrl.target).add(new THREE.Vector3().setFromSpherical(s)); paint(); }
     });
   }
   let W = 1, Hh = 1;
@@ -154,23 +154,43 @@
     const p = inset(), w = Math.max(80, W - p.l - p.r), h = Math.max(80, Hh - p.t - p.b);
     cam.setViewOffset(W, Hh, (p.r - p.l) / 2, (p.b - p.t) / 2, W, Hh);
     const c = b.getCenter(new THREE.Vector3()), s = b.getSize(sph), d = new THREE.Vector3(...dir).normalize();
-    const flat = Math.abs(d.x), wide = Math.max(s.x * (1 - flat) + s.z * flat, minR), tall = Math.max(s.y + s.z * Math.abs(d.y) * .6, minR), k = Math.tan(cam.fov * Math.PI / 360);
+    const flat = Math.abs(d.x), wide = Math.max(s.x * (1 - flat) + s.z * flat, minR), tall = Math.max(s.y + s.z * Math.abs(d.y) * .6, minR), k = Math.tan(FOV * Math.PI / 360);
     const dist = Math.max(tall / 2 / k * Hh / h, wide / 2 / k / (W / Hh) * W / w) * 1.06 + Math.max(s.x, s.z) * .3;
-    const to = { t: c, p: c.clone().addScaledVector(d, dist) };
-    if (now || calm) { ctrl.target.copy(to.t); cam.position.copy(to.p); flight = null; } else {
+    travel({ t: c, p: c.clone().addScaledVector(d, dist), fov: FOV, up: UP }, now, secs);
+  }
+  /** 鏡頭移到 to：t 看的點、p 鏡頭位置、fov 視角寬窄、up 畫面的上方。 */
+  function travel(to, now, secs = 1.1) {
+    const was = eyed; eyed = !!to.eye;
+    if (now || calm) { ctrl.target.copy(to.t); cam.position.copy(to.p); cam.fov = to.fov; cam.up.copy(to.up); flight = null; }
+    else if (was || eyed) {
+      // 進出自觀的視角：從身側繞到頭頂後上方，再越過頭頂到臉前（或反過來），不從骨頭中間穿過；在臉前換角度則直接移過去
+      const a = cam.position.toArray(), p = to.p.toArray();
+      flight = { a: ctrl.target.clone(), way: was === eyed ? [a, p] : eyed ? POSE.wayIn(a, p) : POSE.wayIn(p, a).reverse(), was, to, k: 0, secs: was === eyed ? secs : Math.max(secs, 5), fov: cam.fov, up: cam.up.clone() };
+    } else {
       // 繞著目標走弧線（走直線會從骨頭中間穿過去），左右取近的那一邊
       const from = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctrl.target)), end = new THREE.Spherical().setFromVector3(to.p.clone().sub(to.t));
       const turn = Math.atan2(Math.sin(end.theta - from.theta), Math.cos(end.theta - from.theta));
-      flight = { a: ctrl.target.clone(), from, end, turn, to, k: 0, secs };
+      flight = { a: ctrl.target.clone(), from, end, turn, to, k: 0, secs, fov: cam.fov, up: cam.up.clone() };
     }
     cam.updateProjectionMatrix(); paint();
   }
   const swing = new THREE.Spherical();
+  const soft = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
   function glide(dt) {
     const f = flight; f.k = Math.min(1, f.k + dt / f.secs);
     const e = f.k * f.k * f.k * (f.k * (f.k * 6 - 15) + 10); // 起步與停下都是緩的
+    if (f.way) {
+      // 快到臉前時，畫面上方才由頭頂轉成身前
+      const u = f.was === !!f.to.eye ? e : soft((f.k - (f.was ? .3 : .45)) / .25);
+      ctrl.target.lerpVectors(f.a, f.to.t, e); cam.position.set(...POSE.curve(f.way, f.k));
+      cam.fov = f.fov + (f.to.fov - f.fov) * e; cam.updateProjectionMatrix(); cam.up.lerpVectors(f.up, f.to.up, u).normalize();
+      if (f.k === 1) flight = null;
+      return;
+    }
     swing.set(f.from.radius + (f.end.radius - f.from.radius) * e, f.from.phi + (f.end.phi - f.from.phi) * e, f.from.theta + f.turn * e);
     ctrl.target.lerpVectors(f.a, f.to.t, e); cam.position.setFromSpherical(swing).add(ctrl.target);
+    if (cam.fov !== f.to.fov) { cam.fov = f.fov + (f.to.fov - f.fov) * e; cam.updateProjectionMatrix(); }
+    cam.up.lerpVectors(f.up, f.to.up, e).normalize();
     if (f.k === 1) flight = null;
   }
   // 自動播放時輪流看的角度：[繞著骨頭轉多少度, 抬高多少度]，每次往同一個方向轉，五個角度剛好一圈
@@ -184,11 +204,28 @@
   }
   /** 正在自動播放，或播放中按了暫停。 */
   const touring = () => st.play || st.paused;
+
+  // ── 盤腿坐的自動播放：自觀 ──
+  // 鏡頭放在白骨眼睛前方（離臉約 8 公分，不碰到骨頭），低頭看正在觀的骨；每次換視角只是頭偏左、偏右、俯近、抬高，不繞到身外。
+  // 頭骨與全身自己看不到，改在正前方與眼同高相對而看，左右略作變化。
+  const FOV = 28, UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, .35, 1).normalize();
+  const FACE = [0, 16, 7, -16, -7];
+  const selfView = () => st.sit && st.mode === 'observe' && touring();
+  const seesSelf = () => selfView() && st.step < 12;
+  function gaze(b, now, secs) {
+    const p = inset(), w = Math.max(80, W - p.l - p.r), h = Math.max(80, Hh - p.t - p.b), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    const at = new THREE.Vector3(...POSE.eyeAt(c.toArray(), view)), far = new THREE.Vector3(...POSE.eyeAt(c.toArray(), 0)).distanceTo(c); // 俯近時不改視角寬窄，骨頭才會變大
+    const need = Math.max((s.z + s.y * .5) * Hh / h, s.x * W / w / (W / Hh), .16);
+    cam.setViewOffset(W, Hh, (p.r - p.l) / 2, (p.b - p.t) / 2, W, Hh);
+    travel({ t: c, p: at, fov: Math.min(68, Math.max(24, Math.atan(need * .62 / far) * 360 / Math.PI)), up: AHEAD, eye: true }, now, secs);
+  }
   const SV = { all: 'f', skull: 'f', spine: 's', thorax: 'f', arm: 'f', hand: 'f', leg: 'f', foot: 't' };
   function aim(now, secs) {
     if (!renderer) return;
     if (st.mode === 'observe') {
       const s = STEPS[st.step], all = s[3].length > 100;
+      if (seesSelf()) return gaze(boxOf(s[3], 'L'), now, secs);
+      if (selfView()) { box.copy(boxOf(all ? ids(/./) : s[3], 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, [Math.sin(FACE[view] * Math.PI / 180), .04, Math.cos(FACE[view] * Math.PI / 180)], .2, now, secs); }
       if (st.still && !touring() || all) { box.copy(boxOf(ids(/./), 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, turned(DIR.f), .2, now, secs); }
       const b = boxOf(st.step < 2 ? BONES.filter(x => x.region === 'foot').map(x => x.id) : s[3], s[3][0] === 'frontal' ? 'B' : 'L'), v = st.step < 4 ? [.75, .55, 1] : st.step === 8 ? [.95, .1, .5] : st.sit && st.step !== 7 && st.step !== 12 ? [.3, .5, 1] : [.35, .1, 1];
       return fly(b, turned(v), st.step < 2 ? .1 : .3, now, secs);
@@ -250,7 +287,8 @@
     requestAnimationFrame(tick);
     if (document.hidden) return;
     const dt = Math.min(.05, (t - last) / 1000); last = t; let busy = dirty;
-    if (flight) { glide(dt); busy = true; }
+    if (flight) { glide(dt); upright = false; busy = true; }
+    else if (upright && cam.up.y < .9999) { cam.up.lerp(UP, Math.min(1, dt * 6)).normalize(); busy = true; } // 讀者自己轉動時，畫面緩緩擺正
     const to = st.sit ? 1 : 0;
     if (poseNow !== to) { pose(calm ? to : to ? Math.min(1, poseNow + dt / POSE_SECS) : Math.max(0, poseNow - dt / POSE_SECS)); explode(); busy = true; }
     const goal = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex;
@@ -424,7 +462,7 @@
   /** 自動／暫停／繼續。暫停時畫面停在當下的角度，不換視角也不往下一節，讀者可以自己轉動細看。 */
   function playPause() {
     st.play = !st.play; st.paused = !st.play;
-    if (!st.play) { flight = null; paint(); }
+    if (!st.play) { flight = null; paint(); } else if (st.sit) aim(false, 3); // 坐姿一開始播放就轉到自觀的視角
     resay(); look(); arm(); armView(); held();
   }
   /** 靜觀時的暫停：自動播放中就暫停播放，否則停住慢慢的轉動。 */
@@ -476,7 +514,7 @@
     requestAnimationFrame(tick);
   }
   // 測試與截圖用
-  window.__view = { st, cam, ctrl, pick, seek, go, mode, still, sit, pose, aim, draw, M, get poseNow() { return poseNow; }, settle() { flight = null; pose(st.sit ? 1 : 0); aim(true); exNow = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex; explode(); for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); } ctrl.update(); draw(); } };
+  window.__view = { st, cam, ctrl, pick, seek, go, mode, still, sit, pose, aim, draw, M, get poseNow() { return poseNow; }, look(v) { view = v; aim(true); draw(); }, settle() { flight = null; pose(st.sit ? 1 : 0); aim(true); exNow = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex; explode(); for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); } ctrl.update(); draw(); } };
   start();
 
   }

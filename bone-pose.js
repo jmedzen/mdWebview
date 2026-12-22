@@ -109,5 +109,20 @@
     return out;
   }
 
-  return { at, segOf, turn, JOINTS };
+  // ── 盤腿坐自觀的鏡頭 ──
+  // 站在白骨眼睛前方（離臉約 8 公分）低頭看；LEAN 是自動換視角時的變化：[頭偏左右, 抬高, 俯近的比例]
+  const EYE = [0, 1.6, .17], LEAN = [[0, 0, 0], [.2, -.02, .05], [.07, 0, .2], [-.2, -.02, .05], [-.06, .08, 0]];
+  /** 看 c 點時，第 i 個視角的鏡頭位置。不退到臉前那條線之後，所以不會碰到胸骨。 */
+  function eyeAt(c, i) {
+    const [x, y, near] = LEAN[i], e = [EYE[0] + x, EYE[1] + y, EYE[2]];
+    const p = e.map((v, k) => v + (c[k] - v) * near);
+    return [p[0], p[1], Math.max(p[2], EYE[2])];
+  }
+  /** 從身外的 out 移到臉前的 eye：由身側繞到頭頂後上方，再越過頭頂，不從骨頭中間穿過。用 curve() 走。 */
+  function wayIn(out, eye) {
+    const s = out[0] < 0 ? -1 : 1;
+    return [out, [.95 * s, 1.75, .2], [.3 * s, 2.05, -.4], [.04 * s, 1.98, .24], eye];
+  }
+
+  return { at, segOf, turn, curve, eyeAt, wayIn, LEAN, JOINTS };
 });
