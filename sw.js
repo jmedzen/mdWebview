@@ -58,6 +58,7 @@ const SHELL_ASSETS = [
   '/feedback-ui.js',
   '/global-keys.js',
   '/a11y-extra.js',
+  '/paragraph-actions.js',
   '/footnote-peek.js',
   '/reading-font.js',
   '/notes-export.js',

@@ -9,7 +9,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, activeLocale, applyAutoReadProgress, applyAutoS2T, applyDesktopMaxWidth, applyDisplayScript, applyFontSize, applyHighlightStyle, applyLineHeight, applyMaxWidth, applyTextAlign, applyTheme, ensureBookmarksForHighlights, getTodayDateIso, hasNote, isLibraryFileMissing, isMobileBrowser, legacyMaxWidthValue, loadDictFileSelect, normalizeDesktopMaxWidth, normalizeDisplayScript, persistLibrary, renderBookmarksList, renderMaxWidthControl, renderRecentFilesList, renderTtsBar, saveDictFileOrder, saveDictFileSelect, scheduleHighlightPaint, setSearchMode, showToast, state, storage, ttsPrefs, ttsRt, updateBookmarkButtonUI } = host;
+    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, activeLocale, applyAutoReadProgress, applyAutoS2T, applyDesktopMaxWidth, applyDisplayScript, applyFontSize, applyHighlightStyle, applyLineHeight, applyMaxWidth, applyTextAlign, applyTheme, ensureBookmarksForHighlights, getTodayDateIso, hasNote, isLibraryFileMissing, isMobileBrowser, legacyMaxWidthValue, loadDictFileSelect, normalizeDesktopMaxWidth, normalizeDisplayScript, persistLibrary, renderBookmarksList, renderMaxWidthControl, renderRecentFilesList, renderTtsBar, saveDictFileOrder, saveDictFileSelect, scheduleHighlightPaint, setParaActions, setSearchMode, showToast, state, storage, ttsPrefs, ttsRt, updateBookmarkButtonUI } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §18.5 USER PREFERENCES BACKUP (EXPORT & IMPORT)
@@ -45,6 +45,7 @@
           textAlign: state.textAlign || storage.get(STORAGE_KEYS.TEXT_ALIGN) || 'justify',
           lineHeight: state.lineHeight || storage.get(STORAGE_KEYS.LINE_HEIGHT) || '1.8',
           hlStyle: state.hlStyle === 'fill' ? 'fill' : 'line',
+          paraActions: storage.get(STORAGE_KEYS.PARA_ACTIONS) === 'true',
           // maxWidth：手機的百分比（或舊版 px 值），維持舊格式相容；maxWidthDesktop：桌面每行字數段位
           maxWidth: isMobileBrowser()
             ? (state.maxWidth || storage.get(STORAGE_KEYS.MAX_WIDTH) || '95%')
@@ -225,6 +226,7 @@
         if (pref.hlStyle === 'line' || pref.hlStyle === 'fill') {
           applyHighlightStyle(pref.hlStyle, true);
         }
+        if (typeof pref.paraActions === 'boolean') setParaActions(pref.paraActions);
         if (pref.lineHeight && (typeof pref.lineHeight === 'string' || typeof pref.lineHeight === 'number')) {
           applyLineHeight(String(pref.lineHeight), true);
         }

@@ -605,6 +605,8 @@
             <div class="kepan-landmark" id="kepanLandmark"></div>
             <nav class="kepan-path" id="kepanPath" aria-label="科判路徑"></nav>
           </div>
+          <!-- 平常看不到，螢幕閱讀器與鍵盤到得了（paragraph-actions.js）：每段後面放「這段的動作」按鈕 -->
+          <button type="button" class="para-act-toggle" id="paraActToggle" aria-pressed="false">在每一段後面放「這段的動作」按鈕</button>
           <article class="markdown-body" id="markdownBody"></article>
           <!-- 卷終頁尾（app.js §17f renderReaderFooter）：接著讀下一篇、上一篇、本部目錄、聽、筆記、分享 -->
           <footer class="reader-footer" id="readerFooter" hidden></footer>
@@ -942,6 +944,18 @@
               <button type="button" class="segment-btn active" data-value="line" aria-pressed="true">底線</button>
               <button type="button" class="segment-btn" data-value="fill" aria-pressed="false">整字高亮</button>
             </div>
+          </div>
+
+          <!-- 段落動作按鈕（paragraph-actions.js） -->
+          <div class="setting-item-row toggle-row">
+            <div class="setting-item-label">
+              <span class="setting-title">段落動作按鈕</span>
+              <span class="setting-desc">每一段經文後面放一個「⋯」按鈕，不必選字就能朗讀、劃線、寫筆記、查辭典、分享。使用 VoiceOver 等螢幕閱讀器，或手機上不容易選字時，建議打開</span>
+            </div>
+            <label class="toggle-switch" for="settingParaActions" title="段落動作按鈕">
+              <input type="checkbox" id="settingParaActions" aria-label="段落動作按鈕">
+              <span class="toggle-slider"></span>
+            </label>
           </div>
 
           <!-- Reading Max Width -->
@@ -4048,6 +4062,7 @@
   <script src="feedback-ui.js?v=__APP_VERSION__" defer></script>
   <script src="global-keys.js?v=__APP_VERSION__" defer></script>
   <script src="a11y-extra.js?v=__APP_VERSION__" defer></script>
+  <script src="paragraph-actions.js?v=__APP_VERSION__" defer></script>
   <script src="footnote-peek.js?v=__APP_VERSION__" defer></script>
   <script src="reading-font.js?v=__APP_VERSION__" defer></script>
   <script src="notes-export.js?v=__APP_VERSION__" defer></script>

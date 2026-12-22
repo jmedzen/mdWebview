@@ -101,6 +101,7 @@
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
    html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
+   paragraph-actions.js  這段的動作：每段後面的「⋯」按鈕與對話框（不必選字就能劃線、寫筆記、查辭典、朗讀），以及「這段有筆記」提示（新功能）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
    tts-player.js       朗讀播放器、離線整篇與段落（原 §17c）
@@ -141,6 +142,7 @@
     FONT_SIZE: 'mdWebview-user-fontsize',
     TEXT_ALIGN: 'mdWebview-user-textalign',
     HL_STYLE: 'mdWebview-user-hlstyle',
+    PARA_ACTIONS: 'mdWebview-user-para-actions',
     LINE_HEIGHT: 'mdWebview-user-lineheight',
     MAX_WIDTH: 'mdWebview-user-maxwidth',
     // 桌面版閱讀寬度（每行字數段位 id，見 DESKTOP_WIDTH_PRESETS）。與手機分開存，
@@ -6185,7 +6187,10 @@
       stopDictPolling();
       clearDictLookupHighlight();
       const tb = $('dictToggleBtn');
-      if (hadFocus && tb && tb.getClientRects().length) tb.focus({ preventScroll: true });
+      const back = dictReturnFocus;
+      dictReturnFocus = null;
+      if (hadFocus && back) back();
+      else if (hadFocus && tb && tb.getClientRects().length) tb.focus({ preventScroll: true });
     }
     const handle = $('dictResizeHandle');
     if (handle) handle.style.display = (shouldOpen && !isNarrow) ? 'block' : 'none';
@@ -8059,7 +8064,7 @@
   // 點已劃線處叫出的彈窗由 setupSelectionPopup 用 setHlShowEditPopup() 交給它。
   let _highlightUiMod = null;
   function highlightUiMod() {
-    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
+    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, paragraphActionsRefresh, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
     return _highlightUiMod;
   }
   function hlSupported(...args) { return highlightUiMod().hlSupported(...args); }
@@ -8095,6 +8100,15 @@
   function myNotesSearchHtml(...args) { return highlightUiMod().myNotesSearchHtml(...args); }
   function setupHighlights(...args) { return highlightUiMod().setupHighlights(...args); }
   function setHlShowEditPopup(...args) { return highlightUiMod().setHlShowEditPopup(...args); }
+
+  // 這段的動作、「這段有筆記」提示 → paragraph-actions.js（2026-12）
+  let _paraActionsMod = null;
+  let dictReturnFocus = null; // 辭典是從「這段的動作」打開的：關掉時焦點回到那一段
+  function paraActionsMod() {
+    if (!_paraActionsMod) _paraActionsMod = window.MdwParagraphActions.create({ $, HL, STORAGE_KEYS, a11yAnnounce, askLoginForNotes, buildHighlightTextIndex, canWriteNotes, createHighlightFromRange, ensureDictHeadwords, escHtml, fallbackCopy, findHighlight, hasNote, hlOffsetOf, hlRangeOf, hlRt, lookupDictWord, openNoteEditor, paintedRangeOf, removeHighlight, setDictReturnFocus: (fn) => { dictReturnFocus = fn; }, shareFileUrl, showToast, state, storage, toggleDictSidebar, ttsEnabled, ttsFocusPlayer: (...a) => ttsPlayerMod().ttsFocusPlayer(...a), ttsSetStartMode, ttsStartFromLine, ttsStartFromSelection });
+    return _paraActionsMod;
+  }
+  function paragraphActionsRefresh() { paraActionsMod().refresh(); }
 
   const HL = window.MdwHighlights;
   const HL_COLOR_NAMES = { r: '朱', y: '黃', g: '綠', b: '藍' };
@@ -8474,7 +8488,7 @@
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
   let _prefsBackupMod = null;
   function prefsBackupMod() {
-    if (!_prefsBackupMod) _prefsBackupMod = window.MdwPrefsBackup.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, activeLocale, applyAutoReadProgress, applyAutoS2T, applyDesktopMaxWidth, applyDisplayScript, applyFontSize, applyHighlightStyle, applyLineHeight, applyMaxWidth, applyTextAlign, applyTheme, ensureBookmarksForHighlights, getTodayDateIso, hasNote, isLibraryFileMissing, isMobileBrowser, legacyMaxWidthValue, loadDictFileSelect, normalizeDesktopMaxWidth, normalizeDisplayScript, persistLibrary, renderBookmarksList, renderMaxWidthControl, renderRecentFilesList, renderTtsBar, saveDictFileOrder, saveDictFileSelect, scheduleHighlightPaint, setSearchMode, showToast, state, storage, ttsPrefs, ttsRt, updateBookmarkButtonUI });
+    if (!_prefsBackupMod) _prefsBackupMod = window.MdwPrefsBackup.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, activeLocale, applyAutoReadProgress, applyAutoS2T, applyDesktopMaxWidth, applyDisplayScript, applyFontSize, applyHighlightStyle, applyLineHeight, applyMaxWidth, applyTextAlign, applyTheme, ensureBookmarksForHighlights, getTodayDateIso, hasNote, isLibraryFileMissing, isMobileBrowser, legacyMaxWidthValue, loadDictFileSelect, normalizeDesktopMaxWidth, normalizeDisplayScript, persistLibrary, renderBookmarksList, renderMaxWidthControl, renderRecentFilesList, renderTtsBar, saveDictFileOrder, saveDictFileSelect, scheduleHighlightPaint, setParaActions: (v) => paraActionsMod().setEnabled(v), setSearchMode, showToast, state, storage, ttsPrefs, ttsRt, updateBookmarkButtonUI });
     return _prefsBackupMod;
   }
   function exportUserPreferences(...args) { return prefsBackupMod().exportUserPreferences(...args); }
@@ -9551,6 +9565,7 @@
     setupA11yTabs();
     setupTts();
     setupHighlights();
+    paraActionsMod().setup();
 
     // ── 右上角整合選單 ──
     setupUserMenu();

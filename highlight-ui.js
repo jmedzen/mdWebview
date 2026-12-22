@@ -11,7 +11,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI } = host;
+    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, paragraphActionsRefresh, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17b HIGHLIGHTS（劃重點：朱筆底線，隸屬書籤）
@@ -722,7 +722,7 @@
     document.addEventListener('pointerdown', (e) => {
       if (!noteUi.id || el.hidden || el.contains(e.target)) return;
       if (e.target.closest && e.target.closest('.hl-note-mark, #selectionSharePopup')) return;
-      closeNoteEditor();
+      closeNoteEditor({ outside: true });
     }, true);
     // 換頁、關分頁、App 切到背景：先存
     window.addEventListener('pagehide', () => flushNoteEditor());
@@ -787,8 +787,11 @@
     return p ? p.range : null;
   }
 
-  /** 打開筆記編輯：訪客先請登入。range 是劃線在畫面上的位置（小卡用）。 */
-  function openNoteEditor(id, range) {
+  /**
+   * 打開筆記編輯：訪客先請登入。range 是劃線在畫面上的位置（小卡用）。
+   * opts.onClose：按「完成」、Esc、刪除而收起後呼叫（paragraph-actions.js 用來把焦點還給那一段）；點別處收起不呼叫。
+   */
+  function openNoteEditor(id, range, opts) {
     if (!canWriteNotes()) { askLoginForNotes(); return; }
     const h = findHighlight(id);
     if (!h) return;
@@ -796,6 +799,7 @@
     if (noteUi.id && noteUi.id !== id) closeNoteEditor();
     const el = ensureNoteEditor();
     noteUi.id = id;
+    noteUi.onClose = (opts && opts.onClose) || null;
     noteUi.openText = h.n || '';
     noteUi.capWarned = null;
     setNoteStatus('自動儲存');
@@ -885,6 +889,9 @@
     el.hidden = true;
     noteUi.id = null;
     noteUi.openText = '';
+    const onClose = noteUi.onClose;
+    noteUi.onClose = null;
+    if (onClose && !(opts && opts.outside)) onClose();
   }
 
   // ── 頁邊記號：有筆記的劃線旁一個小圓點（在內文之外的一層，不改動經文 DOM）──
@@ -895,6 +902,8 @@
       layer.id = 'hlNoteMarks';
       layer.className = 'hl-note-marks';
       layer.setAttribute('data-no-t2s', '');
+      // 給滑鼠與觸控用；螢幕閱讀器與鍵盤用段落後面的「這段有筆記」（paragraph-actions.js），不在正文前先念一串
+      layer.setAttribute('aria-hidden', 'true');
       layer.addEventListener('click', (e) => {
         const b = e.target.closest('.hl-note-mark');
         if (!b) return;
@@ -934,6 +943,7 @@
   }
 
   function renderNoteMarks() {
+    paragraphActionsRefresh(); // 「這段的動作」與「這段有筆記」（paragraph-actions.js）
     schedulePassageMarks(); // 離線段落的頁邊耳機（同一時機重排）
     const body = $('markdownBody');
     if (!body || !body.parentNode) return;
@@ -968,7 +978,7 @@
       }
       used.push({ x, y });
       const brief = h.n.replace(/\s+/g, ' ').slice(0, 40);
-      html += `<button type="button" class="hl-note-mark${gutter ? ' gutter' : ''}" data-hl-note="${escHtml(h.id)}" data-color="${escHtml(h.c)}"`
+      html += `<button type="button" tabindex="-1" class="hl-note-mark${gutter ? ' gutter' : ''}" data-hl-note="${escHtml(h.id)}" data-color="${escHtml(h.c)}"`
         + ` style="left:${Math.round(x)}px;top:${Math.round(y)}px" aria-label="${escHtml(`筆記：${brief}`)}">✎</button>`;
     }
     lay.innerHTML = html;

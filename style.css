@@ -19297,3 +19297,82 @@ body:is(.split-dragging, .panel-resizing) .html-page-frame { pointer-events: non
   background: var(--bg-tertiary);
   color: var(--text-secondary);
 }
+
+/* ================================================================
+   這段的動作（paragraph-actions.js）：每段後面的「⋯」按鈕、對話框、「這段有筆記」提示
+   按鈕沒有文字節點，圖示用 ::after 畫，劃線位置、頁內搜尋、朗讀都不受影響。
+   ================================================================ */
+/* 平常看不到，螢幕閱讀器念得到；Tab 到時才出現 */
+.para-act-toggle:not(:focus-visible),
+.para-note-hint:not(:focus-visible) {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.para-act-toggle:focus-visible {
+  min-height: 44px; padding: 0 14px; margin: 0 0 12px;
+  border: 2px solid var(--accent); border-radius: 8px;
+  background: var(--bg-secondary); color: var(--text-primary);
+  font: inherit; font-size: calc(16px * var(--ui-font-scale, 1)); cursor: pointer;
+}
+/* 不撐高行高：字高小於一行，觸控範圍用 ::before 往外擴 */
+.para-act-btn,
+.para-note-hint:focus-visible {
+  position: relative; display: inline-block; box-sizing: border-box;
+  width: 2em; height: 1.1em; margin: 0 0 0 0.35em; padding: 0; vertical-align: -0.15em;
+  border: 0; border-radius: 0.55em; background: var(--bg-tertiary); color: var(--text-secondary);
+  font: inherit; line-height: 1; text-indent: 0; cursor: pointer;
+}
+.para-act-btn.beside-note { margin-left: 30px; }
+.para-act-btn::after,
+.para-note-hint:focus-visible::after {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+}
+.para-act-btn::after {
+  content: ''; width: 1.1em; margin: auto;
+  background: radial-gradient(circle, currentColor 0.1em, transparent 0.12em) center / 0.36em 100% repeat-x;
+}
+.para-note-hint:focus-visible::after { content: '✎'; }
+.para-act-btn::before { content: ''; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+@media (hover: hover) { .para-act-btn:hover { background: var(--hover-bg); color: var(--text-primary); } }
+.para-act-btn:focus-visible,
+.para-note-hint:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.para-act-dialog {
+  box-sizing: border-box; width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
+  margin: auto; padding: 16px; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg-primary); color: var(--text-primary); box-shadow: var(--elev-4);
+  font-size: calc(16px * var(--ui-font-scale, 1)); line-height: 1.6;
+}
+.para-act-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.para-act-dialog [hidden] { display: none !important; }
+.para-act-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.para-act-dialog :is(h2, h3) { margin: 0; font-size: calc(18px * var(--ui-font-scale, 1)); font-weight: 600; outline: none; }
+.para-act-dialog p { margin: 0; }
+.para-act-quote { padding: 8px 0 12px; color: var(--text-secondary); }
+.para-act-msg:not(:empty) { padding: 8px 0; }
+.para-act-dialog button {
+  min-height: 44px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-secondary); color: var(--text-primary); font: inherit; cursor: pointer;
+}
+@media (hover: hover) { .para-act-dialog button:hover { background: var(--hover-bg); } }
+.para-act-dialog :is(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.para-act-field { display: grid; gap: 4px; min-width: 0; color: var(--text-secondary); }
+.para-act-field :is(select, input) {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-secondary); color: var(--text-primary); font: inherit;
+}
+.para-act-list { display: grid; gap: 8px; margin-top: 12px; }
+.para-act-list button { text-align: start; }
+.para-act-marks { display: grid; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.para-act-mark { display: flex; flex-wrap: wrap; gap: 8px; }
+.para-act-mark p { flex: 0 0 100%; overflow-wrap: anywhere; }
+.para-act-note { white-space: pre-wrap; }
+.para-act-dict { display: grid; gap: 12px; }
+.para-act-words { display: flex; flex-wrap: wrap; gap: 8px; }
+.para-act-words:empty { display: none; }
+.para-act-form { display: flex; gap: 8px; align-items: end; }
+.para-act-form label { flex: 1; }
+@media print { .para-act-btn, .para-note-hint, .para-act-toggle, .para-act-dialog { display: none !important; } }
+@media (forced-colors: active) { .para-act-btn { border: 1px solid ButtonText; } }
