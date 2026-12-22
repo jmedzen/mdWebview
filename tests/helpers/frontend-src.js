@@ -15,7 +15,7 @@ const SPLIT_FILES = [
   'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js', 'admin-feedback.js', 'admin-sutra-names.js', 'admin-announce.js',
   'pwa-install.js', 'home-page.js', 'home-lotus.js', 'home-share.js', 'search-view.js', 'library-sync-client.js',
   'folder-view.js', 'file-tree.js', 'lazy-admin-shell.js', 'reader-footer.js', 'listen-view.js', 'prefs-backup.js',
-  'suggest-list.js', 'library-lists.js', 'panel-resize.js', 'keyboard-avoid.js', 'ui-icons.js', 'shortcuts-help.js', 'feedback-ui.js', 'global-keys.js', 'a11y-extra.js', 'footnote-peek.js', 'reading-font.js', 'notes-export.js', 'mobile-tab-bar.js', 'title-card.js', 'split-view.js', 'html-page.js',
+  'suggest-list.js', 'library-lists.js', 'panel-resize.js', 'keyboard-avoid.js', 'ui-icons.js', 'shortcuts-help.js', 'feedback-ui.js', 'global-keys.js', 'a11y-extra.js', 'footnote-peek.js', 'reading-font.js', 'notes-export.js', 'mobile-tab-bar.js', 'title-card.js', 'split-view.js', 'html-page.js', 'numbered-outline.js',
   'highlight-ui.js', 'notes-panel.js', 'tts-player.js', 'account-ui.js', 'review-cards.js', 'search-input-clear.js', 'mindmap-explain.js', 'related-sites.js', 'section-label.js', 'read-map.js', 'term-card.js', 'reading-paths.js', 'user-guide.js', 'sutra-names.js'
 ];
 

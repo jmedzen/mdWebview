@@ -71,6 +71,7 @@ const { migrateLegacyIndexFiles } = require('./lib/index-dir');
 const { isIndexRelevantChange } = require('./lib/watch-filter');
 const treeWatch = require('./lib/tree-watch');
 const kepan = require('./lib/kepan');
+const numberedPassages = require('./lib/numbered-passages');
 
 // ── Core Native Modules (Refactored to lib/) ───────────────────────────────
 const {
@@ -1462,7 +1463,7 @@ async function handleSectionIndex(req, res, query) {
       return sendJSON(res, 200, { large: false });
     }
 
-    const etag = `W/"${stat.size}-${stat.mtimeMs}-fm-s2"`; // -s2：條目含 lib/chunk-split.js 的合成條目，舊快取的編號對不上
+    const etag = `W/"${stat.size}-${stat.mtimeMs}-fm-s3"`; // -s3：多了 numbered（數字科號的粗體科名）；-s2：條目含 lib/chunk-split.js 的合成條目，舊快取的編號對不上
     if (req.headers['if-none-match'] === etag) {
       Logger.info('Render', `Loaded document (virtualized 304): "${r.relPath}"`, req, { path: r.relPath });
       res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
@@ -1501,6 +1502,10 @@ async function handleSectionIndex(req, res, query) {
     // never reads the whole file, so read just its head.
     const frontmatter = await readFrontmatterHead(r.resolved);
 
+    // 數字科號、深過六層的科寫成粗體（numbered-outline.js）：有這種標題的檔才讀全文找
+    const numbered = [...entries, ...groups].some(x => numberedPassages.hasHyphenNumber(x.h))
+      ? numberedPassages.boldHeads(await kepanLinesCache.getLines(r.resolved)) : null;
+
     res.setHeader('ETag', etag);
     sendJSON(res, 200, {
       large: true,
@@ -1512,6 +1517,7 @@ async function handleSectionIndex(req, res, query) {
       entries,
       groups,
       chunks,
+      ...(numbered ? { numbered } : {}),
     });
   } catch (err) {
     sendJSON(res, 404, { error: 'File not found: ' + query.path });
