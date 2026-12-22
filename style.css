@@ -582,11 +582,6 @@ body,
   min-width: 0;
 }
 
-/* 手機：開著經文時點標題膠囊打開本頁大綱 */
-.header-active-file.is-toc-trigger { cursor: pointer; }
-.header-active-file.is-toc-trigger:active { background-color: var(--active-bg); }
-.header-active-file.is-toc-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
 .header-active-file.theme-updating,
 .header-active-file.theme-updating * {
   transition: none !important;
@@ -606,16 +601,6 @@ body,
   color: var(--text-primary);
   flex-shrink: 1;
   min-width: 0;
-}
-
-.header-active-file .active-file-folder {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: normal;
-  font-size: calc(14px * var(--ui-font-scale, 1));
-  color: var(--text-muted);
-  flex-shrink: 0;
 }
 
 .header-left {
@@ -5216,10 +5201,6 @@ img.markdown-img:hover {
     font-size: calc(14px * var(--ui-font-scale, 1));
     padding: 3px 10px;
   }
-  .header-active-file .active-file-folder {
-    display: none;
-  }
-
   .toc-item-chevron {
     width: 26px;
     height: 26px;
@@ -18715,8 +18696,8 @@ mark.search-keyword-highlight.search-keyword-current {
 @media print { .skip-link { display: none !important; } }
 /* 左上角蓮花站名可用鍵盤聚焦（role=link） */
 .app-logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-/* 小字對比補到 4.5：路徑資料夾名、科判目前列的「分N」、朗讀提示「知道了」（淺色主題約 3.8–4.2） */
-.header-active-file .active-file-folder,
+/* 小字對比補到 4.5：標題列的目錄、科判目前列的「分N」、朗讀提示「知道了」（淺色主題約 3.8–4.2） */
+.active-file-path,
 .kepan-row.is-here .kepan-count { color: color-mix(in srgb, var(--text-muted) 70%, var(--text-primary)); }
 .kepan-row.is-here .kepan-mark { color: color-mix(in srgb, var(--accent) 85%, var(--text-primary)); }
 .tts-hint button { color: color-mix(in srgb, var(--tts-accent-text) 78%, var(--text-primary)); }
@@ -19052,3 +19033,113 @@ mark.search-keyword-highlight.search-keyword-current {
 .sn-problems { margin: 0 0 10px; padding: 0; list-style: none; }
 .sn-problem { width: 100%; min-height: 36px; padding: 6px 4px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
 #sutraNamesState:not(:empty)::after { content: '・'; }
+
+/* ── 標題列的經名與本篇小卡（2026-12-22，方案 B；title-card.js）──────
+   .header-active-file.is-doc：開著經文時，中間是「目錄一行、經名一行」，點了開小卡。
+   首頁、資料夾總覽、聽經、全文搜尋沒有 .is-doc，仍是原本的單行膠囊。
+   字級跟 --ui-font-scale，但標題列只有 48px 高，最多放大到 1.1 倍。 */
+.header-left, .header-right { flex-shrink: 0; }
+.header-active-file.is-doc {
+  --hs: min(var(--ui-font-scale, 1), 1.1);
+  gap: 8px; height: 44px; max-width: none; margin: 0 16px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.header-active-file.is-doc[aria-expanded="true"] { background: var(--hover-bg); }
+.header-active-file.is-doc:active { background: var(--active-bg); }
+@media (hover: hover) { .header-active-file.is-doc:hover { background: var(--hover-bg); } }
+.header-active-file.is-doc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.active-file-lines { display: block; min-width: 0; }
+.active-file-path {
+  display: flex; justify-content: center; gap: 5px; overflow: hidden; white-space: nowrap;
+  font-size: calc(12px * var(--hs)); line-height: 1.4;
+}
+/* 目錄放不下時先縮外層，最裡面那一層（這本書）留最久 */
+.active-file-path > span { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.active-file-path > span:last-child { flex-shrink: 1; }
+.active-file-path > i { flex: none; font-style: normal; opacity: 0.6; }
+.header-active-file.is-doc .active-file-title {
+  display: flex; justify-content: center; font-size: calc(16px * var(--hs)); line-height: 1.4; font-weight: 600;
+}
+.aft-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.aft-tail { flex: none; }
+.active-file-two { display: none; }
+.active-file-more { flex: none; width: 16px; height: 16px; color: var(--text-muted); transition: transform 0.2s var(--ease-std); }
+[aria-expanded="true"] > .active-file-more { transform: rotate(180deg); }
+/* 這一篇讀到哪裡：標題列底邊的細線 */
+.app-header:has(> .header-active-file.is-doc)::after {
+  content: ''; position: absolute; left: 0; bottom: -1px; width: var(--read-pct, 0%); height: 2px;
+  background: var(--accent); pointer-events: none;
+}
+@media (max-width: 600px) {
+  /* 手機：寬度固定吃滿中間，經名兩行（title-card.js 量字數、省略中間） */
+  .header-active-file.is-doc { flex: 1 1 0; justify-content: center; gap: 0; margin: 0 2px; padding: 0; }
+  .active-file-more { width: 12px; height: 12px; }
+  .header-active-file.is-doc :is(.active-file-path, .active-file-title) { display: none; }
+  .header-active-file.is-doc .active-file-lines { flex: 1 1 auto; }
+  .active-file-two {
+    display: block; max-height: 2.6em; overflow: hidden; white-space: normal; word-break: break-all; text-align: center;
+    font-size: calc(14px * var(--hs)); line-height: 1.3; font-weight: 600; color: var(--text-primary);
+  }
+}
+
+.title-card-overlay { position: fixed; inset: 0; z-index: 980; }
+.title-card-overlay[hidden] { display: none; }
+.title-card {
+  position: absolute; top: var(--tc-top, 54px); left: var(--tc-left, 12px); box-sizing: border-box;
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - var(--tc-top, 54px) - 16px);
+  padding: 20px 20px 14px; overflow: auto; overscroll-behavior: contain;
+  background: var(--elev-surface, var(--bg-primary)); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--elev-3);
+  font-size: calc(16px * var(--ui-font-scale, 1)); line-height: 1.5; animation: tc-drop 0.18s var(--ease-out);
+}
+.title-card:focus { outline: none; }
+.title-card button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: start; }
+.title-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.tc-ico { flex: none; width: 18px; height: 18px; color: var(--text-muted); }
+.title-card .tc-grab { display: none; }
+.tc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.tc-title { min-width: 0; margin: 0; font-family: var(--cjk-serif), serif; font-size: 1.25em; font-weight: 700; line-height: 1.5; color: var(--heading-color); overflow-wrap: anywhere; }
+.tc-title small { font-family: 'Inter', sans-serif; font-size: 0.7em; font-weight: 400; color: var(--text-muted); white-space: nowrap; }
+.title-card .tc-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -8px -10px 0 0; border-radius: 8px; }
+.tc-prog { display: flex; align-items: center; gap: 12px; margin: 10px 0 14px; font-size: 0.875em; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.tc-prog > i { flex: 1; height: 4px; border-radius: 2px; overflow: hidden; background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / var(--read-pct, 0%) 100%, var(--bg-tertiary); }
+.tc-h { margin: 0 0 4px; font-size: 0.875em; font-weight: 600; color: var(--text-secondary); }
+.tc-levels { list-style: none; margin: 0 0 14px; padding: 0; }
+.title-card .tc-level {
+  display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 40px;
+  padding: 6px 8px 6px calc(8px + var(--d, 0) * 20px); border-radius: 8px;
+}
+.tc-level > span { min-width: 0; overflow-wrap: anywhere; }
+.tc-go { width: 16px; height: 16px; margin-inline-start: auto; }
+.tc-nbs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 0 0 14px; }
+.title-card .tc-nb { min-height: 60px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.9375em; line-height: 1.4; }
+.title-card .tc-nb:last-child { text-align: end; }
+.title-card .tc-nb:disabled { opacity: 0.55; cursor: default; }
+.tc-nb small { display: block; font-size: 0.86em; color: var(--text-muted); }
+.tc-nb span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tc-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+.title-card .tc-acts button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 4px; border-radius: 10px; font-size: 0.9375em; }
+.title-card .tc-acts [aria-pressed="true"], .tc-acts [aria-pressed="true"] .tc-ico { color: var(--accent); }
+.tc-acts [aria-pressed="true"] .tc-ico { fill: currentColor; }
+@media (hover: hover) {
+  .title-card :is(button.tc-level, .tc-close, .tc-acts button):hover { background: var(--hover-bg); }
+  .title-card .tc-nb:not(:disabled):hover { border-color: var(--accent); }
+}
+@media (pointer: coarse) { .title-card .tc-level { min-height: 44px; } }
+@keyframes tc-drop { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes tc-rise { from { transform: translateY(100%); } }
+@media (max-width: 600px) {
+  /* 手機：從底部升起，最高 88%，不會開在畫面外 */
+  .title-card-overlay { background: rgba(0, 0, 0, 0.45); }
+  .title-card {
+    top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: calc(88dvh - env(safe-area-inset-top, 0px));
+    padding: 0 16px calc(14px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: 16px 16px 0 0;
+    animation: tc-rise 0.24s var(--ease-out);
+  }
+  .title-card .tc-grab { display: grid; place-items: center; width: 100%; height: 28px; padding: 0; touch-action: none; }
+  .tc-grab span { width: 36px; height: 5px; border-radius: 3px; background: var(--border); }
+  .title-card .tc-acts button { flex-direction: column; gap: 3px; min-height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .title-card, .active-file-more { animation: none; transition: none; } }
+@media print { .title-card-overlay { display: none !important; } }

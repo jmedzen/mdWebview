@@ -1,4 +1,4 @@
-// 2026-12-01 UX 審查第 5 批：手機放大鏡＝全文搜尋、標題膠囊開大綱、搜尋寬容。
+// 2026-12-01 UX 審查第 5 批：手機放大鏡＝全文搜尋、標題列經名開小卡、搜尋寬容。
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -24,9 +24,11 @@ test('手機放大鏡打開全文搜尋，搜尋框下有「只搜本頁」', ()
   assert.match(js, /if \(isNarrowView\(\)\) \{[\s\S]{0,300}openSidebarTab\('search'\)/);
 });
 
-test('手機點標題膠囊打開本頁大綱', () => {
-  assert.match(js, /openSidebarTab\('toc'\)/);
-  assert.match(js, /function syncActivePillRole\(indicator, hasFile\)/);
+test('點標題列的經名打開本篇小卡，小卡裡有本頁大綱（2026-12-22 起，原本是直接開大綱）', () => {
+  const card = fs.readFileSync(path.join(root, 'title-card.js'), 'utf8');
+  assert.match(js, /setupTitleCard\(\);/);
+  assert.match(card, /openSidebarTab\(hasKepan\(\) \? 'kepan' : 'toc'\)/);
+  assert.match(card, /function syncActivePillRole\(indicator, hasFile\)/);
 });
 
 test('全文搜尋先把全形英數轉半形', () => {

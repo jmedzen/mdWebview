@@ -81,6 +81,7 @@ describe('app.js 留下的轉接', () => {
     'reading-font.js': ['applyReadingFont', 'setupReadingFont'],
     'notes-export.js': ['noteFilterOk', 'setupNotesExport'],
     'mobile-tab-bar.js': ['setupMobileTabBar'],
+    'title-card.js': ['updateActiveFileUI', 'setupTitleCard'],
     'highlight-ui.js': ['setupHighlights', 'setHlShowEditPopup', 'openNoteEditor', 'paintedRangeOf'],
     'notes-panel.js': ['setupNotesPanel', 'toggleNotesPanel', 'renderLibrary', 'isLibraryDrawerOpen'],
     'tts-player.js': ['ttsEnabled', 'ttsStartFromLine', 'renderHomeResume'],
