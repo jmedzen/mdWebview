@@ -19143,3 +19143,123 @@ mark.search-keyword-highlight.search-keyword-current {
 }
 @media (prefers-reduced-motion: reduce) { .title-card, .active-file-more { animation: none; transition: none; } }
 @media print { .title-card-overlay { display: none !important; } }
+
+/* ── 對讀：左右或上下同時開兩篇（2026-12-22，split-view.js）──────────
+   平常 .reader-split、.split-a 是 display: contents，#content 仍直接是 .app-body 的一格，版面和沒有它們一樣。
+   body.split-on 時才排成兩格；.split-lr 左右、.split-tb 上下；--split-a／--split-b 是兩格的比例。
+   body.is-pane 是第二篇（內嵌頁）自己：標題列就是它的那一條，拿掉站名與選單。 */
+.reader-split, .split-a { display: contents; }
+.split-bar, .split-divider, .split-b, .split-tools, .split-target { display: none; }
+.split-ico { flex: none; width: 18px; height: 18px; }
+
+body.split-on .reader-split { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+body.split-tb .reader-split { flex-direction: column; }
+body.split-on .split-a { display: flex; flex-direction: column; flex: var(--split-a, 50) 1 0; min-width: 0; min-height: 0; }
+body.split-on .split-b { display: block; position: relative; box-sizing: border-box; flex: var(--split-b, 50) 1 0; min-width: 0; min-height: 0; background: var(--bg-primary); }
+body.split-on .split-a > .content { min-height: 0; }
+/* 內嵌頁自己不一定知道瀏海與底部橫條，由主頁讓開 */
+body.split-tb .split-b { padding-bottom: env(safe-area-inset-bottom, 0px); }
+body.split-lr .split-b { padding-right: env(safe-area-inset-right, 0px); }
+#splitFrame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg-primary); }
+
+/* 第一篇的標題列：高度和內嵌頁的標題列一樣（48px） */
+body.split-on .split-bar { position: relative; display: flex; align-items: center; flex: none; height: 48px; padding: 0 4px 0 8px; box-sizing: border-box; background: var(--header-bg); border-bottom: 1px solid var(--border-subtle); }
+.split-bar > .header-active-file { margin-inline: auto; }
+.split-bar > .header-active-file.is-doc { flex: 1 1 0; justify-content: center; margin: 0; }
+.split-bar:has(> .header-active-file.is-doc)::after { content: ''; position: absolute; left: 0; bottom: -1px; width: var(--read-pct, 0%); height: 2px; background: var(--accent); pointer-events: none; }
+.split-bar-btns { display: flex; flex: none; }
+.split-btn { flex: none; gap: 5px; min-width: 40px; height: 40px; }
+.split-btn:focus-visible, .split-target-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .split-btn:hover { background: var(--hover-bg); } }
+/* 正在讀的那一邊：標題列上緣一條強調色 */
+.split-a.is-active > .split-bar, body.is-active-pane .app-header { box-shadow: inset 0 2px 0 var(--accent); }
+/* 對讀時兩邊的標題列一直看得到經名，才分得出哪一邊是哪一篇（手機平常在頁頂會先隱藏） */
+body.split-on .header-active-file, body.is-pane .header-active-file { opacity: 1; visibility: visible; }
+
+/* 標題列中間：換方向、對調 */
+body.split-on .split-tools { display: flex; align-items: center; gap: 2px; }
+.split-tools [aria-pressed="true"] { background: var(--active-bg); color: var(--accent); }
+
+/* 分隔線：看起來細，抓得到的範圍加寬（觸控 44px，多半往第一篇那邊伸，不壓到第二篇的按鈕） */
+body.split-on .split-divider { position: relative; display: block; flex: 0 0 9px; z-index: 20; background: var(--bg-tertiary); touch-action: none; outline: none; }
+body.split-lr .split-divider { cursor: col-resize; }
+body.split-tb .split-divider { cursor: row-resize; }
+.split-divider::before { content: ''; position: absolute; inset: -4px; }
+.split-divider::after { content: ''; position: absolute; top: 50%; left: 50%; width: 3px; height: 36px; transform: translate(-50%, -50%); border-radius: 2px; background: var(--text-muted); }
+body.split-tb .split-divider::after { width: 36px; height: 3px; }
+.split-divider:is(:hover, :focus-visible, .active) { background: var(--accent); }
+.split-divider:is(:hover, :focus-visible, .active)::after { background: var(--bg-primary); }
+@media (pointer: coarse) {
+  body.split-lr .split-divider::before { inset: 0 -10px 0 -25px; }
+  body.split-tb .split-divider::before { inset: -29px 0 -6px; }
+  .split-btn { min-width: 44px; height: 44px; }
+}
+body.split-dragging { user-select: none; -webkit-user-select: none; }
+body.split-dragging #splitFrame { pointer-events: none; }
+
+.split-state { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; text-align: center; background: var(--bg-primary); color: var(--text-secondary); font-size: 16px; line-height: 1.6; }
+.split-state[hidden] { display: none; }
+.split-state p { max-width: 26em; margin: 0; }
+.split-state-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* 第一篇的浮動元件貼著第一篇那一格，不蓋到第二篇（split-view.js syncBox 量出邊界） */
+body.split-on :is(.tts-bar, .entry-nav, .back-to-top) { margin-bottom: var(--split-a-bottom, 0px); }
+body.split-on .back-to-top { margin-right: var(--split-a-right, 0px); }
+body.split-on .kepan-nav { width: auto; max-width: calc(var(--reading-width, 100vw) - 16px); }
+body.split-on .page-search-bar { top: calc(var(--split-a-top, 48px) + 56px); right: calc(var(--split-a-right, 0px) + 8px); max-width: calc(var(--reading-width, 100vw) - 16px); }
+body.split-on .page-search-inner { max-width: 100%; box-sizing: border-box; }
+body.split-on .page-search-input { flex: 1 1 auto; min-width: 0; }
+/* 那一格窄的時候，留白跟手機一樣 */
+.split-a.is-narrow .content-wrapper { padding: 16px 14px 60px; }
+
+/* 左側欄：點選的經文開在哪一邊 */
+body.split-on .split-target { display: flex; align-items: center; flex: none; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); font-size: 14px; color: var(--text-secondary); }
+.split-target-label { margin-inline-end: auto; }
+.split-target-btn { min-width: 56px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.split-target-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--active-bg); color: var(--accent); }
+@media (pointer: coarse) { .split-target-btn { min-height: 44px; } }
+
+/* 開始對讀的按鈕只在單篇時出現 */
+body:is(.split-on, .is-pane) .split-open-btn { display: none; }
+.rt-list > li:has(> .rt-split) { display: flex; align-items: center; gap: 4px; }
+.rt-list > li:has(> .rt-split) > .rt-item { flex: 1 1 auto; width: auto; min-width: 0; }
+.rt-split { flex: none; min-width: 52px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--accent); font: inherit; font-size: 0.875em; cursor: pointer; }
+.rt-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .rt-split:hover { background: var(--hover-bg); } }
+.title-card .tc-acts { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+
+/* 選一篇 */
+.split-picker-overlay { position: fixed; inset: 0; z-index: 985; display: flex; align-items: flex-start; justify-content: center; padding: calc(56px + env(safe-area-inset-top, 0px)) 12px 16px; background: rgba(0, 0, 0, 0.45); }
+.split-picker-overlay[hidden] { display: none; }
+.split-picker { display: flex; flex-direction: column; box-sizing: border-box; width: min(560px, 100%); max-height: min(640px, 100%); padding: 8px 16px 0; overflow: hidden; background: var(--elev-surface, var(--bg-primary)); color: var(--text-primary); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--elev-3); font-size: calc(16px * var(--ui-font-scale, 1)); line-height: 1.5; }
+.split-picker-head { display: flex; align-items: center; justify-content: space-between; flex: none; }
+.split-picker-head h2 { margin: 0; font-size: 1.0625em; font-weight: 600; }
+.split-picker-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -10px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); cursor: pointer; }
+.split-picker-input { flex: none; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: max(16px, 1em); }
+.split-picker-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.split-picker-list { flex: 1 1 auto; min-height: 0; margin: 8px -8px 0; padding: 0 0 12px; overflow-y: auto; overscroll-behavior: contain; }
+.split-pick-h { margin: 12px 8px 2px; font-size: 0.875em; font-weight: 600; color: var(--text-secondary); }
+.split-pick-list { list-style: none; margin: 0; padding: 0; }
+.split-pick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.split-pick-name { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
+.split-pick-note { font-size: 0.875em; color: var(--text-muted); overflow-wrap: anywhere; }
+.split-pick:focus-visible, .split-picker-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .split-pick:hover, .split-picker-close:hover { background: var(--hover-bg); } }
+.split-pick-none { margin: 16px 8px; color: var(--text-muted); }
+
+/* 第二篇（內嵌頁）自己的標題列 */
+body.is-pane .app { padding-top: 48px; }
+body.is-pane .app-header { height: 48px; min-height: 48px; padding: 0 4px; }
+body.is-pane .header-right { gap: 0; }
+body.is-pane :is(.app-logo, .user-menu, .notes-panel-btn, #dictToggleBtn, #consentOverlay) { display: none !important; }
+body.is-pane .header-active-file.is-doc { flex: 1 1 0; justify-content: center; margin: 0 2px; }
+
+/* 手機：標題列只留圖示；左右對讀的每一邊很窄，朗讀與頁內搜尋改由選字小選單與小卡進入 */
+@media (max-width: 760px) { .split-tools .split-label { display: none; } }
+@media (max-width: 480px) { body.split-on :is(.app-header .app-logo, .split-swap) { display: none; } }
+@media (max-width: 340px) { body.is-pane :is(.sidebar-toggle, #ttsStartBtn, #headerPageSearchBtn) { display: none !important; } }
+
+@media print {
+  body.split-on :is(.reader-split, .split-a) { display: contents; }
+  body.split-on :is(.split-bar, .split-divider, .split-b, .split-tools, .split-target), .split-picker-overlay { display: none !important; }
+}

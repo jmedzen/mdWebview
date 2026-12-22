@@ -5,7 +5,7 @@
    - 桌機、平板：標題列中間第一行是所在目錄、第二行是經名，一直看得到。
    - 手機（≤600）：經名排成兩行，太長時省略中間、保留卷次；目錄在小卡裡。
    - 點經名打開「本篇小卡」：完整經名、讀到幾成、每一層目錄、同目錄上下篇、
-     大綱／書籤／分享。桌機在經名下面展開，手機從底部升起。
+     大綱／書籤／對讀／分享。桌機在經名下面展開，手機從底部升起。
    - 標題列底邊一條細線＝這一篇讀到哪裡。
    原 app.js 的 updateActiveFileUI()、syncActivePillRole()、openTocFromPill() 一併搬來。
    首頁、資料夾總覽、聽經、全文搜尋仍由各自的檔案寫 #headerActiveFile（單行、不能點）；
@@ -57,13 +57,14 @@
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     mark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+    split: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
     share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v7h14v-7"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'
   };
   const ico = (k, cls) => `<svg class="tc-ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[k]}</svg>`;
 
   function create(host) {
-    const { $, docTitleParts, escHtml, isNarrowView, isPhoneOrTablet, onActiveFileChange, openFile, openFolderView, openSidebarTab, readerFooterModel, readerFooterShare, revealInFileTree, state, toggleBookmark } = host;
+    const { $, docTitleParts, escHtml, isNarrowView, isPhoneOrTablet, onActiveFileChange, openFile, openFolderView, openSidebarTab, openSplitPicker, readerFooterModel, readerFooterShare, revealInFileTree, splitOn, state, toggleBookmark } = host;
 
     const rt = { path: '', title: '', tag: '', bmTitle: '', open: false, raf: 0 };
     const baseName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
@@ -142,7 +143,7 @@
         rt.raf = 0;
         const pct = rt.path && state.currentFile ? readPct() : 0;
         // 只設在用到的兩個元素上；設在 <html> 會讓整篇經文每次捲動都重算樣式
-        for (const el of [$('appHeader'), rt.open && $('titleCard')]) if (el) el.style.setProperty('--read-pct', pct + '%');
+        for (const el of [$('appHeader'), $('splitBarA'), rt.open && $('titleCard')]) if (el) el.style.setProperty('--read-pct', pct + '%');
         const label = rt.open && document.querySelector('#titleCard .tc-pct');
         if (label) label.textContent = `讀到 ${pct}%`;
       });
@@ -175,6 +176,7 @@
         + '<div class="tc-acts">'
         + `<button type="button" data-tc="toc">${ico('list')}<span>${hasKepan() ? '科判' : '本頁大綱'}</span></button>`
         + `<button type="button" data-tc="mark" aria-pressed="${on}">${ico('mark')}<span>${on ? '已加書籤' : '加書籤'}</span></button>`
+        + `<button type="button" data-tc="split">${ico('split')}<span>${splitOn() ? '換一篇' : '對讀'}</span></button>`
         + `<button type="button" data-tc="share">${ico(share ? 'share' : 'link')}<span>${share ? '分享' : '複製連結'}</span></button></div>`;
     }
 
@@ -228,6 +230,7 @@
       const act = btn.getAttribute('data-tc');
       if (act === 'close') closeTitleCard();
       else if (act === 'toc') { closeTitleCard({ restoreFocus: false }); openSidebarTab(hasKepan() ? 'kepan' : 'toc'); }
+      else if (act === 'split') { closeTitleCard(); openSplitPicker(); }
       else if (act === 'share') readerFooterShare(rt.path);
       else if (act === 'mark') {
         toggleBookmark(rt.path, rt.bmTitle || baseName(rt.path));

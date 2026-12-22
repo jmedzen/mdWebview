@@ -184,8 +184,8 @@ describe('閱讀區搜尋結果跳轉與寬鬆高亮演算法測試 (Reader High
     );
     assert.match(
       appContent,
-      /openFile\(file,\s*line\s*\?\s*parseInt\(line,\s*10\)\s*:\s*null,\s*query,\s*searchMode\)/,
-      '點擊搜尋結果時應傳遞 searchMode 至 openFile'
+      /openFromSidebar\(file,\s*line\s*\?\s*parseInt\(line,\s*10\)\s*:\s*null,\s*query,\s*searchMode\)/,
+      '點擊搜尋結果時應傳遞 searchMode 至 openFromSidebar（沒在對讀就是 openFile）'
     );
   });
 });
