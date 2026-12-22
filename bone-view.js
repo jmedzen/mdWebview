@@ -2,7 +2,7 @@
    mdWebview — 白骨觀 3D 骨骼頁（bone-view.js）
 
    只有 /bones 頁載入（lib/bone-page.js）。舞台（three.js）、觀修次第、查骨名、網址狀態。
-   骨名、次第與查詢比對在 bone-names.js，念經文在 bone-voice.js。
+   骨名、次第與查詢比對在 bone-names.js，念經文在 bone-voice.js，盤腿坐的骨骼位置在 bone-pose.js。
    three.js（vendor/three）與骨骼模型（vendor/bones，約 1.4 MB）由這支檔案載入，其他頁不會下載。
    畫面只在需要時重畫，省電。
    ================================================================ */
@@ -10,7 +10,7 @@
   'use strict';
   const self = document.currentScript;
   const INFO = JSON.parse(document.getElementById('boneInfo').textContent);
-  const { BONES, REGIONS, BY, STEPS, stepOf, norm, find, seekWords } = window.MdwBoneNames;
+  const { BONES, REGIONS, BY, STEPS, stepOf, norm, find, seekWords } = window.MdwBoneNames, POSE = window.MdwBonePose;
 
   // 從本站別頁點進來的，「返回」回到原來的位置；直接開這一頁的就回首頁
   {
@@ -58,21 +58,21 @@
   const count = r => BONES.filter(b => r === 'all' || b.region === r).reduce((n, b) => n + (b.pair ? 2 : 1), 0);
   const ids = re => BONES.filter(b => re.test(b.id)).map(b => b.id);
 
-  const st = { mode: 'observe', scope: 'all', sel: null, side: 'L', q: '', only: false, step: 0, labels: true, cart: true, ex: 0, still: false, play: false, paused: false, hold: false, secs: 20, turn: 8, voice: 'off' };
+  const st = { mode: 'observe', scope: 'all', sel: null, side: 'L', q: '', only: false, step: 0, labels: true, cart: true, ex: 0, still: false, play: false, paused: false, hold: false, secs: 20, turn: 8, voice: 'off', sit: false };
 
   // ── 舞台 ──
   const stage = $('stage');
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false }); }
   catch (_) { $('load').textContent = '這個瀏覽器沒有開啟 WebGL，無法顯示 3D 骨骼。骨名仍可查詢，經文仍可閱讀。'; }
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .01, 30), root = new THREE.Group();
+  const sph = new THREE.Vector3(), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .01, 30), root = new THREE.Group();
   scene.add(root);
   scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2b2a33, .85));
   for (const [c, i, x, y, z] of [[0xfff3df, 1.75, 1.5, 2.6, 2.5], [0x9db7ff, 1.3, -2.5, 1.2, -2], [0xffffff, .3, -2, .6, 2]]) { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); cam.add(l); }
   scene.add(cam);
 
   const M = []; // {mesh,key,side,kind,center,mat}
-  const BOX = {}; // 每塊骨的包圍盒，鍵為 id+側
+  let BOX = {}; // 目前姿勢下每塊骨的包圍盒，鍵為 id+側
   {
     const bin = Uint8Array.from(atob(window.BONE_BIN), c => c.charCodeAt(0)).buffer; window.BONE_BIN = '';
     const where = {};
@@ -88,11 +88,28 @@
       const mat = new THREE.MeshStandardMaterial({ color: 0xf0eadb, roughness: .72, metalness: 0, transparent: true });
       const mesh = new THREE.Mesh(g, mat); mesh.position.set(...c); root.add(mesh);
       const it = { mesh, mat, n, kind, id: hit?.[0], side: hit ? hit[1] : /left/i.test(n) ? 'L' : /right/i.test(n) ? 'R' : '', c: new THREE.Vector3(...c), op: 1, col: new THREE.Color(0xf0eadb), em: 0, to: null };
+      it.p = it.c.clone(); // 目前姿勢下的位置（c 是站姿）
       // 牙齒跟著上下頜骨，籽骨跟著第一蹠骨
       it.host = kind === 'tooth' ? (/upper/.test(n) ? 'maxilla' : 'mandible') : kind === 'ses' ? 'mt1' : it.id;
+      it.seg = POSE.segOf(it.host, it.side);
       mesh.userData = it; M.push(it);
-      if (hit) { const k = hit[0] + hit[1]; (BOX[k] ??= new THREE.Box3()).union(new THREE.Box3(new THREE.Vector3(...bb.slice(0, 3)), new THREE.Vector3(...bb.slice(3)))); }
     }
+  }
+  // ── 姿勢：poseNow 0 站、1 盤腿坐 ──
+  let poseNow = 0;
+  function pose(t) {
+    poseNow = t; const at = POSE.at(t);
+    for (const m of M) if (m.seg) { const { q, t: d } = at[m.seg]; m.mesh.quaternion.set(...q); m.p.copy(m.c).applyQuaternion(m.mesh.quaternion).add(sph.set(...d)); }
+  }
+  /** 站姿、坐姿各算一次包圍盒，鏡頭依「要去的姿勢」取景。 */
+  const boxes = {};
+  function measure(sit) {
+    if (!boxes[sit]) {
+      const b = boxes[sit] = {}, was = poseNow, v = new THREE.Vector3(); pose(sit ? 1 : 0);
+      for (const m of M) if (m.kind === 'bone') { const k = m.id + m.side, a = m.mesh.geometry.attributes.position, box = b[k] ??= new THREE.Box3(); for (let i = 0; i < a.count; i++) box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.mesh.quaternion).add(m.p)); }
+      pose(was);
+    }
+    BOX = boxes[sit];
   }
   const SMALL = { malleus: 1, incus: 1, stapes: 1 };
   const real = id => SMALL[id] ? 'temporal' : id;
@@ -131,7 +148,7 @@
     return { l: 10, r: 10, t: 16, b: 16 };
   }
   const DIR = { f: [.12, .06, 1], b: [-.25, .12, -1], s: [1, .1, .45], t: [.35, .8, 1] };
-  const box = new THREE.Box3(), sph = new THREE.Vector3();
+  const box = new THREE.Box3();
   function fly(b, dir, minR, now, secs = 1.1) {
     if (!renderer || b.isEmpty()) return;
     const p = inset(), w = Math.max(80, W - p.l - p.r), h = Math.max(80, Hh - p.t - p.b);
@@ -173,15 +190,15 @@
     if (st.mode === 'observe') {
       const s = STEPS[st.step], all = s[3].length > 100;
       if (st.still && !touring() || all) { box.copy(boxOf(ids(/./), 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, turned(DIR.f), .2, now, secs); }
-      const b = boxOf(st.step < 2 ? BONES.filter(x => x.region === 'foot').map(x => x.id) : s[3], s[3][0] === 'frontal' ? 'B' : 'L'), v = st.step < 4 ? [.75, .55, 1] : st.step === 8 ? [.95, .1, .5] : [.35, .1, 1];
+      const b = boxOf(st.step < 2 ? BONES.filter(x => x.region === 'foot').map(x => x.id) : s[3], s[3][0] === 'frontal' ? 'B' : 'L'), v = st.step < 4 ? [.75, .55, 1] : st.step === 8 ? [.95, .1, .5] : st.sit && st.step !== 7 && st.step !== 12 ? [.3, .5, 1] : [.35, .1, 1];
       return fly(b, turned(v), st.step < 2 ? .1 : .3, now, secs);
     }
-    if (st.sel) { const b = BY[st.sel], bb = boxOf([st.sel], st.side); return fly(bb, st.side === 'R' ? [-DIR[b.view][0], DIR[b.view][1], DIR[b.view][2]] : DIR[b.view], Math.max(.1, bb.getSize(sph).length() * 1.7), now); }
+    if (st.sel) { const b = BY[st.sel], bb = boxOf([st.sel], st.side), d = st.sit && POSE.segOf(real(st.sel), 'L') ? DIR.t : DIR[b.view]; return fly(bb, st.side === 'R' ? [-d[0], d[1], d[2]] : d, Math.max(.1, bb.getSize(sph).length() * 1.7), now, secs); }
     const hits = hitSet();
     const list = hits ? [...hits] : BONES.filter(b => st.scope === 'all' || b.region === st.scope).map(b => b.id);
     const one = !hits && (st.scope === 'hand' || st.scope === 'foot');
     box.copy(boxOf(list, one ? 'L' : 'B')); if (st.ex) box.expandByScalar(box.getSize(sph).length() * st.ex / 380);
-    fly(box, DIR[hits ? 'f' : SV[st.scope]], hits ? .35 : .1, now);
+    fly(box, DIR[hits ? 'f' : st.sit && /hand|leg|foot/.test(st.scope) ? 't' : SV[st.scope]], hits ? .35 : .1, now, secs);
   }
 
   // ── 每塊骨的外觀 ──
@@ -222,10 +239,10 @@
   let exNow = 0;
   function explode() {
     const v = exNow / 100, sc = st.mode === 'names' ? st.scope : 'all';
-    const c = sc === 'all' ? new THREE.Vector3(0, .95, 0) : boxOf(BONES.filter(b => b.region === sc).map(b => b.id), sc === 'hand' || sc === 'foot' ? 'L' : 'B').getCenter(new THREE.Vector3());
+    const c = sc === 'all' ? new THREE.Vector3(0, st.sit ? 1.15 : .95, 0) : boxOf(BONES.filter(b => b.region === sc).map(b => b.id), sc === 'hand' || sc === 'foot' ? 'L' : 'B').getCenter(new THREE.Vector3());
     for (const m of M) {
-      m.mesh.position.copy(m.c);
-      if (v) { const d = m.c.clone().sub(c); if (sc === 'all') m.mesh.position.add(new THREE.Vector3(d.x * 1.1, d.y * .55, d.z * 1.2).multiplyScalar(v)); else m.mesh.position.addScaledVector(d, v * 1.1); }
+      m.mesh.position.copy(m.p);
+      if (v) { const d = m.p.clone().sub(c); if (sc === 'all') m.mesh.position.add(new THREE.Vector3(d.x * 1.1, d.y * .55, d.z * 1.2).multiplyScalar(v)); else m.mesh.position.addScaledVector(d, v * 1.1); }
     }
   }
 
@@ -234,6 +251,8 @@
     if (document.hidden) return;
     const dt = Math.min(.05, (t - last) / 1000); last = t; let busy = dirty;
     if (flight) { glide(dt); busy = true; }
+    const to = st.sit ? 1 : 0;
+    if (poseNow !== to) { pose(calm ? to : to ? Math.min(1, poseNow + dt / POSE_SECS) : Math.max(0, poseNow - dt / POSE_SECS)); explode(); busy = true; }
     const goal = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex;
     if (Math.abs(goal - exNow) > .2) { exNow = calm ? goal : exNow + (goal - exNow) * Math.min(1, dt * 3.5); explode(); busy = true; } else if (exNow !== goal) { exNow = goal; explode(); busy = true; }
     const k = Math.min(1, dt * 6);
@@ -290,7 +309,7 @@
     for (const [k, e] of tagEls) if (!used.has(k)) { e.remove(); tagEls.delete(k); }
     $('lines').innerHTML = d;
     // 停下來之後再算哪些骨被擋在後面，名稱改成較淡、圓點改成空心
-    const at = cam.position.toArray().map(n => n.toFixed(3)).join() + st.scope + st.sel + Math.round(exNow);
+    const at = cam.position.toArray().map(n => n.toFixed(3)).join() + st.scope + st.sel + Math.round(exNow) + poseNow;
     if (at !== hidAt) { hidAt = at; clearTimeout(hidT); hidT = setTimeout(() => occlude([...L, ...R]), 160); }
   }
   function occlude(cs) {
@@ -365,6 +384,18 @@
   $('ex').oninput = e => { st.ex = +e.target.value; aim(); };
   $('bHome').onclick = () => { st.ex = 0; $('ex').value = 0; st.scope = 'all'; st.q = $('q').value = ''; pick(null); };
 
+  // ── 站立／盤腿坐 ──
+  const POSE_SECS = 4;
+  /** 三處按鈕（觀修、查骨名、靜觀）同一個開關，字寫的是按下去會變成的姿勢。 */
+  const poseText = () => st.sit ? '站立' : '盤腿坐';
+  function poseButtons() { for (const id of ['po', 'bPose', 'cPose']) if ($(id)) $(id).textContent = poseText(); }
+  function sit(on, now) {
+    st.sit = on; measure(on); poseButtons();
+    if (now) { pose(on ? 1 : 0); explode(); }
+    aim(now, POSE_SECS); save(); paint();
+  }
+  $('bPose').onclick = $('cPose').onclick = () => sit(!st.sit);
+
   // ── 觀修 ──
   $('rail').innerHTML = STEPS.map((s, i) => `<button data-i="${i}" aria-label="${s[0]}"><i></i><span>${s[0]}</span></button>`).join('');
   $('rail').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.i); };
@@ -379,7 +410,7 @@
     const s = STEPS[st.step];
     [...$('rail').children].forEach((b, i) => { b.className = i < st.step ? 'done' : ''; i === st.step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
     $('say').innerHTML = `<div aria-live="polite"><h2>${s[0]}</h2><blockquote class="markdown-body">${s[1]}</blockquote>${cite(st.step)}</div><p class="now">今名：${s[4]}</p>
-  <div class="ctl"><button id="pv" ${st.step ? '' : 'disabled'}>上一節</button><button class="main" id="nx">${st.step < STEPS.length - 1 ? '下一節' : '再觀'}</button><button id="pl">${st.play ? '暫停' : st.paused ? '繼續' : '自動'}</button><select id="sec" aria-label="每節停留時間">${[10, 20, 60, 180].map(n => `<option value="${n}" ${n === st.secs ? 'selected' : ''}>停留 ${n < 60 ? n + ' 秒' : n / 60 + ' 分'}</option>`).join('')}</select><i class="brk"></i><select id="turn" aria-label="自動播放時，每隔多久換一個視角">${[5, 8, 15, 30, 0].map(n => `<option value="${n}" ${n === st.turn ? 'selected' : ''}>${n ? `${n} 秒換視角` : '不換視角'}</option>`).join('')}</select>${hasVoice ? `<button id="vo" aria-pressed="${st.voice !== 'off'}">${VOICE_TEXT[st.voice]}</button>` : ''}<button id="qt">靜觀</button></div>${note ? `<p class="note" role="status">${note}</p>` : ''}`;
+  <div class="ctl"><button id="pv" ${st.step ? '' : 'disabled'}>上一節</button><button class="main" id="nx">${st.step < STEPS.length - 1 ? '下一節' : '再觀'}</button><button id="pl">${st.play ? '暫停' : st.paused ? '繼續' : '自動'}</button><select id="sec" aria-label="每節停留時間">${[10, 20, 60, 180].map(n => `<option value="${n}" ${n === st.secs ? 'selected' : ''}>停留 ${n < 60 ? n + ' 秒' : n / 60 + ' 分'}</option>`).join('')}</select><i class="brk"></i><select id="turn" aria-label="自動播放時，每隔多久換一個視角">${[5, 8, 15, 30, 0].map(n => `<option value="${n}" ${n === st.turn ? 'selected' : ''}>${n ? `${n} 秒換視角` : '不換視角'}</option>`).join('')}</select>${hasVoice ? `<button id="vo" aria-pressed="${st.voice !== 'off'}">${VOICE_TEXT[st.voice]}</button>` : ''}<button id="po">${poseText()}</button><button id="qt">靜觀</button></div>${note ? `<p class="note" role="status">${note}</p>` : ''}`;
     if (phone()) document.body.style.setProperty('--say-h', $('say').offsetHeight + 'px'); // 經文長短不一，次第線與鏡頭讓出這麼高
   }
   let timer = 0, viewTimer = 0;
@@ -404,7 +435,7 @@
   function go(i) { st.step = i; view = 0; armView(); note = ''; resay(); st.ex = 0; look(); aim(); if (st.voice !== 'off') voice.play(i); arm(); save(); }
   const voice = window.MdwBoneVoice.create({ sutra: INFO.sutra, onState(s, msg) { st.voice = s; note = msg || ''; if (st.mode === 'observe') resay(); arm(); }, onDone() {} });
   voice.init().then(ok => { hasVoice = ok; $('aboutVoice').hidden = !ok; if (ok && st.mode === 'observe') resay(); });
-  $('say').onclick = e => { const k = e.target.id; if (k === 'pv') go(st.step - 1); if (k === 'nx') go((st.step + 1) % STEPS.length); if (k === 'pl') playPause(); if (k === 'vo') { if (st.voice === 'off') { voice.unlock(); voice.play(st.step); } else voice.stop(); } if (k === 'qt') still(true); };
+  $('say').onclick = e => { const k = e.target.id; if (k === 'pv') go(st.step - 1); if (k === 'nx') go((st.step + 1) % STEPS.length); if (k === 'pl') playPause(); if (k === 'vo') { if (st.voice === 'off') { voice.unlock(); voice.play(st.step); } else voice.stop(); } if (k === 'po') sit(!st.sit); if (k === 'qt') still(true); };
   $('say').onchange = e => { if (e.target.id === 'sec') { st.secs = +e.target.value; arm(); } if (e.target.id === 'turn') { st.turn = +e.target.value; armView(); } };
   // 靜觀時只留兩顆按鈕，幾秒後隱去；動一下滑鼠、碰一下畫面或按鍵再出現
   let calmTimer = 0;
@@ -427,14 +458,16 @@
   $('aboutBtn').onclick = () => $('about').showModal(); $('shut').onclick = () => $('about').close();
   $('about').onclick = e => { if (e.target === $('about')) $('about').close(); };
 
-  /** 網址記住目前看到哪裡：/bones?step=5、/bones?bone=femur、/bones?q=髀骨，重新整理或分享都回到同一處。 */
+  /** 網址記住目前看到哪裡：/bones?step=5、/bones?bone=femur、/bones?q=髀骨，盤腿坐再加 pose=sit，重新整理或分享都回到同一處。 */
   function save() {
-    const p = st.mode === 'observe' ? (st.step ? `?step=${st.step + 1}` : '') : st.sel ? `?bone=${st.sel}` : st.q ? `?q=${encodeURIComponent(st.q)}` : '?names';
+    let p = st.mode === 'observe' ? (st.step ? `?step=${st.step + 1}` : '') : st.sel ? `?bone=${st.sel}` : st.q ? `?q=${encodeURIComponent(st.q)}` : '?names';
+    if (st.sit) p += (p ? '&' : '?') + 'pose=sit';
     if (location.pathname + location.search !== '/bones' + p) history.replaceState(history.state, '', '/bones' + p);
   }
   function start() {
     const p = new URLSearchParams(location.search), q = (p.get('q') || '').slice(0, 40), bone = p.get('bone');
     const step = Math.floor(Number(p.get('step'))) - 1; if (step >= 0 && step < STEPS.length) st.step = step;
+    st.sit = p.get('pose') === 'sit'; measure(st.sit); pose(st.sit ? 1 : 0); poseButtons();
     if (BY[bone]) { mode('names', true); pick(bone); } else if (q) { mode('names', true); seek(q); } else mode(p.has('names') ? 'names' : 'observe', true);
     aim(true);
     if (!renderer) return;
@@ -443,7 +476,7 @@
     requestAnimationFrame(tick);
   }
   // 測試與截圖用
-  window.__view = { st, cam, ctrl, pick, seek, go, mode, still, aim, draw, M, settle() { flight = null; aim(true); exNow = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex; explode(); for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); } ctrl.update(); draw(); } };
+  window.__view = { st, cam, ctrl, pick, seek, go, mode, still, sit, pose, aim, draw, M, get poseNow() { return poseNow; }, settle() { flight = null; pose(st.sit ? 1 : 0); aim(true); exNow = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex; explode(); for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); } ctrl.update(); draw(); } };
   start();
 
   }
