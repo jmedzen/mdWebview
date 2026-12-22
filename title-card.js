@@ -64,10 +64,10 @@
   const ico = (k, cls) => `<svg class="tc-ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[k]}</svg>`;
 
   function create(host) {
-    const { $, docTitleParts, escHtml, isNarrowView, isPhoneOrTablet, onActiveFileChange, openFile, openFolderView, openSidebarTab, openSplitPicker, readerFooterModel, readerFooterShare, revealInFileTree, splitOn, state, toggleBookmark } = host;
+    const { $, docTitleParts, escHtml, htmlPagePct, isHtmlPage, isNarrowView, isPhoneOrTablet, onActiveFileChange, openFile, openFolderView, openSidebarTab, openSplitPicker, readerFooterModel, readerFooterShare, revealInFileTree, splitOn, state, toggleBookmark } = host;
 
     const rt = { path: '', title: '', tag: '', bmTitle: '', open: false, raf: 0 };
-    const baseName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+    const baseName = (p) => String(p || '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const phoneMq = root.matchMedia ? root.matchMedia('(max-width: 600px)') : null;
     const isPhoneLayout = () => (phoneMq ? phoneMq.matches : root.innerWidth <= 600);
 
@@ -132,6 +132,8 @@
 
     /** 和歷程記錄同一個算法（app.js saveReadProgress）：捲動位置佔全篇的比例。 */
     function readPct() {
+      const inPage = htmlPagePct(); // 互動網頁在內嵌頁裡自己捲動
+      if (inPage !== null) return inPage;
       const c = $('content');
       if (!c) return 0;
       const max = c.scrollHeight - c.clientHeight;
@@ -174,7 +176,7 @@
             : `<button type="button" class="tc-level" data-tc-folder="${escHtml(d.path)}" title="打開「${escHtml(d.name)}」資料夾總覽">${ico('folder')}<span>${escHtml(d.name)}</span>${ico('right', 'tc-go')}</button>`) + '</li>').join('') + '</ul>' : '')
         + (model && !model.isIndex ? `<h3 class="tc-h">同一目錄，第 ${model.index + 1}／${model.total} 篇</h3><div class="tc-nbs">${nb(model.prev, '上一篇')}${nb(model.next, '下一篇')}</div>` : '')
         + '<div class="tc-acts">'
-        + `<button type="button" data-tc="toc">${ico('list')}<span>${hasKepan() ? '科判' : '本頁大綱'}</span></button>`
+        + (isHtmlPage(rt.path) ? '' : `<button type="button" data-tc="toc">${ico('list')}<span>${hasKepan() ? '科判' : '本頁大綱'}</span></button>`)
         + `<button type="button" data-tc="mark" aria-pressed="${on}">${ico('mark')}<span>${on ? '已加書籤' : '加書籤'}</span></button>`
         + `<button type="button" data-tc="split">${ico('split')}<span>${splitOn() ? '換一篇' : '對讀'}</span></button>`
         + `<button type="button" data-tc="share">${ico(share ? 'share' : 'link')}<span>${share ? '分享' : '複製連結'}</span></button></div>`;
@@ -277,7 +279,7 @@
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitPhoneTitle);
     }
 
-    return { updateActiveFileUI, syncActivePillRole, openTitleCard, closeTitleCard, setupTitleCard };
+    return { updateActiveFileUI, syncActivePillRole, openTitleCard, closeTitleCard, setupTitleCard, refreshProgress: scheduleProgress };
   }
 
   const api = { create, splitTitle, folderLevels, fitMiddle };

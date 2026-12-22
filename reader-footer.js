@@ -36,7 +36,7 @@
     fav: '<path d="M7 3.5h10v17l-5-4-5 4z"/>'
   };
   const rfIcon = (k) => `<svg class="rf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${RF_ICON[k]}</svg>`;
-  const rfName = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+  const rfName = (p) => String(p || '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
 
   /** wikilink 的導覽字：去掉箭頭與空白（講記常寫「← 前一篇」「後一篇 →」）。 */
   function manualNavLabel(a) {
@@ -156,7 +156,8 @@
       const size = state.fileSizes.get(model.next) || 0;
       const meta = [];
       if (model.nextIdx >= 0) meta.push(`${escHtml(folderName)} 第 ${model.nextIdx + 1}／${model.total} 篇`);
-      if (size) meta.push(folderFmtTime(size));
+      if (root.MdwHtmlPage && root.MdwHtmlPage.isPage(model.next)) meta.push('互動網頁');
+      else if (size) meta.push(folderFmtTime(size));
       html += `<button type="button" class="rf-next" data-rf-go="${escHtml(model.next)}">`
         + `<span class="rf-next-k"><span>${model.isIndex ? '從第一篇讀起' : '接著讀'}</span>${rfIcon('r')}</span>`
         + `<span class="rf-next-n">${escHtml(rfName(model.next))}</span>`

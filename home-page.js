@@ -396,7 +396,7 @@
       if (!Array.isArray(nodes)) return;
       for (const n of nodes) {
         if (n.type === 'file' && n.path && !String(n.path).startsWith('dict:')) {
-          const name = n.name || String(n.path).split('/').pop().replace(/\.md$/i, '');
+          const name = n.name || String(n.path).split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
           out.push({ path: n.path, name, folder, key: homeSearchKey(name + ' ' + folder) });
         }
         if (n.children) walk(n.children, n.name || '');

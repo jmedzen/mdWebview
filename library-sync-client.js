@@ -208,7 +208,7 @@
 
   function libraryItemFromWire(kind, w) {
     const isB = kind === 'b';
-    const fallback = w.path.replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
+    const fallback = w.path.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const base = { filePath: w.path, fileName: w.title || fallback, ts: w.updatedAt };
     if (isB) {
       base.time = new Date(w.updatedAt).toLocaleDateString(activeLocale());

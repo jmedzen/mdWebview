@@ -19270,3 +19270,18 @@ body.is-pane .header-active-file.is-doc { flex: 1 1 0; justify-content: center; 
   body.split-on :is(.reader-split, .split-a) { display: contents; }
   body.split-on :is(.split-bar, .split-divider, .split-b, .split-tools, .split-target), .split-picker-overlay { display: none !important; }
 }
+
+/* ── 互動網頁（2026-12-22，html-page.js）──────────────────────────────
+   .page.html 放在隔離的內嵌頁裡，填滿閱讀區、自己捲動；本站的內文、頁頂路徑、回到頂部都收起來。 */
+.html-page-view { position: absolute; inset: 0; }
+.html-page-view[hidden] { display: none; }
+.html-page-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg-primary); }
+body.html-page-open .content { overflow: hidden; }
+body.html-page-open :is(#contentWrapper, #welcomeScreen, #backToTop, #headerPageSearchBtn) { display: none !important; }
+/* 手機底部分頁列、朗讀列（正在播別篇）浮在上面：讓出高度，最後幾行才看得到 */
+body.tabbar-on:not(.split-on) .html-page-view { bottom: var(--tabbar-h, 0px); }
+body.tts-active:not(.split-on) .html-page-view { bottom: calc(var(--tts-bar-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+/* 拖拉側欄、對讀分隔線時，游標經過內嵌頁也要跟得上 */
+body:is(.split-dragging, .panel-resizing) .html-page-frame { pointer-events: none; }
+.tree-page .tree-icon { --tree-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 9h18M6.5 6.5h.01M9 6.5h.01'/%3E%3C/svg%3E"); }
+.tree-page-tag { margin-inline-start: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.8em; color: var(--text-secondary); white-space: nowrap; }

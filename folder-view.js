@@ -27,7 +27,7 @@
 
   /** 檔名（不含 .md）→ { code, title }。須與 lib/folder-overview.js parseName() 逐字相同。 */
   function folderParseName(name) {
-    const n = String(name || '').replace(/\.md$/i, '').trim();
+    const n = String(name || '').replace(/(?:\.md|\.page\.html)$/i, '').trim();
     let m = /^([A-Za-z]*\d+[A-Za-z]?)\s*《(.+?)》(.*)$/.exec(n);
     if (m) return { code: m[1], title: (m[2] + m[3]).trim() };
     m = /^(\d+)[.\s]\s*(.+)$/.exec(n);
@@ -38,7 +38,7 @@
 
   /** 這個檔名是不是手作的資料夾總目錄。須與 lib/folder-overview.js isIndexName() 逐字相同。 */
   function folderIndexName(name) {
-    const n = String(name || '').replace(/\.md$/i, '').normalize('NFC').trim();
+    const n = String(name || '').replace(/(?:\.md|\.page\.html)$/i, '').normalize('NFC').trim();
     if (!n) return false;
     const outside = n.replace(/《[^》]*》/g, ''); // 書名號裡的是經名（B0194《中華大藏經總目錄》是一部經）
     if (/總目錄/.test(outside)) return true;
@@ -204,7 +204,7 @@
     const files = (node.children || []).filter(n => n.type === 'file');
     const all = folderAllFiles(node);
     const prog = folderProgress();
-    const totalBytes = all.reduce((a, f) => a + (f.size || 0), 0);
+    const totalBytes = all.reduce((a, f) => a + (f.page ? 0 : f.size || 0), 0); // 互動網頁的大小多半是程式與樣式，不算字數
     const done = all.filter(f => { const p = prog.get(f.path); return p && p.pct === 100; }).length;
     const half = all.filter(f => { const p = prog.get(f.path); return p && typeof p.pct === 'number' && p.pct < 100; }).length;
 
@@ -283,7 +283,7 @@
     const meta = [];
     if (brief && brief.byline) meta.push(escHtml(brief.byline));
     if (brief && brief.juan > 1) meta.push(`${brief.partial ? '至少 ' : ''}${brief.juan} 卷`);
-    meta.push(folderFmtChars(f.size), folderFmtTime(f.size));
+    if (f.page) meta.push('互動網頁'); else meta.push(folderFmtChars(f.size), folderFmtTime(f.size));
     if (pct !== null) meta.push(pct === 100 ? '已讀完' : `讀到 ${pct}%`);
     const ttsOk = typeof ttsEnabled === 'function' && ttsEnabled();
     let body;
@@ -303,7 +303,7 @@
       <p class="folder-pv-meta">${meta.join(' · ')}</p>
       <div class="folder-pv-acts">
         <button type="button" class="folder-btn primary" data-folder-open="${escHtml(f.path)}" data-folder-line="${pct !== null && pct < 100 && p.line ? p.line : ''}">${FOLDER_ICON.book}${pct !== null && pct < 100 ? '繼續讀' : '開始閱讀'}</button>
-        ${ttsOk ? `<button type="button" class="folder-btn" data-folder-tts="${escHtml(f.path)}">${FOLDER_ICON.play}朗讀</button>` : ''}
+        ${ttsOk && !f.page ? `<button type="button" class="folder-btn" data-folder-tts="${escHtml(f.path)}">${FOLDER_ICON.play}朗讀</button>` : ''}
         <button type="button" class="folder-btn icon" data-folder-sharefile="${escHtml(f.path)}" aria-label="複製這部經的連結">${FOLDER_ICON.share}</button>
       </div>${body}</div>`;
   }
@@ -312,8 +312,11 @@
   async function folderLoadBrief(path) {
     if (folderRt.briefs.has(path)) return folderRt.briefs.get(path);
     try {
-      const r = await fetch(`/api/file-brief?path=${encodeURIComponent(path)}`, { credentials: 'same-origin' });
-      const b = r.ok ? await r.json() : { error: true };
+      // 互動網頁沒有譯者、卷數、標題可摘，只取它的簡介（peek：預覽不算一次閱讀）
+      const page = root.MdwHtmlPage && root.MdwHtmlPage.isPage(path);
+      const r = await fetch(page ? `/api/html-page/info?peek=1&path=${encodeURIComponent(path)}` : `/api/file-brief?path=${encodeURIComponent(path)}`, { credentials: 'same-origin' });
+      let b = r.ok ? await r.json() : { error: true };
+      if (page && !b.error) b = { excerpt: b.description };
       if (folderRt.briefs.size > 200) folderRt.briefs.delete(folderRt.briefs.keys().next().value);
       folderRt.briefs.set(path, b);
       return b;

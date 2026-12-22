@@ -28,19 +28,21 @@
           walk(node.children);
         } else if (node.type === 'file') {
           // Bare file name (e.g. "大智度論釋記_卷21")
-          const nameNoExt = node.name.replace(/\.md$/i, '').trim();
-          wikilinkIndex.set(nameNoExt, node.path);
-          wikilinkIndex.set(nameNoExt.toLowerCase(), node.path);
+          // 互動網頁和經文同名時，[[ ]] 一律指經文
+          const put = (key) => { if (!node.page || !wikilinkIndex.has(key)) wikilinkIndex.set(key, node.path); };
+          const nameNoExt = node.name.replace(/(?:\.md|\.page\.html)$/i, '').trim();
+          put(nameNoExt);
+          put(nameNoExt.toLowerCase());
 
           // Full relative path without .md
-          const pathNoExt = node.path.replace(/\.md$/i, '').trim();
-          wikilinkIndex.set(pathNoExt, node.path);
-          wikilinkIndex.set(pathNoExt.toLowerCase(), node.path);
+          const pathNoExt = node.path.replace(/(?:\.md|\.page\.html)$/i, '').trim();
+          put(pathNoExt);
+          put(pathNoExt.toLowerCase());
 
           // Basename without .md
-          const baseName = node.path.split('/').pop().replace(/\.md$/i, '').trim();
-          wikilinkIndex.set(baseName, node.path);
-          wikilinkIndex.set(baseName.toLowerCase(), node.path);
+          const baseName = node.path.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '').trim();
+          put(baseName);
+          put(baseName.toLowerCase());
         }
       }
     })(treeNodes);
