@@ -154,7 +154,8 @@
 
         // Ctrl/⌘ F → 頁內搜尋（大寫鎖定時 e.key 是 'F'，也要認）
         if (!e.altKey && !e.shiftKey && (e.key === 'f' || e.key === 'F')) {
-          if (state.currentFile) {
+          // 互動網頁在內嵌頁裡，本站的頁內搜尋讀不到；交給瀏覽器自己的尋找
+          if (state.currentFile && !(root.MdwHtmlPage && root.MdwHtmlPage.isPage(state.currentFile))) {
             e.preventDefault();
             openPageSearch();
           }

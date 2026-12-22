@@ -148,7 +148,7 @@ describe('highlight sync over HTTP', () => {
     assert.equal(reg.status, 200, reg.body);
     const mails = mailer.getOutbox(email);
     const token = decodeURIComponent(mails[mails.length - 1].text.match(/auth=verify&token=([^\s&]+)/)[1]);
-    const v = await request('/api/auth/verify', { method: 'POST', body: { token } });
+    const v = await request('/api/auth/verify', { method: 'POST', body: { token, password: 'reader-pass-1' } });
     return sessionCookie(v);
   }
   const push = (cookie, body) => request('/api/me/sync', { method: 'POST', body, cookie });

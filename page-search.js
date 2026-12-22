@@ -115,7 +115,10 @@
     const signal = pageSearchAbortController.signal;
     try {
       const res = await fetch(`/api/search-file?path=${encodeURIComponent(v.filePath)}&q=${encodeURIComponent(query)}&variants=${variantsParam()}`, { signal });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) {
+        const info = await res.json().catch(() => null); // 字句太長時伺服器會說明原因
+        throw new Error((info && info.code === 'QUERY_TOO_LONG' && info.error) || 'HTTP ' + res.status);
+      }
       const data = await res.json();
       if (signal.aborted) return;
       const matches = Array.isArray(data.matches) ? data.matches : [];

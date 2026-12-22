@@ -63,6 +63,7 @@
 26. [罕見字：顯示與朗讀](#26-罕見字顯示與朗讀)
 27. [無障礙（VoiceOver）與螢幕鍵盤](#27-無障礙voiceover與螢幕鍵盤)
 28. [對讀](#28-對讀2026-12)
+29. [互動網頁](#29-互動網頁pagehtml2026-12)
 
 ---
 
@@ -91,6 +92,7 @@
 | `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
 | `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
+| `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -891,6 +893,7 @@ flowchart TD
 | `lib/constants.js` | 集中定義系統全域常數、MIME 類型、安全性 HTTP 標頭與版本資訊 | `APP_ROOT`, `PORT`, `CONFIG_PATH`, `APP_VERSION`, `MAX_LOG_BUFFER`, `CRAWLER_UA_REGEX`, `LOG_DIR`, `INDEX_DIR`, `ANALYTICS_STORE_PATH`, `MIME_TYPES`, `SECURITY_HEADERS` |
 | `lib/index-dir.js` | 索引快取檔名清單與舊位置遷移：啟動時把 `LOG_DIR` 裡的 `*-index-cache.*` 搬到 `INDEX_DIR`（同檔案系統 rename；跨掛載點 EXDEV 改為複製→改名→刪舊檔；目的地已有檔以新為準；失敗只記警告，索引照常重建） | `INDEX_CACHE_FILES`, `migrateLegacyIndexFiles` |
 | `lib/watch-filter.js` | 檔案監視事件過濾（v4.30）：只有 `.md`、目錄或無法判斷的異動才觸發全文／辭典索引重建，附件（PDF、圖片…）的改寫不算 | `isIndexRelevantChange` |
+| `lib/html-page.js`、`lib/html-page-bridge.js` | 互動網頁（§29）：路徑檢查、隔離標頭、標題與簡介、給搜尋引擎的純文字；bridge 是放進頁面 `<head>` 最前面的小幫手（在瀏覽器跑） | `create`、`isPagePath`、`stripDocExt`、`describe`、`pagesInTree` |
 | `lib/utils.js` | 零依賴通用公用函數：字串跳脫、時區轉換、PRNG、安全解碼與路徑遍歷防護 | `escapeXml`, `formatTimestampInTz`, `mulberry32`, `getCrawlerName`, `isCrawlerRequest`, `isBotEntry`, `extractAnalyticsPath`, `getRootRealpath`, `isRealPathWithinRoot`, `flattenMarkdownFiles`, `getClientIP`, `getBaseUrl`, `safeDecodeURI`, `safeDecodeURIComponent` |
 | `lib/config.js` | 系統設定生命週期管理：3 層優先序載入、原子儲存、`fs.watch` 熱重載、Markdown/辭典根路徑解析與記憶化快取 | `config`, `loadConfig`, `saveConfig`, `setupConfigWatcher`, `resetConfigWatcher`, `getMdRoot`, `deriveDictRoot`, `getDictionaryPath`, `invalidateMdRootMemo`, `isRealPathWithinMdRoot` |
 | `lib/auth.js` | 管理員權限閘門（讀 `lib/session.js` 的 session 並檢查 role=admin）、時序安全比對、滑動視窗 API 限流（30 req/s）、CSRF 同源驗證 | `loginAttempts`, `MAX_ATTEMPTS`, `LOCK_DURATION`, `MAX_LOGIN_ENTRIES`, `checkApiRateLimit`, `timingSafeCompare`, `hashPassword`（僅舊格式）, `verifySameOrigin`, `getAdminUser`, `isAuthenticated`, `isAuthorizedAdmin`, `requireAdmin`, `readJSONBody` |
@@ -912,6 +915,8 @@ flowchart TD
 | `lib/ssr-guard.js` | 爬蟲版頁面保護（v5.2.9，#347，§2）：每 IP token bucket、同時渲染上限與排隊、依大小＋mtime 的渲染快取（同時到的請求共用一次渲染） | `allow`, `acquire`, `release`, `getOrRender`, `reset`, `stats`, `RATE_PER_SEC`, `RATE_BURST`, `MAX_CONCURRENT`, `MAX_WAITING`, `MAX_RATE_ENTRIES` |
 | `lib/crawler-home-links.js` | 爬蟲首頁「精選推薦經文」：後台推薦清單先整理（「 / 」、缺 .md），確認是檔案才用 `?file=`、是資料夾用 `?dir=`、不存在就不列（Google Search Console 404 修正） | `create` → `resolveSuggestLink`, `buildLinks`；`normalizeSuggestPath` |
 | `lib/renderer-tag.js` | `render-worker.js` 內容的指紋，接在 `/api/render`、`/api/render-chunk` 的 ETag 後面；渲染規則改了、檔案沒動時，瀏覽器的舊 ETag 也會失效 | `RENDERER_TAG` |
+| `lib/media-lookup.js` | 經文引用的圖片／PDF 要到哪些位置找，以及路徑長度與層數上限 | `candidatePaths`, `mimeOf`, `tooLong` |
+| `lib/public-settings.js` | 可以公開給所有人的設定欄位白名單；新增設定預設不公開 | `PUBLIC_SETTINGS`, `pickPublic` |
 | `lib/rate-key.js` | 限速用的來源鍵：IPv4 原樣、IPv6 取 /64 網段；計數表滿了時丟掉樣本中次數最少的（不丟鎖定中的）。只給限速用，分析與日誌照舊用 `getClientIP()` 的原始位址 | `rateLimitKey`, `expandIPv6`, `evictLowest` |
 | `lib/search-guard.js` | 全文搜尋資源上限：查詢最多 500 字、20 個詞（400）；索引沒縮小範圍時的全庫逐檔掃描同時最多 2 個（503＋Retry-After） | `queryProblem`, `tryAcquireFullScan`, `busyError`, `MAX_QUERY_CHARS`, `MAX_TERMS`, `MAX_FULL_SCANS` |
 | `lib/time-buckets.js` | 數據分析的統一期間定義（v5.2.8，#342）：`1d`＝最近 24 個當地整點小時（24 格），`Nd`＝後台時區最近 N 個日曆日（含今天，N 格）；處理日光節約與 :30 偏移時區；Intl 格式器每時區只建一次。網站流量、朗讀統計、活躍使用者、報表信共用 | `HOUR_MS`, `DAY_MS`, `RANGE_DAYS`, `validTz`, `tzParts`, `tzOffset`, `zonedMidnight`, `dateKey`, `localClock`, `analyticsWindow`, `dayWindow` |
@@ -1003,7 +1008,7 @@ flowchart TD
 | `/api/admin/setup` | POST | 伺服器首次管理員初始化 | ❌ | 首次部署管理員帳號與 siteUrl 設定 |
 | `/api/admin/login` | POST | PBKDF2 驗證 (`lib/auth.js`) | ❌ | 管理員登入（防暴力破解鎖定 15m） |
 | `/api/admin/logout` | POST | Session 註銷 (`lib/auth.js`) | ✅ | 登出並使 Token 失效 |
-| `/api/admin/status` | GET | 狀態偵測 | ❌ | 檢查系統是否已初始化及管理員認證狀態；匿名時設定只回白名單 `PUBLIC_STATUS_SETTINGS` 內的欄位（v5.2.9，#347，以後新增的設定預設不公開）；已認證時另含 `sectionIndexCache`（章節索引三層快取的 `lruHit`/`mirrorHit`/`build`/`evictions`/`hitRatePct` 統計） |
+| `/api/admin/status` | GET | 狀態偵測 | ❌ | 檢查系統是否已初始化及管理員認證狀態；匿名時設定只回白名單 `PUBLIC_SETTINGS`（`lib/public-settings.js`，首頁的 `__APP_CONFIG__` 也用同一份）內的欄位（v5.2.9，#347，以後新增的設定預設不公開）；已認證時另含 `sectionIndexCache`（章節索引三層快取的 `lruHit`/`mirrorHit`/`build`/`evictions`/`hitRatePct` 統計） |
 | `/api/admin/settings` | GET | 讀取設定 (`lib/config.js`) | ✅ | 取得當前伺服器 config.settings |
 | `/api/admin/daily-verses` | GET | `handleAdminDailyVerses()` | ✅ | 每日經文兩個來源（文字框、經句資料夾）的筆數、資料夾路徑、目前這句與下次換句時間 |
 | `/api/daily-verse` | GET | `handleDailyVerseApi()` | ❌ | `?id=` 依經句代號取一句（分享連結用） |
@@ -1017,6 +1022,8 @@ flowchart TD
 | `/F<14碼>[L<行>]` | GET／HEAD | `handleShortFileRedirect()` | ❌ | 經文某一行的短分享連結（選字分享、頁首「連結」鈕、點行號複製都用它）：反查路徑後 302 轉到 `/?file=…&line=…`；找不到（改名、刪除）回首頁。辭典與帶 `q` 參數的頁面仍用純 ASCII 的長連結 `?file=` |
 | `/D<14碼>` | GET／HEAD | `handleShortDirRedirect()` | ❌ | 資料夾短分享連結：反查資料夾後 302 轉到 `/?dir=…`（首頁 HTML，og 換成資料夾名、前幾部經名、`/api/folder-card.jpg`）；找不到回首頁 |
 | `/api/file-brief?path=` | GET | `handleFileBrief()` | ❌ | 資料夾總覽右側預覽：譯者、卷數、前 12 個標題（含行號）、開頭一段、字數；超過 8 MB 只讀前 2 MB |
+| `/api/html-page?path=` | GET | `lib/html-page.js` `handlePage()` | ❌ | 互動網頁本身，帶 CSP `sandbox`；只收經文庫裡的 `.page.html`，最大 8 MB；直接在分頁打開時 302 到 `/?file=` |
+| `/api/html-page/info?path=` | GET | `lib/html-page.js` `handleInfo()` | ❌ | 互動網頁的標題與簡介；閱讀器打開時先問，也在這裡記一次閱讀（`peek=1` 不記） |
 | `/api/folder-card.jpg` | GET | `lib/folder-card.js` | ❌ | 分享資料夾的圖：`dir`、`size=og`（1200×630 連結預覽）或 `portrait`（1080×1350 目錄卡片含 QR）（§6.1） |
 | `/api/share-card/quote` | POST | `handleCreateShareQuote()` | 登入 | 選字製作早安圖：`{path, line, text}` → 伺服器核對原文、建立選句 `{quote}`（v4.17.0） |
 | `/api/share-card/quote` | GET | `handleGetShareQuote()` | ❌ | `?id=` 選句內容（已隱藏回 404） |
@@ -1472,9 +1479,11 @@ mdWebview 使用兩組獨立的 Worker Thread Pool，各司其職，具備嚴格
 | **密碼雜湊** | `lib/password.js` | scrypt（PHC 字串，`SCRYPT_LN` 可調成本）；舊 PBKDF2 雜湊仍可登入，登入成功時自動升級 |
 | **Session 管理** | `lib/session.js` | 存在 `users.db` 的 cookie session（`__Host-mdw_sid`／`mdw_sid`，HttpOnly、SameSite=Lax；`COOKIE_SECURE=auto`）；一般 30 天、管理員 7 天沒用才過期；敏感操作要求 10 分鐘內重新驗證 |
 | **IP Rate Limiting** | `checkApiRateLimit()` | 每 IP 30 req/s 滑動視窗；超限 HTTP 429 |
+| **請求大小與次數上限**（2026-12-22） | `lib/media-lookup.js`、`lib/share-quotes.js`、`lib/search-guard.js`、`lib/folder-api.js` | `/api/media` 的路徑最長 1,000 字元、往上找最近 20 層加根目錄；選句先在行號附近找，要翻全文時分段執行，每人 10 分鐘最多 20 次；`/api/search-file`、`/api/dict-search` 與全文搜尋同樣上限 500 字、20 個詞，辭典逐檔掃描同時最多 6 個；資料夾清單同一份經文清單只整理一次。測試 `tests/test-request-limits.test.js` |
+| **註冊後由信箱主人設定密碼**（2026-12-22） | `lib/accounts.js` `handleVerify` | 第一次按確認信時要設定密碼才啟用（`PASSWORD_REQUIRED`），註冊時填的密碼不直接生效；未確認的 Email 再次註冊會寄新的確認信 |
 | **爬蟲版頁面防阻斷**（v5.2.9，#347） | `lib/ssr-guard.js` | 偽裝 Googlebot 的請求不經 `/api/` 限速：每 IP 每秒 5、突發 20（429）、同時渲染 4 篇＋排隊 16（503）、渲染結果快取。實測同一 IP 150 個大檔請求時 `/api/health` 由 15.4 秒降到 0.8 秒（見 §2） |
 | **朗讀斷句 Worker 上限**（#347） | `lib/tts.js` `acquireSegmentSlot()` | 不需登入的 `/api/tts/doc` 等端點對大檔開斷句 Worker：同時最多 2 個、排隊 32，滿了回 503 `TTS_BUSY` |
-| **匿名狀態白名單**（#347） | `server.js` `PUBLIC_STATUS_SETTINGS` | 匿名 `/api/admin/status` 只回白名單欄位（原本是排除清單，會帶出 `suggestList` 黑名單），以後新增的設定預設不公開 |
+| **匿名狀態白名單**（#347） | `lib/public-settings.js` `PUBLIC_SETTINGS` | 匿名 `/api/admin/status` 與首頁 `__APP_CONFIG__` 只給白名單欄位（原本是排除清單，會帶出 `suggestList` 黑名單），以後新增的設定預設不公開 |
 | **無上限 Map 封頂**（#347） | `lib/tts.js` 念錯回報、事件、listener | 超過上限時丟掉最舊的，大量來源也不會無限成長 |
 | **edge-tts 參數** | `lib/tts.js` `requestEdgeSpeech()` | 改用 `--text=…`，句子以「-」開頭也不會被當成選項 |
 | **XSS 防護** | `escapeHtmlString()` | 所有 SSR 注入的設定值均 HTML 轉義 |
@@ -1682,7 +1691,7 @@ flowchart TD
 - **緩動曲線**（`:root`）：進場 `--ease-out`、退場 `--ease-in`、狀態切換（hover、顏色）`--ease-std`；退場用 `animateOut()`／`cancelLeave()`（app.js DOM Helpers）。
 - **陰影四級**（§2b）：`--elev-1`～`--elev-4`（小元件／卡片與下拉／選單與浮動面板／對話框）。淺色主題多疊一層近距離暗影；深色主題（夜藍、苔夜、Gruvbox）加一圈亮邊，浮層底色稍微提亮。帶顏色的光暈、內陰影、側欄抽屜側影不在四級內。
 - **字級階梯**：介面字級收斂到 12／14／16／18（手機最小字見 §24b），零碎的 13、15 等由測試擋下。
-- **圖示**：帳號選單、偏好設定分頁、辭典面板的表情符號改成同一套線條 SVG（`tests/test-staging-icons.test.js`）；標題列辭典鈕是「辭」字。主題色票下方寫名稱（52×44）。
+- **圖示**：帳號選單、偏好設定分頁、辭典面板的表情符號改成同一套線條 SVG（`tests/test-staging-icons.test.js`）；標題列辭典鈕是「辭」字。主題色票下方寫名稱（52×44）。後台與卡片的圖示位置由 `ui-icons.js` 把 emoji 換成線條 SVG：新加的 emoji 要一起補進 `EMOJI_TO_ICON`（`tests/test-ui-icons.test.js` 會檢查；🪷 是品牌標誌，保留）。
 
 ---
 
@@ -2593,6 +2602,57 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - 要做第四篇：`MAX_TEXTS`、側欄多一顆按鈕、`lr4`／`tb4` 比例；田字排列要另外寫樣式。
 
 測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面三項）。
+
+## 29. 互動網頁（.page.html，2026-12）
+
+有自己的版面與按鈕的頁面（例：金剛經三譯對照，讀者自己選要看哪幾譯）可以放進經文資料夾，原樣打開。
+
+### 29.1 哪些檔案算
+
+檔名結尾是 **`.page.html`** 的才算，例如 `金剛經三譯對照.page.html`，目錄裡顯示「金剛經三譯對照」並標「互動」。一般的 `.html`（另存的網頁、匯出檔）照舊不列、也打不開，所以資料夾裡原有的檔案不會突然冒出來。
+
+| 地方 | 行為 |
+|:---|:---|
+| 目錄樹、資料夾總覽、上下篇、書籤、歷程、短連結、分享資料夾、統計 | 和經文一樣（節點多一個 `page: 1`；`/api/tree-lite` 也帶） |
+| 搜尋 | 「經名相符」與「只比對經名」找得到；內文不進全文索引 |
+| `[[ ]]` | 可以指到互動網頁；和經文同名時指經文 |
+| 大綱、科判、劃線、筆記、朗讀、頁內搜尋、只搜本頁 | 不適用：按鈕收起或說明原因。Ctrl/⌘ F 交給瀏覽器自己的尋找 |
+| 搜尋引擎 | 列入 sitemap；爬蟲版是標題、簡介與純文字（`describe()`）。頁面本身的網址 `noindex` |
+| 離線 | 不快取，斷網時顯示「目前沒有網路」 |
+
+### 29.2 隔離
+
+頁面的程式碰不到網站的 cookie、localStorage、登入、書籤與後台。
+
+- 回應標頭 `Content-Security-Policy: sandbox …`（**沒有** `allow-same-origin`）：瀏覽器把頁面當成另一個來源。內嵌頁的 `sandbox` 屬性是第二道，兩邊的清單要一樣（測試會比對）。**永遠不要加 `allow-same-origin`**，加了等於把整個網站交給頁面。
+- 直接打開檔案網址（`Sec-Fetch-Dest: document`）轉回閱讀器；沒送這個標頭的舊瀏覽器拿到的仍是帶 `sandbox` 的回應，一樣隔離。
+- CSP 其餘部分：不能連線、不能送表單、不能內嵌別的網頁、不能載入外部程式；換不掉外面的閱讀器（沒有 `allow-top-navigation`）。
+- 頁面和閱讀器只用 `postMessage`。`html-page.js` 只收自己那個內嵌頁送來的訊息，內容逐項檢查：站內連結只開目錄裡真的有的檔案，代存的資料只收字串、限 64 KB。
+
+### 29.3 寫頁面的人要知道的
+
+| 項目 | 可以 | 不可以 |
+|:---|:---|:---|
+| 程式 | 寫在頁面裡的 `<script>`、`onclick` | 外部程式（CDN）、`eval`、連網（`fetch`）、Worker |
+| 樣式、字型 | 寫在頁面裡的 `<style>`；Google Fonts；`data:` 字型 | 其他網站的樣式表與字型 |
+| 圖片、聲音 | `data:` 或 SVG 直接嵌在檔案裡 | 旁邊的圖檔、別的網站的圖 |
+| 記住選擇 | `localStorage` 照平常寫：小幫手換成一份由閱讀器代存的（每頁 64 KB、每台裝置最近 30 頁、不隨帳號同步）。滿了會丟 `QuotaExceededError` | cookie、IndexedDB；`sessionStorage` 只在這次有效 |
+| 深淺色 | `<html>` 上的 `data-theme="light"`／`"dark"` 跟著閱讀器，載入前就設好、切換時更新；`color-scheme` 一併設，`light-dark()` 可用 | 靠 `prefers-color-scheme` 判斷（那是裝置的，不是閱讀器的） |
+| 字級 | 閱讀器的 A＋／A− 會把整頁等比縮放（`zoom`） | — |
+| 頁內連結 | `#編號`，黏在頂端的列照常可用 | — |
+| 站內經文 | `/?file=路徑&line=行號`、`/?dir=資料夾`，或相對路徑 `T0235.md` | 目錄裡沒有的檔案（會提示找不到） |
+| 外部連結 | 自動開新分頁 | 在原地換掉閱讀器 |
+| 其他 | 表單元件、`<details>`、`<dialog>`、複製到剪貼簿 | `alert`／`confirm`、下載檔案、送出表單 |
+
+檔案要是 UTF-8、單一檔案、8 MB 以內；手機寬度約 360–430px，對讀時更窄。小幫手的程式在頁面自己的程式之前執行（`<head>` 最前面）。
+
+### 29.4 流程
+
+`openFile()` 換好網址與標題列後交給 `htmlPageMod().open()`：先問 `/api/html-page/info`（找不到、斷網都在這一步顯示錯誤卡），再建立內嵌頁。深淺色、字級、上次的選擇與位置放在內嵌頁的 `name` 裡，頁面第一行程式就讀得到，不會先閃一下別的樣子。讀到幾成由頁面回報，記在歷程、書籤與標題列的進度線；重新打開時回到原位。對讀的每一格都可以是互動網頁。
+
+測試：`tests/test-html-page.test.js`。
+
+---
 
 ## 公告說明文章（2026-12）
 

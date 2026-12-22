@@ -23,7 +23,7 @@ describe('卷終頁尾：設定與結構', () => {
   test('回向偈：預設空白、公開設定白名單、後台存檔都有這個欄位', () => {
     assert.match(read('lib/config.js'), /readerFooterVerse:\s*''/);
     const server = read('server.js');
-    assert.match(server.match(/PUBLIC_STATUS_SETTINGS = Object\.freeze\(\[([\s\S]*?)\]\)/)[1], /'readerFooterVerse'/);
+    assert.ok(require('../lib/public-settings').PUBLIC_SETTINGS.includes('readerFooterVerse'));
     assert.match(server, /config\.settings\.readerFooterVerse = /);
     assert.match(readFrontendSrc(), /announcementMessage, readerFooterVerse,/);
   });

@@ -257,7 +257,7 @@ NODE_MAX_OLD_SPACE_MB=8192 docker-compose up -d
 
 ```text
 mdWebview/
-├── md/                 # 你的經論檔案放這裡（可再分資料夾）
+├── md/                 # 你的經論檔案放這裡（可再分資料夾；有按鈕、有版面的網頁檔名用 .page.html，見 ARCHITECTURE.md §29）
 ├── dicts/              # 佛學辭典檔案
 ├── data/               # Docker 掛載：config.json、users.db、backups/、secrets.key、sutra-quote/、pic-card/
 ├── logs/               # 存取日誌與流量統計（自動產生）
@@ -582,7 +582,7 @@ In single-user mode:
 
 ```text
 mdWebview/
-├── md/                 # Put your texts here (subfolders allowed)
+├── md/                 # Put your texts here (subfolders allowed; interactive pages are named *.page.html, see ARCHITECTURE.md §29)
 ├── dicts/              # Buddhist dictionary files
 ├── data/               # Docker mount: config.json, users.db, backups/, secrets.key, sutra-quote/, pic-card/
 ├── logs/               # Access logs and traffic statistics (generated)

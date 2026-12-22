@@ -70,7 +70,7 @@ describe('account flows over HTTP', () => {
   async function registerAndVerify(email, password = 'reader-pass-1') {
     const reg = await post('/api/auth/register', Object.assign({ email, password, agree: true }, human));
     assert.equal(reg.status, 200, reg.body);
-    const v = await post('/api/auth/verify', { token: lastToken(email, 'verify') });
+    const v = await post('/api/auth/verify', { token: lastToken(email, 'verify'), password });
     assert.equal(v.status, 200, v.body);
     return sessionCookie(v);
   }
@@ -374,7 +374,7 @@ describe('account flows over HTTP', () => {
     const second = lastToken(email, 'verify');
     assert.notEqual(first, second);
     assert.equal((await post('/api/auth/verify', { token: 'bogus' })).status, 400);
-    const ok = await post('/api/auth/verify', { token: second });
+    const ok = await post('/api/auth/verify', { token: second, password: 'expire-pass-1' });
     assert.equal(ok.status, 200);
     assert.ok(db.getUserByEmail(email).email_verified_at);
 
@@ -454,6 +454,17 @@ describe('account flows over HTTP', () => {
     assert.equal((await rq('/api/me', { cookie: b })).json.user, null, 'other device is signed out');
     assert.equal((await post('/api/auth/login', { identifier: 'chpw@example.org', password: 'chpw-pass-1' })).status, 401);
     assert.equal((await post('/api/auth/login', { identifier: 'chpw@example.org', password: 'chpw-new-pass' })).status, 200);
+  });
+
+  test('change password: wrong current passwords count toward the same lockout as re-auth', async () => {
+    const a = await registerAndVerify('chpw-lock@example.org', 'chpw-pass-1');
+    const guess = () => post('/api/auth/password', { currentPassword: 'wrong', newPassword: 'chpw-new-pass' }, a);
+    const codes = [];
+    for (let i = 0; i < 8; i++) codes.push((await guess()).status);
+    assert.equal(codes[0], 403);
+    assert.equal(codes[7], 429);
+    assert.equal((await post('/api/auth/password', { currentPassword: 'chpw-pass-1', newPassword: 'chpw-new-pass' }, a)).status, 429, 'even the right one waits');
+    assert.ok((await rq('/api/me', { cookie: a })).json.user, 'still signed in');
   });
 
   test('a social-only account needs a recent re-auth before setting its first password', async () => {
@@ -703,7 +714,7 @@ describe('account flows over HTTP', () => {
       const withConsent = await post('/api/auth/register', Object.assign({ email: 'consented@example.org', password: 'consented-pass', agree: true }, human));
       assert.equal(withConsent.status, 200);
       assert.equal(db.getUserByEmail('consented@example.org').terms_version, '1', 'accepted version is recorded');
-      const consented = sessionCookie(await post('/api/auth/verify', { token: lastToken('consented@example.org', 'verify') }));
+      const consented = sessionCookie(await post('/api/auth/verify', { token: lastToken('consented@example.org', 'verify'), password: 'consented-pass' }));
       assert.equal((await rq('/api/me', { cookie: consented })).json.user.needsConsent, false);
 
       // 小修改：版本號 +1，但不要求重新同意

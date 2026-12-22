@@ -238,6 +238,10 @@
       box.innerHTML = '<div class="np-empty">開啟一篇經文後，這裡會列出本篇的劃線與筆記。<br>書籤與閱讀歷程在上方分頁。</div>';
       return;
     }
+    if (!all.length && root.MdwHtmlPage && root.MdwHtmlPage.isPage(fp)) {
+      box.innerHTML = '<div class="np-empty">這一頁是互動網頁，不能劃線或寫筆記。</div>';
+      return;
+    }
     if (!all.length) {
       box.innerHTML = '<div class="np-empty">這一篇還沒有劃線。<br>選字後點色點即可劃線，點已劃線處可寫筆記。</div>';
       return;
@@ -423,7 +427,7 @@
   function libraryTitleOf(item) {
     if (item.fileName) return item.fileName;
     const clean = (item.filePath || '').replace(/^dict:/, '');
-    return clean.split('/').pop().replace(/\.md$/i, '');
+    return clean.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
   }
 
   function libraryDayGroup(ts) {

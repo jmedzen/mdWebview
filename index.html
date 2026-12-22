@@ -595,6 +595,9 @@
         <div class="search-view" id="searchView" hidden></div>
         <div class="srp-nav" id="srpNav" role="navigation" aria-label="搜尋結果逐處導覽" hidden></div>
 
+        <!-- 互動網頁（.page.html，html-page.js）：隔離的內嵌頁，填滿閱讀區、自己捲動 -->
+        <div class="html-page-view" id="htmlPageView" hidden></div>
+
         <!-- File Content -->
         <div class="content-wrapper" id="contentWrapper" style="display:none">
           <div class="content-header" id="contentHeader"></div>
@@ -1352,7 +1355,7 @@
           <label for="accountEmail" id="accountEmailLabel">Email</label>
           <input type="email" id="accountEmail" autocomplete="username" inputmode="email" spellcheck="false" placeholder="you@example.com">
         </div>
-        <div class="form-group" data-views="login register reset">
+        <div class="form-group" data-views="login register reset confirm">
           <label for="accountPassword" id="accountPasswordLabel">密碼</label>
           <input type="password" id="accountPassword" autocomplete="current-password" placeholder="至少 8 個字元">
         </div>
@@ -1381,7 +1384,7 @@
       <div class="account-links">
         <button type="button" class="link-btn" data-goto="forgot" data-views="login">忘記密碼？</button>
         <button type="button" class="link-btn" data-goto="register" data-views="login" id="accountGotoRegister">還沒有帳號？註冊</button>
-        <button type="button" class="link-btn" data-goto="login" data-views="register forgot resend reset">回到登入</button>
+        <button type="button" class="link-btn" data-goto="login" data-views="register forgot resend reset confirm">回到登入</button>
         <button type="button" class="link-btn" data-goto="resend" data-views="login register">沒收到驗證信？</button>
       </div>
       <p class="account-legal-links" id="accountLegalLinks" hidden>
@@ -4063,6 +4066,7 @@
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
   <script src="title-card.js?v=__APP_VERSION__" defer></script>
   <script src="split-view.js?v=__APP_VERSION__" defer></script>
+  <script src="html-page.js?v=__APP_VERSION__" defer></script>
   <script src="section-label.js?v=__APP_VERSION__" defer></script>
   <script src="read-map.js?v=__APP_VERSION__" defer></script>
   <script src="term-card.js?v=__APP_VERSION__" defer></script>

@@ -98,6 +98,7 @@
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    title-card.js       經名與小卡
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
+   html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
@@ -2057,7 +2058,7 @@
   /** 經文開不起來：在閱讀區顯示錯誤卡（不再加一個重複的 toast），並收起卷終頁尾。 */
   function showFileLoadError(filePath, err) {
     const body = $('markdownBody');
-    const name = String(filePath || '').replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
+    const name = String(filePath || '').replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const extra = [
       { act: 'find-name', arg: name, label: '用經名搜尋', only: ['missing'] },
       { act: 'home', label: '回首頁' },
@@ -2123,6 +2124,24 @@
     if (sr && sr.querySelector('.search-start')) sr.innerHTML = searchStartHtml();
   }
 
+  /** 放掉目前這一篇的虛擬捲動、大綱、科判（回首頁、打開互動網頁時）。tocText：大綱欄改顯示的說明。 */
+  function releaseDocument(tocText = '開啟檔案後顯示大綱') {
+    // Release any virtualized document and full-render scroll-spy observer so
+    // returning home doesn't pin a large file's index, TOC rows, or headings.
+    teardownVirtual();
+    disconnectScrollSpy();
+    if (window.MdwKepan && typeof window.MdwKepan.onDocumentClosed === 'function') window.MdwKepan.onDocumentClosed();
+    headingTextMap.clear();
+    cachedLineAnchors = [];
+    resetTocFilterUI();
+    const tocList = $('tocList');
+    state._outlineItems = [];
+    if ($('tocMindmapBtn')) $('tocMindmapBtn').hidden = true;
+    if (tocList) {
+      tocList.innerHTML = `<div class="panel-placeholder"><span class="panel-placeholder-icon">📑</span><span>${escHtml(tocText)}</span></div>`;
+    }
+  }
+
   function goHome(clearUrl = true) {
     if (clearUrl && splitMod().isPane) { splitMod().closeSelf(); return; } // 對讀的內嵌頁沒有首頁：關掉它
     // Invalidate every pending open, including operations that cannot be aborted
@@ -2136,20 +2155,8 @@
     ttsScheduleRepaint(); // 朗讀：收起右上角的朗讀鍵、清掉跟讀高亮（音檔繼續播，播放列可回到朗讀位置）
     try { renderHomeResume(); } catch (_) {} // 首頁的「繼續聽」（啟動時朗讀區塊可能還沒初始化）
 
-    // Release any virtualized document and full-render scroll-spy observer so
-    // returning home doesn't pin a large file's index, TOC rows, or headings.
-    teardownVirtual();
-    disconnectScrollSpy();
-    if (window.MdwKepan && typeof window.MdwKepan.onDocumentClosed === 'function') window.MdwKepan.onDocumentClosed();
-    headingTextMap.clear();
-    cachedLineAnchors = [];
-    resetTocFilterUI();
-    const tocList = $('tocList');
-    state._outlineItems = [];
-    if ($('tocMindmapBtn')) $('tocMindmapBtn').hidden = true;
-    if (tocList) {
-      tocList.innerHTML = '<div class="panel-placeholder"><span class="panel-placeholder-icon">📑</span><span>開啟檔案後顯示大綱</span></div>';
-    }
+    releaseDocument('開啟檔案後顯示大綱');
+    htmlPageMod().close();
     updateEntryNav();
 
     closeListenView();
@@ -2545,6 +2552,8 @@
     if (!_titleCardMod) _titleCardMod = window.MdwTitleCard.create({
       $, docTitleParts, escHtml, isNarrowView, isPhoneOrTablet, openFile, openFolderView, openSidebarTab, revealInFileTree, state, toggleBookmark,
       onActiveFileChange: syncSearchScopeForFile,
+      isHtmlPage: (p) => window.MdwHtmlPage.isPage(p),
+      htmlPagePct: () => htmlPageMod().pct(),
       openSplitPicker: () => splitMod().openPicker(splitMod().isOn() ? 0 : 'new'),
       splitOn: () => splitMod().isOn() || splitMod().isPane,
       readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
@@ -2554,6 +2563,29 @@
   }
   function updateActiveFileUI(...args) { titleCardMod().updateActiveFileUI(...args); splitMod().onMainFileChange(!!args[0]); }
   function setupTitleCard(...args) { return titleCardMod().setupTitleCard(...args); }
+
+  // 互動網頁（.page.html，放在隔離的內嵌頁）→ html-page.js（2026-12）
+  let _htmlPageMod = null;
+  function htmlPageMod() {
+    if (!_htmlPageMod) _htmlPageMod = window.MdwHtmlPage.create({
+      $, state, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
+      isPane: () => splitMod().isPane,
+      onProgress: () => titleCardMod().refreshProgress(),
+      onTouched: () => splitMod().pageTouched(),
+      // 收起上一篇的內文、頁頂路徑與卷終頁尾，頁內搜尋、朗讀才不會讀到看不見的舊經文
+      releaseDocument: (tocText) => {
+        releaseDocument(tocText);
+        for (const id of ['markdownBody', 'contentHeader', 'readerFooter']) if ($(id)) $(id).innerHTML = '';
+        if ($('readerFooter')) $('readerFooter').hidden = true;
+        if ($('content')) $('content').scrollTop = 0;
+      },
+      saveLastRead: (filePath) => {
+        if (!splitMod().isPane) storage.setJson(STORAGE_KEYS.LAST_READ_PROGRESS, { filePath, scrollTop: 0, line: null, timestamp: Date.now() });
+      },
+    });
+    return _htmlPageMod;
+  }
+  const isHtmlPage = (p) => window.MdwHtmlPage.isPage(p);
 
   // 對讀（左右／上下同時開兩篇或三篇）→ split-view.js（2026-12）
   let _splitMod = null;
@@ -2592,6 +2624,7 @@
 
   /** 開檔、回首頁時：沒有開著經文，「只搜本頁」自動關掉，範圍回到原本的。 */
   function syncSearchScopeForFile(hasFile) {
+    if (isHtmlPage(state.currentFile)) hasFile = false; // 互動網頁的內文不在全文索引裡，沒有「只搜本頁」
     const sel = $('searchFolderSelect');
     if (!hasFile && sel && sel.value === '__CURRENT_FILE__') {
       sel.value = state.searchScopeBeforeThisPage || '';
@@ -2601,7 +2634,7 @@
   }
 
   /** 「只搜本頁」藥丸：只在開著經文時顯示；範圍是本頁時呈按下狀態，搜尋框提示也跟著改。 */
-  function syncSearchThisPageBtn(hasFile = !!state.currentFile) {
+  function syncSearchThisPageBtn(hasFile = !!state.currentFile && !isHtmlPage(state.currentFile)) {
     const btn = $('searchThisPageBtn');
     const sel = $('searchFolderSelect');
     const on = !!(sel && sel.value === '__CURRENT_FILE__');
@@ -2616,7 +2649,7 @@
     // 範圍選單跟藥丸在同一列：本頁那一項寫出經名，不要兩邊都只寫「只搜本頁」
     const opt = sel && sel.querySelector('option[value="__CURRENT_FILE__"]');
     if (opt) {
-      const name = state.currentFile ? String(state.currentFile).split('/').pop().replace(/\.md$/i, '') : '';
+      const name = state.currentFile ? String(state.currentFile).split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '') : '';
       opt.textContent = name ? `📄 本頁：${name}` : '📄 只搜本頁';
     }
   }
@@ -4045,6 +4078,8 @@
     closeListenView();
     closeFolderView();
     closeSearchView();
+    const htmlPage = isHtmlPage(filePath);
+    if (!htmlPage) htmlPageMod().close();
     beginContentLoading();
 
     // Close page search and reset heading O(1) map for new file
@@ -4052,6 +4087,8 @@
     headingTextMap.clear();
 
     highlightActiveFile(filePath);
+
+    if (htmlPage) return htmlPageMod().open(filePath, { signal: abortCtrl.signal, isCurrent: () => token === state._openToken });
 
     const fileSize = state.fileSizes.get(filePath) || 0;
     if ((fileSize >= LARGE_FILE_MIN_BYTES || isDictFile) && !forceFull) {
@@ -6672,8 +6709,8 @@
       url += `&done=${encodeURIComponent(done.join(','))}`;
     }
     const opts = controller ? { signal: controller.signal } : {};
-    return fetch(url, opts).then(res => {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+    return fetch(url, opts).then(async (res) => {
+      if (!res.ok) throw await httpError(res);
       return res.json();
     });
   }
@@ -7466,6 +7503,7 @@
     }
     state.themePref = themePref;
     state.currentTheme = theme;
+    if (_htmlPageMod) _htmlPageMod.pushLook();
 
     // Dynamically update <meta name="theme-color"> so iOS Safari / PWA status bar matches the active theme
     const themeColor = THEME_HEADER_COLORS[theme] || '#0f1522';
@@ -7509,6 +7547,7 @@
   function applyFontSize(size, saveToLocalStorage = true) {
     size = Math.max(12, Math.min(32, size));
     state.fontSize = size;
+    if (_htmlPageMod) _htmlPageMod.pushLook();
 
     // Capture the reader's top line BEFORE the reflow; the font change rewrites
     // rendered line height, which invalidates the virtual-scroll px-per-line
@@ -8085,7 +8124,7 @@
   // ttsRt 帳號程式也會用，留在這裡宣告；window.mdwTts（心智圖朗讀用）也留在這裡，載入時就要有。
   let _ttsPlayerMod = null;
   function ttsPlayerMod() {
-    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
+    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, isHtmlPage, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
     return _ttsPlayerMod;
   }
   function ttsPrefs(...args) { return ttsPlayerMod().ttsPrefs(...args); }
@@ -8330,7 +8369,7 @@
 
   let _saveProgressTimer = null;
   function saveReadProgress(filePath) {
-    if (!filePath || !state.autoReadProgress) return;
+    if (!filePath || !state.autoReadProgress || isHtmlPage(filePath)) return; // 互動網頁自己記（html-page.js）
     if (_saveProgressTimer) clearTimeout(_saveProgressTimer);
     _saveProgressTimer = setTimeout(() => {
       const content = $('content');
@@ -8382,6 +8421,7 @@
         // fileSizes 中，故不可只用檔案大小判斷（否則會在此對字典檔補送 scrollTo，
         // 破壞剛完成的跳轉定位）。
         if (isVirtualizedFile(data.filePath)) return;
+        if (isHtmlPage(data.filePath)) return; // 互動網頁自己回到原位（html-page.js）
         // 於 openFile 完成後才取得 token：openFile 本身會遞增 _openToken，之後任何
         // 新開檔都會使其改變。延遲還原期間若使用者已切換檔案，即不再捲動。
         const restoreToken = state._openToken;
