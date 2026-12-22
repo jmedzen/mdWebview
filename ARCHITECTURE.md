@@ -62,6 +62,7 @@
 25. [聽經目錄](#25-聽經目錄)
 26. [罕見字：顯示與朗讀](#26-罕見字顯示與朗讀)
 27. [無障礙（VoiceOver）與螢幕鍵盤](#27-無障礙voiceover與螢幕鍵盤)
+28. [對讀](#28-對讀2026-12)
 
 ---
 
@@ -88,7 +89,8 @@
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
 | `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
-| `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
+| `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
+| `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs` 供測試 |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -1226,6 +1228,7 @@ flowchart TD
 | :--- | :--- |
 | `?file=PATH&line=N` | 開啟經文並跳至指定行 |
 | `?file=PATH&q=KW` | 開啟經文並在文內標示 `KW`（傳入 `openFile()` 的 `highlightQuery`） |
+| `?file=PATH&with=PATH2&split=lr\|tb` | 對讀：同時打開兩篇，左右（`lr`）或上下（`tb`）；可帶 `withline=N`（§28） |
 | `?search=KW` | 開啟側邊欄搜尋分頁、帶入 `KW` 並執行全庫搜尋 |
 | `?home=1` / `?frontpage=1` / `?page=home` | 回首頁 |
 | `#file=…` / `#home` | 舊版雜湊格式（保留回溯相容） |
@@ -2549,6 +2552,38 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - CSS：`.kb-open` 時 `#adminSettingsOverlay`／`.admin-shell`、⌘K 搜尋 `.admin-palette` 與所有 `.modal-overlay` 只佔鍵盤上方；一般對話框改成可捲、卡片靠上。
 - Android Chrome 預設會縮小版面、實體鍵盤不縮 `visualViewport`，兩者都不會觸發。
 - 測試方式：Chromium 沒有螢幕鍵盤，用 init script 把 `window.visualViewport` 換成高度＝`innerHeight − 鍵盤高` 的假物件再發 `resize`，逐一聚焦後台所有文字欄位檢查是否被蓋住（修正前 iPad 直向 14／31 個，修正後 0）。
+
+## 28. 對讀（2026-12）
+
+同時打開兩篇，讀者自己選左右或上下（`split-view.js`；樣式在 `style.css` 檔尾「對讀」一段）。
+
+### 28.1 為什麼第二篇是同站的內嵌頁
+
+閱讀器從頭到尾是「一頁一篇」：`state.currentFile`、虛擬捲動、大綱、科判、劃線、朗讀、辭典、頁內搜尋都各只有一份狀態，元件也用固定的 id。要在同一頁放第二個閱讀器，等於把這些全部改成可以有兩份。所以：
+
+- 第一篇就是原本的 `#content`，程式不變。外面多兩層 `.reader-split > .split-a`，平常 `display: contents`，版面和沒有它們一樣。
+- 第二篇是 `<iframe id="splitFrame" src="/?pane=1">`，跑同一份程式：大檔分段載入、劃線、註腳、辭典、朗讀都直接能用；內嵌頁的 `@media` 看的是自己的寬度，窄的那一邊自動是手機版面。關掉對讀就移除內嵌頁，記憶體也跟著放掉。
+- 代價是多載入一份前端（程式檔走快取）與目錄。`lib/constants.js` 的 CSP 因此加上 `frame-src 'self'`；`frame-ancestors 'self'` 與 `X-Frame-Options: SAMEORIGIN` 不變，別的網站仍不能內嵌本站。反向代理若另外加上 `X-Frame-Options: DENY`，第二篇會開不起來，20 秒後顯示「第二篇打不開」與再試、結束。
+
+### 28.2 兩邊的分工
+
+- 同源，直接呼叫：內嵌頁 → `window.parent.mdwSplit`（`paneReady`、`paneChanged`、`closeSlot`、`openPicker`…）；主頁 → `iframe.contentWindow.mdwPane`（`open`、`info`、`pauseTts`、`closeMenus`）。`detectPane()` 認 `frameElement.id`，單獨打開 `/?pane=1` 就是一般首頁。
+- **網址與上一頁只由主頁管**：對讀時主頁的 `history.pushState／replaceState` 會補上 `with`、`split`；內嵌頁的 `pushState` 改成 `replaceState`。內嵌頁裡換篇，主頁記一筆，按上一頁兩邊一起回去。
+- **資料**：書籤、歷程、劃線、排版偏好都在 localStorage，靠 `storage` 事件互相更新（和開兩個分頁一樣；偏好由 `app.js` 的 `applyStoredPref`）。內嵌頁不寫 `LAST_READ_PROGRESS`，下次進站回到的是第一篇。
+- **統計**：內嵌頁網址不帶 `?file=`，不會多算一次「分享連結進站」；兩篇的 `/api/render` 各算一次閱讀。
+- **朗讀**：兩邊都能讀，一次只有一邊出聲（`onTtsPlay`）。登入一律用主頁的視窗，登入後內嵌頁重新載入、回到原位。
+
+### 28.3 操作
+
+- 入口：頁頂的「對讀」鈕、本篇小卡的「對讀」、相關經論每一部旁的「對讀」。前兩個先開「選一篇」視窗（`#splitPickerOverlay`：相關經論、上下篇、最近讀過、書籤、輸入經名）。
+- 每一邊的標題列都有經名（點了開那一篇的小卡）、「換一篇」、「✕」（關掉這一邊、留下另一篇）。`#headerActiveFile` 在對讀時搬進 `#splitBarA`，結束後放回。
+- 標題列中間：左右／上下、對調。方向分寬、窄螢幕（699px）各記一份，預設寬的左右、窄的上下；比例兩種方向各記一份（`mdw-split-v1`），拖分隔線或用方向鍵（Shift 加大、Home／End、Enter 或雙擊回到各半）。
+- 左側欄多一列「經文開在 左邊／右邊」，跟著最後碰過的那一邊，也可以自己按。
+- 寬度一變整篇會重排：`captureSpot`／`restoreSpot` 讓最上面那一行留在原位。
+- 手機在對讀時收起底部分頁列，把高度留給兩篇經文。回首頁就結束對讀；資料夾總覽、搜尋結果開在第一篇那一邊，對讀不中斷。
+- 還沒做：兩邊同步捲動（譯本的段落不一定對得上，要先有科判或段落的對照）。
+
+測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面兩項）。
 
 ## 公告說明文章（2026-12）
 

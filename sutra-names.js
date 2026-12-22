@@ -52,11 +52,12 @@
    * 相關經論的 HTML；沒有任何一項就回空字串。
    * 標題用 role="heading" 而不是 h2：「經文資訊」在內文裡，真的 h2 會混進本頁大綱與章節連結。
    */
-  function relatedHtml(rel, esc, cls) {
+  function relatedHtml(rel, esc, cls, withSplit) {
     if (!rel) return '';
     const item = (x) => `<li><button type="button" class="rt-item" ${x.folder ? `data-rt-folder="${esc(x.folder)}"` : `data-rt-path="${esc(x.path)}"`}>`
       + `<span class="rt-name">${esc(x.name)}</span>`
-      + `<span class="rt-from">${[x.from ? esc(x.from) : '', x.count ? `${x.count} 篇` : ''].filter(Boolean).join('・')}</span></button></li>`;
+      + `<span class="rt-from">${[x.from ? esc(x.from) : '', x.count ? `${x.count} 篇` : ''].filter(Boolean).join('・')}</span></button>`
+      + (withSplit && x.path ? `<button type="button" class="rt-split" data-rt-split="${esc(x.path)}" aria-label="和「${esc(x.name)}」對讀">對讀</button>` : '') + '</li>';
     const body = GROUPS.map(([key, label]) => {
       const list = rel[key] || [];
       if (!list.length) return '';
@@ -70,7 +71,7 @@
   }
 
   function create(host) {
-    const { $, escHtml, log, openFile, openFolderView, state } = host;
+    const { $, escHtml, log, openBeside, openFile, openFolderView, openFromSidebar, state } = host;
     const fold = (s) => (root.mdSearchVariants ? root.mdSearchVariants.fold(s) : s);
     let table = [];
     let loading = null;
@@ -128,7 +129,7 @@
       if (!box || !path || String(path).startsWith('dict:')) return;
       related(path).then(rel => {
         if (!box.isConnected || strip(state.currentFile) !== strip(path)) return;
-        box.innerHTML = relatedHtml(rel, escHtml, cls);
+        box.innerHTML = relatedHtml(rel, escHtml, cls, true);
       });
     }
 
@@ -143,13 +144,15 @@
     }
 
     document.addEventListener('click', (e) => {
-      const btn = e.target.closest && e.target.closest('[data-rt-path], [data-rt-folder]');
+      const btn = e.target.closest && e.target.closest('[data-rt-path], [data-rt-folder], [data-rt-split]');
       if (!btn) return;
-      if (btn.dataset.rtFolder) openFolderView(btn.dataset.rtFolder);
+      if (btn.dataset.rtSplit) openBeside(btn.dataset.rtSplit + '.md');
+      else if (btn.dataset.rtFolder) openFolderView(btn.dataset.rtFolder);
+      else if (btn.classList.contains('tree-main')) openFromSidebar(btn.dataset.rtPath + '.md');
       else openFile(btn.dataset.rtPath + '.md');
     });
 
-    return { load, mainsFor, pinHomeHits, renderTreeMains, fillRelated, addToDocMeta };
+    return { load, mainsFor, pinHomeHits, related, renderTreeMains, fillRelated, addToDocMeta };
   }
 
   const api = { create, nameKey, findMains, pinHome, relatedHtml };
