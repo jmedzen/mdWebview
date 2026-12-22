@@ -19184,15 +19184,30 @@ body.split-on .header-active-file, body.is-pane .header-active-file { opacity: 1
 body.split-on .split-tools { display: flex; align-items: center; gap: 2px; }
 .split-tools [aria-pressed="true"] { background: var(--active-bg); color: var(--accent); }
 
-/* 分隔線：看起來細，抓得到的範圍加寬（觸控 44px，多半往第一篇那邊伸，不壓到第二篇的按鈕） */
-body.split-on .split-divider { position: relative; display: block; flex: 0 0 9px; z-index: 20; background: var(--bg-tertiary); touch-action: none; outline: none; }
+/* 分隔線：看起來細，抓得到的範圍加寬（觸控 44px，多半往第一篇那邊伸，不壓到第二篇的按鈕）。
+   平常中間一小段灰色把手（背景畫的）；滑過去、拖拉、鍵盤焦點時，亮起和格子一樣長的強調色線，
+   樣子與動態和側邊欄把手（§10 .resize-handle）相同。
+   狀態的規則也要以 body.split-on 開頭：少了它，優先度會輸給平常的樣子，滑過去就看不到變化。 */
+body.split-on .split-divider {
+  position: relative; display: block; flex: 0 0 9px; z-index: 20; touch-action: none; outline: none;
+  background: linear-gradient(var(--text-muted), var(--text-muted)) center / 3px 36px no-repeat var(--bg-tertiary);
+}
 body.split-lr .split-divider { cursor: col-resize; }
-body.split-tb .split-divider { cursor: row-resize; }
+body.split-tb .split-divider { cursor: row-resize; background-size: 36px 3px; }
 .split-divider::before { content: ''; position: absolute; inset: -4px; }
-.split-divider::after { content: ''; position: absolute; top: 50%; left: 50%; width: 3px; height: 36px; transform: translate(-50%, -50%); border-radius: 2px; background: var(--text-muted); }
-body.split-tb .split-divider::after { width: 36px; height: 3px; }
-.split-divider:is(:hover, :focus-visible, .active) { background: var(--accent); }
-.split-divider:is(:hover, :focus-visible, .active)::after { background: var(--bg-primary); }
+.split-divider::after {
+  content: ''; position: absolute; border-radius: 2px; background: var(--accent); opacity: 0; pointer-events: none;
+  transition: opacity 0.2s var(--ease-std), transform 0.25s var(--ease-std), box-shadow 0.2s var(--ease-std);
+}
+body.split-lr .split-divider::after { top: 0; bottom: 0; left: 50%; width: 3px; transform: translateX(-50%) scaleY(0.6); }
+body.split-tb .split-divider::after { left: 0; right: 0; top: 50%; height: 3px; transform: translateY(-50%) scaleX(0.6); }
+body.split-on .split-divider:is(:hover, :focus-visible, .active)::after { opacity: 1; box-shadow: 0 0 10px var(--accent-dim); }
+body.split-lr .split-divider:is(:hover, :focus-visible, .active)::after { transform: translateX(-50%) scaleY(1); }
+body.split-tb .split-divider:is(:hover, :focus-visible, .active)::after { transform: translateY(-50%) scaleX(1); }
+/* 鍵盤焦點：線再粗一點，看得出來 */
+body.split-lr .split-divider:focus-visible::after { width: 5px; }
+body.split-tb .split-divider:focus-visible::after { height: 5px; }
+@media (prefers-reduced-motion: reduce) { .split-divider::after { transition: none; } }
 @media (pointer: coarse) {
   body.split-lr .split-divider::before { inset: 48px -10px 0 -25px; } /* 上面 48px 讓給左邊那一格標題列的 ✕ */
   body.split-tb .split-divider::before { inset: -33px 0 -2px; } /* 下面只多 2px，不蓋到下一格標題列的按鈕 */
