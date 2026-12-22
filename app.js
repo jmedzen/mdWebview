@@ -78,6 +78,7 @@
    section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
    read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
    reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
+   user-guide.js       「使用說明」入口：右上角選單與首頁頁尾，經藏最上層有指南檔時才顯示（新功能）
    term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
@@ -1872,6 +1873,9 @@
     content.scrollTop = 0;
     // 部分瀏覽器（iOS Safari）在 display 切換的同一幀寫入會被版面重算蓋掉，下一幀再補一次。
     requestAnimationFrame(() => {
+      // 只補首頁：這一幀裡可能已經換成搜尋結果頁並還原了捲動位置，不要蓋掉（2026-12-21 UI/UX 審計第 2 項）
+      const welcome = $('welcomeScreen');
+      if (!welcome || welcome.style.display === 'none') return;
       if (state.currentFile === null && content.scrollTop !== 0) content.scrollTop = 0;
     });
   }
@@ -2267,6 +2271,7 @@
       buildFileSizeMap(state.treeData);
       populateSearchFolderSelect(state.treeData);
       renderFileTree();
+      userGuideMod().refresh();
       reconcileMovedLibraryFiles();
       refreshReaderFooter();
     } catch (err) {
@@ -9464,6 +9469,7 @@
     setupMobileTabBar();
     setupEmojiIconSwap();
     setupShortcutsHelp();
+    userGuideMod().setup();
     setupFeedback();
     setupA11yTrees();
     setupA11yTabs();
@@ -11536,6 +11542,12 @@
   function shortcutsHelpMod() {
     if (!_shortcutsHelpMod) _shortcutsHelpMod = window.MdwShortcutsHelp.create({ $, escHtml, userMenuAction });
     return _shortcutsHelpMod;
+  }
+  // 「使用說明」入口 → user-guide.js
+  let _userGuideMod = null;
+  function userGuideMod() {
+    if (!_userGuideMod) _userGuideMod = window.MdwUserGuide.create({ $, treeData: () => state.treeData, openFile, userMenuAction });
+    return _userGuideMod;
   }
   function setupShortcutsHelp(...args) { return shortcutsHelpMod().setupShortcutsHelp(...args); }
 

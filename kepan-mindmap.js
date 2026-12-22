@@ -1530,18 +1530,23 @@
   function introHtml() {
     const w = W(), u = w.u, list = w.list;
     const side = M.src === 'outline' ? '側欄「大綱」' : '側欄「科判」';
+    // 手機：只留三條操作，其餘收進「更多說明」，鍵盤那段不顯示（2026-12-21 UI/UX 審計第 8 項）
+    const phone = narrow();
     return `<h3 class="mm-intro-head" id="mmIntroHead">心智圖怎麼用</h3>`
       + '<ol class="mm-intro-steps">'
       + `<li><b>點一下${u}名</b>：選取，下方出現「閱讀此${u}」</li>`
       + `<li><b>點圓點或雙擊</b>：展開、收起下一層</li>`
       + `<li><b>閱讀此${u}</b>：回到正文的這一${u}</li>`
       + '</ol>'
-      + `<p class="mm-intro-zoom"><b>${w.exp}</b>：${u}框下的「${w.exp}」標籤，點一下在${narrow() ? '下方' : '右邊'}打開${w.exp}欄讀全文（鍵盤 E），換${u}時跟著換；搜尋結果用搜尋框旁的 ‹ › 前後跳。</p>`
-      + `<p class="mm-intro-zoom"><b>鍵盤</b>：↑↓ 同層上一${u}／下一${u}、→ 展開或進下層、← 收起或回上層、Enter 閱讀此${u}、E ${w.exp}、[ ] 依閱讀順序跳${u}、Esc 關閉。</p>`
-      + '<p class="mm-intro-zoom"><b>放大縮小</b>：在空白處雙擊（手機雙點）就以那裡為中心放大，Shift＋雙擊縮小；也可用右側 ＋／−、雙指或 Ctrl＋滾輪。</p>'
+      + (phone ? '<details class="mm-intro-more"><summary>更多說明</summary>' : '')
+      + `<p class="mm-intro-zoom"><b>${w.exp}</b>：${u}框下的「${w.exp}」標籤，點一下在${narrow() ? '下方' : '右邊'}打開${w.exp}欄讀全文${phone ? '' : '（鍵盤 E）'}，換${u}時跟著換；搜尋結果用搜尋框旁的 ‹ › 前後跳。</p>`
+      + (phone ? '' : `<p class="mm-intro-zoom"><b>鍵盤</b>：↑↓ 同層上一${u}／下一${u}、→ 展開或進下層、← 收起或回上層、Enter 閱讀此${u}、E ${w.exp}、[ ] 依閱讀順序跳${u}、Esc 關閉。</p>`)
+      + (phone ? '<p class="mm-intro-zoom"><b>放大縮小</b>：雙指，或在空白處點兩下；也可用右側 ＋／−。</p>'
+        : '<p class="mm-intro-zoom"><b>放大縮小</b>：在空白處雙擊（手機雙點）就以那裡為中心放大，Shift＋雙擊縮小；也可用右側 ＋／−、雙指或 Ctrl＋滾輪。</p>')
       + '<p class="mm-intro-rel"><b>三種看法，同一份大綱</b><br>'
       + `${side}：邊讀邊看自己在哪裡<br>心智圖：看整部的骨架<br>${list}：一行一行讀（螢幕閱讀器、列印）</p>`
       + '<p class="mm-intro-note">這部書的展開與縮放會記在這台裝置，按「重設」回到預設。</p>'
+      + (phone ? '</details>' : '')
       + '<button type="button" class="mm-btn mm-pri" data-intro-ok>知道了</button>';
   }
   function showIntro(on) {

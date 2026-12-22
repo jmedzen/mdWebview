@@ -231,11 +231,25 @@
         + `${guestHtml()}</div>`;
     }
 
+    /**
+     * 還沒劃過線的人看不到自己的句子，只有一段說明：排到首頁最後，讓「入門次第」在前
+     * （2026-12-21 UI/UX 審計第 4 項）。有劃線之後回到「我的書架」下面。
+     */
+    function placeHomeReview(box, last) {
+      const place = last ? 'last' : 'top';
+      if (box.dataset.place === place) return;
+      const ref = $(last ? 'homeColumns' : 'homePaths');
+      if (!ref || !ref.parentNode) return;
+      ref.parentNode.insertBefore(box, last ? ref.nextSibling : ref);
+      box.dataset.place = place;
+    }
+
     /** 首頁卡片。在首頁沒顯示時也可以呼叫（只更新隱藏的節點）。 */
     function renderHomeReview() {
       const box = $('homeReview');
       if (!box) return;
       bindOnce(box);
+      placeHomeReview(box, !hasAnyHighlight());
       const s = session();
       const done = s.pos >= s.queue.length;
       let body = '';

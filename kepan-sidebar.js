@@ -35,6 +35,7 @@
   const JUMP_GAP = 12;         // 跳到某科時，標題頂端與黏性地標列底緣的間距（同 app.js 跳行）
   const NAV_QUIET_MS = 600;    // 前一科／後一科膠囊：停止捲動多久後再出現
   const COMPACT_TOP_PX = 160;  // 手機：捲過這麼多才把地標列收成一行
+  const USER_SCROLL_MS = 200;  // 手指或滾輪動過、之後捲動事件沒有間斷超過這麼久，都算讀者自己在捲
   const COMPACT_LOCK_MS = 160; // 收合／展開時補捲動位置，這段時間的捲動事件不算讀者在捲
 
   // ───────────── 純函式 ─────────────
@@ -1357,11 +1358,21 @@
           setCompact(false);
         }, true);
       }
+      // 只跟著讀者自己的捲動收合／展開。點科名、前後科、搜尋結果跳轉是平滑捲動：
+      // 中途收合要補寫 scrollTop，會把捲動打斷，停在半路（2026-12-22 修）
+      let userAt = 0, idleTimer = 0;
+      const byUser = () => { userAt = Date.now(); };
+      for (const ev of ['touchmove', 'wheel']) content.addEventListener(ev, byUser, { passive: true });
       content.addEventListener('scroll', () => {
         quiet();
         const top = content.scrollTop, dy = top - lastTop;
         lastTop = top;
-        if (narrowMq.matches && Date.now() - compactAt > COMPACT_LOCK_MS) {
+        const user = Date.now() - userAt < USER_SCROLL_MS;
+        if (user) userAt = Date.now(); // 手指放開後的慣性捲動也算
+        clearTimeout(idleTimer);
+        if (narrowMq.matches && !user) {
+          idleTimer = setTimeout(() => { if (content.scrollTop < COMPACT_TOP_PX) setCompact(false); }, USER_SCROLL_MS);
+        } else if (narrowMq.matches && Date.now() - compactAt > COMPACT_LOCK_MS) {
           if (top < COMPACT_TOP_PX) setCompact(false);
           else if (dy > 6) setCompact(true);
           else if (dy < -24) setCompact(false);

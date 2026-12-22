@@ -503,6 +503,8 @@ sequenceDiagram
 
 以前「相關度」其實是掃描順序（資料夾順序）。現在 `lib/search-rank.js`：掃描前 `orderTasks()` 把候選檔依含關鍵詞的段落數由多到少排（大檔才有多段；順序固定，「載入更多」的 `start` 游標照樣接得上）；回傳前 `rankResultsByFile()` 把這一頁的結果整部經一起依「經名相符 → 處數多 → 原順序」排，同一部經各處仍照行號。單檔（本篇找字）與只搜檔名不排。前端的「相關度」維持「保留伺服器順序」。測試 `tests/test-search-rank.test.js`。
 
+**目錄檔排最後、摘錄只留文字（2026-12-21，UI/UX 審計第 3 項）**：`isCatalogFile()` 認「0-」開頭與「0…總目錄／索引」的檔，掃描、結果頁、經名相符三處都排在經文後面。摘錄在 `lib/text.js` 產生：`snippetBounds()` 不讓內文的摘錄往上取到 frontmatter（命中就在 frontmatter 裡時只取那一欄的內容），`stripSnippetMarkdown()` 去掉 `[[檔名|顯示文字]]`、`[文字](網址)`、表格直線；處數與行號不變。測試 `tests/test-uiux-audit-2026-12.test.js`。
+
 ### 5.1 辭典全文搜尋：游標分頁模型
 
 辭典全文搜尋（`/api/dict-search`）與主庫搜尋在資料流上完全獨立，且**自 v3.7.6 起改為游標分頁（cursor pagination）**，不再是「每檔取前 N 筆並丟棄其餘」的硬性截斷。
@@ -654,6 +656,12 @@ flowchart TD
 - 站長在後台「推薦閱讀」頁的「入門次第（讀經路線）」文字框排路線：`#` 開頭是路線名稱（全形「｜」後一句說明），下面每行一篇（「｜」後是顯示的篇名），`//` 開頭是備註。存在 `settings.suggestList.readingPaths`（陣列；`lib/reading-paths.js` `parse()`／`toText()` 互轉，最多 6 條、每條 40 篇）。
 - `/api/suggest-list` 回 `readingPaths`（`publicPaths()` 拿掉黑名單與不存在的檔；只寫檔名的交給前端 `resolveSuggestPath` 找）。不受推薦開關影響，清空文字框就不顯示。
 - 首頁 `#homePaths`（今日複習下面）由 `reading-paths.js` 畫：前兩條直接顯示，其餘收在「其他路線」；每條有「已讀 N／M 篇」、每篇的讀完／%，先列下一篇附近 5 篇（「看全部」展開），主按鈕是「從第一篇開始／接著讀／下一篇」，接著讀會跳到上次讀到的行。進度取歷程、書籤、`read-map.js`，只在本機。測試 `tests/test-reading-paths.test.js`。
+
+### 新讀者的首頁、使用說明入口（2026-12-21，UI/UX 審計第 4、5 項）
+
+- 還沒劃過線時，`review-cards.js` `placeHomeReview()` 把 `#homeReview` 移到 `#homeColumns` 後面（「入門次第」在前）；劃線後移回書架下面。`#homeScrollCue` 寫「向下 · 第一個區塊的名稱」（`homeCueText()`）。
+- `user-guide.js`（`window.MdwUserGuide`）：經藏最上層有「0-使用者教學」「使用說明」這類檔時，右上角選單與首頁頁尾顯示「使用說明」；經目載入後由 `loadTree()` 呼叫 `refresh()`。
+- `resetHomeScroll()` 下一幀的補寫只在首頁還顯示時做，不會蓋掉搜尋結果頁還原的捲動位置（第 2 項）。
 
 ### 6.1 資料夾總覽與分享資料夾（v5.3.x，#376）
 
@@ -1974,7 +1982,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **地標列外觀**（v4.21.2）：底色 `--bg-secondary`、下緣 `--border` 實線加柔影（`--shadow-color`），和正文分開；陰影不佔版面高度，跳轉偏移照舊讀實際高度。
 - **前一科／後一科**（v4.22.0）：`#kepanNav` 沿用辭典前一條／後一條的浮動膠囊（`.entry-nav` / `.entry-nav-btn`，置中固定於底部），中間不寫目前科名，兩顆按鈕直接寫前後科的「科判字 科名」，長名以刪節號截斷，完整科名在 `title`；首科、末科按鈕停用並寫「已是第一科／已是最後一科」。正文底部留 88px 免遮住。純函式 `navTargets()`、`navLabel()`。
 - **膠囊捲動時淡出**（2026-12-20 學習者 UX 第一批）：`#kepanNav` 捲動時加 `is-quiet`（透明、不可點），停下 `NAV_QUIET_MS` 600ms 後回來；膠囊內有焦點不淡出。觸控時前後科鈕與地標列路徑點擊區 44px（路徑容器上下墊 10px，`::after` 擴大不被 overflow 裁掉）。測試 `tests/test-learner-ux-batch1.test.js`。
-- **手機地標列收成一行**（2026-12-20，UI/UX 報告第 1 項）：≤768px 往下捲超過 `COMPACT_TOP_PX` 時 `#kepanBar` 加 `is-compact`，只留目前的科與「第 N／M 科」；往上捲 24px 以上、回到頁頂或點一下就展開。地標列是 sticky、在版面裡，高度一變正文會跟著移，所以黏在頂端時把高度差補回 `scrollTop`（`COMPACT_LOCK_MS` 內的捲動事件不算讀者捲動）。同一項：檔首手寫的「← 前一篇 · 目錄 · 後一篇 →」由 reader-footer.js 標 `doc-manual-nav-head`，手機收起；頁頂路徑與日期在 600px 以下併成一格。測試 `tests/test-learner-phone-reading.test.js`。
+- **手機地標列收成一行**（2026-12-20，UI/UX 報告第 1 項）：（只跟著讀者自己的觸控或滾輪捲動；點科名、搜尋跳轉的平滑捲動中途不收合，否則補寫 scrollTop 會打斷捲動、停在半路，2026-12-22 修）≤768px 往下捲超過 `COMPACT_TOP_PX` 時 `#kepanBar` 加 `is-compact`，只留目前的科與「第 N／M 科」；往上捲 24px 以上、回到頁頂或點一下就展開。地標列是 sticky、在版面裡，高度一變正文會跟著移，所以黏在頂端時把高度差補回 `scrollTop`（`COMPACT_LOCK_MS` 內的捲動事件不算讀者捲動）。同一項：檔首手寫的「← 前一篇 · 目錄 · 後一篇 →」由 reader-footer.js 標 `doc-manual-nav-head`，手機收起；頁頂路徑與日期在 600px 以下併成一格。測試 `tests/test-learner-phone-reading.test.js`。
 - **多講輪與合輯**（v4.25.0）：同一部經論講過多次時，各輪各自一棵樹（`groupFiles()`、`buildFolder()`）。講記 frontmatter `round: "1996 法雲寺"` 決定分組（同一輪寫同一值；沒寫 round 的各自一組）；總目錄 frontmatter `kepan:` 為 `true`（一定是科判系列，每棵樹只要 `MIN_NODES_FORCED` 5 科）、`false`（不顯示科判）、`per-file`（多場講學的合輯，每篇一棵樹，彼此不連結），沒寫就自動判定（≥ 30 科）；單篇 `kepan: false` 不算（例：講義原文）。單篇 `kepan: true`（v4.27.15）則相反：**這一篇一定要有科判**，門檻降到 `MIN_NODES_SINGLE` 1 科（有標題就成立），不受科數限制；判定在 `buildFolder()` 逐棵樹做（`g.names.some(...)`），所以同 `round` 的講記任一篇宣告就整棵承認（對讀者而言那是同一部講記），但不會波及其他輪、也不會突破總目錄的 `kepan: false`（那條在更前面就 `return` 了）。都沒寫 round 時整個資料夾一棵樹（舊行為），總目錄頁顯示第一輪的樹。單篇講記常從中間某層講起（如丙一），上面幾層以虛擬根補齊，不記成誤植。`/api/kepan` 回傳該檔所屬那棵樹，另加 `key`（資料夾＃講輪）、`round`、`rounds`（[{label, file, n}]，兩輪以上才有）、`roundIndex`、`alt`、`scopeDepth`、`chapters`。
 - **另講對照**（`linkRounds()`）：兩輪「從根到該科的科名」相同就是同一科；各輪開頭分法常不同，所以另用「上一科＋本科」短鍵，在兩輪都只出現一次時也算。比對前去掉括號補充、「分N科」與句尾科數（「序分(分二科)」＝「序分二」）。`alt[本輪科] = [[輪次, 檔名, 行號, 該輪科], …]`。前端（`altFor()`、`roundTarget()`）在地標列顯示「另講」（本科沒有就用最近有對照的上層科），側欄上方有講輪切換鈕（`#kepanRounds`），切換時有對照就到那一科、否則到該輪開頭；前後科、搜尋、範圍選單都只在本輪。
 - **章節式標題**（`parseChapterHeading()`、`buildChapterTree()`）：「第一章／第一節／第一項／甲、／一、」依位階建樹（攝論 1996 年講記），一組講記裡章節標題 ≥ 5 且多於甲乙科判時採用；範圍層級 `pickScopeDepth()` 取最淺而至少 4 科的一層（本地分仍是丙層、攝論 1996 是章），章節標題不改繪階梯。
