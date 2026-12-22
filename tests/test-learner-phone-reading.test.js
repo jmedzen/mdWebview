@@ -44,8 +44,24 @@ describe('② 檔首手寫導覽', () => {
 });
 
 describe('③ 頁頂路徑與日期一格', () => {
-  test('600px 以下用 grid，連結／書籤兩顆在右邊跨兩列', () => {
+  test('600px 以下用 grid，按鈕在右邊跨兩列', () => {
     assert.match(SEC, /\.content-header:has\(> \.file-path-row\.is-doc\) > \.file-path-row \{ display: contents; \}/);
     assert.match(SEC, /\.copy-link-btn \{ grid-column: 2; grid-row: 1 \/ span 2; \}/);
+  });
+
+  // 2026-12-22 使用者回報：手機上三顆按鈕有兩顆重疊。「對讀」也有 copy-link-btn 這個 class，和「連結」分到同一欄
+  test('頁頂畫出來的每一顆按鈕各有自己的一欄，欄數也夠', () => {
+    const app = read('app.js');
+    const head = app.slice(app.indexOf('function renderContentHeader('), app.indexOf('header.innerHTML = html;', app.indexOf('function renderContentHeader(')));
+    const buttons = [...head.matchAll(/<button type="button" class="([^"]+)"/g)].map(m => m[1].split(' '));
+    assert.ok(buttons.length >= 3);
+    const grid = SEC.slice(SEC.indexOf('/* ③'), SEC.indexOf('/* 學習者 UX', SEC.indexOf('/* ③')));
+    const rules = [...grid.matchAll(/ \.([\w-]+) \{ grid-column: (\d+);/g)];
+    // 同樣的優先度，寫在後面的算數
+    const cols = buttons.map(cls => Number((rules.filter(r => cls.includes(r[1])).pop() || [])[2]));
+    assert.ok(cols.every(n => n > 1), `每一顆都要指定欄位：${cols}`);
+    assert.equal(new Set(cols).size, cols.length, `有按鈕疊在同一欄：${cols}`);
+    const template = /grid-template-columns: ([^;]+);/.exec(grid)[1].replace(/\([^)]*\)/g, '').trim().split(/\s+/);
+    assert.equal(Math.max(...cols), template.length);
   });
 });

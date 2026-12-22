@@ -18854,17 +18854,20 @@ mark.search-keyword-highlight.search-keyword-current {
   /* ② 檔首作者手寫的「← 前一篇 · 目錄 · 後一篇 →」收起（reader-footer.js 標 doc-manual-nav-head；頁尾與前後科已有同樣功能） */
   .markdown-body .doc-manual-nav-head { display: none; }
 }
-/* ③ 頁頂：資料夾路徑與日期併成一格，連結／加書籤兩顆圖示放右邊，少一行 */
+/* ③ 頁頂：資料夾路徑與日期併成一格，連結／對讀／加書籤三顆圖示放右邊，少一行。
+   每一顆要有自己的一欄：同一欄會疊在一起。間隔用按鈕的左邊距，對讀時收起「對讀」那顆才不會多留一塊空白 */
 @media (max-width: 600px) {
   .content-header:has(> .file-path-row.is-doc) {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 0; align-items: center;
     margin-bottom: 12px; padding-bottom: 8px;
   }
   .content-header:has(> .file-path-row.is-doc) > .file-path-row { display: contents; }
   .content-header:has(> .file-path-row.is-doc) .file-path { grid-column: 1; grid-row: 1; align-self: end; }
   .content-header:has(> .file-path-row.is-doc) > .file-meta { grid-column: 1; grid-row: 2; margin-top: 2px; align-self: start; font-size: calc(12px * var(--ui-font-scale, 1)); }
   .content-header:has(> .file-path-row.is-doc) .copy-link-btn { grid-column: 2; grid-row: 1 / span 2; }
-  .content-header:has(> .file-path-row.is-doc) .bookmark-btn { grid-column: 3; grid-row: 1 / span 2; }
+  .content-header:has(> .file-path-row.is-doc) .split-open-btn { grid-column: 3; }
+  .content-header:has(> .file-path-row.is-doc) .bookmark-btn { grid-column: 4; grid-row: 1 / span 2; }
+  .content-header:has(> .file-path-row.is-doc) :is(.copy-link-btn, .bookmark-btn) { margin-left: 8px; }
   .content-header:has(> .file-path-row.is-doc) > :not(.file-path-row):not(.file-meta) { grid-column: 1 / -1; }
 }
 
@@ -19192,7 +19195,7 @@ body.split-tb .split-divider::after { width: 36px; height: 3px; }
 .split-divider:is(:hover, :focus-visible, .active)::after { background: var(--bg-primary); }
 @media (pointer: coarse) {
   body.split-lr .split-divider::before { inset: 48px -10px 0 -25px; } /* 上面 48px 讓給左邊那一格標題列的 ✕ */
-  body.split-tb .split-divider::before { inset: -29px 0 -6px; }
+  body.split-tb .split-divider::before { inset: -33px 0 -2px; } /* 下面只多 2px，不蓋到下一格標題列的按鈕 */
   .split-btn { min-width: 44px; height: 44px; }
 }
 body.split-dragging { user-select: none; -webkit-user-select: none; }
@@ -19260,6 +19263,7 @@ body.is-pane .header-active-file.is-doc { flex: 1 1 0; justify-content: center; 
 @media (max-width: 760px) { .split-tools .split-label { display: none; } }
 @media (max-width: 900px) { #splitAdd .split-label { display: none; } }
 @media (max-width: 480px) { body.split-on :is(.app-header .app-logo, .split-swap) { display: none; } }
+@media (max-width: 340px) { body.split-on .split-tools { gap: 0; } }
 @media (max-width: 340px) { body.is-pane :is(.sidebar-toggle, #ttsStartBtn, #headerPageSearchBtn) { display: none !important; } }
 
 @media print {
