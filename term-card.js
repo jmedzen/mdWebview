@@ -70,6 +70,7 @@
     const el = popup && popup.querySelector('.sel-term');
     if (el) { el.hidden = true; el.innerHTML = ''; }
     if (popup) popup.classList.remove('has-term');
+    if (root.MdwBoneLink) root.MdwBoneLink.hide(popup);
   }
 
   function render(popup, data, opts) {
@@ -89,6 +90,8 @@
     const q = shouldLookup(text);
     clear(popup);
     if (!q) return;
+    // 選的是骨名：多一顆「在 3D 骨骼上看這塊骨」（bone-link.js），不必等辭典回應
+    if (root.MdwBoneLink && root.MdwBoneLink.showFor(popup, q) && opts && opts.reposition) opts.reposition();
     if (cache.has(q)) { render(popup, cache.get(q), opts); return; }
     const my = ++seq;
     ctl = typeof AbortController === 'function' ? new AbortController() : null;
