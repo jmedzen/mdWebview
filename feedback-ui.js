@@ -158,7 +158,7 @@
 
     function open() {
       if (!isSignedIn()) {
-        host.openAccountAuth('login', { afterLogin: 'feedback', desc: '意見回饋需要登入，登入後會直接打開回饋表單。還沒有帳號，填 Email 就能註冊。' });
+        host.openAccountAuth('login', { afterLogin: 'feedback', desc: '意見回饋需要登入，登入後會直接打開回饋表單。第一次使用也填 Email 就好。' });
         return;
       }
       if (!el) build();

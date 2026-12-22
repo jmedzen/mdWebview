@@ -174,29 +174,31 @@ describe('表單即時檢查', () => {
     const input = (id, value, type = 'text') => ({ id, value, type, checked: !!value, closest: () => null });
     return (id, value, onlyIfFilled = false, type) => ctx.authFieldProblem(input(id, value, type), view, onlyIfFilled);
   }
-  test('註冊：Email 格式、密碼長度、同意條款', () => {
+  test('建立帳號與設定密碼：Email 格式、密碼長度、同意條款', () => {
     const p = fieldCtx('register');
     assert.match(p('accountEmail', 'abc@'), /Email 格式不太對/);
     assert.equal(p('accountEmail', 'a@b.co'), '');
-    assert.match(p('accountPassword', '123'), /至少要 8 個字元（目前 3 個）/);
-    assert.equal(p('accountPassword', '12345678'), '');
+    const c = fieldCtx('confirm');
+    assert.match(c('accountPassword', '123'), /至少要 8 個字元（目前 3 個）/);
+    assert.equal(c('accountPassword', '12345678'), '');
+    assert.equal(c('accountEmail', ''), '', '設定密碼那一步 Email 只給看，不檢查');
     assert.match(p('accountAgree', false, false, 'checkbox'), /請先勾選/);
     assert.equal(p('accountEmail', '', true), '', '離開空欄位時先不唸');
   });
   test('登入：帳號名稱不檢查 Email 格式，空的才提示', () => {
     const p = fieldCtx('login');
     assert.equal(p('accountEmail', 'boss'), '');
-    assert.match(p('accountEmail', ''), /請輸入 Email 或帳號名稱/);
+    assert.match(p('accountEmail', ''), /請輸入 Email/);
     assert.match(p('accountPassword', ''), /請輸入密碼/);
     assert.equal(p('accountPassword', '1'), '', '登入不檢查長度');
   });
   test('登入第一步（只填 Email）：密碼欄收起，不要求密碼', () => {
     const p = fieldCtx('login', 'email');
     assert.equal(p('accountPassword', ''), '');
-    assert.match(p('accountEmail', ''), /請輸入 Email 或帳號名稱/);
+    assert.match(p('accountEmail', ''), /請輸入 Email/);
   });
   test('送出前先檢查，錯誤顯示在欄位下方並設 aria-invalid', () => {
-    assert.match(extractFn('submitAccountAuth'), /if \(!validateAuthForm\(view\)\) return;/);
+    assert.match(extractFn('submitAccountAuth'), /if \(!validateAuthForm\(view\)\) \{ showBox\(okEl, ''\); return; \}/);
     const fn = extractFn('setFieldError');
     assert.match(fn, /aria-invalid/);
     assert.match(fn, /aria-describedby/);

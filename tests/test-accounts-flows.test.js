@@ -347,17 +347,19 @@ describe('account flows over HTTP', () => {
     assert.equal((await rq('/api/auth/config')).json.registrationPaused, false);
   });
 
-  test('invalid input on sign-up: bad email, weak password, oversized body', async () => {
+  test('invalid input on sign-up: bad email, oversized body; a weak password is refused when the owner confirms', async () => {
     const bad = await post('/api/auth/register', Object.assign({ email: 'not-an-email', password: 'long-enough-1' }, human));
     assert.equal(bad.json.code, 'INVALID_EMAIL');
-    const weak = await post('/api/auth/register', Object.assign({ email: 'weak@example.org', password: 'short' }, human));
+    assert.equal((await post('/api/auth/register', Object.assign({ email: 'weak@example.org' }, human))).status, 200);
+    const weak = await post('/api/auth/verify', { token: lastToken('weak@example.org', 'verify'), password: 'short' });
     assert.equal(weak.json.code, 'WEAK_PASSWORD');
+    assert.equal(sessionCookie(weak), null);
     // 超大請求：伺服器回 413 或直接切斷連線都可以，重點是不處理
     const huge = await rq('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: 'big@example.org', password: 'x'.repeat(200 * 1024) }) })
       .catch(err => ({ status: err.code === 'ECONNRESET' || err.code === 'EPIPE' ? 413 : 0 }));
     assert.equal(huge.status, 413);
     assert.equal(db.getUserByEmail('big@example.org'), null);
-    assert.equal(db.getUserByEmail('weak@example.org'), null);
+    assert.equal(db.getUserByEmail('weak@example.org').email_verified_at, null);
   });
 
   // ── 驗證與重設連結 ─────────────────────────────────────────
@@ -551,8 +553,9 @@ describe('account flows over HTTP', () => {
     assert.equal((await post('/api/auth/reset', { token: tokens[2], password: 'another-pass-123' })).status, 400);
   });
 
-  test('common passwords are refused at sign-up; admins need 12+ characters when changing their password', async () => {
-    const weak = await post('/api/auth/register', Object.assign({ email: 'weak-pw@example.org', password: 'password123', agree: true }, human));
+  test('common passwords are refused when setting the first password; admins need 12+ characters when changing their password', async () => {
+    await post('/api/auth/register', Object.assign({ email: 'weak-pw@example.org', agree: true }, human));
+    const weak = await post('/api/auth/verify', { token: lastToken('weak-pw@example.org', 'verify'), password: 'password123' });
     assert.equal(weak.status, 400);
     assert.equal(weak.json.code, 'WEAK_PASSWORD');
     const adminCookie = await makeAdmin('boss-len@example.org');
@@ -1036,6 +1039,14 @@ describe('account flows over HTTP', () => {
       accounts._counters.registerByIp.clear();
       await googleLogin({ sub: 'g-look-only', email: 'look.only@example.org', email_verified: true });
       assert.deepEqual((await look('look.only@example.org')).json, { next: 'google', signup: false, email: 'look.only@example.org' });
+      // 建了帳號還沒按確認信：沒有密碼可填，帶去重寄確認信；Gmail 直接用 Google；停用的照舊問密碼
+      accounts._counters.registerByIp.clear();
+      await post('/api/auth/register', Object.assign({ email: 'look-pending@example.org' }, human));
+      await post('/api/auth/register', Object.assign({ email: 'look-pending@gmail.com' }, human));
+      assert.deepEqual((await look('Look-Pending@Example.org')).json, { next: 'verify', email: 'look-pending@example.org' });
+      assert.deepEqual((await look('look-pending@gmail.com')).json, { next: 'google', signup: false, email: 'look-pending@gmail.com' });
+      db.updateUser(db.getUserByEmail('look-pending@example.org').id, { status: 'disabled' });
+      assert.deepEqual((await look('look-pending@example.org')).json, { next: 'password' });
       // 每 IP 一小時 60 次
       accounts._counters.lookupByIp.clear();
       for (let i = 0; i < 60; i++) assert.equal((await look(`flood${i}@example.org`)).status, 200);
