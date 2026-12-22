@@ -28,6 +28,7 @@ const SHELL_ASSETS = [
   '/highlights.js',
   '/kepan-sidebar.js',
   '/kepan-mindmap.js',
+  '/numbered-outline.js',
   '/mindmap-explain.js',
   '/toast.js',
   '/wikilinks.js',

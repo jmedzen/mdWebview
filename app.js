@@ -98,6 +98,7 @@
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
    title-card.js       經名與小卡
+   numbered-outline.js 數字科號的大綱：深過六層、寫成粗體的科也列進大綱與心智圖（新功能，伺服器共用）
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
    html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
@@ -3506,6 +3507,17 @@
       nodes.push({ kind: 'entry', entryIndex: i, h: e.h || '', level: e.level || 1, ls: e.ls || 1 });
     }
     while (gi < groups.length) pushGroup(groups[gi++]);
+    // 數字科號的粗體科名（伺服器 numberedHeads()）：依行號插進標題之間
+    const bold = (v.numbered && v.numbered.heads) || [];
+    if (bold.length) {
+      const byLine = new Map(nodes.map(n => [n.ls, n]));
+      for (const b of bold) {
+        const old = byLine.get(b.ls);
+        if (old) old.level = b.level;   // 段號標題掛到粗體科底下
+        else nodes.push({ kind: 'group', entryIndex: -1, h: b.h, level: b.level, ls: b.ls });
+      }
+      nodes.sort((a, b) => a.ls - b.ls);
+    }
     return nodes;
   }
 
@@ -3915,6 +3927,7 @@
       abortController: new AbortController(),
       entries: si.entries,       // [{h, ls, le}]
       groups: si.groups || [],
+      numbered: si.numbered || null,   // 數字科號：粗體寫的深層科（numbered-outline.js）
       totalLines: si.totalLines,
       totalEntries: si.entries.length,
       chunkRanges: si.chunks,    // [{from, to, lineStart}] — server's actual byte-bounded chunk boundaries
@@ -5150,7 +5163,7 @@
     headings = headings || $$('h1, h2, h3, h4, h5, h6', $('markdownBody'));
 
     // Filter valid headings & extract clean text (stripping .line-anchor spans)
-    const validItems = [];
+    let validItems = [];
     headings.forEach((h, idx) => {
       if (!h.id) h.id = 'heading-' + idx;
       const clone = h.cloneNode(true);
@@ -5162,11 +5175,13 @@
       }
     });
 
+    // 數字科號深過六層的科寫成粗體：補進大綱（numbered-outline.js；其他文章原樣）
+    const numbered = window.MdwNumberedOutline.fromDom($('markdownBody'), validItems);
+    validItems = numbered.items;
+    const lineOf = h => { const a = h.querySelector('.line-anchor'); return a ? parseInt(a.dataset.line || '0', 10) || 0 : 0; };
     // 大綱心智圖（kepan-mindmap.js）用：本篇標題與所在行號
-    state._outlineItems = validItems.map(({ h, text, level }) => {
-      const a = h.querySelector('.line-anchor');
-      return { level, text, line: a ? parseInt(a.dataset.line || '0', 10) || 0 : 0 };
-    });
+    state._outlineItems = validItems.map(({ h, text, level }) => ({ level, text, line: lineOf(h) }));
+    state._outlineItems.full = numbered.full;
     syncTocMindmapBtn();
 
     if (validItems.length === 0) {
@@ -5193,6 +5208,11 @@
       row.className = 'toc-item-row';
       row.setAttribute('data-level', level);
       row.setAttribute('data-target', h.id);
+      if (itemObj.bold) {
+        // 粗體科名不是 # 標題，「朗讀本節」認不出哪裡結束：把下一科的行號記在列上（tts-player.js decorateTtsToc）
+        const next = validItems.slice(idx + 1).find(x => x.level <= level);
+        if (next) row.dataset.stopLine = lineOf(next.h);
+      }
       row.setAttribute('data-index', idx);
 
       // Indent level matching Obsidian (16px per depth)
@@ -5272,6 +5292,7 @@
       if (!v._outlineItems) {
         if (!v._tocNodes) v._tocNodes = buildVirtualTocNodes(v);
         v._outlineItems = v._tocNodes.map(n => ({ level: n.level || 1, text: cleanHeadingText(n.h || ''), line: n.ls || 0 }));
+        v._outlineItems.full = !!(v.numbered && v.numbered.full);
       }
       return v._outlineItems;
     }
@@ -5285,7 +5306,8 @@
   window.mdwOutline = () => {
     const file = state.currentFile;
     if (!file || file.startsWith('dict:')) return null;
-    return { file, title: outlineTitle(), items: outlineItems() };
+    const items = outlineItems();
+    return { file, title: outlineTitle(), items, full: !!items.full };   // full：數字科號的科判，末端科預設顯示全部經文
   };
   // 大綱分頁的「心智圖」鈕：至少兩個標題才出現
   function syncTocMindmapBtn() {

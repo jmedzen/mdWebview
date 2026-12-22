@@ -3119,7 +3119,7 @@
       const name = ((lab || row).textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
       b.setAttribute('aria-label', `朗讀本節：${name}`); b.title = '朗讀本節';
       b.innerHTML = TTS_ICON.speak;
-      b.addEventListener('click', (e) => { e.stopPropagation(); ttsSetStartMode('toc'); ttsStartFromLine(ttsHeadingLine(h), true); });
+      b.addEventListener('click', (e) => { e.stopPropagation(); ttsSetStartMode('toc'); const stop = Number(row.dataset.stopLine) || 0; ttsStartFromLine(ttsHeadingLine(h), !stop, stop ? { stopLine: stop } : undefined); });
       row.appendChild(b);
     });
   }
