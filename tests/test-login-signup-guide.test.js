@@ -1,13 +1,12 @@
 /**
  * @file tests/test-login-signup-guide.test.js
  *
- * 沒註冊就想登入的人，要被帶去註冊：
- *   - 帳密登入回「帳號或密碼錯誤」：伺服器刻意不說是哪個錯（防止有人拿登入框試出誰有帳號），
- *     前端在錯誤下方多一個說明框：「第一次來嗎？要先註冊…」＋「註冊新帳號」按鈕，
- *     按下去切到註冊、帶著剛填的 Email 與密碼。暫停註冊時不給註冊按鈕。
- *   - Google 等第三方：開放註冊時本來就會自動建帳號，現在會說「已用 Google 註冊新帳號」；
- *     邀請制／暫停註冊時回來的網址帶 provider，前端打開註冊卡片（或登入卡片）說明原因，
- *     註冊卡片上的第三方按鈕變成「使用 Google 註冊」並帶上邀請碼。
+ * 登入只有一個入口，沒有帳號的人填 Email 就被帶去建立帳號：
+ *   - 本站沒有的 Email：換到建立帳號、Email 帶過去；不必再填或勾什麼就直接寄確認信。
+ *   - 本站沒有的 Gmail：帶去 Google（後台有開 Google 登入時）。
+ *   - Google 等第三方：開放註冊時自動建帳號；邀請制／暫停註冊時回來的網址帶 provider，
+ *     前端打開建立帳號（或登入）卡片說明原因，第三方按鈕帶上邀請碼。
+ * 整個流程（不需要瀏覽器）另有 tests/test-single-login-entry.test.js。
  *
  * 靜態檢查一定跑；真瀏覽器（Playwright）只在本機裝得起來時跑，否則略過。
  */
@@ -26,19 +25,15 @@ const CSS = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 const HTML = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 
 describe('註冊引導：靜態檢查', () => {
-  test('登入卡片有「還沒有帳號嗎？」說明框與兩個按鈕', () => {
-    assert.match(HTML, /id="accountNoAccount" class="account-noaccount" hidden/);
-    assert.match(HTML, /id="accountNoAccountRegister">註冊新帳號</);
-    assert.match(HTML, /id="accountNoAccountForgot">忘記密碼？</);
-    assert.match(CSS, /\.account-noaccount\[hidden\]\s*\{\s*display:\s*none/);
+  test('選單與登入卡片沒有另外的註冊入口', () => {
+    assert.doesNotMatch(HTML, /userMenuRegisterBtn|accountGotoRegister|accountNoAccountRegister|data-goto="register"/);
+    assert.doesNotMatch(APP_JS, /userMenuRegisterBtn|accountGotoRegister|accountNoAccount/);
+    assert.doesNotMatch(CSS, /account-noaccount/);
+    assert.match(HTML, /id="userMenuAuthHint">第一次使用也按這裡/);
   });
 
   test('第三方回來的 provider／created 參數會從網址清掉', () => {
     assert.match(APP_JS, /ACCOUNT_URL_PARAMS = \[[^\]]*'provider'[^\]]*'created'/);
-  });
-
-  test('切換卡片時收起說明框，避免帶到別的畫面', () => {
-    assert.match(APP_JS, /view === 'register'\);\n\s*showNoAccountHint\(null\);/);
   });
 });
 
@@ -166,30 +161,16 @@ describe('註冊引導：瀏覽器實測', () => {
     await page.click('#accountAuthSubmit');
   }
 
-  test('只填 Email、本站沒有：直接切到註冊，Email 帶過去，游標在密碼', { skip }, async (t) => {
+  test('只填 Email、本站沒有：不必再按，直接寄確認信並說明下一步', { skip }, async (t) => {
     regMode = 'open';
     const h = await open(t); if (!h) return;
     try {
       await emailStep(h.page, 'newcomer@example.org');
-      await h.page.waitForSelector('#accountAuthOverlay .account-card[data-view="register"]', { timeout: 5000 });
-      assert.match(await h.page.textContent('#accountAuthSuccess'), /這個 Email 還沒註冊，已為你切到註冊/);
-      assert.equal(await h.page.inputValue('#accountEmail'), 'newcomer@example.org');
-      await h.page.waitForFunction(() => document.activeElement && document.activeElement.id === 'accountPassword', null, { timeout: 2000 });
-      assert.equal(await h.page.$eval('#accountPassword', el => el.closest('.form-group').classList.contains('is-collapsed')), false);
-      assert.match(await h.page.textContent('#accountProviders'), /使用 Google 註冊/);
-    } finally { await h.ctx.close(); }
-  });
-
-  test('瀏覽器自動填好 Email 與密碼直接送出：本站沒有就切到註冊，密碼也帶過去', { skip }, async (t) => {
-    regMode = 'open';
-    const h = await open(t); if (!h) return;
-    try {
-      await openLogin(h.page);
-      await h.page.fill('#accountEmail', 'autofill@example.org');
-      await h.page.fill('#accountPassword', 'autofill-pass-1');
-      await h.page.click('#accountAuthSubmit');
-      await h.page.waitForSelector('#accountAuthOverlay .account-card[data-view="register"]', { timeout: 5000 });
-      assert.equal(await h.page.inputValue('#accountPassword'), 'autofill-pass-1');
+      await h.page.waitForSelector('#accountAuthDone', { state: 'visible', timeout: 8000 });
+      assert.match(await h.page.textContent('#accountAuthDoneTitle'), /請到信箱收確認信/);
+      assert.match(await h.page.textContent('#accountAuthDoneEmail'), /newcomer@example\.org/);
+      await h.page.click('#accountAuthDoneLogin');
+      assert.equal(await h.page.inputValue('#accountEmail'), 'newcomer@example.org', '填錯了可以直接改');
     } finally { await h.ctx.close(); }
   });
 
@@ -203,7 +184,7 @@ describe('註冊引導：瀏覽器實測', () => {
         (async () => {
           await emailStep(h.page, 'Newbie@gmail.com');
           await h.page.waitForSelector('#accountAuthSuccess', { state: 'visible' });
-          assert.match(await h.page.textContent('#accountAuthSuccess'), /這個 Gmail 還沒有在本站註冊，正在帶你用 Google 註冊/);
+          assert.match(await h.page.textContent('#accountAuthSuccess'), /第一次使用，正在帶你用 Google 建立帳號/);
         })()
       ]);
       const u = new URL(req.url());
@@ -229,26 +210,26 @@ describe('註冊引導：瀏覽器實測', () => {
     } finally { await h.ctx.close(); }
   });
 
-  test('帳號名稱找不到：說找不到，請改填 Email', { skip }, async (t) => {
+  test('帳號名稱找不到：說找不到，請填 Email', { skip }, async (t) => {
     regMode = 'open';
     const h = await open(t); if (!h) return;
     try {
       await emailStep(h.page, 'someone');
       await h.page.waitForSelector('#accountAuthError', { state: 'visible' });
-      assert.match(await h.page.textContent('#accountAuthError'), /找不到這個帳號名稱/);
+      assert.match(await h.page.textContent('#accountAuthError'), /找不到這個帳號/);
       assert.equal(await h.page.textContent('#accountAuthSubmit'), '繼續');
     } finally { await h.ctx.close(); }
   });
 
-  test('Google 帳號未註冊（邀請制）：打開註冊卡片說明，沒填邀請碼不讓按「使用 Google 註冊」', { skip }, async (t) => {
+  test('Google 帳號未註冊（邀請制）：打開註冊卡片說明，沒填邀請碼不讓按「使用 Google 繼續」', { skip }, async (t) => {
     regMode = 'invite';
     const h = await open(t, '/?auth=oauth&status=error&mode=login&code=INVITE_REQUIRED&provider=google'); if (!h) return;
     try {
       await h.page.waitForSelector('#accountAuthOverlay', { state: 'visible' });
       assert.equal(await h.page.getAttribute('#accountAuthOverlay .account-card', 'data-view'), 'register');
-      assert.match(await h.page.textContent('#accountAuthError'), /這個 Google 帳號還沒有註冊.*邀請制/);
+      assert.match(await h.page.textContent('#accountAuthError'), /這個 Google 帳號第一次使用本站.*邀請制/);
       assert.equal(new URL(h.page.url()).search, '', '網址上的 auth 參數已清掉');
-      const btn = h.page.locator('#accountProviders a', { hasText: '使用 Google 註冊' });
+      const btn = h.page.locator('#accountProviders a', { hasText: '使用 Google 繼續' });
       await btn.click();
       assert.equal(new URL(h.page.url()).pathname, '/', '沒填邀請碼不離開本站');
       assert.match(await h.page.textContent('#accountInviteCode-err'), /請先填入邀請碼/);
@@ -263,14 +244,13 @@ describe('註冊引導：瀏覽器實測', () => {
     } finally { await h.ctx.close(); regMode = 'open'; }
   });
 
-  test('Google 帳號未註冊（暫停註冊）：打開登入卡片說明原因，不給註冊按鈕', { skip }, async (t) => {
+  test('Google 帳號未註冊（暫停註冊）：打開登入卡片說明原因', { skip }, async (t) => {
     regMode = 'closed';
     const h = await open(t, '/?auth=oauth&status=error&mode=login&code=REGISTRATION_CLOSED&provider=google'); if (!h) return;
     try {
-      await h.page.waitForSelector('#accountNoAccount', { state: 'visible' });
+      await h.page.waitForSelector('#accountAuthError', { state: 'visible' });
       assert.equal(await h.page.getAttribute('#accountAuthOverlay .account-card', 'data-view'), 'login');
-      assert.match(await h.page.textContent('#accountNoAccountText'), /這個 Google 帳號還沒有在本站註冊.*暫停開放註冊/);
-      assert.equal(await h.page.isVisible('#accountNoAccountRegister'), false);
+      assert.match(await h.page.textContent('#accountAuthError'), /這個 Google 帳號第一次使用本站.*暫停開放註冊/);
     } finally { await h.ctx.close(); regMode = 'open'; }
   });
 });

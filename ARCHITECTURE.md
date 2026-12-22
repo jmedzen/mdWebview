@@ -1480,7 +1480,7 @@ mdWebview 使用兩組獨立的 Worker Thread Pool，各司其職，具備嚴格
 | **Session 管理** | `lib/session.js` | 存在 `users.db` 的 cookie session（`__Host-mdw_sid`／`mdw_sid`，HttpOnly、SameSite=Lax；`COOKIE_SECURE=auto`）；一般 30 天、管理員 7 天沒用才過期；敏感操作要求 10 分鐘內重新驗證 |
 | **IP Rate Limiting** | `checkApiRateLimit()` | 每 IP 30 req/s 滑動視窗；超限 HTTP 429 |
 | **請求大小與次數上限**（2026-12-22） | `lib/media-lookup.js`、`lib/share-quotes.js`、`lib/search-guard.js`、`lib/folder-api.js` | `/api/media` 的路徑最長 1,000 字元、往上找最近 20 層加根目錄；選句先在行號附近找，要翻全文時分段執行，每人 10 分鐘最多 20 次；`/api/search-file`、`/api/dict-search` 與全文搜尋同樣上限 500 字、20 個詞，辭典逐檔掃描同時最多 6 個；資料夾清單同一份經文清單只整理一次。測試 `tests/test-request-limits.test.js` |
-| **註冊後由信箱主人設定密碼**（2026-12-22） | `lib/accounts.js` `handleVerify` | 第一次按確認信時要設定密碼才啟用（`PASSWORD_REQUIRED`），註冊時填的密碼不直接生效；未確認的 Email 再次註冊會寄新的確認信 |
+| **註冊後由信箱主人設定密碼**（2026-12-22） | `lib/accounts.js` `needsPasswordSetup`、`handleVerify` | 註冊只收 Email、不收密碼；按下確認信後設定密碼才啟用、才登入（`PASSWORD_REQUIRED`）。舊版註冊時填過密碼、還沒確認的帳號也一樣；未確認的 Email 再次註冊會寄新的確認信 |
 | **爬蟲版頁面防阻斷**（v5.2.9，#347） | `lib/ssr-guard.js` | 偽裝 Googlebot 的請求不經 `/api/` 限速：每 IP 每秒 5、突發 20（429）、同時渲染 4 篇＋排隊 16（503）、渲染結果快取。實測同一 IP 150 個大檔請求時 `/api/health` 由 15.4 秒降到 0.8 秒（見 §2） |
 | **朗讀斷句 Worker 上限**（#347） | `lib/tts.js` `acquireSegmentSlot()` | 不需登入的 `/api/tts/doc` 等端點對大檔開斷句 Worker：同時最多 2 個、排隊 32，滿了回 503 `TTS_BUSY` |
 | **匿名狀態白名單**（#347） | `lib/public-settings.js` `PUBLIC_SETTINGS` | 匿名 `/api/admin/status` 與首頁 `__APP_CONFIG__` 只給白名單欄位（原本是排除清單，會帶出 `suggestList` 黑名單），以後新增的設定預設不公開 |
@@ -1832,6 +1832,20 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - Session token 放 HttpOnly cookie，資料庫只存 SHA-256。一般使用者 30 天、管理員 7 天沒使用才過期，每 5 分鐘最多寫一次 `last_seen_at`。登入、重設密碼、改密碼都會換新 token 或登出其他裝置。
 - `X-Admin-Token` 標頭仍可帶 session token（`/api/admin/login` 的回應附 token），給命令列工具與測試用；帶標頭的請求不會被跨站偽造，沿用寬鬆同源規則。瀏覽器一律走 cookie，會改資料的 cookie 請求必須通過嚴格同源檢查並使用 JSON。
 
+### 19.1.1 登入只有一個入口（2026-12-22）
+
+選單與登入框都只有「登入」，沒有另外的「註冊」按鈕。`account-ui.js` 先送 `POST /api/auth/lookup`，依 `next` 走下一步：
+
+| `next` | 情況 | 畫面 |
+| :--- | :--- | :--- |
+| `password` | 有帳號 | 同一張卡片出現密碼欄 |
+| `register` | 沒有這個 Email | `guideToRegister()`：換到「建立帳號」，Email 帶過去。沒有要勾的條款、邀請碼與 Turnstile 時直接寄確認信，否則只問缺的那幾樣 |
+| `verify` | 建過帳號、還沒按確認信（還沒有密碼） | `guideToConfirmMail()`：重寄確認信，不問密碼 |
+| `google` | Gmail（後台有開 Google）沒有帳號或還沒確認，或只綁 Google 的帳號 | `guideToGoogle()`：帶去 Google；邀請制的新讀者先填邀請碼 |
+| `closed`／`not_found` | 暫停註冊／帳號名稱找不到 | 在卡片上說明 |
+
+確認信的連結打開「設定密碼」（Email 只給看），密碼只在這裡設定一次。前端打開卡片不到 2 秒就要寄信時，`antiBotFields()` 會等滿再送，免得被伺服器當成機器人而沒有寄。流程測試：`tests/test-single-login-entry.test.js`（假 DOM 接真伺服器，不需瀏覽器）。
+
 ### 19.2 防濫用
 
 | 項目 | 規則 |
@@ -1839,7 +1853,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 | 登入 | 同一「帳號＋來源 IP」連續失敗 5 次後鎖 1、2、4… 分鐘（最多 15）；同一 IP 15 分鐘 20 次失敗暫停；設定 Turnstile 時失敗 3 次後要人機驗證 |
 | 登入（分散式） | 同一帳號不分來源 15 分鐘內累計 25 次失敗要求 Turnstile，100 次暫停該帳號密碼登入；別人亂試只會鎖到他自己的 IP，鎖不到本人。失敗日誌只記帳號編號，不記輸入的帳號欄 |
 | 敏感操作 | 改登入 Email、綁定／解除第三方登入、刪帳號都要「10 分鐘內重新驗證過」（登入本身算一次）；前端 `withReauth()` 遇到 `REAUTH_REQUIRED` 會先跳驗證視窗再重試，綁定前以 `GET /api/me/reauth` 先確認 |
-| 信箱列舉 | 註冊、忘記密碼、重寄驗證信對「有／沒有這個信箱」回應文字相同，且一律不等寄信完成就回覆（背景寄信）；註冊的「已存在」路徑也算一次假雜湊，回應時間才不會洩漏 |
+| 信箱列舉 | 註冊、忘記密碼、重寄驗證信對「有／沒有這個信箱」回應文字相同，且一律不等寄信完成就回覆（背景寄信）。例外是登入框的 `POST /api/auth/lookup`：站長 2026-12-08 同意它說出有沒有帳號，換取新讀者直接被帶去建立帳號，另有每 IP 限速 |
 | 信件連結 | 每種用途保留最新 3 封未使用連結（改 Email 只留 1 封）；限速寄不出去時不建新連結；重設密碼成功後其餘重設連結一起作廢 |
 | 密碼規則 | 8–256 字元（`lib/password.js`）；擋最常見密碼與純連號／重複字元；管理員（含首次建立、改密碼、重設）至少 12 字元 |
 | 管理員 session | 一般「沒用 7 天才過期」，另加絕對上限 30 天（`ADMIN_ABSOLUTE_MS`），到了要重新登入；一般使用者沒有絕對上限 |

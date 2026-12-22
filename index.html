@@ -165,7 +165,7 @@
               </div>
               <div class="user-menu-auth" id="userMenuAuthRow">
                 <button type="button" class="user-menu-auth-btn primary" id="userMenuLoginBtn">登入</button>
-                <button type="button" class="user-menu-auth-btn" id="userMenuRegisterBtn">註冊</button>
+                <p class="user-menu-auth-hint" id="userMenuAuthHint">第一次使用也按這裡，填 Email 就好</p>
               </div>
               <div class="user-menu-sep"></div>
             </div>
@@ -1322,7 +1322,8 @@
   </div>
 
   <!--
-    使用者帳號：登入／註冊／忘記密碼／設定新密碼。
+    使用者帳號：登入（含第一次使用建立帳號）／忘記密碼／設定密碼。入口只有「登入」一個：
+    先填 Email，沒有帳號的自動換到建立帳號（data-view="register"），Gmail 帶去 Google。
     同一張卡片依 data-view 切換畫面；第三方登入按鈕與人機驗證依 /api/auth/config 顯示。
     website 欄位是給機器人的陷阱（真人看不到，填了就當機器人）。
   -->
@@ -1347,15 +1348,11 @@
           <label for="accountWebsite">網站</label>
           <input type="text" id="accountWebsite" name="website" tabindex="-1" autocomplete="off">
         </div>
-        <div class="form-group" data-views="register">
-          <label for="accountDisplayName">名稱（可不填）</label>
-          <input type="text" id="accountDisplayName" maxlength="60" autocomplete="nickname" placeholder="其他人不會看到，只用在信件稱呼">
-        </div>
-        <div class="form-group" data-views="login register forgot resend">
+        <div class="form-group" data-views="login register forgot resend confirm">
           <label for="accountEmail" id="accountEmailLabel">Email</label>
           <input type="email" id="accountEmail" autocomplete="username" inputmode="email" spellcheck="false" placeholder="you@example.com">
         </div>
-        <div class="form-group" data-views="login register reset confirm">
+        <div class="form-group" data-views="login reset confirm">
           <label for="accountPassword" id="accountPasswordLabel">密碼</label>
           <input type="password" id="accountPassword" autocomplete="current-password" placeholder="至少 8 個字元">
         </div>
@@ -1369,23 +1366,13 @@
         </label>
         <div class="account-turnstile" id="accountTurnstile" hidden></div>
         <div id="accountAuthError" class="form-error" style="display: none;" role="alert"></div>
-        <!-- 帳密登入失敗或第三方帳號尚未註冊時：說明「可能還沒註冊」，並直接帶去註冊（不透露帳號是否存在） -->
-        <div id="accountNoAccount" class="account-noaccount" hidden>
-          <p id="accountNoAccountText">還沒有帳號嗎？要先註冊才能登入。</p>
-          <div class="account-noaccount-actions">
-            <button type="button" class="modal-btn secondary-btn" id="accountNoAccountRegister">註冊新帳號</button>
-            <button type="button" class="link-btn" id="accountNoAccountForgot">忘記密碼？</button>
-          </div>
-        </div>
         <div id="accountAuthSuccess" class="form-success" style="display: none;" role="status"></div>
         <button type="submit" class="modal-btn submit-btn account-submit" id="accountAuthSubmit">登入</button>
       </form>
 
       <div class="account-links">
         <button type="button" class="link-btn" data-goto="forgot" data-views="login">忘記密碼？</button>
-        <button type="button" class="link-btn" data-goto="register" data-views="login" id="accountGotoRegister">還沒有帳號？註冊</button>
         <button type="button" class="link-btn" data-goto="login" data-views="register forgot resend reset confirm">回到登入</button>
-        <button type="button" class="link-btn" data-goto="resend" data-views="login register">沒收到驗證信？</button>
       </div>
       <p class="account-legal-links" id="accountLegalLinks" hidden>
         <a href="/privacy" target="_blank" rel="noopener">隱私權政策</a> · <a href="/terms" target="_blank" rel="noopener">使用條款</a>
@@ -1400,7 +1387,7 @@
         <p class="account-done-note" id="accountAuthDoneNote"></p>
         <div class="account-done-actions">
           <button type="button" class="modal-btn submit-btn" id="accountAuthDoneOk">知道了</button>
-          <button type="button" class="link-btn" id="accountAuthDoneResend" hidden>沒收到？重寄驗證信</button>
+          <button type="button" class="link-btn" id="accountAuthDoneResend" hidden>沒收到？重寄確認信</button>
           <button type="button" class="link-btn" id="accountAuthDoneLogin">回到登入</button>
         </div>
       </div>

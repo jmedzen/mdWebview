@@ -2377,7 +2377,6 @@
     const blocked = () => !!cur.missing && !cur.allIn && !!ttsRt.status && ttsRt.status.generateBlocked === 'login';
     const cfg = (state.account && state.account.config) || {};
     const canRegister = cfg.registrationMode !== 'closed';
-    const join = canRegister ? '註冊或登入' : '登入';
     const quote = text.length > 70 ? `${text.slice(0, 34)}……${text.slice(-30)}` : text;
     const where = heading ? `${title}・${heading}` : title;
     const prefRate = ttsPrefs().rate;
@@ -2388,10 +2387,10 @@
       if (busy) return { title: '存成離線朗讀', rows: [range, ...voiceRow, ['大小', '計算中…']], note: '', ok: '存下來', okDisabled: true, alt: '' };
       if (blocked()) {
         return {
-          title: `需要${join}才能存這段`,
+          title: '需要登入才能存這段',
           rows: [range, ...voiceRow, ['還沒生成', `${cur.missing} 句`]],
-          note: `這段有 ${cur.missing} 句還沒有朗讀音檔，要${canRegister ? '註冊會員並' : ''}登入後才能生成。沒登入也能存聽經目錄裡已經準備好的經文${voices.length > 1 ? '，或換一個已經準備好的音色' : ''}。`,
-          ok: join, okDisabled: false, alt: ''
+          note: `這段有 ${cur.missing} 句還沒有朗讀音檔，登入後才能生成${canRegister ? '；第一次使用也按「登入」，填 Email 就能建立帳號' : ''}。沒登入也能存聽經目錄裡已經準備好的經文${voices.length > 1 ? '，或換一個已經準備好的音色' : ''}。`,
+          ok: '登入', okDisabled: false, alt: ''
         };
       }
       return {
