@@ -266,6 +266,27 @@ describe('瀏覽器實測', () => {
     await p.context().close();
   });
 
+  test('手機：頁頂三顆按鈕、對讀時的標題列，按鈕都不重疊', async (t) => {
+    if (why) { t.skip(why); return; }
+    const overlaps = (p, sel) => p.evaluate((q) => {
+      const r = [...document.querySelectorAll(q)].filter(e => e.offsetParent || e.getClientRects().length).map(e => [e.id || e.title, e.getBoundingClientRect()]);
+      return r.flatMap(([n, a], i) => r.slice(i + 1).filter(([, b]) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5).map(([m]) => `${n}×${m}`));
+    }, sel);
+    for (const width of [320, 375, 430]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+      const p = await ctx.newPage();
+      await p.goto(`${base}/?file=${encodeURIComponent(A)}`);
+      await p.locator('#contentHeader .split-open-btn').waitFor();
+      assert.deepEqual(await overlaps(p, '#contentHeader button'), [], `單篇 ${width}`);
+      for (const split of ['tb', 'lr']) {
+        await p.goto(url(split));
+        await p.frameLocator('.split-frame').locator('#markdownBody', { hasText: '流支譯' }).waitFor();
+        assert.deepEqual(await overlaps(p, '.app-header button, #splitBarA button'), [], `對讀 ${split} ${width}`);
+      }
+      await ctx.close();
+    }
+  });
+
   test('電腦三篇：三格並排、都打開；手機開同一個連結只有兩篇', async (t) => {
     if (why) { t.skip(why); return; }
     const p = await open('lr', { width: 1440, height: 900 }, { third: true });
