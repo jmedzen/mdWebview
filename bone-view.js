@@ -1,0 +1,450 @@
+/* ================================================================
+   mdWebview — 白骨觀 3D 骨骼頁（bone-view.js）
+
+   只有 /bones 頁載入（lib/bone-page.js）。舞台（three.js）、觀修次第、查骨名、網址狀態。
+   骨名、次第與查詢比對在 bone-names.js，念經文在 bone-voice.js。
+   three.js（vendor/three）與骨骼模型（vendor/bones，約 1.4 MB）由這支檔案載入，其他頁不會下載。
+   畫面只在需要時重畫，省電。
+   ================================================================ */
+(function () {
+  'use strict';
+  const self = document.currentScript;
+  const INFO = JSON.parse(document.getElementById('boneInfo').textContent);
+  const { BONES, REGIONS, BY, STEPS, stepOf, norm, find, seekWords } = window.MdwBoneNames;
+
+  // 從本站別頁點進來的，「返回」回到原來的位置；直接開這一頁的就回首頁
+  {
+    const home = document.getElementById('home');
+    let from = null;
+    try { from = document.referrer && new URL(document.referrer); } catch (_) { /* 沒有來源頁 */ }
+    if (from && from.origin === location.origin && from.pathname !== location.pathname && history.length > 1) {
+      if (from.search) document.getElementById('homeText').textContent = '返回';
+      home.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); history.back(); });
+    }
+  }
+  if (INFO.sutra) {
+    const at = INFO.sutra.steps[0], a = document.createElement('a');
+    a.href = `/?file=${encodeURIComponent(INFO.sutra.path)}${at ? `&line=${at.line}` : ''}`;
+    a.textContent = document.getElementById('aboutSutra').textContent;
+    document.getElementById('aboutSutra').replaceChildren(a);
+  }
+
+  // 簡體顯示：和閱讀頁共用同一個設定（i18n/boot.js 已先判斷並隱藏畫面，轉好再顯示）
+  const root0 = document.documentElement;
+  if (root0.getAttribute('data-display-script') === 'hans' && window.mdDisplayScript) {
+    window.mdDisplayScript.load(self.dataset.opencc)
+      .then(() => window.mdDisplayScript.enable(root0))
+      .catch(() => { /* 載入失敗就照繁體顯示 */ })
+      .finally(() => root0.setAttribute('data-t2s-ready', '1'));
+  }
+
+  const script = src => new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); };
+    document.head.append(s);
+  });
+  Promise.all([script(self.dataset.three), script(self.dataset.model)]).then(main, () => {
+    const box = document.getElementById('load'), b = document.createElement('button');
+    b.textContent = '重新載入'; b.onclick = () => location.reload();
+    box.replaceChildren('骨骼模型沒有載入成功，請檢查網路後再試一次。', b);
+  });
+
+  function main() {
+  const THREE = window.THREE, { OrbitControls } = THREE;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const phone = () => innerWidth <= 820;
+  const count = r => BONES.filter(b => r === 'all' || b.region === r).reduce((n, b) => n + (b.pair ? 2 : 1), 0);
+  const ids = re => BONES.filter(b => re.test(b.id)).map(b => b.id);
+
+  const st = { mode: 'observe', scope: 'all', sel: null, side: 'L', q: '', only: false, step: 0, labels: true, cart: true, ex: 0, still: false, play: false, paused: false, hold: false, secs: 20, turn: 8, voice: 'off' };
+
+  // ── 舞台 ──
+  const stage = $('stage');
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false }); }
+  catch (_) { $('load').textContent = '這個瀏覽器沒有開啟 WebGL，無法顯示 3D 骨骼。骨名仍可查詢，經文仍可閱讀。'; }
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .01, 30), root = new THREE.Group();
+  scene.add(root);
+  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2b2a33, .85));
+  for (const [c, i, x, y, z] of [[0xfff3df, 1.75, 1.5, 2.6, 2.5], [0x9db7ff, 1.3, -2.5, 1.2, -2], [0xffffff, .3, -2, .6, 2]]) { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); cam.add(l); }
+  scene.add(cam);
+
+  const M = []; // {mesh,key,side,kind,center,mat}
+  const BOX = {}; // 每塊骨的包圍盒，鍵為 id+側
+  {
+    const bin = Uint8Array.from(atob(window.BONE_BIN), c => c.charCodeAt(0)).buffer; window.BONE_BIN = '';
+    const where = {};
+    for (const b of BONES) if (b.parts) for (const [s, w] of b.pair ? [['L', 'Left'], ['R', 'Right']] : [['', '']]) for (const p of b.parts(w)) where[p.toLowerCase()] = [b.id, s];
+    let o = 0;
+    for (const [n, vc, ic, ...bb] of window.BONE_PARTS) {
+      const q = new Uint16Array(bin, o, vc * 3); o += vc * 6;
+      const idx = new Uint16Array(bin, o, ic); o += ic * 2;
+      const c = [0, 1, 2].map(i => (bb[i] + bb[i + 3]) / 2), pos = new Float32Array(vc * 3);
+      for (let i = 0; i < pos.length; i++) { const k = i % 3; pos[i] = bb[k] + q[i] / 65535 * (bb[k + 3] - bb[k]) - c[k]; }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+      const hit = where[n.toLowerCase()], kind = hit ? 'bone' : /disk|costal/i.test(n) ? 'cart' : /tooth/.test(n) ? 'tooth' : 'ses';
+      const mat = new THREE.MeshStandardMaterial({ color: 0xf0eadb, roughness: .72, metalness: 0, transparent: true });
+      const mesh = new THREE.Mesh(g, mat); mesh.position.set(...c); root.add(mesh);
+      const it = { mesh, mat, n, kind, id: hit?.[0], side: hit ? hit[1] : /left/i.test(n) ? 'L' : /right/i.test(n) ? 'R' : '', c: new THREE.Vector3(...c), op: 1, col: new THREE.Color(0xf0eadb), em: 0, to: null };
+      // 牙齒跟著上下頜骨，籽骨跟著第一蹠骨
+      it.host = kind === 'tooth' ? (/upper/.test(n) ? 'maxilla' : 'mandible') : kind === 'ses' ? 'mt1' : it.id;
+      mesh.userData = it; M.push(it);
+      if (hit) { const k = hit[0] + hit[1]; (BOX[k] ??= new THREE.Box3()).union(new THREE.Box3(new THREE.Vector3(...bb.slice(0, 3)), new THREE.Vector3(...bb.slice(3)))); }
+    }
+  }
+  const SMALL = { malleus: 1, incus: 1, stapes: 1 };
+  const real = id => SMALL[id] ? 'temporal' : id;
+  const boxOf = (list, side) => { const b = new THREE.Box3(); for (const i of list) { const r = real(i); for (const s of BY[r].pair ? (side === 'B' ? ['L', 'R'] : [side]) : ['']) if (BOX[r + s]) b.union(BOX[r + s]); } return b; };
+
+  let ctrl, dirty = true, flight = null, last = 0;
+  const paint = () => { dirty = true; };
+  if (renderer) {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    stage.prepend(renderer.domElement);
+    const cv = renderer.domElement; cv.tabIndex = 0; cv.addEventListener('webglcontextrestored', paint); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '人體骨骼模型。拖曳換視角，右鍵或兩指拖曳平移，滾輪或兩指縮放；方向鍵換視角，Shift 加方向鍵平移，加減鍵縮放。');
+    ctrl = new OrbitControls(cam, cv); ctrl.enableDamping = !calm; ctrl.dampingFactor = .12; ctrl.minDistance = .12; ctrl.maxDistance = 7; ctrl.zoomToCursor = false;
+    ctrl.addEventListener('change', paint); ctrl.addEventListener('start', () => { flight = null; armView(); $('tip').hidden = true; });
+    new ResizeObserver(() => { size(); aim(true); }).observe(stage);
+    cv.addEventListener('keydown', e => {
+      const pan = e.shiftKey && { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (pan) { // Shift＋方向鍵平移：骨頭往按的方向移動
+        e.preventDefault(); e.stopPropagation(); flight = null; armView();
+        const far = cam.position.distanceTo(ctrl.target) * .05, d = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 0).multiplyScalar(pan[0] * far).addScaledVector(new THREE.Vector3().setFromMatrixColumn(cam.matrix, 1), pan[1] * far);
+        cam.position.add(d); ctrl.target.add(d); paint(); return;
+      }
+      const a = { ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.12], ArrowDown: [0, .12] }[e.key];
+      if (a || e.key === '+' || e.key === '=' || e.key === '-') { e.preventDefault(); e.stopPropagation();
+        const v = cam.position.clone().sub(ctrl.target), s = new THREE.Spherical().setFromVector3(v);
+        if (a) { s.theta += a[0]; s.phi = Math.min(3, Math.max(.1, s.phi + a[1])); } else s.radius = Math.min(7, Math.max(.12, s.radius * (e.key === '-' ? 1.15 : .87)));
+        flight = null; armView(); cam.position.copy(ctrl.target).add(new THREE.Vector3().setFromSpherical(s)); paint(); }
+    });
+  }
+  let W = 1, Hh = 1;
+  function size() { W = stage.clientWidth || 1; Hh = stage.clientHeight || 1; renderer.setSize(W, Hh, false); cam.aspect = W / Hh; $('lines').setAttribute('viewBox', `0 0 ${W} ${Hh}`); }
+
+  // 經文或工具占掉的邊，鏡頭要避開
+  function inset() {
+    if (st.mode === 'observe' && !st.still) return phone() ? { l: 34, r: 0, t: 6, b: Math.min($('say').offsetHeight || 270, Hh * .6) - 34 } : { l: 170, r: Math.min(W * .38, 440), t: 14, b: 14 };
+    if (st.mode === 'names') return st.labels ? (phone() ? { l: 76, r: 76, t: 10, b: 58 } : { l: 170, r: 170, t: 18, b: 66 }) : { l: 10, r: 10, t: 14, b: 60 };
+    return { l: 10, r: 10, t: 16, b: 16 };
+  }
+  const DIR = { f: [.12, .06, 1], b: [-.25, .12, -1], s: [1, .1, .45], t: [.35, .8, 1] };
+  const box = new THREE.Box3(), sph = new THREE.Vector3();
+  function fly(b, dir, minR, now, secs = 1.1) {
+    if (!renderer || b.isEmpty()) return;
+    const p = inset(), w = Math.max(80, W - p.l - p.r), h = Math.max(80, Hh - p.t - p.b);
+    cam.setViewOffset(W, Hh, (p.r - p.l) / 2, (p.b - p.t) / 2, W, Hh);
+    const c = b.getCenter(new THREE.Vector3()), s = b.getSize(sph), d = new THREE.Vector3(...dir).normalize();
+    const flat = Math.abs(d.x), wide = Math.max(s.x * (1 - flat) + s.z * flat, minR), tall = Math.max(s.y + s.z * Math.abs(d.y) * .6, minR), k = Math.tan(cam.fov * Math.PI / 360);
+    const dist = Math.max(tall / 2 / k * Hh / h, wide / 2 / k / (W / Hh) * W / w) * 1.06 + Math.max(s.x, s.z) * .3;
+    const to = { t: c, p: c.clone().addScaledVector(d, dist) };
+    if (now || calm) { ctrl.target.copy(to.t); cam.position.copy(to.p); flight = null; } else {
+      // 繞著目標走弧線（走直線會從骨頭中間穿過去），左右取近的那一邊
+      const from = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctrl.target)), end = new THREE.Spherical().setFromVector3(to.p.clone().sub(to.t));
+      const turn = Math.atan2(Math.sin(end.theta - from.theta), Math.cos(end.theta - from.theta));
+      flight = { a: ctrl.target.clone(), from, end, turn, to, k: 0, secs };
+    }
+    cam.updateProjectionMatrix(); paint();
+  }
+  const swing = new THREE.Spherical();
+  function glide(dt) {
+    const f = flight; f.k = Math.min(1, f.k + dt / f.secs);
+    const e = f.k * f.k * f.k * (f.k * (f.k * 6 - 15) + 10); // 起步與停下都是緩的
+    swing.set(f.from.radius + (f.end.radius - f.from.radius) * e, f.from.phi + (f.end.phi - f.from.phi) * e, f.from.theta + f.turn * e);
+    ctrl.target.lerpVectors(f.a, f.to.t, e); cam.position.setFromSpherical(swing).add(ctrl.target);
+    if (f.k === 1) flight = null;
+  }
+  // 自動播放時輪流看的角度：[繞著骨頭轉多少度, 抬高多少度]，每次往同一個方向轉，五個角度剛好一圈
+  const VIEWS = [[0, 0], [75, 8], [150, 28], [225, 4], [300, 16]];
+  let view = 0;
+  function turned(dir) {
+    if (!view) return dir;
+    const [az, up] = VIEWS[view], s = new THREE.Spherical().setFromVector3(new THREE.Vector3(...dir));
+    s.theta += az * Math.PI / 180; s.phi = Math.max(.35, s.phi - up * Math.PI / 180);
+    return new THREE.Vector3().setFromSpherical(s).toArray();
+  }
+  /** 正在自動播放，或播放中按了暫停。 */
+  const touring = () => st.play || st.paused;
+  const SV = { all: 'f', skull: 'f', spine: 's', thorax: 'f', arm: 'f', hand: 'f', leg: 'f', foot: 't' };
+  function aim(now, secs) {
+    if (!renderer) return;
+    if (st.mode === 'observe') {
+      const s = STEPS[st.step], all = s[3].length > 100;
+      if (st.still && !touring() || all) { box.copy(boxOf(ids(/./), 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, turned(DIR.f), .2, now, secs); }
+      const b = boxOf(st.step < 2 ? BONES.filter(x => x.region === 'foot').map(x => x.id) : s[3], s[3][0] === 'frontal' ? 'B' : 'L'), v = st.step < 4 ? [.75, .55, 1] : st.step === 8 ? [.95, .1, .5] : [.35, .1, 1];
+      return fly(b, turned(v), st.step < 2 ? .1 : .3, now, secs);
+    }
+    if (st.sel) { const b = BY[st.sel], bb = boxOf([st.sel], st.side); return fly(bb, st.side === 'R' ? [-DIR[b.view][0], DIR[b.view][1], DIR[b.view][2]] : DIR[b.view], Math.max(.1, bb.getSize(sph).length() * 1.7), now); }
+    const hits = hitSet();
+    const list = hits ? [...hits] : BONES.filter(b => st.scope === 'all' || b.region === st.scope).map(b => b.id);
+    const one = !hits && (st.scope === 'hand' || st.scope === 'foot');
+    box.copy(boxOf(list, one ? 'L' : 'B')); if (st.ex) box.expandByScalar(box.getSize(sph).length() * st.ex / 380);
+    fly(box, DIR[hits ? 'f' : SV[st.scope]], hits ? .35 : .1, now);
+  }
+
+  // ── 每塊骨的外觀 ──
+  const C = { bone: new THREE.Color(0xf0eadb), white: new THREE.Color(0xffffff), done: new THREE.Color(0x9aa5b8), ghost: new THREE.Color(0x8fa3c8), red: new THREE.Color(0xe0573e), cart: new THREE.Color(0x8a9bb8) };
+  function look() {
+    const obs = st.mode === 'observe', s = STEPS[st.step], full = obs && s[3].length > 100;
+    const cur = new Set(s[3]), before = new Set(STEPS.slice(0, st.step).flatMap(x => x[3]));
+    const sel = st.sel && real(st.sel), hits = hitSet();
+    for (const m of M) {
+      let col = C.bone, op = 1, em = 0; const id = m.host, mid = m.side === '' || (id && !BY[id].pair);
+      if (obs) {
+        const left = mid || m.side === 'L' || (id && BY[id].region === 'skull');
+        if (st.still && !touring() || full) { col = C.white; em = .03; if (m.kind === 'cart') { col = C.cart; op = st.ex ? 0 : .4; } }
+        else if (m.kind === 'cart') op = 0;
+        else if (left && cur.has(id)) { col = C.white; em = .1; }
+        else if (left && before.has(id)) { col = C.done; op = .5; }
+        else { col = C.ghost; op = .17; }
+      } else {
+        const inS = m.kind === 'cart' ? (st.scope === 'all' || (/disk/i.test(m.n) ? st.scope === 'spine' : st.scope === 'thorax')) : st.scope === 'all' || (BY[id].region === st.scope && !((st.scope === 'hand' || st.scope === 'foot') && m.side === 'R'));
+        if (m.kind === 'cart') { col = C.cart; op = st.cart && inS ? .55 : 0; } else if (!inS) { col = C.ghost; op = .07; }
+        if (hits && m.kind !== 'cart') { if (hits.has(m.id)) { col = C.red; em = .1; } else if (op > .5) op = .3; }
+        if (sel) { if (m.id === sel && (!m.side || st.side === 'B' || m.side === st.side)) { col = C.red; op = 1; em = .1; } else if (st.only || SMALL[st.sel]) { op = m.kind === 'cart' ? 0 : st.only ? 0 : .07; col = C.ghost; } else if (op > .5 && m.kind !== 'cart') op = near(m, sel) ? .5 : 1; }
+      }
+      m.to = { col, op, em };
+      if (calm) { m.col.copy(col); m.op = op; m.em = em; }
+    }
+    explode(); paint();
+  }
+  /** 查到好幾種骨、還沒選定時，模型上一起標出來。 */
+  function hitSet() {
+    if (st.mode !== 'names' || st.sel || !st.q) return null;
+    const r = find(st.q);
+    return r && r.length ? new Set(r.map(h => real(h.b.id))) : null;
+  }
+  // 選取的骨若藏在別的骨裡面，讓同一區的骨半透明
+  const DEEP = new Set(['ethmoid', 'vomer', 'palatine', 'concha', 'sphenoid', 'lacrimal']);
+  const near = (m, sel) => DEEP.has(sel) && BY[m.host]?.region === 'skull';
+  let exNow = 0;
+  function explode() {
+    const v = exNow / 100, sc = st.mode === 'names' ? st.scope : 'all';
+    const c = sc === 'all' ? new THREE.Vector3(0, .95, 0) : boxOf(BONES.filter(b => b.region === sc).map(b => b.id), sc === 'hand' || sc === 'foot' ? 'L' : 'B').getCenter(new THREE.Vector3());
+    for (const m of M) {
+      m.mesh.position.copy(m.c);
+      if (v) { const d = m.c.clone().sub(c); if (sc === 'all') m.mesh.position.add(new THREE.Vector3(d.x * 1.1, d.y * .55, d.z * 1.2).multiplyScalar(v)); else m.mesh.position.addScaledVector(d, v * 1.1); }
+    }
+  }
+
+  function tick(t) {
+    requestAnimationFrame(tick);
+    if (document.hidden) return;
+    const dt = Math.min(.05, (t - last) / 1000); last = t; let busy = dirty;
+    if (flight) { glide(dt); busy = true; }
+    const goal = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex;
+    if (Math.abs(goal - exNow) > .2) { exNow = calm ? goal : exNow + (goal - exNow) * Math.min(1, dt * 3.5); explode(); busy = true; } else if (exNow !== goal) { exNow = goal; explode(); busy = true; }
+    const k = Math.min(1, dt * 6);
+    for (const m of M) if (m.to && (Math.abs(m.op - m.to.op) > .004 || Math.abs(m.em - m.to.em) > .004 || Math.abs(m.col.r - m.to.col.r) + Math.abs(m.col.b - m.to.col.b) > .006)) { m.op += (m.to.op - m.op) * k; m.em += (m.to.em - m.em) * k; m.col.lerp(m.to.col, k); busy = true; }
+    ctrl.autoRotate = st.still && !touring() && !st.hold && !calm; ctrl.autoRotateSpeed = .9; ctrl.update(dt || .016);
+    if (busy || dirty || st.still) draw();
+  }
+  function draw() {
+    dirty = false;
+    for (const m of M) { m.mesh.visible = m.op > .02; m.mat.opacity = m.op; m.mat.transparent = m.op < .97; m.mat.depthWrite = m.op > .45; m.mat.color.copy(m.col); m.mat.emissive.copy(m.col).multiplyScalar(m.em); }
+    renderer.render(scene, cam); tags();
+  }
+
+  // ── 舞台上的骨名標示 ──
+  const MAIN = ['frontal', 'mandible', 'clavicle', 'sternum', 'rib5', 'humerus', 'l3', 'radius', 'ulna', 'hip', 'sacrum', 'capitate', 'femur', 'patella', 'tibia', 'fibula', 'talus', 'mt3', 'scapula', 'parietal', 'zygomatic', 'c4', 'o1D', 'f3D'];
+  const MAINNAME = { rib5: '肋骨', l3: '腰椎', c4: '頸椎', capitate: '腕骨', mt3: '蹠骨', o1D: '趾骨', f3D: '指骨' };
+  const v3 = new THREE.Vector3();
+  let tagEls = new Map(), HID = new Set(), hidAt = '', hidT = 0;
+  function tags() {
+    let list = [];
+    if (st.mode === 'names' && st.labels) {
+      const hits = hitSet();
+      if (st.sel) list = [st.sel];
+      else if (hits) list = [...hits].filter(id => BY[id].parts);
+      else if (st.scope === 'all') list = MAIN;
+      else { list = BONES.filter(b => b.region === st.scope && b.parts).map(b => b.id); if (st.scope === 'thorax') list.unshift(...list.splice(-1, 0)); }
+    }
+    const cap = Math.floor((Hh - 96) / (phone() ? 25 : 28)), L = [], R = [], mid = (inset().l + W - inset().r) / 2;
+    for (const id of list) {
+      const b = BY[id], r = real(id);
+      let side = !BY[r].pair ? '' : st.sel ? (st.side === 'B' ? 'L' : st.side) : 'L';
+      if (!st.sel && BY[r].pair && (st.scope === 'all' || st.scope === 'thorax' || st.scope === 'skull') && list.indexOf(id) % 2) side = 'R';
+      const m = M.find(x => x.id === r && x.side === side); if (!m) continue;
+      v3.copy(m.mesh.position).project(cam); const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * Hh;
+      if (x < 0 || x > W || y < 0 || y > Hh) continue;
+      (x > (st.sel ? mid - 40 : mid) ? R : L).push({ id, side, x, y, t: list === MAIN && MAINNAME[id] || b.zh.replace(/（(手|足)）/, '') });
+    }
+    // 兩側輪流平衡
+    for (const [a, b] of [[L, R], [R, L]]) while (a.length > b.length + 1 && a.length > 3) { a.sort((p, q) => a === L ? q.x - p.x : p.x - q.x); b.push(a.shift()); }
+    let d = ''; const used = new Set();
+    for (const [col, right] of [[L, 0], [R, 1]]) {
+      col.length = Math.min(col.length, cap); col.sort((p, q) => p.y - q.y);
+      const gap = phone() ? 25 : 28, top = 18, bot = Hh - 78; let y = top;
+      for (const c of col) { c.ly = Math.max(y, Math.min(bot, c.y)); y = c.ly + gap; }
+      for (let i = col.length - 1, lim = bot; i >= 0; i--) { col[i].ly = Math.min(col[i].ly, lim); lim = col[i].ly - gap; }
+      for (const c of col) {
+        let e = tagEls.get(c.id); if (!e) { e = document.createElement('button'); e.tabIndex = -1; e.t = e.textContent = c.t; e.onclick = () => pick(c.id, e.dataset.s || 'L'); $('labels').append(e); tagEls.set(c.id, e); e.w = 0; }
+        if (e.t !== c.t) { e.t = e.textContent = c.t; e.w = 0; } e.dataset.s = c.side; e.className = c.id === st.sel ? 'on' : HID.has(c.id) ? 'hid' : ''; used.add(c.id); e.w ||= e.offsetWidth;
+        const pad = phone() ? 4 : 18, lx = right ? W - pad - e.w : pad; e.style.transform = `translate(${lx}px,${c.ly - 13}px)`;
+        const ax = right ? lx - 2 : lx + e.w + 2, el = right ? ax - 10 : ax + 10;
+        d += `<path d="M${ax} ${c.ly}H${el}L${c.x.toFixed(1)} ${c.y.toFixed(1)}"/><circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2.5"${HID.has(c.id) ? ' class="hid"' : ''}/>`;
+      }
+    }
+    for (const [k, e] of tagEls) if (!used.has(k)) { e.remove(); tagEls.delete(k); }
+    $('lines').innerHTML = d;
+    // 停下來之後再算哪些骨被擋在後面，名稱改成較淡、圓點改成空心
+    const at = cam.position.toArray().map(n => n.toFixed(3)).join() + st.scope + st.sel + Math.round(exNow);
+    if (at !== hidAt) { hidAt = at; clearTimeout(hidT); hidT = setTimeout(() => occlude([...L, ...R]), 160); }
+  }
+  function occlude(cs) {
+    const ms = M.filter(m => m.mesh.visible && m.op > .3 && m.kind !== 'cart').map(m => m.mesh), h = new Set();
+    for (const c of cs) { pt.set(c.x / W * 2 - 1, 1 - c.y / Hh * 2); ray.setFromCamera(pt, cam); const u = ray.intersectObjects(ms, false)[0]?.object.userData; if (u && u.host !== real(c.id)) h.add(c.id); }
+    HID = h; paint();
+  }
+
+  // ── 點選與滑過 ──
+  const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
+  function under(e) { const r = stage.getBoundingClientRect(); pt.set((e.clientX - r.left) / W * 2 - 1, 1 - (e.clientY - r.top) / Hh * 2); ray.setFromCamera(pt, cam); const h = ray.intersectObjects(M.filter(m => m.mesh.visible && m.op > .3 && m.kind !== 'cart').map(m => m.mesh), false)[0]; return h?.object.userData; }
+  const sideName = { L: '左', R: '右', '': '' };
+  if (renderer) {
+    let dn = null, hov = 0; const cv = renderer.domElement;
+    cv.addEventListener('pointerdown', e => { dn = e.button || !e.isPrimary ? null : [e.clientX, e.clientY]; }); // 右鍵平移、雙指縮放不算點選
+    cv.addEventListener('pointerup', e => {
+      if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return void (dn = null); dn = null;
+      if (st.still) return; // 靜觀時點畫面只叫出按鈕，由「回到經文」離開
+      const m = under(e); if (st.mode === 'names') { if (m?.host) pick(m.host, m.side || 'L'); else if (st.sel) pick(null); }
+      else if (m?.host && !st.play) { const i = stepOf(m.host); if (i >= 0) go(i); }
+    });
+    cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons || st.still) return; const now = performance.now(); if (now - hov < 50) return; hov = now;
+      const m = under(e), t = $('tip'); t.hidden = !m?.host; cv.style.cursor = m?.host ? 'pointer' : 'grab';
+      if (m?.host) { t.textContent = (m.kind === 'tooth' ? '牙齒' : m.kind === 'ses' ? '籽骨' : (sideName[m.side] + BY[m.host].zh)); const r = stage.getBoundingClientRect(); t.style.transform = `translate(${Math.min(W - t.offsetWidth - 4, e.clientX - r.left + 14)}px,${e.clientY - r.top + 16}px)`; } });
+    cv.addEventListener('pointerleave', () => { $('tip').hidden = true; });
+  }
+
+  // ── 查骨名（比對在 bone-names.js）──
+  const mk = (t, q) => { const i = norm(t).indexOf(norm(q)); return i < 0 || !q ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.trim().length)) + '</mark>' + esc(t.slice(i + q.trim().length)); };
+  const row = (b, q, h) => `<button class="row" data-id="${b.id}" aria-current="${st.sel === b.id}"><b>${mk(b.zh, q || '')}</b><small>${h && h.w && h.w < 3 ? h.why + ' ' + mk(h.t, q) : mk(b.en, q || '')}</small></button>`;
+  function list() {
+    const r = find(st.q), box = $('list'); let html = '';
+    if (r) html = r.length ? `<h2>找到 ${r.length} 種<span>「${esc(st.q)}」</span></h2>` + r.map(h => row(h.b, st.q, h)).join('') : `<p class="none">查不到「${esc(st.q)}」。可以改用部位來找，例如「腰」「腳背」，或直接點模型上的骨頭。</p>`;
+    else for (const [k, n] of REGIONS.slice(1)) if (st.scope === 'all' || st.scope === k) html += `<h2>${n}<span>${count(k)} 塊</span></h2>` + BONES.filter(b => b.region === k).map(b => row(b)).join('');
+    box.innerHTML = html; $('clr').hidden = !st.q;
+    $('scopes').innerHTML = REGIONS.map(([k, n]) => `<button data-k="${k}" aria-pressed="${st.scope === k}">${n} ${count(k)}</button>`).join('');
+  }
+  function card() {
+    const b = st.sel && BY[st.sel], el = $('card'); el.hidden = !b; if (!b) return;
+    const i = stepOf(b.id), step = STEPS[i];
+    el.innerHTML = `<div class="top"><div><h2>${b.zh}</h2><p class="en">${b.en}${b.pair ? '，左右各一' : '，單一塊'}</p></div><button id="x" aria-label="關閉這塊骨">×</button></div>
+  <p>${b.desc}</p><dl><dt>又稱、部位</dt><dd>${b.alias.join('、') || '無'}</dd>${b.sutra ? `<dt>經文用字</dt><dd class="markdown-body">${b.sutra}</dd>` : ''}<dt>搜尋全藏</dt><dd>${seekWords(b).map(w => `<a class="markdown-body" href="/?search=${encodeURIComponent(w)}">${w}</a>`).join('、')}</dd></dl>
+  ${SMALL[b.id] ? '<p class="en">這塊骨太小，目前的模型沒有收錄，圖上標出的是它所在的顳骨。</p>' : ''}
+  ${i >= 0 && b.sutra ? `<button class="go" id="toStep">到觀修「${step[0]}」這一步</button>` : ''}
+  <div class="seg">${b.pair ? [['L', '左'], ['R', '右'], ['B', '雙側']].map(([k, n]) => `<button data-s="${k}" aria-pressed="${st.side === k}">${n}</button>`).join('') : ''}<button id="only" aria-pressed="${st.only}">只看這塊</button></div>`;
+  }
+  function pick(id, side) {
+    st.sel = id; if (id) st.side = BY[id].pair ? (side || 'L') : 'L'; else st.only = false;
+    if (id && st.scope !== 'all' && BY[id].region !== st.scope) st.scope = 'all';
+    card(); list(); look(); aim(); save();
+    if (id) { if (phone()) $('panel').scrollTop = $('card').offsetTop - $('panel').offsetTop; else document.querySelector('.row[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); }
+  }
+  let typed = 0;
+  $('q').addEventListener('input', e => { st.q = e.target.value; if (st.sel) { st.sel = null; st.only = false; card(); } list(); clearTimeout(typed); typed = setTimeout(() => { look(); aim(); save(); }, 250); });
+  $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { seek(st.q); } });
+  $('clr').onclick = () => { st.q = $('q').value = ''; list(); look(); aim(); save(); $('q').focus(); };
+  /** 查一個詞：只有一種骨正好叫這個名字就直接選它，有好幾種就列出來、在模型上一起標示。 */
+  function seek(q) {
+    st.q = $('q').value = q; st.scope = 'all'; st.only = false;
+    const r = find(q) || [], k = norm(q), exact = r.filter(h => norm(h.t) === k);
+    // 今名完全相同的優先：「脛骨」在經文裡兼指腓骨，但查的多半是脛骨
+    const one = r.length === 1 ? r[0] : r.find(h => norm(h.b.zh) === k) || (exact.length === 1 ? exact[0] : null);
+    pick(one ? one.b.id : null);
+  }
+  for (const b of $('hint').querySelectorAll('button')) b.dataset.q = b.textContent; // 簡體顯示會改寫按鈕上的字，查詢用原字
+  $('hint').onclick = e => { if (e.target.tagName === 'BUTTON') { seek(e.target.dataset.q); if (phone()) $('panel').scrollTop = 0; } };
+  $('list').onclick = e => { const r = e.target.closest('.row'); if (r) pick(r.dataset.id); };
+  $('scopes').onclick = e => { const k = e.target.dataset.k; if (!k) return; st.scope = k; st.sel = null; st.only = false; st.q = $('q').value = ''; $('list').scrollTop = 0; card(); list(); look(); aim(); save(); };
+  $('card').onclick = e => { const t = e.target; if (t.id === 'x') pick(null); else if (t.id === 'only') { st.only = !st.only; card(); look(); } else if (t.dataset.s) { st.side = t.dataset.s; card(); look(); aim(); } else if (t.id === 'toStep') { st.step = stepOf(st.sel); mode('observe'); } };
+  $('bLab').onclick = e => { st.labels = !st.labels; e.target.setAttribute('aria-pressed', st.labels); aim(); };
+  $('bCar').onclick = e => { st.cart = !st.cart; e.target.setAttribute('aria-pressed', st.cart); look(); };
+  $('ex').oninput = e => { st.ex = +e.target.value; aim(); };
+  $('bHome').onclick = () => { st.ex = 0; $('ex').value = 0; st.scope = 'all'; st.q = $('q').value = ''; pick(null); };
+
+  // ── 觀修 ──
+  $('rail').innerHTML = STEPS.map((s, i) => `<button data-i="${i}" aria-label="${s[0]}"><i></i><span>${s[0]}</span></button>`).join('');
+  $('rail').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.i); };
+  /** 經文出處：經庫有這部經就連到那一行。 */
+  function cite(i) {
+    const at = INFO.sutra?.steps[i], t = `《禪祕要法經》卷上，${STEPS[i][2]}`;
+    return `<cite class="markdown-body">${at ? `<a href="/?file=${encodeURIComponent(INFO.sutra.path)}&line=${at.line}">${t}</a>` : t}</cite>`;
+  }
+  const VOICE_TEXT = { off: '念經文', loading: '準備中…', playing: '停止念', rest: '停止念' };
+  let hasVoice = false, note = '';
+  function say() {
+    const s = STEPS[st.step];
+    [...$('rail').children].forEach((b, i) => { b.className = i < st.step ? 'done' : ''; i === st.step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
+    $('say').innerHTML = `<div aria-live="polite"><h2>${s[0]}</h2><blockquote class="markdown-body">${s[1]}</blockquote>${cite(st.step)}</div><p class="now">今名：${s[4]}</p>
+  <div class="ctl"><button id="pv" ${st.step ? '' : 'disabled'}>上一節</button><button class="main" id="nx">${st.step < STEPS.length - 1 ? '下一節' : '再觀'}</button><button id="pl">${st.play ? '暫停' : st.paused ? '繼續' : '自動'}</button><select id="sec" aria-label="每節停留時間">${[10, 20, 60, 180].map(n => `<option value="${n}" ${n === st.secs ? 'selected' : ''}>停留 ${n < 60 ? n + ' 秒' : n / 60 + ' 分'}</option>`).join('')}</select><i class="brk"></i><select id="turn" aria-label="自動播放時，每隔多久換一個視角">${[5, 8, 15, 30, 0].map(n => `<option value="${n}" ${n === st.turn ? 'selected' : ''}>${n ? `${n} 秒換視角` : '不換視角'}</option>`).join('')}</select>${hasVoice ? `<button id="vo" aria-pressed="${st.voice !== 'off'}">${VOICE_TEXT[st.voice]}</button>` : ''}<button id="qt">靜觀</button></div>${note ? `<p class="note" role="status">${note}</p>` : ''}`;
+    if (phone()) document.body.style.setProperty('--say-h', $('say').offsetHeight + 'px'); // 經文長短不一，次第線與鏡頭讓出這麼高
+  }
+  let timer = 0, viewTimer = 0;
+  // 念經文時，等念完才開始算停留時間
+  function arm() { clearTimeout(timer); if (st.play && st.mode === 'observe' && st.voice !== 'loading' && st.voice !== 'playing') timer = setTimeout(() => { if (st.step < STEPS.length - 1) go(st.step + 1); else { st.play = false; armView(); resay(); held(); } }, st.secs * 1000); }
+  /** 自動播放時，每隔 st.turn 秒緩緩轉到下一個角度。讀者自己轉動畫面就重新計時。 */
+  function armView() {
+    clearTimeout(viewTimer);
+    if (st.play && st.turn && st.mode === 'observe') viewTimer = setTimeout(() => { view = (view + 1) % VIEWS.length; aim(false, 3); armView(); }, st.turn * 1000);
+  }
+  /** 自動／暫停／繼續。暫停時畫面停在當下的角度，不換視角也不往下一節，讀者可以自己轉動細看。 */
+  function playPause() {
+    st.play = !st.play; st.paused = !st.play;
+    if (!st.play) { flight = null; paint(); }
+    resay(); look(); arm(); armView(); held();
+  }
+  /** 靜觀時的暫停：自動播放中就暫停播放，否則停住慢慢的轉動。 */
+  function holdStill() { if (touring()) playPause(); else { st.hold = !st.hold; held(); } }
+  function held() { const off = touring() ? !st.play : st.hold; $('hold').textContent = off ? '繼續' : '暫停'; }
+  /** 重畫經文區，鍵盤焦點留在原來的按鈕上。 */
+  function resay() { const f = document.activeElement?.id; say(); if (f && $('say').querySelector('#' + CSS.escape(f))) $(f).focus({ preventScroll: true }); }
+  function go(i) { st.step = i; view = 0; armView(); note = ''; resay(); st.ex = 0; look(); aim(); if (st.voice !== 'off') voice.play(i); arm(); save(); }
+  const voice = window.MdwBoneVoice.create({ sutra: INFO.sutra, onState(s, msg) { st.voice = s; note = msg || ''; if (st.mode === 'observe') resay(); arm(); }, onDone() {} });
+  voice.init().then(ok => { hasVoice = ok; $('aboutVoice').hidden = !ok; if (ok && st.mode === 'observe') resay(); });
+  $('say').onclick = e => { const k = e.target.id; if (k === 'pv') go(st.step - 1); if (k === 'nx') go((st.step + 1) % STEPS.length); if (k === 'pl') playPause(); if (k === 'vo') { if (st.voice === 'off') { voice.unlock(); voice.play(st.step); } else voice.stop(); } if (k === 'qt') still(true); };
+  $('say').onchange = e => { if (e.target.id === 'sec') { st.secs = +e.target.value; arm(); } if (e.target.id === 'turn') { st.turn = +e.target.value; armView(); } };
+  // 靜觀時只留兩顆按鈕，幾秒後隱去；動一下滑鼠、碰一下畫面或按鍵再出現
+  let calmTimer = 0;
+  function showCalm() { clearTimeout(calmTimer); $('calm').classList.remove('fade'); calmTimer = setTimeout(() => $('calm').classList.add('fade'), 4000); }
+  function still(on) { st.still = on; st.hold = false; document.body.classList.toggle('still', on); $('calm').hidden = !on; if (on) { held(); showCalm(); } look(); requestAnimationFrame(() => aim()); }
+  $('back').onclick = () => still(false);
+  $('hold').onclick = () => { holdStill(); showCalm(); };
+  for (const t of ['pointermove', 'pointerdown', 'keydown']) addEventListener(t, () => { if (st.still) showCalm(); });
+  addEventListener('keydown', e => { if ($('about').open || /INPUT|SELECT/.test(e.target.tagName)) return; if (e.key === 'Escape') { if (st.still) still(false); else if (st.mode === 'names' && st.sel) pick(null); } if (e.key === ' ' && st.mode === 'observe' && !/^(BUTTON|A)$/.test(e.target.tagName)) { e.preventDefault(); if (st.still) holdStill(); else playPause(); } if (st.mode === 'observe' && e.target.tagName !== 'CANVAS') { if (e.key === 'ArrowRight' && st.step < STEPS.length - 1) go(st.step + 1); if (e.key === 'ArrowLeft' && st.step) go(st.step - 1); } });
+
+  // ── 模式、網址、保留狀態 ──
+  function mode(m, now) {
+    if (st.still) still(false); if (m !== 'observe') { if (st.voice !== 'off') voice.stop(); st.play = st.paused = false; } view = 0; st.mode = m; armView(); if (m === 'observe') { st.sel = null; st.only = false; } st.ex = 0; $('ex').value = 0;
+    const o = m === 'observe'; $('tObs').setAttribute('aria-selected', o); $('tNam').setAttribute('aria-selected', !o);
+    $('panel').hidden = $('tools').hidden = o; $('rail').hidden = $('say').hidden = !o; $('tip').hidden = true;
+    say(); list(); card(); arm(); if (renderer) size(); look(); aim(now);
+    save();
+  }
+  $('tObs').onclick = () => mode('observe'); $('tNam').onclick = () => mode('names');
+  $('aboutBtn').onclick = () => $('about').showModal(); $('shut').onclick = () => $('about').close();
+  $('about').onclick = e => { if (e.target === $('about')) $('about').close(); };
+
+  /** 網址記住目前看到哪裡：/bones?step=5、/bones?bone=femur、/bones?q=髀骨，重新整理或分享都回到同一處。 */
+  function save() {
+    const p = st.mode === 'observe' ? (st.step ? `?step=${st.step + 1}` : '') : st.sel ? `?bone=${st.sel}` : st.q ? `?q=${encodeURIComponent(st.q)}` : '?names';
+    if (location.pathname + location.search !== '/bones' + p) history.replaceState(history.state, '', '/bones' + p);
+  }
+  function start() {
+    const p = new URLSearchParams(location.search), q = (p.get('q') || '').slice(0, 40), bone = p.get('bone');
+    const step = Math.floor(Number(p.get('step'))) - 1; if (step >= 0 && step < STEPS.length) st.step = step;
+    if (BY[bone]) { mode('names', true); pick(bone); } else if (q) { mode('names', true); seek(q); } else mode(p.has('names') ? 'names' : 'observe', true);
+    aim(true);
+    if (!renderer) return;
+    $('load').hidden = true;
+    for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); }
+    requestAnimationFrame(tick);
+  }
+  // 測試與截圖用
+  window.__view = { st, cam, ctrl, pick, seek, go, mode, still, aim, draw, M, settle() { flight = null; aim(true); exNow = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex; explode(); for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); } ctrl.update(); draw(); } };
+  start();
+
+  }
+})();

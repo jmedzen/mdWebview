@@ -121,6 +121,7 @@ const shareLink = require('./lib/share-link');
 const folderOverview = require('./lib/folder-overview');
 const folderCard = require('./lib/folder-card');
 const htmlPage = require('./lib/html-page');
+const bonePage = require('./lib/bone-page');
 const ssrGuard = require('./lib/ssr-guard');
 const shareStats = require('./lib/share-stats');
 const tts = require('./lib/tts');
@@ -586,6 +587,9 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
   xml += '    <priority>1.0</priority>\n';
   xml += '  </url>\n';
 
+  // 白骨觀 3D 骨骼頁
+  xml += `  <url>\n    <loc>${escapeXml(effectiveBaseUrl)}${bonePage.ROUTE}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+
   // 2. 資料夾總覽 /?dir=…（每個含經文的資料夾，含上層部類）；lastmod 取資料夾內最新一部經
   const dirLastmod = new Map();
   for (const file of files) {
@@ -626,7 +630,7 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
   }
 
   xml += '</urlset>\n';
-  return { xml, totalUrls: files.length + dirLastmod.size + 1 };
+  return { xml, totalUrls: files.length + dirLastmod.size + 2 };
 }
 
 /**
@@ -4479,6 +4483,15 @@ const server = http.createServer((req, res) => {
       if (!handled && !res.headersSent) sendJSON(res, 404, { error: 'Not found' });
     }).catch(err => {
       Logger.error('Auth', `Account route failed: ${req.method} ${pathname}`, err, req);
+      if (!res.headersSent) sendJSON(res, 500, { error: 'Internal Server Error' });
+    });
+    return;
+  }
+
+  // 白骨觀 3D 骨骼頁（lib/bone-page.js）
+  if (bonePage.isBoneRoute(pathname) && (req.method === 'GET' || req.method === 'HEAD')) {
+    bonePage.handle(req, res, { getTree: async () => { setupTreeWatcher(); return cachedTree || scanTreeOnce(); }, getMdRoot, theme: { name: accounts.legalDefaultTheme(), css: accounts.LEGAL_THEME_CSS } }).catch(err => {
+      Logger.error('Bones', 'Failed to render /bones', err, req);
       if (!res.headersSent) sendJSON(res, 500, { error: 'Internal Server Error' });
     });
     return;
