@@ -43,7 +43,9 @@
       const page = btn.dataset.page;
       const label = adminSearchText(btn.querySelector('.admin-nav-label'));
       const group = adminSearchText((btn.closest('.admin-nav-group') || btn).querySelector('.admin-nav-group-title'));
-      add({ kind: 'page', icon: adminSearchText(btn.querySelector('.admin-nav-icon')), text: label, sub: group || '後台', page });
+      const navIcon = btn.querySelector('.admin-nav-icon');
+      // 選單圖示已換成 SVG（ui-icons.js），原本的 emoji 留在 data-emoji；清單畫出來時會再換成同一個 SVG
+      add({ kind: 'page', icon: (navIcon && navIcon.dataset.emoji) || adminSearchText(navIcon), text: label, sub: group || '後台', page });
       const pane = $(ADMIN_PANES[btn.dataset.pane]);
       if (!pane || page === 'overview') return;
       const keys = (btn.dataset.cards || '').split(',').filter(Boolean);
