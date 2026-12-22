@@ -111,11 +111,12 @@
         <span class="active-file-icon" aria-hidden="true">🏠</span>
         <span class="active-file-title">首頁</span>
       </div>
-      <!-- 對讀時才出現：換方向、對調（split-view.js） -->
+      <!-- 對讀時才出現：換方向、加一篇、對調（split-view.js） -->
       <div class="split-tools" id="splitTools" role="group" aria-label="對讀版面" hidden>
         <button type="button" class="control-btn split-btn" data-split-dir="lr" aria-pressed="false" title="左右對讀"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span class="split-label">左右</span></button>
         <button type="button" class="control-btn split-btn" data-split-dir="tb" aria-pressed="false" title="上下對讀"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg><span class="split-label">上下</span></button>
-        <button type="button" class="control-btn split-btn split-swap" data-split-act="swap" title="兩篇對調"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></svg><span class="split-label">對調</span></button>
+        <button type="button" class="control-btn split-btn" id="splitAdd" data-split-act="add" title="加開一篇（最多三篇）" aria-label="加開一篇，最多三篇" hidden><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 8.5v7M8.5 12h7"/></svg><span class="split-label">加一篇</span></button>
+        <button type="button" class="control-btn split-btn split-swap" data-split-act="swap" title="兩篇對調" aria-label="兩篇對調"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></svg><span class="split-label">對調</span></button>
       </div>
       <div class="header-right">
         <!-- 朗讀選單：喇叭一按就開選單（第一項＝從這裡讀／暫停／繼續）；網站啟用朗讀且開著經文時才顯示。選單本體 #ttsStartMenu 在 body 末端 -->
@@ -277,11 +278,12 @@
           </button>
         </div>
 
-        <!-- 對讀時才出現：檔案樹與搜尋結果點選的經文，開在哪一邊（split-view.js） -->
-        <div class="split-target" id="splitTarget" role="group" aria-label="點選的經文開在哪一邊" hidden>
+        <!-- 對讀時才出現：檔案樹與搜尋結果點選的經文，開在哪一格（split-view.js） -->
+        <div class="split-target" id="splitTarget" role="group" aria-label="點選的經文開在哪一篇的位置" hidden>
           <span class="split-target-label">經文開在</span>
-          <button type="button" class="split-target-btn" data-split-target="a" aria-pressed="true">左邊</button>
-          <button type="button" class="split-target-btn" data-split-target="b" aria-pressed="false">右邊</button>
+          <button type="button" class="split-target-btn" data-split-target="0" aria-pressed="true">左邊</button>
+          <button type="button" class="split-target-btn" data-split-target="1" aria-pressed="false">右邊</button>
+          <button type="button" class="split-target-btn" data-split-target="2" aria-pressed="false" hidden>右邊</button>
         </div>
 
         <!-- Files Panel -->
@@ -437,7 +439,7 @@
       <div class="resize-handle" id="resizeHandle" aria-controls="sidebar"></div>
 
       <!-- ── §CONTENT ───────────────────────────────────────── -->
-      <!-- 對讀（split-view.js）：平常這兩層是 display: contents，版面和沒有它們一樣；對讀時才排成左右或上下 -->
+      <!-- 對讀（split-view.js）：平常這兩層是 display: contents，版面和沒有它們一樣；對讀時才排成左右或上下；第二篇、第三篇和分隔線由 split-view.js 加在後面 -->
       <div class="reader-split" id="readerSplit">
       <div class="split-a" id="splitA">
       <div class="split-bar" id="splitBarA" role="group" aria-label="第一篇" hidden></div>
@@ -632,8 +634,6 @@
         </div>
       </main>
       </div>
-      <div class="split-divider" id="splitDivider" role="separator" tabindex="0" aria-label="調整兩篇的大小" aria-controls="splitA" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" title="拖拉調整大小（雙擊回到各半）" hidden></div>
-      <div class="split-b" id="splitB" hidden><div class="split-state" id="splitBState" hidden></div></div>
       </div>
 
       <!-- Dictionary Resize Handle -->

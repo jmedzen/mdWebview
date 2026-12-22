@@ -50,8 +50,7 @@
       if (open === wasOpen) return;
       wasOpen = open;
       main.inert = open;
-      const second = $('splitB'); // 對讀的第二篇也被抽屜蓋住
-      if (second) second.inert = open;
+      for (const el of document.querySelectorAll('.split-b')) el.inert = open; // 對讀的其他篇也被抽屜蓋住
       if (open) {
         // 從漢堡鈕打開：焦點進抽屜（目前分頁）；其他入口（例如首頁「瀏覽全部經目」）已自己給焦點就不搶
         if (document.activeElement === toggle) {
