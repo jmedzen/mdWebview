@@ -96,6 +96,7 @@
    notes-export.js     筆記篩選與匯出：顏色／有筆記／日期篩選，匯出或列印這一篇、全部，依科判分組（新功能）
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
+   title-card.js       經名與小卡
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
@@ -2532,53 +2533,28 @@
     return (node.children || []).reduce((sum, c) => sum + countFiles(c), 0);
   }
 
-  // 手機上開著經文時，標題膠囊可點（打開本頁大綱）：給它按鈕角色與名稱。
-  function syncActivePillRole(indicator, hasFile) {
-    const on = hasFile && isNarrowView();
-    if (on) {
-      indicator.setAttribute('role', 'button');
-      indicator.tabIndex = 0;
-      indicator.setAttribute('aria-label', `本頁大綱：${indicator.textContent.trim()}`);
-    } else {
-      indicator.removeAttribute('role');
-      indicator.removeAttribute('tabindex');
-      indicator.removeAttribute('aria-label');
-    }
-    indicator.classList.toggle('is-toc-trigger', on);
+  // 標題列的經名（兩行標題）與本篇小卡 → 已搬到 title-card.js（2026-12）
+  let _titleCardMod = null;
+  function titleCardMod() {
+    if (!_titleCardMod) _titleCardMod = window.MdwTitleCard.create({
+      $, docTitleParts, escHtml, isNarrowView, isPhoneOrTablet, openFile, openFolderView, openSidebarTab, revealInFileTree, state, toggleBookmark,
+      onActiveFileChange: syncSearchScopeForFile,
+      readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
+      readerFooterShare: (...a) => readerFooterMod().readerFooterShare(...a),
+    });
+    return _titleCardMod;
   }
+  function updateActiveFileUI(...args) { return titleCardMod().updateActiveFileUI(...args); }
+  function setupTitleCard(...args) { return titleCardMod().setupTitleCard(...args); }
 
-  function updateActiveFileUI(filePath, meta) {
-    const indicator = $('headerActiveFile');
-    if (!indicator) return;
-
-    if (!filePath) {
-      indicator.innerHTML = `<span class="active-file-icon">🏠</span><span class="active-file-title">首頁</span>`;
-      indicator.title = `首頁 (${escHtml(state.siteName || 'mdWebview')})`;
-    } else {
-      // Dictionary files are namespaced `dict:…`; strip the prefix for display.
-      const isDict = filePath.startsWith('dict:');
-      const displayPath = isDict ? filePath.slice(5) : filePath;
-      const parts = displayPath.split('/');
-      const fileName = parts.pop().replace(/\.md$/, '');
-      const folderName = parts.length > 0 ? parts[parts.length - 1] : '';
-      const displayTitle = (meta && meta.title) ? meta.title : fileName;
-
-      let html = `<span class="active-file-icon">${isDict ? '📖' : '📄'}</span><span class="active-file-title">${escHtml(displayTitle)}</span>`;
-      if (folderName) {
-        html += `<span class="active-file-folder">[${escHtml(folderName)}]</span>`;
-      }
-
-      indicator.innerHTML = html;
-      indicator.title = `當前${isDict ? '辭典' : '經論'}: ${displayPath}`;
-    }
-    syncActivePillRole(indicator, !!filePath);
-    // 回到首頁（沒有開著經文）時，「只搜本頁」自動關掉，範圍回到原本的。
+  /** 開檔、回首頁時：沒有開著經文，「只搜本頁」自動關掉，範圍回到原本的。 */
+  function syncSearchScopeForFile(hasFile) {
     const sel = $('searchFolderSelect');
-    if (!filePath && sel && sel.value === '__CURRENT_FILE__') {
+    if (!hasFile && sel && sel.value === '__CURRENT_FILE__') {
       sel.value = state.searchScopeBeforeThisPage || '';
       state.searchScopeBeforeThisPage = '';
     }
-    syncSearchThisPageBtn(!!filePath);
+    syncSearchThisPageBtn(hasFile);
   }
 
   /** 「只搜本頁」藥丸：只在開著經文時顯示；範圍是本頁時呈按下狀態，搜尋框提示也跟著改。 */
@@ -8990,8 +8966,6 @@
       const label = '全文搜尋';
       headerSearchBtn.title = isNarrowView() ? label : `${label}（本頁搜尋：Cmd+F / Ctrl+F）`;
       headerSearchBtn.setAttribute('aria-label', label);
-      const pill = $('headerActiveFile');
-      if (pill) syncActivePillRole(pill, !!state.currentFile);
     };
     syncHeaderSearchLabel();
     window.addEventListener('resize', debounce(syncHeaderSearchLabel, 150));
@@ -9051,20 +9025,8 @@
       if (q) performGlobalSearch(q);
     });
 
-    // 手機：點標題膠囊（經名）直接打開本頁大綱，少按一次 ☰ → 大綱。
-    const activePillEl = $('headerActiveFile');
-    if (activePillEl) {
-      const openTocFromPill = () => {
-        if (!isNarrowView() || !state.currentFile) return;
-        const tocOpen = !$('sidebar')?.classList.contains('collapsed') && state.sidebarTab === 'toc';
-        if (tocOpen) closeMobileSidebars();
-        else openSidebarTab('toc');
-      };
-      activePillEl.addEventListener('click', openTocFromPill);
-      activePillEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTocFromPill(); }
-      });
-    }
+    // 點標題列的經名：打開本篇小卡（title-card.js）
+    setupTitleCard();
 
     // ── 專注模式：隱藏標題列與側邊欄，只留內文；按 Esc 或點右上角 pill 離開 ──
     const focusModeBtn = $('focusModeBtn');
@@ -11688,7 +11650,7 @@
 
     const MODAL_IDS = ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay', 'shareCardOverlay',
       'installGuideOverlay', 'accountAuthOverlay', 'accountSettingsOverlay', 'reauthOverlay', 'consentOverlay',
-      'mediaLightboxOverlay', 'annArticleOverlay'];
+      'mediaLightboxOverlay', 'annArticleOverlay', 'titleCardOverlay'];
     const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const stack = []; // { el, opener }，最後打開的在最上面
     let lastFocused = null;

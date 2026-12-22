@@ -111,7 +111,7 @@
     // 總目錄讀完：從第一篇讀起
     const next = known(m && m.next) || (isIndex ? (sib.files[0] && sib.files[0].path) : (sib.files[sib.i + 1] && sib.files[sib.i + 1].path)) || null;
     const nextIdx = next ? sib.files.findIndex(n => n.path === next) : -1;
-    return { dir: sib.dir, node: sib.node, total: sib.files.length, prev, next, nextIdx, toc: known(m && m.toc), isIndex };
+    return { dir: sib.dir, node: sib.node, total: sib.files.length, index: sib.i, prev, next, nextIdx, toc: known(m && m.toc), isIndex };
   }
 
   /** 鍵盤 Alt PageUp／PageDown：開上一篇／下一篇（和頁尾按鈕同一個目標）。沒有就提示。 */
@@ -300,7 +300,7 @@
     }
   }
 
-    return { goAdjacentDoc, markManualDocNav, refreshReaderFooter, renderReaderFooter, updateReaderFooterFav, setupReaderFooter };
+    return { goAdjacentDoc, readerFooterModel, readerFooterShare, markManualDocNav, refreshReaderFooter, renderReaderFooter, updateReaderFooterFav, setupReaderFooter };
   }
 
   const api = { create };

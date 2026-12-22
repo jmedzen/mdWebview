@@ -61,6 +61,7 @@ const SHELL_ASSETS = [
   '/reading-font.js',
   '/notes-export.js',
   '/mobile-tab-bar.js',
+  '/title-card.js',
   '/highlight-ui.js',
   '/notes-panel.js',
   '/tts-player.js',

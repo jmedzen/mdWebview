@@ -3965,6 +3965,11 @@
     <div class="tts-chant-foot"><h2 class="tts-chant-title" id="ttsChantTitle"></h2><span class="tts-chant-meta" id="ttsChantMeta"></span></div>
   </div>
 
+  <!-- 本篇小卡（title-card.js）：點標題列的經名打開；內容由 JS 畫 -->
+  <div class="title-card-overlay" id="titleCardOverlay" hidden>
+    <div class="title-card" id="titleCard" role="dialog" aria-modal="true" aria-labelledby="titleCardName" tabindex="-1"></div>
+  </div>
+
   <span id="a11yLive" class="tts-sr-only" role="status" aria-live="polite"></span>
   <!-- Toast 堆疊（app.js §16）：一般 toast 在上、需要按的提示（新版本）固定在最下面，
        位置由 layoutToastStack() 避開朗讀列、前後科膠囊、後台儲存列與螢幕鍵盤。 -->
@@ -4026,6 +4031,7 @@
   <script src="reading-font.js?v=__APP_VERSION__" defer></script>
   <script src="notes-export.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
+  <script src="title-card.js?v=__APP_VERSION__" defer></script>
   <script src="section-label.js?v=__APP_VERSION__" defer></script>
   <script src="read-map.js?v=__APP_VERSION__" defer></script>
   <script src="term-card.js?v=__APP_VERSION__" defer></script>
