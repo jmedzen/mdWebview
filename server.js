@@ -103,6 +103,8 @@ const {
 } = require('./lib/auth');
 const { rateLimitKey } = require('./lib/rate-key');
 const searchGuard = require('./lib/search-guard');
+const mediaLookup = require('./lib/media-lookup');
+const { pickPublic } = require('./lib/public-settings');
 
 const accounts = require('./lib/accounts');
 const accountsDb = require('./lib/db');
@@ -1064,62 +1066,29 @@ async function handleMedia(req, res, query) {
   if (rawPath.includes('\\')) {
     rawPath = rawPath.replace(/\\/g, '/');
   }
-  const baseName = path.basename(rawPath);
   const docPath = query.doc ? safeDecodeURIComponent(query.doc).trim() : '';
-  const docFolder = docPath ? path.dirname(docPath) : '';
-
-  const mdRoot = getMdRoot();
-  let resolvedPath = null;
-
-  // Candidate paths to check in order of priority (Climb from docFolder up to mdRoot)
-  const candidates = [];
-
-  let currFolder = docFolder;
-  while (true) {
-    if (currFolder && currFolder !== '.') {
-      candidates.push(path.join(mdRoot, currFolder, rawPath));
-      candidates.push(path.join(mdRoot, currFolder, baseName));
-      candidates.push(path.join(mdRoot, currFolder, 'z-附件', baseName));
-      candidates.push(path.join(mdRoot, currFolder, 'attachments', baseName));
-      candidates.push(path.join(mdRoot, currFolder, 'media', baseName));
-    } else {
-      candidates.push(path.join(mdRoot, rawPath));
-      candidates.push(path.join(mdRoot, baseName));
-      candidates.push(path.join(mdRoot, 'z-附件', baseName));
-      candidates.push(path.join(mdRoot, 'attachments', baseName));
-      candidates.push(path.join(mdRoot, 'media', baseName));
-    }
-    if (!currFolder || currFolder === '.' || currFolder === '/' || currFolder === '') break;
-    const parent = path.dirname(currFolder);
-    if (parent === currFolder) break;
-    currFolder = (parent === '.' || parent === '/') ? '' : parent;
+  if (mediaLookup.tooLong(rawPath, docPath)) {
+    res.writeHead(400, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
+    return res.end('Path too long');
   }
 
   // Only image/PDF attachments are served. Anything else (.md, .json, .zip,
   // desktop.ini, ...) is not media and must go through the Markdown endpoints.
-  const MEDIA_MIME_TYPES = {
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.gif': 'image/gif',
-    '.svg': 'image/svg+xml',
-    '.webp': 'image/webp',
-    '.ico': 'image/x-icon',
-    '.bmp': 'image/bmp',
-    '.pdf': 'application/pdf'
-  };
-  if (!MEDIA_MIME_TYPES[path.extname(baseName).toLowerCase()]) {
+  if (!mediaLookup.mimeOf(rawPath)) {
     res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
     return res.end('Media not found');
   }
 
-  for (const cand of candidates) {
+  const mdRoot = getMdRoot();
+  let resolvedPath = null;
+
+  // 從文件的資料夾往上找到根目錄，一次試一個位置（lib/media-lookup.js）
+  for (const cand of mediaLookup.candidatePaths(mdRoot, rawPath, docPath)) {
     // Discard out-of-vault and hidden candidates BEFORE touching the disk, so
     // the response can never reveal whether a file outside the vault exists,
     // and a bad early candidate cannot shadow a valid later one.
     const candRel = path.relative(mdRoot, path.resolve(cand));
     if (candRel.startsWith('..') || path.isAbsolute(candRel) || hasHiddenSegment(candRel)) continue;
-    if (!MEDIA_MIME_TYPES[path.extname(cand).toLowerCase()]) continue;
     try {
       const stat = await fs.promises.stat(cand);
       if (stat.isFile()) {
@@ -1149,7 +1118,7 @@ async function handleMedia(req, res, query) {
   }
 
   const ext = path.extname(resolvedPath).toLowerCase();
-  const contentType = MEDIA_MIME_TYPES[ext];
+  const contentType = mediaLookup.mimeOf(resolvedPath);
 
   try {
     const stat = await fs.promises.stat(resolvedPath);
@@ -2976,6 +2945,9 @@ async function handleSearchFile(req, res, query) {
     return sendJSON(res, 400, { error: 'Missing query parameter' });
   }
 
+  const tooBig = searchGuard.queryProblem(q, terms);
+  if (tooBig) return sendJSON(res, 400, { error: tooBig, code: 'QUERY_TOO_LONG' });
+
   const maxProximityDist = Math.max(10, parseInt(config.settings.maxProximityDistance) || 150);
   const MAX_RESULTS = 5000;
 
@@ -4266,17 +4238,6 @@ function announceSetupTokenIfNeeded() {
   console.log('');
 }
 
-/** 匿名 GET /api/admin/status 可以看到的設定欄位（白名單）。 */
-const PUBLIC_STATUS_SETTINGS = Object.freeze([
-  'defaultFontSize', 'defaultTheme', 'defaultSearchMode', 'siteName', 'siteUrl',
-  'enableVersion', 'version', 'enableDownload', 'downloadUrl', 'dictionaryEnabled',
-  'enableAnnouncement', 'announcementMessage', 'announcementUpdatedAt', 'announcementCollapsedCount',
-  'suggestListUpdatedAt', 'maxProximityDistance', 'timezone',
-  'seoSiteDescription', 'seoKeywords', 'seoOgImage', 'seoRobotsIndex', 'seoBlockAiBots', 'seoDisallowPaths',
-  'googleSiteVerification', 'bingSiteVerification', 'baiduSiteVerification', 'seoEnableSearchBox', 'seoHomepageSummary',
-  'readerFooterVerse', 'relatedSites'
-]);
-
 // ── §20 HTTP Server & Main Request Router ────────────────────
 const server = http.createServer((req, res) => {
   const reqStart = Date.now();
@@ -4549,10 +4510,7 @@ const server = http.createServer((req, res) => {
     // 白名單：只回前端（讀者畫面、首次設定）真正用到的欄位。以後新增的設定預設不公開。
     // 不公開：mdRoot、dictionaryPath（檔案路徑）、listenCatalog（很大，讀者用 /api/listen/catalog）、
     // tts（朗讀伺服器的區域網路位址，讀者用 /api/tts/status）、suggestList（管理員的黑名單與推薦清單）。
-    const safeSettings = {};
-    for (const k of PUBLIC_STATUS_SETTINGS) {
-      if (Object.prototype.hasOwnProperty.call(config.settings, k)) safeSettings[k] = config.settings[k];
-    }
+    const safeSettings = pickPublic(config.settings);
     // `authMode` tells the client which kind of deployment it is talking to:
     //   'single-user' — no login exists; a loopback caller is already the owner
     //   'admin'       — the historical web behaviour, administrator login required

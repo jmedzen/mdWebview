@@ -915,6 +915,8 @@ flowchart TD
 | `lib/ssr-guard.js` | 爬蟲版頁面保護（v5.2.9，#347，§2）：每 IP token bucket、同時渲染上限與排隊、依大小＋mtime 的渲染快取（同時到的請求共用一次渲染） | `allow`, `acquire`, `release`, `getOrRender`, `reset`, `stats`, `RATE_PER_SEC`, `RATE_BURST`, `MAX_CONCURRENT`, `MAX_WAITING`, `MAX_RATE_ENTRIES` |
 | `lib/crawler-home-links.js` | 爬蟲首頁「精選推薦經文」：後台推薦清單先整理（「 / 」、缺 .md），確認是檔案才用 `?file=`、是資料夾用 `?dir=`、不存在就不列（Google Search Console 404 修正） | `create` → `resolveSuggestLink`, `buildLinks`；`normalizeSuggestPath` |
 | `lib/renderer-tag.js` | `render-worker.js` 內容的指紋，接在 `/api/render`、`/api/render-chunk` 的 ETag 後面；渲染規則改了、檔案沒動時，瀏覽器的舊 ETag 也會失效 | `RENDERER_TAG` |
+| `lib/media-lookup.js` | 經文引用的圖片／PDF 要到哪些位置找，以及路徑長度與層數上限 | `candidatePaths`, `mimeOf`, `tooLong` |
+| `lib/public-settings.js` | 可以公開給所有人的設定欄位白名單；新增設定預設不公開 | `PUBLIC_SETTINGS`, `pickPublic` |
 | `lib/rate-key.js` | 限速用的來源鍵：IPv4 原樣、IPv6 取 /64 網段；計數表滿了時丟掉樣本中次數最少的（不丟鎖定中的）。只給限速用，分析與日誌照舊用 `getClientIP()` 的原始位址 | `rateLimitKey`, `expandIPv6`, `evictLowest` |
 | `lib/search-guard.js` | 全文搜尋資源上限：查詢最多 500 字、20 個詞（400）；索引沒縮小範圍時的全庫逐檔掃描同時最多 2 個（503＋Retry-After） | `queryProblem`, `tryAcquireFullScan`, `busyError`, `MAX_QUERY_CHARS`, `MAX_TERMS`, `MAX_FULL_SCANS` |
 | `lib/time-buckets.js` | 數據分析的統一期間定義（v5.2.8，#342）：`1d`＝最近 24 個當地整點小時（24 格），`Nd`＝後台時區最近 N 個日曆日（含今天，N 格）；處理日光節約與 :30 偏移時區；Intl 格式器每時區只建一次。網站流量、朗讀統計、活躍使用者、報表信共用 | `HOUR_MS`, `DAY_MS`, `RANGE_DAYS`, `validTz`, `tzParts`, `tzOffset`, `zonedMidnight`, `dateKey`, `localClock`, `analyticsWindow`, `dayWindow` |
@@ -1006,7 +1008,7 @@ flowchart TD
 | `/api/admin/setup` | POST | 伺服器首次管理員初始化 | ❌ | 首次部署管理員帳號與 siteUrl 設定 |
 | `/api/admin/login` | POST | PBKDF2 驗證 (`lib/auth.js`) | ❌ | 管理員登入（防暴力破解鎖定 15m） |
 | `/api/admin/logout` | POST | Session 註銷 (`lib/auth.js`) | ✅ | 登出並使 Token 失效 |
-| `/api/admin/status` | GET | 狀態偵測 | ❌ | 檢查系統是否已初始化及管理員認證狀態；匿名時設定只回白名單 `PUBLIC_STATUS_SETTINGS` 內的欄位（v5.2.9，#347，以後新增的設定預設不公開）；已認證時另含 `sectionIndexCache`（章節索引三層快取的 `lruHit`/`mirrorHit`/`build`/`evictions`/`hitRatePct` 統計） |
+| `/api/admin/status` | GET | 狀態偵測 | ❌ | 檢查系統是否已初始化及管理員認證狀態；匿名時設定只回白名單 `PUBLIC_SETTINGS`（`lib/public-settings.js`，首頁的 `__APP_CONFIG__` 也用同一份）內的欄位（v5.2.9，#347，以後新增的設定預設不公開）；已認證時另含 `sectionIndexCache`（章節索引三層快取的 `lruHit`/`mirrorHit`/`build`/`evictions`/`hitRatePct` 統計） |
 | `/api/admin/settings` | GET | 讀取設定 (`lib/config.js`) | ✅ | 取得當前伺服器 config.settings |
 | `/api/admin/daily-verses` | GET | `handleAdminDailyVerses()` | ✅ | 每日經文兩個來源（文字框、經句資料夾）的筆數、資料夾路徑、目前這句與下次換句時間 |
 | `/api/daily-verse` | GET | `handleDailyVerseApi()` | ❌ | `?id=` 依經句代號取一句（分享連結用） |
@@ -1477,9 +1479,11 @@ mdWebview 使用兩組獨立的 Worker Thread Pool，各司其職，具備嚴格
 | **密碼雜湊** | `lib/password.js` | scrypt（PHC 字串，`SCRYPT_LN` 可調成本）；舊 PBKDF2 雜湊仍可登入，登入成功時自動升級 |
 | **Session 管理** | `lib/session.js` | 存在 `users.db` 的 cookie session（`__Host-mdw_sid`／`mdw_sid`，HttpOnly、SameSite=Lax；`COOKIE_SECURE=auto`）；一般 30 天、管理員 7 天沒用才過期；敏感操作要求 10 分鐘內重新驗證 |
 | **IP Rate Limiting** | `checkApiRateLimit()` | 每 IP 30 req/s 滑動視窗；超限 HTTP 429 |
+| **請求大小與次數上限**（2026-12-22） | `lib/media-lookup.js`、`lib/share-quotes.js`、`lib/search-guard.js`、`lib/folder-api.js` | `/api/media` 的路徑最長 1,000 字元、往上找最近 20 層加根目錄；選句先在行號附近找，要翻全文時分段執行，每人 10 分鐘最多 20 次；`/api/search-file`、`/api/dict-search` 與全文搜尋同樣上限 500 字、20 個詞，辭典逐檔掃描同時最多 6 個；資料夾清單同一份經文清單只整理一次。測試 `tests/test-request-limits.test.js` |
+| **註冊後由信箱主人設定密碼**（2026-12-22） | `lib/accounts.js` `handleVerify` | 第一次按確認信時要設定密碼才啟用（`PASSWORD_REQUIRED`），註冊時填的密碼不直接生效；未確認的 Email 再次註冊會寄新的確認信 |
 | **爬蟲版頁面防阻斷**（v5.2.9，#347） | `lib/ssr-guard.js` | 偽裝 Googlebot 的請求不經 `/api/` 限速：每 IP 每秒 5、突發 20（429）、同時渲染 4 篇＋排隊 16（503）、渲染結果快取。實測同一 IP 150 個大檔請求時 `/api/health` 由 15.4 秒降到 0.8 秒（見 §2） |
 | **朗讀斷句 Worker 上限**（#347） | `lib/tts.js` `acquireSegmentSlot()` | 不需登入的 `/api/tts/doc` 等端點對大檔開斷句 Worker：同時最多 2 個、排隊 32，滿了回 503 `TTS_BUSY` |
-| **匿名狀態白名單**（#347） | `server.js` `PUBLIC_STATUS_SETTINGS` | 匿名 `/api/admin/status` 只回白名單欄位（原本是排除清單，會帶出 `suggestList` 黑名單），以後新增的設定預設不公開 |
+| **匿名狀態白名單**（#347） | `lib/public-settings.js` `PUBLIC_SETTINGS` | 匿名 `/api/admin/status` 與首頁 `__APP_CONFIG__` 只給白名單欄位（原本是排除清單，會帶出 `suggestList` 黑名單），以後新增的設定預設不公開 |
 | **無上限 Map 封頂**（#347） | `lib/tts.js` 念錯回報、事件、listener | 超過上限時丟掉最舊的，大量來源也不會無限成長 |
 | **edge-tts 參數** | `lib/tts.js` `requestEdgeSpeech()` | 改用 `--text=…`，句子以「-」開頭也不會被當成選項 |
 | **XSS 防護** | `escapeHtmlString()` | 所有 SSR 注入的設定值均 HTML 轉義 |
