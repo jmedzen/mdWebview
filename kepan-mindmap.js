@@ -236,8 +236,9 @@
     const list = (items || []).filter(it => it && String(it.text || '').trim());
     const N = [{ id: 0, p: -1, d: -1, m: '', t: String(title || ''), pg: 0, f: -1, l: 0, k: [] }];
     // 整篇只有開頭一個最高層標題（通常就是篇名，如 # 文章名）：它就是根，不再多畫一層
-    const lvOf = it => Math.max(1, Math.min(6, Number(it.level) || 1));
-    const minLv = list.reduce((m, it) => Math.min(m, lvOf(it)), 7);
+    // 不設上限：數字科號的科可以深過六層（numbered-outline.js）
+    const lvOf = it => Math.max(1, Number(it.level) || 1);
+    const minLv = list.reduce((m, it) => Math.min(m, lvOf(it)), Infinity);
     if (list.length > 1 && lvOf(list[0]) === minLv && list.filter(it => lvOf(it) === minLv).length === 1) {
       const top = list.shift();
       if (!N[0].t) N[0].t = String(top.text).trim();
@@ -247,7 +248,7 @@
     for (const it of list) {
       const t = String((it && it.text) || '').trim();
       if (!t) continue;
-      const lv = Math.max(1, Math.min(6, Number(it.level) || 1));
+      const lv = lvOf(it);
       while (stack.length > 1 && stack[stack.length - 1].lv >= lv) stack.pop();
       const p = stack[stack.length - 1].id, id = N.length;
       prevLine = Math.max(Number(it.line) || 0, prevLine);
@@ -423,12 +424,12 @@
     const o = typeof window.mdwOutline === 'function' ? window.mdwOutline() : null;
     if (!o || !o.file || !o.items || o.items.length < 2) return null;
     const last = o.items[o.items.length - 1];
-    const sig = `${o.file}|${o.items.length}|${last.line}|${o.title}`;
+    const sig = `${o.file}|${o.items.length}|${last.line}|${o.title}|${o.full ? 1 : 0}`;
     if (O.sig !== sig) {
       const parts = o.file.split('/'), name = parts.pop();
       O.sig = sig; O.file = o.file;
       O.N = outlineNodes(o.items, o.title);
-      O.payload = { kind: 'outline', title: o.title, dir: parts.join('/'), files: [name.replace(/\.md$/i, '')], path: o.file };
+      O.payload = { kind: 'outline', title: o.title, dir: parts.join('/'), files: [name.replace(/\.md$/i, '')], path: o.file, full: !!o.full };
     }
     const hereId = O.hereFile === O.file && O.hereLine ? hereFromLine(O.N, O.hereLine) : 0;
     return { N: O.N, payload: O.payload, dir: O.file, hereId, scopeDepth: 0 };
@@ -481,7 +482,9 @@
   function bookView() {
     const r = readBooks()[bookKey()];
     if (!r || typeof r !== 'object') return null;
-    const ok = id => Number.isInteger(id) && id >= 0 && id < M.N.length;
+    // 科數和上次不同（改過檔，或數字科號補進了深層的科）：編號對不上，展開／收起不沿用，免得收錯科
+    const same = r.n ? r.n === M.N.length : !(M.payload && M.payload.full);
+    const ok = id => same && Number.isInteger(id) && id >= 0 && id < M.N.length;
     return {
       lv: Math.min(12, Math.max(1, Number(r.lv) || 0)) || 0,
       o: (Array.isArray(r.o) ? r.o : []).filter(ok),
@@ -492,7 +495,7 @@
   function rememberBook() {
     if (!M.N || !M.payload) return;
     const all = readBooks();
-    all[bookKey()] = { lv: M.levels, o: [...M.open].slice(-BOOK_IDS_MAX), c: [...M.closed].slice(-BOOK_IDS_MAX), z: Math.round(M.scale * 100) / 100, t: Date.now() };
+    all[bookKey()] = { n: M.N.length, lv: M.levels, o: [...M.open].slice(-BOOK_IDS_MAX), c: [...M.closed].slice(-BOOK_IDS_MAX), z: Math.round(M.scale * 100) / 100, t: Date.now() };
     const keys = Object.keys(all);
     if (keys.length > BOOKS_MAX) keys.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)).slice(0, keys.length - BOOKS_MAX).forEach(k => delete all[k]);
     writeBooks(all);
@@ -547,8 +550,8 @@
     }
     return out;
   }
-  // 末端節點的文字：大綱預設收成前三行（講解段落通常很長），科判預設全文；M.folded 記的是「和預設相反」的節點
-  const isFolded = id => (M.src === 'outline') !== M.folded.has(id);
+  // 末端節點的文字：大綱預設收成前三行（講解段落通常很長），科判預設全文（用數字科號寫的科判 payload.full 也是）；M.folded 記的是「和預設相反」的節點
+  const isFolded = id => (M.src === 'outline' && !(M.payload && M.payload.full)) !== M.folded.has(id);
   /** 依來源改寫外框上的字 */
   function relabel() {
     const w = W(), u = w.u;
