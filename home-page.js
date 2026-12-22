@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop } = host;
+    const { $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop, pinHomeHits } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §4 HOME（首頁）
@@ -354,16 +354,34 @@
 
   /** 第一屏底下的「向下」提示：下面沒有書架、公告、今日內容時就不顯示。 */
   function homeBelowTarget() {
-    for (const id of ['homeContinue', 'homeReview', 'homePaths', 'homeNotice', 'homeColumns']) {
+    // 還沒劃過線時，複習卡排在最後（review-cards.js placeHomeReview），這裡照實際的先後找
+    for (const id of reviewIsLast() ? ['homeContinue', 'homePaths', 'homeNotice', 'homeColumns', 'homeReview']
+      : ['homeContinue', 'homeReview', 'homePaths', 'homeNotice', 'homeColumns']) {
       const el = $(id);
       if (el && !el.hidden) return el;
     }
     return null;
   }
 
+  function reviewIsLast() {
+    const box = $('homeReview');
+    return !!box && box.dataset.place === 'last';
+  }
+
+  /** 捲動提示寫「向下 · 下面第一個區塊的名稱」（2026-12-21 UI/UX 審計第 4 項：新讀者沒有書架）。 */
+  function homeCueText(el) {
+    const names = { homeContinue: '我的書架', homeReview: '今日複習', homePaths: '入門次第', homeNotice: '公告' };
+    let name = names[el.id];
+    if (!name) name = $('homeWord') && !$('homeWord').hidden ? '每日一詞' : '今日推薦';
+    return `向下 · ${name}`;
+  }
+
   function renderHomeCue() {
     const cue = $('homeScrollCue');
-    if (cue) cue.hidden = !homeBelowTarget();
+    if (!cue) return;
+    const target = homeBelowTarget();
+    cue.hidden = !target;
+    if (target) cue.textContent = homeCueText(target);
   }
 
   // ── 首頁搜尋 ─────────────────────────────────────────────
@@ -452,10 +470,11 @@
     if (!input || !ul) return;
     const q = input.value.trim();
     if (!q) { closeHomeSearchResults(); return; }
-    const hits = homeTitleMatches(homeAllFiles(), q);
+    const files = homeAllFiles();
+    const hits = pinHomeHits(homeTitleMatches(files, q), q, files, 6); // 常用經名：本經排第一（sutra-names.js）
     ul.innerHTML = hits.map((f, i) =>
       `<li role="option" id="homeSearchOpt${i}" class="home-search-opt" data-path="${escHtml(f.path)}">`
-      + `<span class="home-search-name">${escHtml(f.name)}</span>`
+      + `<span class="home-search-name">${f.main ? '<span class="main-badge">本經</span>' : ''}${escHtml(f.name)}</span>`
       + `<span class="home-search-folder">${escHtml(f.folder)}</span></li>`).join('')
       + `<li role="option" id="homeSearchOpt${hits.length}" class="home-search-opt is-fulltext" data-query="${escHtml(q)}">`
       + `<span class="home-search-name">在全文中搜尋「${escHtml(q)}」</span><span class="home-search-folder">Enter</span></li>`;

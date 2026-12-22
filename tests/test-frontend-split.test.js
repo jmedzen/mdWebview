@@ -38,7 +38,7 @@ describe('拆出去的前端檔案都有登記', () => {
       }
       assert.ok(sw.includes(`'/${f}',`), `sw.js SHELL_ASSETS 要有 /${f}`);
       assert.ok(docker.includes(` ${f} `), `Dockerfile COPY 要有 ${f}`);
-      assert.ok(app.slice(0, 6000).includes(f), `app.js 檔頭「拆出去的獨立檔案」要列 ${f}`);
+      assert.ok(app.slice(0, app.indexOf("'use strict'")).includes(f), `app.js 檔頭「拆出去的獨立檔案」要列 ${f}`);
     });
   }
 });
@@ -81,6 +81,8 @@ describe('app.js 留下的轉接', () => {
     'reading-font.js': ['applyReadingFont', 'setupReadingFont'],
     'notes-export.js': ['noteFilterOk', 'setupNotesExport'],
     'mobile-tab-bar.js': ['setupMobileTabBar'],
+    'title-card.js': ['updateActiveFileUI', 'setupTitleCard'],
+    'split-view.js': ['openFromSidebar'],
     'highlight-ui.js': ['setupHighlights', 'setHlShowEditPopup', 'openNoteEditor', 'paintedRangeOf'],
     'notes-panel.js': ['setupNotesPanel', 'toggleNotesPanel', 'renderLibrary', 'isLibraryDrawerOpen'],
     'tts-player.js': ['ttsEnabled', 'ttsStartFromLine', 'renderHomeResume'],

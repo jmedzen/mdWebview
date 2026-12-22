@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex } = host;
+    const { $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex, fillRelated } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17f 卷終頁尾（2026-12 頁尾審計方案 B 第一期）
@@ -111,7 +111,7 @@
     // 總目錄讀完：從第一篇讀起
     const next = known(m && m.next) || (isIndex ? (sib.files[0] && sib.files[0].path) : (sib.files[sib.i + 1] && sib.files[sib.i + 1].path)) || null;
     const nextIdx = next ? sib.files.findIndex(n => n.path === next) : -1;
-    return { dir: sib.dir, node: sib.node, total: sib.files.length, prev, next, nextIdx, toc: known(m && m.toc), isIndex };
+    return { dir: sib.dir, node: sib.node, total: sib.files.length, index: sib.i, prev, next, nextIdx, toc: known(m && m.toc), isIndex };
   }
 
   /** 鍵盤 Alt PageUp／PageDown：開上一篇／下一篇（和頁尾按鈕同一個目標）。沒有就提示。 */
@@ -184,12 +184,15 @@
       + acts.map(([a, i, l, n]) => `<button type="button" class="rf-act" data-rf-act="${a}"${n ? ` aria-label="${l}（${n} 處）"` : ''}>`
         + `<i class="rf-act-ico">${rfIcon(i)}${n ? `<em aria-hidden="true">${n}</em>` : ''}</i><span>${l}</span></button>`).join('')
       + `</div>`;
+    // 相關經論：本經、講記、註疏、異譯（sutra-names.js；資料回來才填）
+    html += '<div class="rf-texts"></div>';
     // 最後一行：相關網站（related-sites.js；與首頁頁尾同一份後台設定）
     if (root.MdwRelatedSites) html += root.MdwRelatedSites.html(appConfig.relatedSites, 'rf-related');
     el.innerHTML = html;
     el.hidden = false;
     if (wrapper) wrapper.classList.add('has-reader-footer');
     updateReaderFooterFav(filePath);
+    fillRelated(el.querySelector('.rf-texts'), filePath, 'rt-footer');
   }
 
   /** 分享本篇：手機、平板用系統分享；桌機複製短連結。 */
@@ -297,7 +300,7 @@
     }
   }
 
-    return { goAdjacentDoc, markManualDocNav, refreshReaderFooter, renderReaderFooter, updateReaderFooterFav, setupReaderFooter };
+    return { goAdjacentDoc, readerFooterModel, readerFooterShare, markManualDocNav, refreshReaderFooter, renderReaderFooter, updateReaderFooterFav, setupReaderFooter };
   }
 
   const api = { create };

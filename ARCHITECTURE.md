@@ -62,6 +62,7 @@
 25. [聽經目錄](#25-聽經目錄)
 26. [罕見字：顯示與朗讀](#26-罕見字顯示與朗讀)
 27. [無障礙（VoiceOver）與螢幕鍵盤](#27-無障礙voiceover與螢幕鍵盤)
+28. [對讀](#28-對讀2026-12)
 
 ---
 
@@ -88,6 +89,8 @@
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
 | `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
+| `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
+| `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs` 供測試 |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -503,6 +506,8 @@ sequenceDiagram
 
 以前「相關度」其實是掃描順序（資料夾順序）。現在 `lib/search-rank.js`：掃描前 `orderTasks()` 把候選檔依含關鍵詞的段落數由多到少排（大檔才有多段；順序固定，「載入更多」的 `start` 游標照樣接得上）；回傳前 `rankResultsByFile()` 把這一頁的結果整部經一起依「經名相符 → 處數多 → 原順序」排，同一部經各處仍照行號。單檔（本篇找字）與只搜檔名不排。前端的「相關度」維持「保留伺服器順序」。測試 `tests/test-search-rank.test.js`。
 
+**目錄檔排最後、摘錄只留文字（2026-12-21，UI/UX 審計第 3 項）**：`isCatalogFile()` 認「0-」開頭與「0…總目錄／索引」的檔，掃描、結果頁、經名相符三處都排在經文後面。摘錄在 `lib/text.js` 產生：`snippetBounds()` 不讓內文的摘錄往上取到 frontmatter（命中就在 frontmatter 裡時只取那一欄的內容），`stripSnippetMarkdown()` 去掉 `[[檔名|顯示文字]]`、`[文字](網址)`、表格直線；處數與行號不變。測試 `tests/test-uiux-audit-2026-12.test.js`。
+
 ### 5.1 辭典全文搜尋：游標分頁模型
 
 辭典全文搜尋（`/api/dict-search`）與主庫搜尋在資料流上完全獨立，且**自 v3.7.6 起改為游標分頁（cursor pagination）**，不再是「每檔取前 N 筆並丟棄其餘」的硬性截斷。
@@ -654,6 +659,19 @@ flowchart TD
 - 站長在後台「推薦閱讀」頁的「入門次第（讀經路線）」文字框排路線：`#` 開頭是路線名稱（全形「｜」後一句說明），下面每行一篇（「｜」後是顯示的篇名），`//` 開頭是備註。存在 `settings.suggestList.readingPaths`（陣列；`lib/reading-paths.js` `parse()`／`toText()` 互轉，最多 6 條、每條 40 篇）。
 - `/api/suggest-list` 回 `readingPaths`（`publicPaths()` 拿掉黑名單與不存在的檔；只寫檔名的交給前端 `resolveSuggestPath` 找）。不受推薦開關影響，清空文字框就不顯示。
 - 首頁 `#homePaths`（今日複習下面）由 `reading-paths.js` 畫：前兩條直接顯示，其餘收在「其他路線」；每條有「已讀 N／M 篇」、每篇的讀完／%，先列下一篇附近 5 篇（「看全部」展開），主按鈕是「從第一篇開始／接著讀／下一篇」，接著讀會跳到上次讀到的行。進度取歷程、書籤、`read-map.js`，只在本機。測試 `tests/test-reading-paths.test.js`。
+
+### 新讀者的首頁、使用說明入口（2026-12-21，UI/UX 審計第 4、5 項）
+
+- 還沒劃過線時，`review-cards.js` `placeHomeReview()` 把 `#homeReview` 移到 `#homeColumns` 後面（「入門次第」在前）；劃線後移回書架下面。`#homeScrollCue` 寫「向下 · 第一個區塊的名稱」（`homeCueText()`）。
+- `user-guide.js`（`window.MdwUserGuide`）：經藏最上層有「0-使用者教學」「使用說明」這類檔時，右上角選單與首頁頁尾顯示「使用說明」；經目載入後由 `loadTree()` 呼叫 `refresh()`。
+- `resetHomeScroll()` 下一幀的補寫只在首頁還顯示時做，不會蓋掉搜尋結果頁還原的捲動位置（第 2 項）。
+
+### 常用經名對照、相關經論（2026-12-22，UI/UX 審計第 1、A 項）
+
+- 一張文字表，內建在 `lib/sutra-names-default.txt`（格式寫在檔頭），後台「經名對照」（`admin-sutra-names.js`）可改；改過的存 `settings.sutraNames`，與內建相同時不存。儲存後清 `searchCache`，立即生效。
+- `lib/sutra-names.js`（純函式）：`parse()`、`build(text, paths, { fold })` → `mainsFor(q)`、`relatedFor(file)`、`problems`；`lib/sutra-names-server.js` 依「檔案樹＋表」快取索引並處理 `GET /api/sutra-names`、`GET /api/related-texts?file=`、`GET/POST /api/admin/sutra-names`（`check: true` 只檢查）。
+- **本經排第一**：全文搜尋由 `pinHits()` 放到 `nameHits` 最前並標 `main`；首頁與側欄由 `sutra-names.js`（`pinHomeHits`、`renderTreeMains`，側欄那幾列在 `#fileTree` 外的 `#treeMains`）處理。完全相同的名稱才算；前端打字途中先給開頭相符的（最多 3 部）。
+- **相關經論**：講記／註疏依表頭的資料夾分，標題含常用名稱或「講註用字」就算（長的先認），資料夾名稱結尾是經名的整個算；同一套合成一項。講記、註疏、異譯也連回本經。卷終頁尾由 `fillRelated()` 填，「經文資訊」展開時才填。測試 `tests/test-sutra-names.test.js`。
 
 ### 6.1 資料夾總覽與分享資料夾（v5.3.x，#376）
 
@@ -980,6 +998,7 @@ flowchart TD
 | `/api/dict-event` | POST | `handleDictEvent()` | ❌ | 辭典查閱行為日誌 Beacon |
 | `/api/tree-filter-event` | POST | `handleTreeFilterEvent()` | ❌ | 檔案瀏覽器篩選日誌與搜尋統計 Beacon（前端於注音/拼音組字結束且輸入靜止 1.2s 後發送） |
 | `/api/dict-files` | GET | `handleDictFiles()` | ❌ | 辭典來源檔案清單 |
+| `/api/sutra-names`、`/api/related-texts` | GET | `lib/sutra-names-server.js` | ❌ | 常用經名對照表、一篇的相關經論 |
 | `/api/suggest-list` | GET | `handleSuggestList()` | ❌ | 首頁推薦經論、熱門榜、每日單詞（附釋義摘要）、每日經文與公告 |
 | `/api/admin/setup` | POST | 伺服器首次管理員初始化 | ❌ | 首次部署管理員帳號與 siteUrl 設定 |
 | `/api/admin/login` | POST | PBKDF2 驗證 (`lib/auth.js`) | ❌ | 管理員登入（防暴力破解鎖定 15m） |
@@ -1209,6 +1228,7 @@ flowchart TD
 | :--- | :--- |
 | `?file=PATH&line=N` | 開啟經文並跳至指定行 |
 | `?file=PATH&q=KW` | 開啟經文並在文內標示 `KW`（傳入 `openFile()` 的 `highlightQuery`） |
+| `?file=PATH&with=PATH2&split=lr\|tb` | 對讀：同時打開兩篇，左右（`lr`）或上下（`tb`）；可帶 `withline=N`（§28） |
 | `?search=KW` | 開啟側邊欄搜尋分頁、帶入 `KW` 並執行全庫搜尋 |
 | `?home=1` / `?frontpage=1` / `?page=home` | 回首頁 |
 | `#file=…` / `#home` | 舊版雜湊格式（保留回溯相容） |
@@ -1974,7 +1994,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **地標列外觀**（v4.21.2）：底色 `--bg-secondary`、下緣 `--border` 實線加柔影（`--shadow-color`），和正文分開；陰影不佔版面高度，跳轉偏移照舊讀實際高度。
 - **前一科／後一科**（v4.22.0）：`#kepanNav` 沿用辭典前一條／後一條的浮動膠囊（`.entry-nav` / `.entry-nav-btn`，置中固定於底部），中間不寫目前科名，兩顆按鈕直接寫前後科的「科判字 科名」，長名以刪節號截斷，完整科名在 `title`；首科、末科按鈕停用並寫「已是第一科／已是最後一科」。正文底部留 88px 免遮住。純函式 `navTargets()`、`navLabel()`。
 - **膠囊捲動時淡出**（2026-12-20 學習者 UX 第一批）：`#kepanNav` 捲動時加 `is-quiet`（透明、不可點），停下 `NAV_QUIET_MS` 600ms 後回來；膠囊內有焦點不淡出。觸控時前後科鈕與地標列路徑點擊區 44px（路徑容器上下墊 10px，`::after` 擴大不被 overflow 裁掉）。測試 `tests/test-learner-ux-batch1.test.js`。
-- **手機地標列收成一行**（2026-12-20，UI/UX 報告第 1 項）：≤768px 往下捲超過 `COMPACT_TOP_PX` 時 `#kepanBar` 加 `is-compact`，只留目前的科與「第 N／M 科」；往上捲 24px 以上、回到頁頂或點一下就展開。地標列是 sticky、在版面裡，高度一變正文會跟著移，所以黏在頂端時把高度差補回 `scrollTop`（`COMPACT_LOCK_MS` 內的捲動事件不算讀者捲動）。同一項：檔首手寫的「← 前一篇 · 目錄 · 後一篇 →」由 reader-footer.js 標 `doc-manual-nav-head`，手機收起；頁頂路徑與日期在 600px 以下併成一格。測試 `tests/test-learner-phone-reading.test.js`。
+- **手機地標列收成一行**（2026-12-20，UI/UX 報告第 1 項）：（只跟著讀者自己的觸控或滾輪捲動；點科名、搜尋跳轉的平滑捲動中途不收合，否則補寫 scrollTop 會打斷捲動、停在半路，2026-12-22 修）≤768px 往下捲超過 `COMPACT_TOP_PX` 時 `#kepanBar` 加 `is-compact`，只留目前的科與「第 N／M 科」；往上捲 24px 以上、回到頁頂或點一下就展開。地標列是 sticky、在版面裡，高度一變正文會跟著移，所以黏在頂端時把高度差補回 `scrollTop`（`COMPACT_LOCK_MS` 內的捲動事件不算讀者捲動）。同一項：檔首手寫的「← 前一篇 · 目錄 · 後一篇 →」由 reader-footer.js 標 `doc-manual-nav-head`，手機收起；頁頂路徑與日期在 600px 以下併成一格。測試 `tests/test-learner-phone-reading.test.js`。
 - **多講輪與合輯**（v4.25.0）：同一部經論講過多次時，各輪各自一棵樹（`groupFiles()`、`buildFolder()`）。講記 frontmatter `round: "1996 法雲寺"` 決定分組（同一輪寫同一值；沒寫 round 的各自一組）；總目錄 frontmatter `kepan:` 為 `true`（一定是科判系列，每棵樹只要 `MIN_NODES_FORCED` 5 科）、`false`（不顯示科判）、`per-file`（多場講學的合輯，每篇一棵樹，彼此不連結），沒寫就自動判定（≥ 30 科）；單篇 `kepan: false` 不算（例：講義原文）。單篇 `kepan: true`（v4.27.15）則相反：**這一篇一定要有科判**，門檻降到 `MIN_NODES_SINGLE` 1 科（有標題就成立），不受科數限制；判定在 `buildFolder()` 逐棵樹做（`g.names.some(...)`），所以同 `round` 的講記任一篇宣告就整棵承認（對讀者而言那是同一部講記），但不會波及其他輪、也不會突破總目錄的 `kepan: false`（那條在更前面就 `return` 了）。都沒寫 round 時整個資料夾一棵樹（舊行為），總目錄頁顯示第一輪的樹。單篇講記常從中間某層講起（如丙一），上面幾層以虛擬根補齊，不記成誤植。`/api/kepan` 回傳該檔所屬那棵樹，另加 `key`（資料夾＃講輪）、`round`、`rounds`（[{label, file, n}]，兩輪以上才有）、`roundIndex`、`alt`、`scopeDepth`、`chapters`。
 - **另講對照**（`linkRounds()`）：兩輪「從根到該科的科名」相同就是同一科；各輪開頭分法常不同，所以另用「上一科＋本科」短鍵，在兩輪都只出現一次時也算。比對前去掉括號補充、「分N科」與句尾科數（「序分(分二科)」＝「序分二」）。`alt[本輪科] = [[輪次, 檔名, 行號, 該輪科], …]`。前端（`altFor()`、`roundTarget()`）在地標列顯示「另講」（本科沒有就用最近有對照的上層科），側欄上方有講輪切換鈕（`#kepanRounds`），切換時有對照就到那一科、否則到該輪開頭；前後科、搜尋、範圍選單都只在本輪。
 - **章節式標題**（`parseChapterHeading()`、`buildChapterTree()`）：「第一章／第一節／第一項／甲、／一、」依位階建樹（攝論 1996 年講記），一組講記裡章節標題 ≥ 5 且多於甲乙科判時採用；範圍層級 `pickScopeDepth()` 取最淺而至少 4 科的一層（本地分仍是丙層、攝論 1996 是章），章節標題不改繪階梯。
@@ -2532,6 +2552,38 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - CSS：`.kb-open` 時 `#adminSettingsOverlay`／`.admin-shell`、⌘K 搜尋 `.admin-palette` 與所有 `.modal-overlay` 只佔鍵盤上方；一般對話框改成可捲、卡片靠上。
 - Android Chrome 預設會縮小版面、實體鍵盤不縮 `visualViewport`，兩者都不會觸發。
 - 測試方式：Chromium 沒有螢幕鍵盤，用 init script 把 `window.visualViewport` 換成高度＝`innerHeight − 鍵盤高` 的假物件再發 `resize`，逐一聚焦後台所有文字欄位檢查是否被蓋住（修正前 iPad 直向 14／31 個，修正後 0）。
+
+## 28. 對讀（2026-12）
+
+同時打開兩篇，讀者自己選左右或上下（`split-view.js`；樣式在 `style.css` 檔尾「對讀」一段）。
+
+### 28.1 為什麼第二篇是同站的內嵌頁
+
+閱讀器從頭到尾是「一頁一篇」：`state.currentFile`、虛擬捲動、大綱、科判、劃線、朗讀、辭典、頁內搜尋都各只有一份狀態，元件也用固定的 id。要在同一頁放第二個閱讀器，等於把這些全部改成可以有兩份。所以：
+
+- 第一篇就是原本的 `#content`，程式不變。外面多兩層 `.reader-split > .split-a`，平常 `display: contents`，版面和沒有它們一樣。
+- 第二篇是 `<iframe id="splitFrame" src="/?pane=1">`，跑同一份程式：大檔分段載入、劃線、註腳、辭典、朗讀都直接能用；內嵌頁的 `@media` 看的是自己的寬度，窄的那一邊自動是手機版面。關掉對讀就移除內嵌頁，記憶體也跟著放掉。
+- 代價是多載入一份前端（程式檔走快取）與目錄。`lib/constants.js` 的 CSP 因此加上 `frame-src 'self'`；`frame-ancestors 'self'` 與 `X-Frame-Options: SAMEORIGIN` 不變，別的網站仍不能內嵌本站。反向代理若另外加上 `X-Frame-Options: DENY`，第二篇會開不起來，20 秒後顯示「第二篇打不開」與再試、結束。
+
+### 28.2 兩邊的分工
+
+- 同源，直接呼叫：內嵌頁 → `window.parent.mdwSplit`（`paneReady`、`paneChanged`、`closeSlot`、`openPicker`…）；主頁 → `iframe.contentWindow.mdwPane`（`open`、`info`、`pauseTts`、`closeMenus`）。`detectPane()` 認 `frameElement.id`，單獨打開 `/?pane=1` 就是一般首頁。
+- **網址與上一頁只由主頁管**：對讀時主頁的 `history.pushState／replaceState` 會補上 `with`、`split`；內嵌頁的 `pushState` 改成 `replaceState`。內嵌頁裡換篇，主頁記一筆，按上一頁兩邊一起回去。
+- **資料**：書籤、歷程、劃線、排版偏好都在 localStorage，靠 `storage` 事件互相更新（和開兩個分頁一樣；偏好由 `app.js` 的 `applyStoredPref`）。內嵌頁不寫 `LAST_READ_PROGRESS`，下次進站回到的是第一篇。
+- **統計**：內嵌頁網址不帶 `?file=`，不會多算一次「分享連結進站」；兩篇的 `/api/render` 各算一次閱讀。
+- **朗讀**：兩邊都能讀，一次只有一邊出聲（`onTtsPlay`）。登入一律用主頁的視窗，登入後內嵌頁重新載入、回到原位。
+
+### 28.3 操作
+
+- 入口：頁頂的「對讀」鈕、本篇小卡的「對讀」、相關經論每一部旁的「對讀」。前兩個先開「選一篇」視窗（`#splitPickerOverlay`：相關經論、上下篇、最近讀過、書籤、輸入經名）。
+- 每一邊的標題列都有經名（點了開那一篇的小卡）、「換一篇」、「✕」（關掉這一邊、留下另一篇）。`#headerActiveFile` 在對讀時搬進 `#splitBarA`，結束後放回。
+- 標題列中間：左右／上下、對調。方向分寬、窄螢幕（699px）各記一份，預設寬的左右、窄的上下；比例兩種方向各記一份（`mdw-split-v1`），拖分隔線或用方向鍵（Shift 加大、Home／End、Enter 或雙擊回到各半）。
+- 左側欄多一列「經文開在 左邊／右邊」，跟著最後碰過的那一邊，也可以自己按。
+- 寬度一變整篇會重排：`captureSpot`／`restoreSpot` 讓最上面那一行留在原位。
+- 手機在對讀時收起底部分頁列，把高度留給兩篇經文。回首頁就結束對讀；資料夾總覽、搜尋結果開在第一篇那一邊，對讀不中斷。
+- 還沒做：兩邊同步捲動（譯本的段落不一定對得上，要先有科判或段落的對照）。
+
+測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面兩項）。
 
 ## 公告說明文章（2026-12）
 

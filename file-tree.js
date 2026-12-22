@@ -18,7 +18,7 @@
 
   function create(host) {
     const { $, $$, state, escHtml, openFile, openFolderView, sortTreeNodes, filterTreeNodes,
-      parseSidebarFilterTerms, countFiles, updateCollapseBtnUI } = host;
+      parseSidebarFilterTerms, countFiles, updateCollapseBtnUI, renderTreeMains } = host;
 
     // 還沒畫的子層：.tree-children 元素 → { nodes, level }
     const pendingChildren = new WeakMap();
@@ -156,10 +156,13 @@
       state._lastFileTreeFilterMatches = isFiltering
         ? visibleNodes.reduce((sum, n) => sum + countFiles(n), 0)
         : 0;
+      const mains = renderTreeMains(isFiltering ? state.fileTreeFilter : ''); // 常用經名：樹上方先列本經
 
       container.innerHTML = '';
       if (visibleNodes.length === 0) {
-        if (isFiltering) {
+        if (mains) {
+          state._lastFileTreeFilterMatches = mains;
+        } else if (isFiltering) {
           container.innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">📂</span><span>沒有符合「${escHtml(state.fileTreeFilter.trim())}」的檔案</span></div>`;
         } else {
           container.innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">📂</span><span>目錄內尚無經文檔案</span></div>`;

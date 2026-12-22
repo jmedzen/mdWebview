@@ -111,6 +111,12 @@
         <span class="active-file-icon" aria-hidden="true">🏠</span>
         <span class="active-file-title">首頁</span>
       </div>
+      <!-- 對讀時才出現：換方向、對調（split-view.js） -->
+      <div class="split-tools" id="splitTools" role="group" aria-label="對讀版面" hidden>
+        <button type="button" class="control-btn split-btn" data-split-dir="lr" aria-pressed="false" title="左右對讀"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span class="split-label">左右</span></button>
+        <button type="button" class="control-btn split-btn" data-split-dir="tb" aria-pressed="false" title="上下對讀"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg><span class="split-label">上下</span></button>
+        <button type="button" class="control-btn split-btn split-swap" data-split-act="swap" title="兩篇對調"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></svg><span class="split-label">對調</span></button>
+      </div>
       <div class="header-right">
         <!-- 朗讀選單：喇叭一按就開選單（第一項＝從這裡讀／暫停／繼續）；網站啟用朗讀且開著經文時才顯示。選單本體 #ttsStartMenu 在 body 末端 -->
         <button id="ttsStartBtn" class="control-btn tts-start-btn" type="button" title="朗讀" aria-label="朗讀選單" aria-haspopup="menu" aria-expanded="false" aria-controls="ttsStartMenu">
@@ -218,6 +224,10 @@
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>我的帳號</span>
             </button>
             <!-- 意見回饋（feedback-ui.js）：只有登入的使用者能送；沒登入按了先開登入卡片。單機模式隱藏 -->
+            <!-- 使用說明：經藏最上層有指南檔時才顯示（user-guide.js） -->
+            <button type="button" class="user-menu-item" id="userMenuGuideBtn" hidden>
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.3M12 16.7h.01"/></svg></span><span>使用說明</span>
+            </button>
             <button type="button" class="user-menu-item" id="userMenuFeedbackBtn" aria-haspopup="dialog" hidden>
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span><span>意見回饋</span><small id="userMenuFeedbackSub">建議、問題回報</small>
             </button>
@@ -265,6 +275,13 @@
             </svg>
             <span class="tab-label">科判</span>
           </button>
+        </div>
+
+        <!-- 對讀時才出現：檔案樹與搜尋結果點選的經文，開在哪一邊（split-view.js） -->
+        <div class="split-target" id="splitTarget" role="group" aria-label="點選的經文開在哪一邊" hidden>
+          <span class="split-target-label">經文開在</span>
+          <button type="button" class="split-target-btn" data-split-target="a" aria-pressed="true">左邊</button>
+          <button type="button" class="split-target-btn" data-split-target="b" aria-pressed="false">右邊</button>
         </div>
 
         <!-- Files Panel -->
@@ -420,6 +437,10 @@
       <div class="resize-handle" id="resizeHandle" aria-controls="sidebar"></div>
 
       <!-- ── §CONTENT ───────────────────────────────────────── -->
+      <!-- 對讀（split-view.js）：平常這兩層是 display: contents，版面和沒有它們一樣；對讀時才排成左右或上下 -->
+      <div class="reader-split" id="readerSplit">
+      <div class="split-a" id="splitA">
+      <div class="split-bar" id="splitBarA" role="group" aria-label="第一篇" hidden></div>
       <main class="content" id="content">
         <!--
           Welcome Screen（首頁）
@@ -485,7 +506,7 @@
               <button type="button" class="home-chip" id="homeRandom">隨手翻一卷</button>
               <button type="button" class="home-chip" id="homeBrowse">瀏覽全部經目</button>
             </div>
-            <button type="button" class="home-scroll-cue" id="homeScrollCue" hidden>向下 · 我的書架與今日</button>
+            <button type="button" class="home-scroll-cue" id="homeScrollCue" hidden>向下</button>
           </div>
 
           <!-- 我的書架：最近讀過的經，一本一本像書一樣擺著；第一本放大，附「繼續讀」 -->
@@ -526,6 +547,8 @@
             </section>
           </div>
 
+          <!-- 使用說明（user-guide.js；沒有指南檔時不顯示） -->
+          <p class="welcome-legal-links" id="welcomeGuide" hidden><a href="/" id="welcomeGuideLink">使用說明</a></p>
           <div class="welcome-footer" id="welcomeFooter" style="display: none;"></div>
           <!-- 相關網站（related-sites.js；後台「頁尾與功能開關」設定） -->
           <div class="welcome-related" id="welcomeRelated" hidden></div>
@@ -608,6 +631,10 @@
           </div>
         </div>
       </main>
+      </div>
+      <div class="split-divider" id="splitDivider" role="separator" tabindex="0" aria-label="調整兩篇的大小" aria-controls="splitA" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" title="拖拉調整大小（雙擊回到各半）" hidden></div>
+      <div class="split-b" id="splitB" hidden><div class="split-state" id="splitBState" hidden></div></div>
+      </div>
 
       <!-- Dictionary Resize Handle -->
       <div class="dict-resize-handle" id="dictResizeHandle" style="display:none" aria-controls="dictSidebar"></div>
@@ -1504,6 +1531,7 @@
             <button type="button" class="admin-nav-item" data-page="reading" data-save="config" data-pane="config" data-cards="reading"><span class="admin-nav-icon" aria-hidden="true">🎨</span><span class="admin-nav-label">閱讀預設</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,readerfooter,announce,announcearticles"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="suggest" data-save="suggest" data-pane="suggest" data-cards=""><span class="admin-nav-icon" aria-hidden="true">📖</span><span class="admin-nav-label">推薦閱讀</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="sutranames" data-pane="sutranames" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🏷️</span><span class="admin-nav-label">經名對照</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="listen" data-pane="listen" data-cards=""><span class="admin-nav-icon" aria-hidden="true">🎧</span><span class="admin-nav-label">聽經目錄</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="seo" data-save="seo" data-pane="seo" data-cards="" data-web-only><span class="admin-nav-icon" aria-hidden="true">🔍</span><span class="admin-nav-label">搜尋引擎與分享</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
           </div>
@@ -3096,6 +3124,20 @@
       </div>
 
       <!-- Tab 2: System Logs -->
+      <!-- 經名對照（admin-sutra-names.js）：常用經名找本經、相關經論共用的一張表 -->
+      <div class="admin-tab-pane" id="adminPaneSutraNames" style="display: none;">
+        <p class="admin-errors-note">讀者搜尋這裡的常用名稱時，本經排第一並標「本經」；經文最後和「經文資訊」的「相關經論」也用這張表。一行一部，新增、修改、刪除就是改這裡的文字，按「儲存」立即生效。每一欄的寫法在表的開頭。</p>
+        <p class="admin-errors-summary"><span id="sutraNamesState"></span><span id="sutraNamesSummary" aria-live="polite"></span></p>
+        <ol class="sn-problems" id="sutraNamesProblems"></ol>
+        <label class="sr-only" for="sutraNamesText">經名對照表</label>
+        <textarea id="sutraNamesText" class="suggest-textarea sn-text" rows="24" wrap="off" spellcheck="false"></textarea>
+        <div class="sn-actions">
+          <button type="button" id="sutraNamesSaveBtn" class="modal-btn submit-btn">儲存</button>
+          <button type="button" id="sutraNamesCheckBtn" class="modal-btn secondary-btn">只檢查，不儲存</button>
+          <button type="button" id="sutraNamesResetBtn" class="modal-btn secondary-btn">回復預設</button>
+        </div>
+      </div>
+
       <!-- 讀者回饋（admin-feedback.js）：登入的使用者從右上角選單「意見回饋」送來的建議與問題回報 -->
       <div class="admin-tab-pane" id="adminPaneFeedback" style="display: none;">
         <div class="admin-logs-header">
@@ -3944,6 +3986,20 @@
     <div class="tts-chant-foot"><h2 class="tts-chant-title" id="ttsChantTitle"></h2><span class="tts-chant-meta" id="ttsChantMeta"></span></div>
   </div>
 
+  <!-- 本篇小卡（title-card.js）：點標題列的經名打開；內容由 JS 畫 -->
+  <div class="title-card-overlay" id="titleCardOverlay" hidden>
+    <div class="title-card" id="titleCard" role="dialog" aria-modal="true" aria-labelledby="titleCardName" tabindex="-1"></div>
+  </div>
+
+  <!-- 對讀：選一篇（split-view.js）；清單由 JS 畫 -->
+  <div class="split-picker-overlay" id="splitPickerOverlay" hidden>
+    <div class="split-picker" role="dialog" aria-modal="true" aria-labelledby="splitPickerTitle">
+      <div class="split-picker-head"><h2 id="splitPickerTitle">選第二篇來對讀</h2><button type="button" class="split-picker-close" data-split-picker-close aria-label="關閉"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <input type="search" class="split-picker-input" id="splitPickerInput" placeholder="輸入經名或資料夾…" aria-label="輸入經名或資料夾" autocomplete="off" enterkeyhint="go">
+      <div class="split-picker-list" id="splitPickerList"></div>
+    </div>
+  </div>
+
   <span id="a11yLive" class="tts-sr-only" role="status" aria-live="polite"></span>
   <!-- Toast 堆疊（app.js §16）：一般 toast 在上、需要按的提示（新版本）固定在最下面，
        位置由 layoutToastStack() 避開朗讀列、前後科膠囊、後台儲存列與螢幕鍵盤。 -->
@@ -4005,10 +4061,14 @@
   <script src="reading-font.js?v=__APP_VERSION__" defer></script>
   <script src="notes-export.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
+  <script src="title-card.js?v=__APP_VERSION__" defer></script>
+  <script src="split-view.js?v=__APP_VERSION__" defer></script>
   <script src="section-label.js?v=__APP_VERSION__" defer></script>
   <script src="read-map.js?v=__APP_VERSION__" defer></script>
   <script src="term-card.js?v=__APP_VERSION__" defer></script>
   <script src="reading-paths.js?v=__APP_VERSION__" defer></script>
+  <script src="user-guide.js?v=__APP_VERSION__" defer></script>
+  <script src="sutra-names.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>
   <script src="notes-panel.js?v=__APP_VERSION__" defer></script>
   <script src="tts-player.js?v=__APP_VERSION__" defer></script>

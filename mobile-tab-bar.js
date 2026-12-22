@@ -12,7 +12,7 @@
     const { $, closeMobileSidebars, openLibrary, openListenView, openSidebarTab, state } = host;
 
   // 手機底部分頁列：經藏／搜尋／聽經／我的。
-  // 顯示規則：≤768；不在朗讀中、鍵盤沒開；閱讀區往下捲收起、往上捲或接近頂端出現。
+  // 顯示規則：≤768；不在朗讀中、鍵盤沒開、沒在對讀（畫面要留給兩篇經文）；閱讀區往下捲收起、往上捲或接近頂端出現。
   function setupMobileTabBar() {
     const bar = $('mobileTabBar');
     const content = $('content');
@@ -23,7 +23,8 @@
     let lastY = content.scrollTop;
     const sync = () => {
       const narrow = mq ? mq.matches : window.innerWidth <= 768;
-      const blocked = document.body.classList.contains('tts-active') || document.documentElement.classList.contains('kb-open');
+      const blocked = document.body.classList.contains('tts-active') || document.documentElement.classList.contains('kb-open')
+        || document.body.classList.contains('split-on') || document.body.classList.contains('is-pane');
       document.body.classList.toggle('tabbar-on', narrow && !blocked && shown);
       syncActive();
     };

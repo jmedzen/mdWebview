@@ -62,6 +62,7 @@
    admin-seo.js        後台：SEO 分頁（原 §21.6）
    admin-errors.js     後台「近期錯誤」頁（app.js 用 adminErrors() 建立）
    admin-announce.js   後台：公告說明文章（首頁公告點進去的文章；app.js 用 adminAnnounce() 建立）
+   admin-sutra-names.js 後台「經名對照」頁：常用經名對照表（app.js 用 adminSutraNames() 建立）（新功能）
    admin-feedback.js   後台「讀者回饋」頁：建議／問題回報清單、標記已處理（app.js 用 adminFeedback() 建立）（新功能）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
    pwa-install.js      PWA 安裝引導（原 §16.5）
@@ -78,6 +79,8 @@
    section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
    read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
    reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
+   sutra-names.js      常用經名找本經（首頁、側欄）與「相關經論」（卷終、經文資訊）（新功能）
+   user-guide.js       「使用說明」入口：右上角選單與首頁頁尾，經藏最上層有指南檔時才顯示（新功能）
    term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
    listen-view.js      聽經目錄（原 §17d）
    prefs-backup.js     偏好設定匯出／匯入（原 §18.5）
@@ -93,6 +96,8 @@
    notes-export.js     筆記篩選與匯出：顏色／有筆記／日期篩選，匯出或列印這一篇、全部，依科判分組（新功能）
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
+   title-card.js       經名與小卡
+   split-view.js       對讀：左右或上下同時開兩篇，第二篇是同站內嵌頁（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
    notes-panel.js      本篇筆記側欄與書籤／歷程抽屜（原 §17b 後段、§21.7 中段）
@@ -932,10 +937,11 @@
     renderHome();
     updateWelcomeFooter(appConfig);
     setupEventListeners();
+    splitMod().setupSplit();
     setupKeyboardAvoidance();
     // 帳號：不等網路，避免拖慢第一次開啟經文。
     initAccounts().catch(err => console.error('Account init failed:', err));
-    if (isMobileBrowser() || window.innerWidth <= 768) {
+    if (isMobileBrowser() || window.innerWidth <= 768 || splitMod().isPane) {
       const sidebar = $('sidebar');
       if (sidebar) sidebar.classList.add('collapsed');
       state.sidebarCollapsed = true;
@@ -950,9 +956,10 @@
     // 第一下點按鈕只會被遮罩吃掉（「瀏覽全部經目」「在經藏中搜尋」看似沒反應）。
     updateSidebarBackdrop();
     await loadTree();
-    fetchSuggestList(); // 首頁的每日經文、公告、每日一詞與推薦（不再開站彈窗）
+    if (!splitMod().isPane) fetchSuggestList(); // 首頁的每日經文、公告、每日一詞與推薦（不再開站彈窗）
 
     // Open file from URL query or hash on first load; if home/frontpage specified, show welcome screen; if none, attempt restoring last read progress
+    if (splitMod().isPane) { splitMod().paneBoot(); return; } // 對讀的第二篇：開哪一篇由主頁決定
     const urlInfo = getFileFromURL();
     const themeReloadSpot = takeThemeReloadSpot();
     if (themeReloadSpot) {
@@ -973,6 +980,8 @@
     } else {
       restoreReadProgress();
     }
+
+    splitMod().bootSplit(); // 網址帶 ?with=：接著打開第二篇
 
     // Handle browser back / forward
     const handleUrlChange = async () => {
@@ -1872,6 +1881,9 @@
     content.scrollTop = 0;
     // 部分瀏覽器（iOS Safari）在 display 切換的同一幀寫入會被版面重算蓋掉，下一幀再補一次。
     requestAnimationFrame(() => {
+      // 只補首頁：這一幀裡可能已經換成搜尋結果頁並還原了捲動位置，不要蓋掉（2026-12-21 UI/UX 審計第 2 項）
+      const welcome = $('welcomeScreen');
+      if (!welcome || welcome.style.display === 'none') return;
       if (state.currentFile === null && content.scrollTop !== 0) content.scrollTop = 0;
     });
   }
@@ -2112,6 +2124,7 @@
   }
 
   function goHome(clearUrl = true) {
+    if (clearUrl && splitMod().isPane) { window.parent.mdwSplit.closeSlot('b'); return; } // 對讀的第二篇沒有首頁：關掉它
     // Invalidate every pending open, including operations that cannot be aborted
     // (for example response-body decoding), before changing the visible screen.
     state._openToken++;
@@ -2217,7 +2230,7 @@
   // HOME_NOTICE_COLLAPSED 後台設定頁也會用，所以留在這裡宣告、傳進去。
   let _homePageMod = null;
   function homePageMod() {
-    if (!_homePageMod) _homePageMod = window.MdwHomePage.create({ $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop });
+    if (!_homePageMod) _homePageMod = window.MdwHomePage.create({ $, HOME_NOTICE_COLLAPSED, STORAGE_KEYS, activateSearchPanel, animateOut, appConfig, cancelLeave, copyShareText, escHtml, fetchSuggestList, isMobileBrowser, libraryFolderOf, libraryProgressPct, libraryTitleOf, openFile, openFolderView, openMediaLightbox, renderHomeReview, resolveSuggestPath, restoreReadProgress, setupShareCard, smoothBehavior, state, storage, toggleDictSidebar, updateSidebarBackdrop, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a) });
     return _homePageMod;
   }
   function renderHome(...args) { return homePageMod().renderHome(...args); }
@@ -2267,6 +2280,8 @@
       buildFileSizeMap(state.treeData);
       populateSearchFolderSelect(state.treeData);
       renderFileTree();
+      userGuideMod().refresh();
+      sutraNamesMod().load().then(() => { if (state.fileTreeFilter) renderFileTree(); });
       reconcileMovedLibraryFiles();
       refreshReaderFooter();
     } catch (err) {
@@ -2399,7 +2414,7 @@
   // 資料夾展開才畫下一層）。這裡只留轉接：第一次用到才建立，呼叫端不用改。
   let _fileTreeMod = null;
   function fileTreeMod() {
-    if (!_fileTreeMod) _fileTreeMod = window.MdwFileTree.create({ $, $$, state, escHtml, openFile, openFolderView, sortTreeNodes, filterTreeNodes, parseSidebarFilterTerms, countFiles, updateCollapseBtnUI });
+    if (!_fileTreeMod) _fileTreeMod = window.MdwFileTree.create({ $, $$, state, escHtml, openFile: openFromSidebar, openFolderView, sortTreeNodes, filterTreeNodes, parseSidebarFilterTerms, countFiles, updateCollapseBtnUI, renderTreeMains: (q) => sutraNamesMod().renderTreeMains(q) });
     return _fileTreeMod;
   }
   function renderTreeNodes(...args) { return fileTreeMod().renderTreeNodes(...args); }
@@ -2524,53 +2539,65 @@
     return (node.children || []).reduce((sum, c) => sum + countFiles(c), 0);
   }
 
-  // 手機上開著經文時，標題膠囊可點（打開本頁大綱）：給它按鈕角色與名稱。
-  function syncActivePillRole(indicator, hasFile) {
-    const on = hasFile && isNarrowView();
-    if (on) {
-      indicator.setAttribute('role', 'button');
-      indicator.tabIndex = 0;
-      indicator.setAttribute('aria-label', `本頁大綱：${indicator.textContent.trim()}`);
-    } else {
-      indicator.removeAttribute('role');
-      indicator.removeAttribute('tabindex');
-      indicator.removeAttribute('aria-label');
+  // 標題列的經名（兩行標題）與本篇小卡 → 已搬到 title-card.js（2026-12）
+  let _titleCardMod = null;
+  function titleCardMod() {
+    if (!_titleCardMod) _titleCardMod = window.MdwTitleCard.create({
+      $, docTitleParts, escHtml, isNarrowView, isPhoneOrTablet, openFile, openFolderView, openSidebarTab, revealInFileTree, state, toggleBookmark,
+      onActiveFileChange: syncSearchScopeForFile,
+      openSplitPicker: () => splitMod().openPicker(splitMod().isOn() ? 'a' : 'b'),
+      splitOn: () => splitMod().isOn() || splitMod().isPane,
+      readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
+      readerFooterShare: (...a) => readerFooterMod().readerFooterShare(...a),
+    });
+    return _titleCardMod;
+  }
+  function updateActiveFileUI(...args) { titleCardMod().updateActiveFileUI(...args); splitMod().onMainFileChange(!!args[0]); }
+  function setupTitleCard(...args) { return titleCardMod().setupTitleCard(...args); }
+
+  // 對讀（左右／上下同時開兩篇）→ split-view.js（2026-12）
+  let _splitMod = null;
+  function splitMod() {
+    if (!_splitMod) {
+      _splitMod = window.MdwSplitView.create({
+        $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openAccountAuth, openFile, recalibrateVirtualGeometry, scrollToLineVirtual, showToast, state, topVisibleLine,
+        pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a),
+        readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
+        related: (...a) => sutraNamesMod().related(...a),
+      });
+      window.mdwSplit = _splitMod;
     }
-    indicator.classList.toggle('is-toc-trigger', on);
+    return _splitMod;
+  }
+  /** 左側欄點選的經文：對讀時開在選定的那一邊，平常就是 openFile。 */
+  function openFromSidebar(...args) { return splitMod().openFromSidebar(...args); }
+
+  /** 對讀的另一邊改了偏好（storage 事件）：這邊照著套用，不再存一次。 */
+  function applyStoredPref(key, val) {
+    switch (key) {
+      case STORAGE_KEYS.THEME: applyTheme(val, false); break;
+      case STORAGE_KEYS.FONT_SIZE: if (parseInt(val, 10)) applyFontSize(parseInt(val, 10), false); break;
+      case STORAGE_KEYS.TEXT_ALIGN: applyTextAlign(val, false); break;
+      case STORAGE_KEYS.LINE_HEIGHT: applyLineHeight(val, false); break;
+      case STORAGE_KEYS.HL_STYLE: applyHighlightStyle(val, false); nudgeHighlightRepaint(); break;
+      case STORAGE_KEYS.MAX_WIDTH: if (isMobileBrowser()) applyMaxWidth(val, false); break;
+      case STORAGE_KEYS.MAX_WIDTH_DESKTOP: if (!isMobileBrowser()) applyMaxWidth(val, false); break;
+      case STORAGE_KEYS.AUTO_S2T: applyAutoS2T(val === 'true', false); break;
+      case STORAGE_KEYS.READ_PROGRESS_ENABLED: applyAutoReadProgress(val === 'true', false); break;
+      case STORAGE_KEYS.DISPLAY_SCRIPT: if (val !== state.displayScript) applyDisplayScript(val, false); break;
+      case window.MdwReadingFont.STORAGE_KEY: applyReadingFont(val, { save: false }); break;
+      default: break;
+    }
   }
 
-  function updateActiveFileUI(filePath, meta) {
-    const indicator = $('headerActiveFile');
-    if (!indicator) return;
-
-    if (!filePath) {
-      indicator.innerHTML = `<span class="active-file-icon">🏠</span><span class="active-file-title">首頁</span>`;
-      indicator.title = `首頁 (${escHtml(state.siteName || 'mdWebview')})`;
-    } else {
-      // Dictionary files are namespaced `dict:…`; strip the prefix for display.
-      const isDict = filePath.startsWith('dict:');
-      const displayPath = isDict ? filePath.slice(5) : filePath;
-      const parts = displayPath.split('/');
-      const fileName = parts.pop().replace(/\.md$/, '');
-      const folderName = parts.length > 0 ? parts[parts.length - 1] : '';
-      const displayTitle = (meta && meta.title) ? meta.title : fileName;
-
-      let html = `<span class="active-file-icon">${isDict ? '📖' : '📄'}</span><span class="active-file-title">${escHtml(displayTitle)}</span>`;
-      if (folderName) {
-        html += `<span class="active-file-folder">[${escHtml(folderName)}]</span>`;
-      }
-
-      indicator.innerHTML = html;
-      indicator.title = `當前${isDict ? '辭典' : '經論'}: ${displayPath}`;
-    }
-    syncActivePillRole(indicator, !!filePath);
-    // 回到首頁（沒有開著經文）時，「只搜本頁」自動關掉，範圍回到原本的。
+  /** 開檔、回首頁時：沒有開著經文，「只搜本頁」自動關掉，範圍回到原本的。 */
+  function syncSearchScopeForFile(hasFile) {
     const sel = $('searchFolderSelect');
-    if (!filePath && sel && sel.value === '__CURRENT_FILE__') {
+    if (!hasFile && sel && sel.value === '__CURRENT_FILE__') {
       sel.value = state.searchScopeBeforeThisPage || '';
       state.searchScopeBeforeThisPage = '';
     }
-    syncSearchThisPageBtn(!!filePath);
+    syncSearchThisPageBtn(hasFile);
   }
 
   /** 「只搜本頁」藥丸：只在開著經文時顯示；範圍是本頁時呈按下狀態，搜尋框提示也跟著改。 */
@@ -4236,6 +4263,9 @@
     html += ico('hdr-btn-icon icon-link', '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>');
     html += ico('hdr-btn-icon icon-check', '<path d="M20 6 9 17l-5-5"/>');
     html += `<span class="copy-link-label" id="copyLinkLabel" aria-live="polite">連結</span></button>`;
+    html += `<button type="button" class="copy-link-btn split-open-btn" data-split-act="open" title="對讀：同時打開兩篇" aria-label="對讀：同時打開兩篇">`;
+    html += ico('hdr-btn-icon', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>');
+    html += `<span class="copy-link-label">對讀</span></button>`;
     html += `<button type="button" class="bookmark-btn" id="bookmarkBtn" title="加入/取消書籤" aria-pressed="false">`;
     html += ico('hdr-btn-icon bookmark-icon', '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>');
     html += `<span class="bookmark-label" id="bookmarkLabel">加書籤</span></button>`;
@@ -4618,6 +4648,7 @@
     det.appendChild(sum);
     container.insertBefore(det, first);
     det.appendChild(first);
+    sutraNamesMod().addToDocMeta(det); // 經文資訊裡：相關經論（sutra-names.js）
   }
 
   // 內文開頭的 # 標題和頁頂經名相同（或頁頂經名是由檔名推來的）就只留內文那個，頁頂收起。
@@ -7927,7 +7958,7 @@
   function persistLibrary(...args) { return librarySyncClientMod().persistLibrary(...args); }
   function persistHighlightReview(...args) { return librarySyncClientMod().persistHighlightReview(...args); }
   function renderSyncStatus(...args) { return librarySyncClientMod().renderSyncStatus(...args); }
-  function onLibraryAccountChange(...args) { return librarySyncClientMod().onLibraryAccountChange(...args); }
+  function onLibraryAccountChange(...args) { splitMod().onAccountChange(args[0]); return librarySyncClientMod().onLibraryAccountChange(...args); }
   function finishLibrarySyncBeforeLogout(...args) { return librarySyncClientMod().finishLibrarySyncBeforeLogout(...args); }
   function setupLibrarySync(...args) { return librarySyncClientMod().setupLibrarySync(...args); }
 
@@ -8124,6 +8155,7 @@
       return true;
     },
     toggle: () => ttsTogglePlay(),
+    isPlaying: () => !!ttsRt.playing,
     stop: () => ttsStop(),
   };
   // ═══════════════════════════════════════════════════════════
@@ -8172,7 +8204,7 @@
   // 下面的「表格欄寬平衡」是閱讀區的版面輔助，不屬於頁尾，留在 app.js。
   let _readerFooterMod = null;
   function readerFooterMod() {
-    if (!_readerFooterMod) _readerFooterMod = window.MdwReaderFooter.create({ $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex });
+    if (!_readerFooterMod) _readerFooterMod = window.MdwReaderFooter.create({ $, HL, appConfig, currentPageShareUrl, escHtml, fallbackCopy, folderDisplayName, folderFmtTime, folderIndexName, folderNode, highlightsOf, isPhoneOrTablet, libraryUi, log, notesPanelAllowed, openFile, openFolderView, openLibrary, openRandomScripture, openSidePanel, saveLibraryPrefs, showToast, smoothBehavior, state, toggleBookmark, ttsSetStartMode, ttsStartFromLine, wikilinkIndex, fillRelated: (...a) => sutraNamesMod().fillRelated(...a) });
     return _readerFooterMod;
   }
   function goAdjacentDoc(...args) { return readerFooterMod().goAdjacentDoc(...args); }
@@ -8312,7 +8344,8 @@
         line: currentLine,
         timestamp: Date.now()
       };
-      storage.setJson(STORAGE_KEYS.LAST_READ_PROGRESS, progress);
+      // 對讀的第二篇只記進歷程，不當作「上次讀到哪裡」（那是主頁這一篇）
+      if (!splitMod().isPane) storage.setJson(STORAGE_KEYS.LAST_READ_PROGRESS, progress);
       const scrollable = content.scrollHeight - content.clientHeight;
       const pct = scrollable > 0 ? Math.round(Math.min(1, Math.max(0, content.scrollTop / scrollable)) * 100) : 100;
       updateRecentProgress(filePath, pct, currentLine);
@@ -8942,7 +8975,7 @@
             const at = same.indexOf(itemEl);
             if (at > 0) setJumpOccurrence(line, occurrenceInLine(same, at, el => el.getAttribute('data-line')));
           }
-          openFile(file, line ? parseInt(line, 10) : null, query, searchMode);
+          openFromSidebar(file, line ? parseInt(line, 10) : null, query, searchMode);
         }
       });
     }
@@ -8981,8 +9014,6 @@
       const label = '全文搜尋';
       headerSearchBtn.title = isNarrowView() ? label : `${label}（本頁搜尋：Cmd+F / Ctrl+F）`;
       headerSearchBtn.setAttribute('aria-label', label);
-      const pill = $('headerActiveFile');
-      if (pill) syncActivePillRole(pill, !!state.currentFile);
     };
     syncHeaderSearchLabel();
     window.addEventListener('resize', debounce(syncHeaderSearchLabel, 150));
@@ -9042,20 +9073,8 @@
       if (q) performGlobalSearch(q);
     });
 
-    // 手機：點標題膠囊（經名）直接打開本頁大綱，少按一次 ☰ → 大綱。
-    const activePillEl = $('headerActiveFile');
-    if (activePillEl) {
-      const openTocFromPill = () => {
-        if (!isNarrowView() || !state.currentFile) return;
-        const tocOpen = !$('sidebar')?.classList.contains('collapsed') && state.sidebarTab === 'toc';
-        if (tocOpen) closeMobileSidebars();
-        else openSidebarTab('toc');
-      };
-      activePillEl.addEventListener('click', openTocFromPill);
-      activePillEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTocFromPill(); }
-      });
-    }
+    // 點標題列的經名：打開本篇小卡（title-card.js）
+    setupTitleCard();
 
     // ── 專注模式：隱藏標題列與側邊欄，只留內文；按 Esc 或點右上角 pill 離開 ──
     const focusModeBtn = $('focusModeBtn');
@@ -9464,6 +9483,7 @@
     setupMobileTabBar();
     setupEmojiIconSwap();
     setupShortcutsHelp();
+    userGuideMod().setup();
     setupFeedback();
     setupA11yTrees();
     setupA11yTabs();
@@ -9986,7 +10006,8 @@
     'admin-accounts.js',
     'admin-errors.js',
     'admin-announce.js',
-    'admin-feedback.js'
+    'admin-feedback.js',
+    'admin-sutra-names.js'
   ];
   let adminScriptsPromise = null;
   /** 載入全部後台檔案（只載一次）；回傳的 Promise 在全部載完後完成。 */
@@ -10843,7 +10864,8 @@
     logs: 'adminPaneLogs', analytics: 'adminPaneAnalytics', suggest: 'adminPaneSuggest',
     users: 'adminPaneUsers', accountsys: 'adminPaneAccountSystem', reports: 'adminPaneReports',
     backup: 'adminPaneBackup', overview: 'adminPaneOverview', tts: 'adminPaneTts', listen: 'adminPaneListen',
-    errors: 'adminPaneErrors', feedback: 'adminPaneFeedback'
+    errors: 'adminPaneErrors', feedback: 'adminPaneFeedback',
+    sutranames: 'adminPaneSutraNames'
   };
   const ADMIN_HASH_PREFIX = '#admin';
   let adminCurrentPane = null;
@@ -10900,6 +10922,7 @@
       case 'listen': loadAdminListenPane(); break;
       case 'errors': adminErrors().load(); break;
       case 'feedback': adminFeedback().load(); break;
+      case 'sutranames': adminSutraNames().load(); break;
       default: break;
     }
   }
@@ -11064,6 +11087,17 @@
       }) : { load() {}, refreshLight() {}, updateLight() {} };
     }
     return adminErrorsInst;
+  }
+
+  // 經名對照頁（admin-sutra-names.js）：第一次用到才建立
+  let adminSutraNamesInst = null;
+  function adminSutraNames() {
+    if (!adminSutraNamesInst) {
+      adminSutraNamesInst = window.MdwAdminSutraNames.create({
+        escHtml, showToast, setAdminPageLight, reloadNames: () => sutraNamesMod().load(true)
+      });
+    }
+    return adminSutraNamesInst;
   }
 
   // 讀者回饋頁（admin-feedback.js）：第一次用到才建立
@@ -11389,7 +11423,8 @@
   function onApiUnauthorized(...args) { return accountUiMod().onApiUnauthorized(...args); }
   function refreshAccountMe(...args) { return accountUiMod().refreshAccountMe(...args); }
   function setAccountUser(...args) { return accountUiMod().setAccountUser(...args); }
-  function openAccountAuth(...args) { return accountUiMod().openAccountAuth(...args); }
+  // 對讀的第二篇要登入時，用主頁的登入視窗（第三方登入要整頁跳轉，內嵌頁做不到）
+  function openAccountAuth(...args) { return splitMod().isPane ? window.parent.mdwSplit.login(...args) : accountUiMod().openAccountAuth(...args); }
   function loadTurnstile(...args) { return accountUiMod().loadTurnstile(...args); }
   function openAccountSettings(...args) { return accountUiMod().openAccountSettings(...args); }
 
@@ -11537,6 +11572,19 @@
     if (!_shortcutsHelpMod) _shortcutsHelpMod = window.MdwShortcutsHelp.create({ $, escHtml, userMenuAction });
     return _shortcutsHelpMod;
   }
+  // 常用經名找本經、相關經論 → sutra-names.js
+  let _sutraNamesMod = null;
+  function sutraNamesMod() {
+    if (!_sutraNamesMod) _sutraNamesMod = window.MdwSutraNames.create({ $, escHtml, log, openFile, openFolderView, openFromSidebar, state, openBeside: (p) => splitMod().openBeside(p) });
+    return _sutraNamesMod;
+  }
+
+  // 「使用說明」入口 → user-guide.js
+  let _userGuideMod = null;
+  function userGuideMod() {
+    if (!_userGuideMod) _userGuideMod = window.MdwUserGuide.create({ $, treeData: () => state.treeData, openFile, userMenuAction });
+    return _userGuideMod;
+  }
   function setupShortcutsHelp(...args) { return shortcutsHelpMod().setupShortcutsHelp(...args); }
 
   // 使用者選單「意見回饋」→ feedback-ui.js（新功能）
@@ -11651,7 +11699,7 @@
 
     const MODAL_IDS = ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay', 'shareCardOverlay',
       'installGuideOverlay', 'accountAuthOverlay', 'accountSettingsOverlay', 'reauthOverlay', 'consentOverlay',
-      'mediaLightboxOverlay', 'annArticleOverlay'];
+      'mediaLightboxOverlay', 'annArticleOverlay', 'splitPickerOverlay', 'titleCardOverlay'];
     const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const stack = []; // { el, opener }，最後打開的在最上面
     let lastFocused = null;

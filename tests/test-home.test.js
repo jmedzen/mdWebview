@@ -308,7 +308,7 @@ describe('首頁：入室版面', () => {
     assert.match(styleCss, /\.home-hero \{[^}]*min-height: calc\(100svh - 70px\)/);
     assert.ok(indexHtml.includes('id="homeScrollCue"'));
     assert.match(appJs, /function homeBelowTarget\(\)/);
-    assert.match(appJs, /cue\.hidden = !homeBelowTarget\(\)/);
+    assert.match(appJs, /const target = homeBelowTarget\(\);\s*cue\.hidden = !target;/);
   });
 
   test('經句與區塊標題同為粗宋體', () => {

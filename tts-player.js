@@ -1284,6 +1284,8 @@
 
   // ── Media Session：鎖定畫面、控制中心、耳機、媒體鍵 ──
   function updateTtsMediaSession() {
+    // 對讀時兩邊都能朗讀，但一次只有一邊出聲（split-view.js）
+    if (ttsRt.playing && window.mdwSplit) window.mdwSplit.onTtsPlay();
     if (!('mediaSession' in navigator) || !ttsRt.active) return;
     const ms = navigator.mediaSession;
     const it = ttsRt.items[ttsRt.pos];
