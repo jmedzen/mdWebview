@@ -6709,8 +6709,8 @@
       url += `&done=${encodeURIComponent(done.join(','))}`;
     }
     const opts = controller ? { signal: controller.signal } : {};
-    return fetch(url, opts).then(res => {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+    return fetch(url, opts).then(async (res) => {
+      if (!res.ok) throw await httpError(res);
       return res.json();
     });
   }

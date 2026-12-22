@@ -96,7 +96,7 @@ describe('account HTTP API', () => {
   async function registerAndVerify(email, password) {
     const reg = await request('/api/auth/register', { method: 'POST', body: Object.assign({ email, password, agree: true }, human) });
     assert.equal(reg.status, 200, reg.body);
-    const v = await request('/api/auth/verify', { method: 'POST', body: { token: lastToken(email, 'verify') } });
+    const v = await request('/api/auth/verify', { method: 'POST', body: { token: lastToken(email, 'verify'), password } });
     assert.equal(v.status, 200, v.body);
     return sessionCookie(v);
   }
@@ -161,7 +161,11 @@ describe('account HTTP API', () => {
     assert.equal(early.status, 403);
     assert.equal(early.json.code, 'EMAIL_NOT_VERIFIED');
 
-    const v = await request('/api/auth/verify', { method: 'POST', body: { token: lastToken(email, 'verify') } });
+    const ask = await request('/api/auth/verify', { method: 'POST', body: { token: lastToken(email, 'verify') } });
+    assert.equal(ask.status, 409, 'the person who opens the link sets the password');
+    assert.equal(ask.json.code, 'PASSWORD_REQUIRED');
+    assert.equal(sessionCookie(ask), null);
+    const v = await request('/api/auth/verify', { method: 'POST', body: { token: lastToken(email, 'verify'), password: 'reader-pass-1' } });
     assert.equal(v.status, 200);
     const cookie = sessionCookie(v);
     assert.ok(cookie, 'verify link signs the user in');
@@ -192,6 +196,27 @@ describe('account HTTP API', () => {
     assert.equal(again.json.ok, true);
     assert.equal(mailer.getOutbox('dupe@example.org').length, 1);
     assert.doesNotMatch(mailer.getOutbox('dupe@example.org')[0].text, /auth=verify/);
+  });
+
+  test('the password set when confirming the mail replaces the one typed at sign-up', async () => {
+    const email = 'inbox-owner@example.org';
+    const signup = password => request('/api/auth/register', { method: 'POST', body: Object.assign({ email, password }, human) });
+    const login = password => request('/api/auth/login', { method: 'POST', body: { identifier: email, password } });
+    await signup('typed-at-signup-1');
+    const first = lastToken(email, 'verify');
+    const again = await signup('typed-at-signup-2');
+    assert.equal(again.status, 200);
+    const link = lastToken(email, 'verify');
+    assert.notEqual(link, first, 'an unconfirmed address gets a fresh confirmation mail');
+    const weak = await request('/api/auth/verify', { method: 'POST', body: { token: link, password: 'short' } });
+    assert.equal(weak.json.code, 'WEAK_PASSWORD');
+    const v = await request('/api/auth/verify', { method: 'POST', body: { token: link, password: 'set-by-owner-1' } });
+    assert.equal(v.status, 200, 'a rejected weak password does not burn the link');
+    assert.equal((await login('typed-at-signup-1')).status, 401);
+    assert.equal((await login('typed-at-signup-2')).status, 401);
+    assert.equal((await login('set-by-owner-1')).status, 200);
+    const old = await request('/api/auth/verify', { method: 'POST', body: { token: first, password: 'late-comer-1' } });
+    assert.equal(old.status, 400, 'the other pending links are revoked');
   });
 
   test('honeypot and too-fast forms are silently dropped', async () => {
