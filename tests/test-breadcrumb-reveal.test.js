@@ -152,7 +152,8 @@ describe('麵包屑定位：瀏覽器實測', () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', ...ctxOpts });
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#contentHeader .file-path-link');
+    // 電腦版的路徑在經名小卡裡，頁頂那一份只在手機顯示
+    await page.waitForSelector(ctxOpts ? '#contentHeader .file-path-link' : '#headerActiveFile:not([hidden])');
     // 先把檔案樹卷回頂端，確保定位真的有卷動
     await page.evaluate(() => { document.querySelectorAll('#sidebar *').forEach((el) => { if (el.scrollTop) el.scrollTop = 0; }); });
     return { ctx, page };
@@ -185,11 +186,12 @@ describe('麵包屑定位：瀏覽器實測', () => {
     return st;
   }
 
-  test('桌機：點資料夾段 → 打開資料夾總覽，檔案樹該資料夾置中並閃爍', { skip }, async (t) => {
+  test('桌機：經名小卡點資料夾 → 打開資料夾總覽，檔案樹該資料夾置中並閃爍', { skip }, async (t) => {
     const h = await openReader(t); if (!h) return;
     try {
       const folder = '20-部類/20-子類';
-      await h.page.click(`#contentHeader .file-path-folder[data-folder-path="${folder}"]`);
+      await h.page.click('#headerActiveFile');
+      await h.page.click(`#titleCard [data-tc-folder="${folder}"]`);
       await h.page.waitForSelector('#folderView:not([hidden])');
       const st = await waitCentered(h.page, folder);
       assert.ok(st, '檔案樹找不到資料夾列');
@@ -200,10 +202,11 @@ describe('麵包屑定位：瀏覽器實測', () => {
     } finally { await h.ctx.close(); }
   });
 
-  test('桌機：點最後一段（經名）→ 檔案樹該經置中並閃爍', { skip }, async (t) => {
+  test('桌機：經名小卡「在檔案樹中找到這一篇」→ 檔案樹該經置中並閃爍', { skip }, async (t) => {
     const h = await openReader(t); if (!h) return;
     try {
-      await h.page.click('#contentHeader .file-path-link:not(.file-path-folder)');
+      await h.page.click('#headerActiveFile');
+      await h.page.click('#titleCard [data-tc="locate"]');
       const st = await waitCentered(h.page, FILE);
       assert.ok(st, '檔案樹找不到經名列');
       assert.ok(st.scrolled > 0, '檔案樹應卷動');

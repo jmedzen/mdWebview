@@ -106,6 +106,7 @@ const { rateLimitKey } = require('./lib/rate-key');
 const searchGuard = require('./lib/search-guard');
 const searchCtx = require('./lib/search-ctx');
 const { filesWithAllTerms } = require('./lib/search-empty');
+const { unitsFromSections, filesWithUnindexedHead } = require('./lib/index-units');
 const { pipeFile } = require('./lib/send-file');
 const mediaLookup = require('./lib/media-lookup');
 const { pickPublic } = require('./lib/public-settings');
@@ -1813,7 +1814,7 @@ async function indexUnitsForFile(file) {
       idx = await getSectionIndex(file.fullPath, stat, file.relPath);
     } catch (err) { quietLog.warn('Index', `Sections of "${file.relPath}" could not be read; indexed as one block`, err); }
     if (idx && idx.entries && idx.entries.length > 0) {
-      return idx.entries.map((e, ei) => ({ entryIndex: ei, headword: e.headword, byteOffset: e.offset, byteLength: e.len, lineStart: e.lineStart }));
+      return unitsFromSections(idx);
     }
   }
   return [{ entryIndex: -1, headword: '', byteOffset: 0, byteLength: file.size || 0, lineStart: 1 }];
@@ -2392,10 +2393,16 @@ async function buildSearchIndexAsync(forceRebuild = false, opts = {}) {
         searchIndex.building = true; // 載入時換了新物件，要補回「建置中」
         if (!stale) searchIndex.fileStamps = await loadIndexStampsAsync(vaultSig);
         Logger.info('Index', `Loaded valid Bigram Index from disk cache for ${files.length} files (${searchIndex.bigrams.size} unique 2-grams) in ${Date.now() - indexStart}ms (${stale ? 'File List Changed' : 'Vault Unchanged'})`);
+        // 舊版建的索引少了大檔開頭：把這些檔當成改過的，只補建它們（沒有逐檔紀錄就整個重建）
+        const headless = filesWithUnindexedHead(searchIndex.units);
+        if (headless.length) {
+          Logger.info('Index', `${headless.length} large file(s) were indexed without their opening section; re-indexing them...`);
+          if (searchIndex.fileStamps) for (const id of headless) searchIndex.fileStamps.delete(searchIndex.fileList[id].relPath);
+        }
         // 伺服器關著時改過、新增、刪除的檔案：有逐檔紀錄就補做增量更新
         const diff = searchIndex.fileStamps ? diffIndexFiles(files, searchIndex.fileStamps) : null;
         const pending = diff ? diff.changed.size + diff.removed.length : 0;
-        if (!pending) {
+        if (!pending && !headless.length) {
           searchIndex.building = false;
           return;
         }

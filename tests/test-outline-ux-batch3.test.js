@@ -49,7 +49,7 @@ describe('大綱閱讀審計第三批', () => {
 
   test('地標列換篇提示以目前打開的檔為準', () => {
     assert.match(SIDE, /const f = S\.fileIndex;/);
-    assert.match(SIDE, /本篇從 <a href="#" data-go=/);
+    assert.match(SIDE, /本篇從 \$\{name\(span\.first\)\} 講到/);
     assert.match(SIDE, /S\.barFile = -2; S\.intro = 0;/, '換書時重來');
   });
 
