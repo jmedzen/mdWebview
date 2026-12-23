@@ -105,6 +105,7 @@ const {
 const { rateLimitKey } = require('./lib/rate-key');
 const searchGuard = require('./lib/search-guard');
 const { filesWithAllTerms } = require('./lib/search-empty');
+const { unitsFromSections, filesWithUnindexedHead } = require('./lib/index-units');
 const { pipeFile } = require('./lib/send-file');
 const mediaLookup = require('./lib/media-lookup');
 const { pickPublic } = require('./lib/public-settings');
@@ -1790,7 +1791,7 @@ async function indexUnitsForFile(file) {
       idx = await getSectionIndex(file.fullPath, stat, file.relPath);
     } catch (_) {}
     if (idx && idx.entries && idx.entries.length > 0) {
-      return idx.entries.map((e, ei) => ({ entryIndex: ei, headword: e.headword, byteOffset: e.offset, byteLength: e.len, lineStart: e.lineStart }));
+      return unitsFromSections(idx);
     }
   }
   return [{ entryIndex: -1, headword: '', byteOffset: 0, byteLength: file.size || 0, lineStart: 1 }];
@@ -2338,9 +2339,15 @@ async function buildSearchIndexAsync(forceRebuild = false, opts = {}) {
       if (loadedFromCache) {
         searchIndex.fileStamps = await loadIndexStampsAsync(vaultSig);
         Logger.info('Index', `Loaded valid Bigram Index from disk cache for ${files.length} files (${searchIndex.bigrams.size} unique 2-grams) in ${Date.now() - indexStart}ms (Vault Unchanged)`);
+        // 舊版建的索引少了大檔開頭：把這些檔當成改過的，只補建它們（沒有逐檔紀錄就整個重建）
+        const headless = filesWithUnindexedHead(searchIndex.units);
+        if (headless.length) {
+          Logger.info('Index', `${headless.length} large file(s) were indexed without their opening section; re-indexing them...`);
+          if (searchIndex.fileStamps) for (const id of headless) searchIndex.fileStamps.delete(searchIndex.fileList[id].relPath);
+        }
         // 伺服器關著時改過的檔案（路徑沒變，簽章看不出來）：有逐檔紀錄就補做增量更新
         const pending = searchIndex.fileStamps ? diffIndexFiles(files, searchIndex.fileStamps).changed.size : 0;
-        if (!pending) {
+        if (!pending && !headless.length) {
           searchIndex.building = false;
           return;
         }
