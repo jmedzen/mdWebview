@@ -2035,7 +2035,7 @@
   function stateCardHtml({ icon = '', title = '', body = '', actions = [], note = '', compact = false, role = 'alert' }) {
     const btns = actions.map(a => `<button type="button" class="state-card-btn${a.primary ? ' primary' : ''}" data-state-act="${escHtml(a.act)}"${a.arg != null ? ` data-state-arg="${escHtml(a.arg)}"` : ''}>${escHtml(a.label)}</button>`).join('');
     return `<div class="state-card${compact ? ' compact' : ''}" role="${role}">`
-      + (icon ? `<div class="state-card-icon" aria-hidden="true">${icon}</div>` : '')
+      + (icon ? `<div class="state-card-icon" aria-hidden="true">${uiIconsMod().iconHtml(icon, compact ? 26 : 36)}</div>` : '')
       + (title ? `<div class="state-card-title">${escHtml(title)}</div>` : '')
       + (body ? `<p class="state-card-body">${body}</p>` : '')
       + (btns ? `<div class="state-card-actions">${btns}</div>` : '')
@@ -4723,6 +4723,7 @@
     const derived = ft.getAttribute('data-derived') === '1';
     const titleText = ft.firstChild ? ft.firstChild.textContent : ft.textContent;
     ft.hidden = !!h1 && (derived || normTitle(h1.textContent) === normTitle(titleText));
+    if (h1) h1.classList.toggle('is-doc-title', ft.hidden); // 內文標題就是經名：上方留白縮小（style.css 檔尾）
   }
 
   /** 總目錄頁：每一講後面加讀到幾 %、篇名下加「已讀完 N 篇・繼續讀」（read-map.js，UI/UX 報告第 5 項）。 */

@@ -35,7 +35,7 @@ class El {
   set className(v) { this.classes = new Set(v.split(/\s+/)); }
   get textContent() { return this.text + this.children.map(c => c.textContent).join(''); }
   set textContent(v) { this.children = []; this.text = String(v); }
-  set innerHTML(v) { assert.equal(v, ''); this.children = []; this.text = ''; }
+  set innerHTML(v) { if (!v.startsWith('<svg ')) assert.equal(v, ''); this.children = []; this.text = ''; }
   get parentElement() { return this.parent; }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   setAttribute(k, v) { this.attrs[k] = String(v); }

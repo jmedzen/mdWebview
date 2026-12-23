@@ -21,7 +21,7 @@ describe('第 4 項：前一科／後一科膠囊', () => {
   test('捲動時加上 is-quiet，停下 NAV_QUIET_MS 後拿掉；膠囊裡有焦點時不淡出', () => {
     assert.match(JS, /const NAV_QUIET_MS = \d+;/);
     assert.match(JS, /nav\.classList\.add\('is-quiet'\)/);
-    assert.match(JS, /setTimeout\(\(\) => nav\.classList\.remove\('is-quiet'\), NAV_QUIET_MS\)/);
+    assert.match(JS, /setTimeout\(\(\) => \{[\s\S]{0,300}nav\.classList\.remove\('is-quiet'\);\s*\}, NAV_QUIET_MS\)/);
     assert.match(JS, /nav\.contains\(document\.activeElement\)/);
     assert.match(JS, /addEventListener\('focusin'/);
   });

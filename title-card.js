@@ -167,14 +167,18 @@
         : `<button type="button" class="tc-nb" disabled><small>${label}</small><span>沒有了</span></button>`;
       const share = isPhoneOrTablet() && !!(root.navigator && root.navigator.share);
       const on = isBookmarked();
+      const span = hasKepan() && root.MdwKepan && root.MdwKepan.spanText ? root.MdwKepan.spanText() : ''; // 本篇從哪一科講到哪一科
       return '<button type="button" class="tc-grab" data-tc="close" aria-label="收起"><span></span></button>'
         + `<div class="tc-head"><h2 class="tc-title" id="titleCardName">${escHtml(rt.title)}${rt.tag ? ` <small>${escHtml(rt.tag)}</small>` : ''}</h2>`
         + `<button type="button" class="tc-close" data-tc="close" aria-label="關閉">${ico('close')}</button></div>`
         + `<div class="tc-prog"><i aria-hidden="true"></i><span class="tc-pct">讀到 ${readPct()}%</span></div>`
+        + (span ? `<p class="tc-span">${escHtml(span)}</p>` : '')
         + (levels.length ? '<h3 class="tc-h">所在目錄</h3><ul class="tc-levels">'
           + levels.map((d, i) => `<li style="--d:${Math.min(i, 5)}">` + (isDict
             ? `<span class="tc-level">${ico('folder')}<span>${escHtml(d.name)}</span></span>`
-            : `<button type="button" class="tc-level" data-tc-folder="${escHtml(d.path)}" title="打開「${escHtml(d.name)}」資料夾總覽">${ico('folder')}<span>${escHtml(d.name)}</span>${ico('right', 'tc-go')}</button>`) + '</li>').join('') + '</ul>' : '')
+            : `<button type="button" class="tc-level" data-tc-folder="${escHtml(d.path)}" title="打開「${escHtml(d.name)}」資料夾總覽">${ico('folder')}<span>${escHtml(d.name)}</span>${ico('right', 'tc-go')}</button>`) + '</li>').join('')
+          // 電腦版頁頂不再放路徑，「在檔案樹中定位」改在這裡
+          + (isDict || isNarrowView() ? '' : `<li style="--d:${Math.min(levels.length, 5)}"><button type="button" class="tc-level" data-tc="locate">${ico('list')}<span>在檔案樹中找到這一篇</span></button></li>`) + '</ul>' : '')
         + (model && !model.isIndex ? `<h3 class="tc-h">同一目錄，第 ${model.index + 1}／${model.total} 篇</h3><div class="tc-nbs">${nb(model.prev, '上一篇')}${nb(model.next, '下一篇')}</div>` : '')
         + '<div class="tc-acts">'
         + (isHtmlPage(rt.path) ? '' : `<button type="button" data-tc="toc">${ico('list')}<span>${hasKepan() ? '科判' : '本頁大綱'}</span></button>`)
@@ -233,6 +237,7 @@
       const act = btn.getAttribute('data-tc');
       if (act === 'close') closeTitleCard();
       else if (act === 'toc') { closeTitleCard({ restoreFocus: false }); openSidebarTab(hasKepan() ? 'kepan' : 'toc'); }
+      else if (act === 'locate') { closeTitleCard({ restoreFocus: false }); revealInFileTree(rt.path); }
       else if (act === 'split') { closeTitleCard(); openSplitPicker(); }
       else if (act === 'share') readerFooterShare(rt.path);
       else if (act === 'mark') {
