@@ -2697,12 +2697,13 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 | `bone-link.js` | 閱讀器裡的入口（首頁按鈕與右上角選單是 `index.html` 裡的連結）：《禪祕要法經》經名下一行（`renderContentHeader` 呼叫）、選到骨名時選字小選單多一顆（`term-card.js` 呼叫） |
 | `vendor/three/three-bones.min.js` | three.js 0.186.1，只含用到的類別，打包成全域 `THREE` |
 | `vendor/bones/bones-model.js` | 骨骼模型（傳輸約 1.5 MB）。**BodyParts3D，© The Database Center for Life Science，CC BY 4.0：頁面「說明」裡的出處不可拿掉** |
-| `vendor/bones/bones-female.js` | 女性骨骼與它的關節資料 `BONE_JOINTS`（格式同 `JOINTS`），按「女性」才下載。頸部以下取自 **OpenSkeleton（zenodo.org/records/22833546，2026 年 9 月版，CC BY 4.0；之後的版本是 CC BY-NC）**，頭骨、舌骨與牙齒是 BodyParts3D 的模型縮小；兩者出處都不可拿掉。來源附的 Metadata 含往生者個資，不可放進 repo |
+| `vendor/bones/bones-female.js` | 女性骨骼與它的關節資料 `BONE_JOINTS`（格式同 `JOINTS`），選「女」才下載。頸部以下取自 **OpenSkeleton（zenodo.org/records/22833546，2026 年 9 月版，CC BY 4.0；之後的版本是 CC BY-NC）**，頭骨、舌骨與牙齒是 BodyParts3D 的模型縮小；兩者出處都不可拿掉。來源附的 Metadata 含往生者個資，不可放進 repo |
 
 - 網址：`/bones?step=5`、`/bones?bone=femur`、`/bones?q=髀骨`、`/bones?names`，盤腿坐時再加 `pose=sit`；畫面變動時隨時更新，重新整理或分享都回到同一處。
 - 「引導觀想」：每 `st.secs` 秒往下一節，其間每 `st.turn` 秒（預設 8，可選不換）由 `armView()` 沿弧線轉到 `VIEWS` 的下一個角度；讀者自己轉動畫面就重新計時。盤腿坐時改用自觀的視角（`gaze()`）：鏡頭在白骨眼睛前方往下看，`bone-pose.js` 的 `eyeAt()`、`wayIn()` 算位置與進出路線，測試檢查不碰到骨頭；頭骨與全身三節改成正面同高相對。盤腿坐而沒有自動播放時，起始角度在 `bone-pose.js` 的 `SEAT`：平放的手腳由上往下看，才看得出形狀。「暫停」（空白鍵）停在當下的角度，不換視角也不換節；「靜觀」裡也有暫停。
-- 觀修的控制列分主次：第一排「上一節、下一節、引導觀想＋秒數」，第二排是文字按鈕（念經文、坐站、靜觀、更多），「更多」裡才是換視角的間隔。版面依 `narrow`（`bone-view.js`）與 `bone-view.css` 的同一個條件切換：直放手機與平板經文在下；橫放手機（高 480 以下）左右並排，`#say` 可捲動。兩邊條件要一起改。
-- 「男性／女性」：`bone-view.js` 的 `build()` 把模型檔做成一副白骨放進 `BODIES`，`wear()` 換掉 `M` 與場景裡的那一副，`POSE.at(t, joints)` 用各自的關節；網址加 `body=female`。改女性的關節資料也要跑 `tests/test-bone-pose.test.js`（兩副都查）。
+- 觀修的控制列分主次：第一排「上一節、下一節、引導觀想＋秒數」，第二排是念經文、站坐、男女、靜觀、更多，「更多」裡才是換視角的間隔。版面依 `narrow`（`bone-view.js`）與 `bone-view.css` 的同一個條件切換：直放手機與平板經文在下；橫放手機（高 480 以下）左右並排，`#say` 可捲動。兩邊條件要一起改。
+- 「站｜坐」「男｜女」：`bone-view.js` 的 `picks()` 產生並排兩格，亮著的是**目前的狀態**（不寫按下去會變成什麼）；觀修列、`#tools`、`#calm` 三處共用，`poseButtons()` 更新。
+- 男女兩副：`bone-view.js` 的 `build()` 把模型檔做成一副白骨放進 `BODIES`，`wear()` 換掉 `M` 與場景裡的那一副，`POSE.at(t, joints)` 用各自的關節；網址加 `body=female`。改女性的關節資料也要跑 `tests/test-bone-pose.test.js`（兩副都查）。
 - 「操作說明」（頁首按鈕）列出滑鼠、觸控、鍵盤操作，改了操作方式要一起改 `lib/bone-page.js` 的表。
 - 查到好幾種骨時，模型上一起標紅並列出；今名完全相同，或只有一種骨叫這個名字時直接選它。
 - 模型沒有聽小骨（查到時標出顳骨）；薦骨與尾骨原本一塊，依高度切開。重做模型與 three.js 的步驟寫在 `tools/bones/build-model.mjs` 檔頭。
