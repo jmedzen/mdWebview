@@ -16361,7 +16361,7 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .srp-meta { display: block; font-size: 12px; color: var(--text-muted); }
 /* 片段預設六行（原本兩行的三倍）；被截掉的（.clip）底部淡出。
    桌機滑鼠停上去約 0.15 秒後平滑展開成整段（--srp-full 由 srpPrepExpand 量好），移開再收回。
-   觸控裝置沒有滑鼠停留：右下角多一顆「展開」（.srp-peek，見檔尾）。 */
+   觸控裝置沒有滑鼠停留：按住一秒展開（.srp-peek，見檔尾）。 */
 .srp-tx { display: block; max-height: calc(1.75em * 6); overflow: hidden; font-family: var(--cjk-serif, serif); font-size: calc(var(--content-font-size, 16px) * 0.95); line-height: 1.75; overflow-wrap: anywhere; transition: max-height .35s cubic-bezier(.2, .7, .2, 1); }
 .srp-tx.clip { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75em), transparent); }
 @media (hover: hover) and (pointer: fine) {
@@ -19468,19 +19468,20 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 }
 
 /* ═══════════════════════════════════════════════════════════
-   全文搜尋結果頁：觸控裝置的「展開」鈕（search-view.js srpAddPeek，2026-12-23）
-   疊在片段最後一行淡出的右下角，不多佔高度；展開後移到整段下面變成「收合」。
+   全文搜尋結果頁：觸控裝置按住一秒展開整段（search-view.js srpHoldStart，2026-12-23）
+   按住時底色慢慢加深；展開後整段下面有「收合」。還沒展開時鈕只給讀屏軟體，畫面上看不到。
    ═══════════════════════════════════════════════════════════ */
-.srp-peek { position: relative; display: flex; align-items: center; gap: 4px; width: max-content; min-height: 44px; margin: -40px -10px 0 auto; padding: 0 10px 0 14px; font-size: 14px; font-family: inherit; color: var(--link-color, var(--accent)); background: transparent; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.srp-peek svg { transition: transform .25s ease; }
-.srp-brief .srp-peek { margin-top: -28px; }
-.srp-page .srp-peek[aria-expanded="true"] { margin-top: -8px; }
-.srp-peek[aria-expanded="true"] svg { transform: rotate(180deg); }
+.srp-peek { position: relative; display: flex; align-items: center; gap: 4px; width: max-content; min-height: 44px; margin: -8px -10px 0 auto; padding: 0 10px 0 14px; font-size: 14px; font-family: inherit; color: var(--link-color, var(--accent)); background: transparent; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.srp-peek svg { transform: rotate(180deg); }
+.srp-peek[aria-expanded="false"]:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.srp-peek[aria-expanded="false"] svg { transform: none; }
 .srp-peek:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 12px; }
 .srp-tx.clip.open { max-height: var(--srp-full, none); -webkit-mask-image: none; mask-image: none; }
-/* 右下角留給「展開」：淡出提早一點，字不會和鈕疊在一起（精簡兩行太短，照原本的淡法） */
+.srp-gb { position: relative; }
+.srp-hold-tip { margin: 2px 0 6px; font-size: 14px; color: var(--text-secondary); }
+/* 按住時不選字、不跳系統選單 */
 @media (hover: none), (pointer: coarse) {
-  .srp-page:not(.srp-brief) .srp-tx.clip:not(.open) { -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent calc(100% - .9em)); mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent calc(100% - .9em)); }
+  .srp-hit { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 }
-@media (hover: hover) and (pointer: fine) { .srp-peek { display: none; } }
-@media (prefers-reduced-motion: reduce) { .srp-peek svg { transition: none; } }
+.srp-hit.holding { background: var(--active-bg); transition: background-color .8s ease .15s; }
+@media (hover: hover) and (pointer: fine) { .srp-peek, .srp-hold-tip { display: none; } }
