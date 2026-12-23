@@ -143,7 +143,12 @@ describe('頁面', () => {
     assert.match(html, /<button id="aboutBtn"[^>]*>操作說明<\/button>/);
     for (const s of ['按住左鍵拖曳', '按住右鍵拖曳', '滾輪', '一指拖曳', '方向鍵']) assert.ok(html.includes(s), s);
     assert.match(html, /<button id="hold">暫停<\/button>/);
-    for (const id of ['bPose', 'cPose']) assert.match(html, new RegExp(`<button id="${id}">盤腿坐</button>`), id);
+    assert.match(html, /id="tools"[^]*data-picks="sit sex"[^]*id="calm"[^]*data-picks="sit"/, '查骨名與靜觀都能換姿勢');
+  });
+
+  test('姿勢與男女的切換顯示目前的狀態：兩個選項並排，用 aria-pressed 標出現在這一個', () => {
+    const js = read('bone-view.js');
+    for (const s of ["['0', '站', '站立'], ['1', '坐', '盤腿坐']", "['m', '男', '男性'], ['f', '女', '女性']", 'aria-pressed="${picked(k) === v}"', "${picks('sit')}${picks('sex')}"]) assert.ok(js.includes(s), s);
   });
 
   test('網址只認 /bones', () => {

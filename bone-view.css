@@ -105,9 +105,18 @@ noscript .doc{background:var(--bg);overflow:auto;position:fixed;inset:52px 0 0}
 .auto button{min-width:calc(4em + 16px)} /* 「引導觀想」換成「暫停」時，旁邊的按鈕不跟著移動 */
 .auto select{padding:0 2px 0 8px;border-inline-start:1px solid var(--rule);border-radius:0}.ctl option{background:#0e131e}
 /* 第二排只有字，不畫框；換視角的秒數收在「更多」 */
-.sub-row{display:flex;gap:4px;margin-top:4px}.sub-row button{flex:1 1 0;border-color:transparent;background:none;color:var(--haze);padding:0 4px}
+.sub-row{display:flex;gap:4px;margin-top:4px}.sub-row{align-items:center}.sub-row>button{min-width:max-content}.sub-row button{flex:1 1 0;border-color:transparent;background:none;color:var(--haze);padding:0 4px}
 .sub-row button:hover,.sub-row [aria-expanded=true]{color:var(--bone)}
 #moreBox{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;padding-inline:8px 0;color:var(--haze);font-size:15px}
+/* 「站｜坐」「男｜女」：亮著的是目前的狀態 */
+.picks{margin:0 2px;display:inline-flex;align-self:center;flex:none;border:1px solid #5d6a85;border-radius:8px;overflow:hidden}
+#stage .picks button{flex:none;min-width:38px;min-height:0;height:40px;padding:0 4px;border:0;border-radius:0;background:none;color:var(--haze);font-size:16px;font-weight:400}
+#stage .picks button[aria-pressed=true]{background:var(--bone);color:#1b1a18;font-weight:700}
+#stage .picks button:focus-visible{outline-offset:-3px}
+#stage .picks button[aria-busy=true]{color:var(--bone);animation:seg-wait 1s infinite alternate}
+@media(max-width:480px){#stage .picks button{min-width:34px}#stage #calm .picks button{min-width:44px}#stage #tools{gap:2px}#tools .picks{margin:0 1px}#stage #tools>button{padding:0 4px}#stage #tools label{padding:0 2px}#stage #ex{width:44px}}
+@media(max-width:360px){#stage .picks button{min-width:30px;padding:0}#stage .sub-row{gap:3px}#stage #tools{gap:0}#stage #tools .picks button{min-width:28px}#stage #tools>button{padding:0 3px}#stage #tools label{padding:0 2px;gap:3px}#stage #ex{width:34px}}
+@keyframes seg-wait{to{opacity:.35}}
 #calm{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;pointer-events:none;transition:opacity .5s}
 #calm button{pointer-events:auto;padding:0 20px;color:var(--bone);background:#0b0f18cc;border:1px solid #5d6a85;border-radius:22px;font-size:16px}
 #calm.fade{opacity:0}#calm.fade button{pointer-events:none}#calm:has(:focus-visible){opacity:1}
