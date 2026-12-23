@@ -4,7 +4,7 @@
  * 全文搜尋結果頁的上下文（2026-12-06 使用者：「上下文有點太短，總體增加三倍；滑鼠移上去動態顯示更多」）：
  * - 伺服器另給 ctx（命中前 120、後 400 字，可跨行）；側欄仍用原本的 snippet（前後 60 字）
  * - 結果頁片段預設六行（原本兩行），被截掉的底部淡出（.clip）
- * - 桌機滑鼠停上去平滑展開成整段，移開收回；觸控裝置按住一秒就地展開、輕點打開經文（2026-12-23）
+ * - 桌機滑鼠停上去平滑展開成整段，移開收回；觸控裝置按住 0.3 秒就地展開（滑動也計時）、輕點打開經文（2026-12-23）
  */
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -161,7 +161,7 @@ describe('長上下文：瀏覽器實測', () => {
     } finally { await h.ctx.close(); }
   });
 
-  test('手機（觸控）：六行，按住一秒就地看整段，輕點打開經文', { skip }, async (t) => {
+  test('手機（觸控）：六行，按住 0.3 秒就地看整段、滑動也計時，輕點打開經文', { skip }, async (t) => {
     const h = await openResults(t, { viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); if (!h) return;
     const { page, errors } = h;
     try {
@@ -170,21 +170,25 @@ describe('長上下文：瀏覽器實測', () => {
       const peek = '#srpList .srp-hit[data-file="甲部/長經.md"] + .srp-peek';
       const sel = '#srpList .srp-hit[data-file="甲部/長經.md"]';
       const cdp = await h.ctx.newCDPSession(page);
-      // 真的觸控事件：按下、（移動）、等 ms、放開
-      const press = async (ms, dy = 0) => {
+      // 真的觸控事件：按下、分幾步移動（每步 25ms，會真的捲動）、停 ms、放開
+      const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+      const press = async (ms, { dx = 0, dy = 0 } = {}) => {
         await page.$eval(sel, el => el.scrollIntoView({ block: 'center' }));
         const r = await page.$eval(sel + ' .srp-tx', el => { const q = el.getBoundingClientRect(); return { x: q.x + 60, y: q.y + q.height / 2 }; });
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [r] });
-        if (dy) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: r.x, y: r.y + dy }] });
+        const from = await page.$eval('#content', el => el.scrollTop);
+        await touch('touchStart', [r]);
+        if (dx || dy) for (let i = 1; i <= 6; i++) { await touch('touchMove', [{ x: r.x + dx * i / 6, y: r.y + dy * i / 6 }]); await page.waitForTimeout(25); }
         await page.waitForTimeout(ms);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touch('touchEnd', []);
+        await page.waitForTimeout(600);
+        return (await page.$eval('#content', el => el.scrollTop)) - from; // 捲了多少
       };
+      const isOpen = async () => (await page.getAttribute(peek, 'aria-expanded')) === 'true';
       assert.equal(await page.$$eval('.srp-peek', els => els.length), 1, '短的沒有');
       assert.ok(await page.isVisible('#srpHoldTip'), '第一次有提示');
-      await press(1300, -40);
-      assert.equal(await page.getAttribute(peek, 'aria-expanded'), 'false', '手指在捲動就不展開');
-      await press(1300);
-      await page.waitForTimeout(600);
+      await press(500, { dy: 330 }); // 頁面已在頂端捲不動，手指滑出這一段
+      assert.equal(await isOpen(), false, '滑出這一段就不展開');
+      await press(500);
       const b = await txInfo(page, '甲部/長經.md');
       assert.ok(Math.abs(b.h - b.full) < 2, `展開成整段（${b.h} vs ${b.full}）`);
       assert.equal(await page.getAttribute(peek, 'aria-expanded'), 'true');
@@ -203,11 +207,13 @@ describe('長上下文：瀏覽器實測', () => {
       await page.tap(peek);
       await page.waitForTimeout(600);
       assert.equal((await txInfo(page, '甲部/長經.md')).lines, 6, '收合回六行');
-      await press(1300);
-      await page.waitForTimeout(500);
-      await press(1300);
-      await page.waitForTimeout(600);
-      assert.equal((await txInfo(page, '甲部/長經.md')).lines, 6, '再按住一次也收合');
+      const moved = await press(400, { dy: -60 });
+      assert.ok(await isOpen(), '上下滑動時也計時');
+      assert.ok(await page.isVisible('#searchView'));
+      assert.ok(moved > 20, `頁面真的在捲（${moved}）`);
+      await press(700);
+      assert.ok(await isOpen(), '已展開的再按住不會收掉');
+      assert.ok(await page.isVisible('#searchView'), '停著讀再放開，不會跳進經文');
       assert.deepEqual(errors, []);
     } finally { await h.ctx.close(); }
   });
