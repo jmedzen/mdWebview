@@ -98,10 +98,11 @@
 
   /**
    * t＝0 站姿、1 盤腿坐。回傳 { 段: { q, t } }：骨上一點 p（站姿座標）移到 q 轉 p 再加 t。
+   * joints 是另一副白骨（女性）的關節，格式與 JOINTS 相同，隨模型檔載入。
    */
-  function at(t) {
+  function at(t, joints = JOINTS) {
     const out = {}, still = { q: [0, 0, 0, 1], t: [0, 0, 0] };
-    for (const [name, parent, pivot, spins, shifts] of JOINTS) {
+    for (const [name, parent, pivot, spins, shifts] of joints) {
       const up = out[parent] || still, r = curve(spins, t), len = Math.hypot(...r), s = curve(shifts, t);
       const q = r.map((v) => v / len), back = turn(q, pivot), own = pivot.map((v, k) => v - back[k] + s[k]), moved = turn(up.q, own);
       out[name] = { q: mul(up.q, q), t: moved.map((v, k) => v + up.t[k]) };
