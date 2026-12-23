@@ -120,7 +120,7 @@
 1. **新功能**：前端程式寫在新的獨立檔，不再加進 `app.js`（例：`admin-errors.js`）。
 2. **改舊功能**：順手把那一段搬出去，行為不變，原封不動搬（例：`media-lightbox.js` 原 §6.5）。一次只搬一段，搬完跑完整測試。
 3. **檔案寫法**：IIFE；需要 `app.js` 內部工具時用工廠函式 `create(host)`，由 `app.js` 把要用的函式（`escHtml`、`showToast`…）傳進去，不去讀 `app.js` 的變數；不需要的就直接掛 `window.xxx`。純函式另外 `module.exports` 給 Node 測試。
-4. **新檔四處登記**：`index.html` 在 `app.js` 之前 `<script defer>`（帶 `?v=__APP_VERSION__`）、`sw.js` 的 `SHELL_ASSETS`、`Dockerfile` 的 `COPY`、`app.js` 檔頭「拆出去的獨立檔案」清單；並加一個測試鎖住這四處。
+4. **新檔四處登記**（後台檔 `admin-*.js` 不放 `index.html` 也不放 `sw.js`，讀者用不到）：`index.html` 在 `app.js` 之前 `<script defer>`（帶 `?v=__APP_VERSION__`）、`sw.js` 的 `SHELL_ASSETS`、`Dockerfile` 的 `COPY`、`app.js` 檔頭「拆出去的獨立檔案」清單；並加一個測試鎖住這四處。
    **後台檔例外**：`admin-*.js` 不放進 `index.html`，改列在 `app.js` 的 `ADMIN_SCRIPTS`；`openSettingsOverlay()` 一開始 `await loadAdminScripts()`，一般讀者不用下載（約 126 KB gzip）。在後台以外的地方要用後台函式（例：朗讀列的「重新生成這一句」），先 `await loadAdminScripts()`；全站都會呼叫的轉接（`isAdminSearchOpen`、`closeAdminSearch`）在還沒建立時直接回傳，不觸發載入。登記由 `tests/test-frontend-split.test.js` 檢查。
 5. **會變的值不能直接傳**：`app.js` 裡用 `let` 宣告、之後會重新指定的變數（例 `adminCurrentPage`、`_lastAdminSettings`、計時器）不能放進 `host`，否則拆出的檔只拿到當下的值；改傳讀取／寫入函式（`getAdminCurrentPage()`、`setLastAdminSettings()`）。兩邊共用、只改屬性的物件（`ttsAdmin`、`hwLoad`）留在 `app.js` 宣告再傳進去。
 6. **測試**：讀前端原始碼的測試用 `tests/helpers/frontend-src.js` 的 `readFrontendSrc()`（拆出的檔在前、`app.js` 在後），新檔加進它的 `SPLIT_FILES`。
@@ -498,9 +498,10 @@ sequenceDiagram
 - **單字查詢走索引**：只有一個字的詞改用「以該字開頭或結尾的 Bigram」聯集（含異體字）縮小候選，不再全庫掃描。行為變化：多個單字詞的查詢（如「法 地」）現在和多字查詢一樣，限定在同一段落裡比對。
 - **點結果跳到命中行（含註腳）**：結果的 `line` 是原檔行號，閱讀器以 `#L<n>` 行號錨點定位。三份渲染器（`render-worker.js`、`md-worker.js`、`app.js` 內建備援）會把 `[^id]: …` 註腳定義抽出、排在文末；自 v4.13.1 起，正文錨點一律用原檔行號（`cleanNums`，註腳夾在正文中間也不偏移），每行註腳文字也有自己的錨點（`anchorFootnoteLines`，帶 `data-fn`）。`anchorAtOrBefore` 的二分搜尋略過 `data-fn` 錨點，因為排在文末的註腳不一定照行號遞增。v4.13.0 以前命中註腳時會停在正文最後一段。
 - **辭典索引**：獨立於主庫索引，避免辭典大小影響主庫搜尋速度
-- **索引格式與串流寫入**（建置階段；存檔與載入見上方 BGX9）：建置時 `bigramMap: Map<string, number|Uint16Array|Uint32Array>` 記錄 unitId 清單；建置時採 in-place 就地壓縮（單元素收納為 number primitive、多元素原地轉換為 TypedArray，避免雙 Map 同時存活），並以分塊串流（`ChunkedBinaryWriter`）寫入二進位磁碟快取（Magic: 0x42475835 / 0x42475836），不再配置單一巨大 Buffer，使建置過程可平穩完成。
+- **建立與更新都不佔主執行緒**（2026-12-23）：整個重建由 `lib/index-build.js` 開最多 4 條專用工作執行緒完成（全庫 8,392 檔實測 278 秒→32 秒，主執行緒停頓 ≤12 ms）；改幾個檔時只重斷那幾個檔，合併也在工作執行緒。重開時檔案清單和快取不同，會先載入舊索引、立即可搜尋，再補做增量更新，不整個重建。sitemap 接在索引後面，沿用同一棵目錄樹。
+- **索引格式與串流寫入**（建置階段；存檔與載入見上方 BGX9）：（舊作法，2026-12-23 起主庫改用上一條的工作執行緒，只剩辭典索引沿用）建置時 `bigramMap: Map<string, number|Uint16Array|Uint32Array>` 記錄 unitId 清單；建置時採 in-place 就地壓縮（單元素收納為 number primitive、多元素原地轉換為 TypedArray，避免雙 Map 同時存活），並以分塊串流（`ChunkedBinaryWriter`）寫入二進位磁碟快取（Magic: 0x42475835 / 0x42475836），不再配置單一巨大 Buffer，使建置過程可平穩完成。
 - **部署記憶體需求與 NODE_MAX_OLD_SPACE_MB 調校**：
-  - 真實經文庫（7,063 檔、8.1 萬段、440 萬 Bigram、1.37 億筆 postings）的 BGX9 索引檔約 561MB；載入只要讀檔＋直接映成 TypedArray，RSS 約 0.6GB、事件迴圈最長停頓約 46 ms；存檔改成每次寫 64 MB 區塊（12–190 秒 → 0.5 秒）。建置與舊格式轉換時仍走 Map，峰值記憶體約為舊格式載入量（約 3GB）。
+  - 真實經文庫（7,063 檔、8.1 萬段、440 萬 Bigram、1.37 億筆 postings）的 BGX9 索引檔約 561MB；載入只要讀檔＋直接映成 TypedArray，RSS 約 0.6GB、事件迴圈最長停頓約 46 ms；存檔改成每次寫 64 MB 區塊（12–190 秒 → 0.5 秒）。建置在工作執行緒用數字鍵，峰值約 2.4 GB；只有舊格式轉換仍走 Map（約 3 GB）。
   - 建議容器或主機記憶體至少 **4GB**（推薦 **8GB**）。
   - 透過 Dockerfile 預設 `NODE_OPTIONS="--max-old-space-size=6144"` 與 `docker-compose.yml` 的 `NODE_MAX_OLD_SPACE_MB` 可自訂 V8 old-space 上限（請勿使用嚴苛的容器 mem_limit 以免未達 GC 門檻即遭 OOM Killer 終止）。
 
@@ -916,6 +917,8 @@ flowchart TD
 | `lib/static-cache.js` | 靜態資產快取與 SSR 注入：記憶體 LRU 快取（5s TTL）、內容雜湊 ETag 與 If-None-Match 304 快速協商、依請求網址決定的 Cache-Control（`?v=` 等於目前指紋或該檔指紋才 immutable）、sw.js 現讀現換（並內嵌逐檔指紋表）、Gzip／Brotli 壓縮（每種編碼只壓一次）、首頁動態 SSR 注入與組好後快取（只換 nonce）、JSON 的 ETag／304 協商（`sendJSONCached`）、**I/O 失敗記錄** | `serveStatic`, `staticCache`, `sendCompressed`, `sendJSON`, `sendJSONCached`, `indexHtmlHeaders`, `escapeHtmlString`, `safeJsonForScript`, `getIndexHtml`, `contentEtag`, `staticCacheControl` |
 | `lib/asset-version.js` | 前端資源內容指紋（`<版本>-<雜湊>`）：破快取用 `?v=`（逐檔，`getAssetFileVersion`）與 `sw.js` `CACHE_VERSION`（全部檔案合併）的唯一來源；5s TTL 重新 stat、簽章改變才重算 | `getAssetVersion`, `getAssetFileVersion`, `getAssetFileVersions`, `createAssetVersioner`, `listClientFiles` |
 | `lib/bigram-store.js` | 主庫全文索引的緊湊存放格式 BGX9（v5.2.9，#348）：`PackedBigrams`（排序鍵 `Uint32Array`、位移、postings 三段連續陣列，二分搜尋；介面與 Map 相容 `get/size/has/entries`），非 BMP 等特殊鍵放 `extra` 小 Map；序列化與解析（舊 BGX7/8 轉換） | `PackedBigrams`, `serializeIndex`, `parseIndex`, `encodeKey`, `decodeKey`, `MAGIC_PACKED`, `EMPTY` |
+| `lib/index-build.js`、`lib/index-build-worker.js` | 全文索引在工作執行緒建立與合併（2026-12-23）：整庫切成數段平行斷字（數字鍵），再合併成 `PackedBigrams`；增量更新的合併也在工作執行緒。結果放 `SharedArrayBuffer`，傳回主執行緒不用複製 | `buildInWorkers`, `mergeInWorker`, `splitTasks` |
+| `lib/search-ctx.js` | 搜尋結果的長上下文 `ctx` 分兩次送：第一次只給前 30 部經，其餘用同一網址加 `ctxfrom`／`ctxn` 拿（不算新搜尋） | `hold`, `slice`, `parseQuery` |
 | `lib/ssr-guard.js` | 爬蟲版頁面保護（v5.2.9，#347，§2）：每 IP token bucket、同時渲染上限與排隊、依大小＋mtime 的渲染快取（同時到的請求共用一次渲染） | `allow`, `acquire`, `release`, `getOrRender`, `reset`, `stats`, `RATE_PER_SEC`, `RATE_BURST`, `MAX_CONCURRENT`, `MAX_WAITING`, `MAX_RATE_ENTRIES` |
 | `lib/crawler-home-links.js` | 爬蟲首頁「精選推薦經文」：後台推薦清單先整理（「 / 」、缺 .md），確認是檔案才用 `?file=`、是資料夾用 `?dir=`、不存在就不列（Google Search Console 404 修正） | `create` → `resolveSuggestLink`, `buildLinks`；`normalizeSuggestPath` |
 | `lib/renderer-tag.js` | `render-worker.js` 內容的指紋，接在 `/api/render`、`/api/render-chunk` 的 ETag 後面；渲染規則改了、檔案沒動時，瀏覽器的舊 ETag 也會失效 | `RENDERER_TAG` |
