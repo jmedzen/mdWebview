@@ -2,7 +2,7 @@
    mdWebview — 白骨觀 3D 骨骼頁（bone-view.js）
 
    只有 /bones 頁載入（lib/bone-page.js）。舞台（three.js）、觀修次第、查骨名、網址狀態。
-   骨名與查詢比對在 bone-names.js，可以選的經文與各節在 bone-texts.js，脹想的人形輪廓在 bone-veil.js，念經文在 bone-voice.js，盤腿坐的骨骼位置在 bone-pose.js，「節節解」散落的位置在 bone-scatter.js。
+   骨名與查詢比對在 bone-names.js，可以選的經文與各節在 bone-texts.js，脹想的人形輪廓在 bone-veil.js，念經文在 bone-voice.js，盤腿坐的骨骼位置在 bone-pose.js，「節節解」散落的位置在 bone-scatter.js，取景的計算在 bone-frame.js。
    three.js（vendor/three）與骨骼模型（vendor/bones，約 1.4 MB）由這支檔案載入，其他頁不會下載。
    畫面只在需要時重畫，省電。
    ================================================================ */
@@ -10,7 +10,7 @@
   'use strict';
   const self = document.currentScript;
   const INFO = JSON.parse(document.getElementById('boneInfo').textContent);
-  const { BONES, REGIONS, BY, norm, find, seekWords } = window.MdwBoneNames, { TEXTS, textOf, ...PLAN } = window.MdwBoneTexts, POSE = window.MdwBonePose, SCATTER = window.MdwBoneScatter;
+  const { BONES, REGIONS, BY, norm, find, seekWords } = window.MdwBoneNames, { TEXTS, textOf, ...PLAN } = window.MdwBoneTexts, POSE = window.MdwBonePose, SCATTER = window.MdwBoneScatter, FRAME = window.MdwBoneFrame;
 
   // 從本站別頁點進來的，「返回」回到原來的位置；直接開這一頁的就回首頁
   {
@@ -109,7 +109,7 @@
       it.seg = POSE.segOf(it.host, it.side);
       mesh.userData = it; list.push(it);
     }
-    BODIES[key] = { list, group, joints: window.BONE_JOINTS, boxes: {} }; window.BONE_JOINTS = undefined;
+    BODIES[key] = { list, group, joints: window.BONE_JOINTS, boxes: {}, pts: {} }; window.BONE_JOINTS = undefined;
   }
   function wear(key) { body = BODIES[key]; M.splice(0, M.length, ...body.list); root.clear(); root.add(body.group); }
   build('m'); wear('m');
@@ -119,31 +119,44 @@
     poseNow = t; const at = POSE.at(t, body.joints);
     for (const m of M) if (m.seg) { const { q, t: d } = at[m.seg]; m.q.set(...q); m.p.copy(m.c).applyQuaternion(m.q).add(sph.set(...d)); }
   }
-  /** 站姿、坐姿各算一次包圍盒，鏡頭依「要去的姿勢」取景。 */
+  /** 站姿、坐姿各算一次包圍盒與取景用的點，鏡頭依「要去的姿勢」取景。 */
   function measure(sit) {
     const boxes = body.boxes;
     if (!boxes[sit]) {
-      const b = boxes[sit] = {}, was = poseNow, v = new THREE.Vector3(); pose(sit ? 1 : 0);
-      for (const m of M) if (m.kind === 'bone') { const k = m.id + m.side, a = m.mesh.geometry.attributes.position, box = b[k] ??= new THREE.Box3(); for (let i = 0; i < a.count; i++) box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.q).add(m.p)); }
+      const b = boxes[sit] = {}, pts = body.pts[sit] = { all: [] }, was = poseNow, v = new THREE.Vector3(); pose(sit ? 1 : 0);
+      for (const m of M) if (m.kind === 'bone') { const k = m.id + m.side, a = m.mesh.geometry.attributes.position, box = b[k] ??= new THREE.Box3(); const own = pts[k] ??= [], every = Math.max(1, a.count / 48 | 0);
+        for (let i = 0; i < a.count; i++) { box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.q).add(m.p)); if (i % every === 0) { own.push(v.x, v.y, v.z, 0); pts.all.push(v.x, v.y, v.z, 0); } } }
       pose(was);
     }
     BOX = boxes[sit];
   }
   /** 「節節解」散落在地的位置，第一次觀到時才算；每副白骨各一份。 */
   function fallen() {
-    if (!body.box) {
+    if (!body.fallen) {
       const ms = body.list.filter(m => m.kind !== 'cart'), g = m => m.mesh.geometry;
       SCATTER.scatter(ms.map(m => ({ key: m.host + m.side, c: m.c.toArray(), v: g(m).attributes.position.array, f: g(m).index.array }))).forEach((d, i) => { ms[i].drop = { q: ms[i].q.clone().set(...d.q), p: new THREE.Vector3(...d.p), wait: d.wait }; });
-      body.box = new THREE.Box3(); const v = new THREE.Vector3();
-      for (const m of ms) { const a = g(m).attributes.position; for (let i = 0; i < a.count; i++) body.box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.drop.q).add(m.drop.p)); }
-      body.box.expandByVector(v.set(.1, 0, .14)); // 斜看時近的一側比較大，四周多留一些
+      body.fallen = []; const v = new THREE.Vector3();
+      for (const m of ms) { const a = g(m).attributes.position; for (let i = 0; i < a.count; i += Math.max(1, a.count / 48 | 0)) { v.fromBufferAttribute(a, i).applyQuaternion(m.drop.q).add(m.drop.p); body.fallen.push(v.x, v.y, v.z, 0); } }
     }
-    return body.box;
+    return body.fallen;
   }
   const apart = () => st.mode === 'observe' && viewOf(st.step) === 'apart';
   const SMALL = { malleus: 1, incus: 1, stapes: 1 };
   const real = id => SMALL[id] ? 'temporal' : id;
   const boxOf = (list, side) => { const b = new THREE.Box3(); for (const i of list) { const r = real(i); for (const s of BY[r].pair ? (side === 'B' ? ['L', 'R'] : [side]) : ['']) if (BOX[r + s]) b.union(BOX[r + s]); } return b; };
+  /** 這些骨頭表面的點，給取景用。swell：外面多一層人形輪廓；ex：「拆開」推遠了多少。 */
+  function ptsOf(list, side, swell, ex) {
+    const out = [], c = ex && core();
+    for (const i of list) {
+      const r = real(i), pad = swell ? window.MdwBoneVeil.fleshOf(r) * window.MdwBoneVeil.swollen(r) : 0;
+      for (const s of BY[r].pair ? (side === 'B' ? ['L', 'R'] : [side]) : ['']) {
+        const p = body.pts[st.sit][r + s]; if (!p) continue;
+        const d = ex ? spread(BOX[r + s].getCenter(new THREE.Vector3()), c, ex) : sph.set(0, 0, 0);
+        for (let k = 0; k < p.length; k += 4) out.push(p[k] + d.x, p[k + 1] + d.y, p[k + 2] + d.z, pad);
+      }
+    }
+    return out;
+  }
 
   let ctrl, eyed = false, upright = false, dirty = true, flight = null, last = 0;
   const paint = () => { dirty = true; };
@@ -173,20 +186,22 @@
 
   // 經文或工具占掉的邊，鏡頭要避開
   function inset() {
-    if (st.mode === 'observe' && !st.still) return phone() ? { l: innerWidth < 600 ? 34 : 120, r: 0, t: 50, b: Math.min($('say').offsetHeight || 270, Hh * .72) - 34 } : { l: 170, r: Math.min(W * .38, 440), t: 14, b: 14 };
-    if (st.mode === 'names') return st.labels ? (phone() ? { l: 76, r: 76, t: 10, b: 58 } : { l: 170, r: 170, t: 18, b: 66 }) : { l: 10, r: 10, t: 14, b: 60 };
+    if (st.mode === 'observe' && !st.still) return phone() ? { l: innerWidth < 600 ? 34 : 120, r: 8, t: 50, b: Math.min($('say').offsetHeight || 270, Hh * .78) - 34 } : { l: Math.min(170, $('rail').offsetWidth || 170), r: ($('say').offsetWidth || Math.min(W * .38, 440)) + 6, t: 14, b: 16 };
+    if (st.mode === 'names') return st.labels ? (W < 560 ? { l: 76, r: 76, t: 10, b: 58 } : { l: 170, r: 170, t: 18, b: 66 }) : { l: 10, r: 10, t: 14, b: 60 };
     return { l: 10, r: 10, t: 16, b: 16 };
   }
   const DIR = { f: [.12, .06, 1], b: [-.25, .12, -1], s: [1, .1, .45], t: [.35, .8, 1] };
-  const box = new THREE.Box3();
-  function fly(b, dir, minR, now, secs = 1.1) {
-    if (!renderer || b.isEmpty()) return;
-    const p = inset(), w = Math.max(80, W - p.l - p.r), h = Math.max(80, Hh - p.t - p.b);
-    cam.setViewOffset(W, Hh, (p.r - p.l) / 2, (p.b - p.t) / 2, W, Hh);
-    const c = b.getCenter(new THREE.Vector3()), s = b.getSize(sph), d = new THREE.Vector3(...dir).normalize();
-    const flat = Math.abs(d.x), wide = Math.max(s.x * (1 - flat) + s.z * flat, minR), tall = Math.max(s.y + s.z * Math.abs(d.y) * .6, minR), k = Math.tan(FOV * Math.PI / 360);
-    const dist = Math.max(tall / 2 / k * Hh / h, wide / 2 / k / (W / Hh) * W / w) * 1.06 + Math.max(s.x, s.z) * .3;
-    travel({ t: c, p: c.clone().addScaledVector(d, dist), fov: FOV, up: UP }, now, secs);
+  /** 畫面的空位：把鏡頭中心移到空位正中，回傳空位的半寬、半高除以畫面半高。 */
+  function room() {
+    const p = inset(); cam.setViewOffset(W, Hh, (p.r - p.l) / 2, (p.b - p.t) / 2, W, Hh);
+    return [Math.max(80, W - p.l - p.r) / Hh, Math.max(80, Hh - p.t - p.b) / Hh];
+  }
+  /** 從 dir 的方向看 pts，每一點都在空位裡（bone-frame.js）；spin：靜觀時會慢慢轉，轉到哪裡都要裝得下。 */
+  function fly(pts, dir, minR, now, secs = 1.1, spin = false) {
+    if (!renderer || !pts.length) return;
+    const k = Math.tan(FOV * Math.PI / 360), [wx, wy] = room(), all = apart() || st.ex ? [] : body.pts[st.sit].all;
+    const f = spin ? FRAME.fit(pts, dir, k * wx, k * wy, minR, true) : FRAME.clear(pts, all, dir, k * wx, k * wy, minR);
+    travel({ t: new THREE.Vector3(...f.t), p: new THREE.Vector3(...f.p), fov: FOV, up: UP }, now, secs);
   }
   /** 鏡頭移到 to：t 看的點、p 鏡頭位置、fov 視角寬窄、up 畫面的上方。 */
   function travel(to, now, secs = 1.1) {
@@ -241,38 +256,40 @@
   const FOV = 28, UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, .35, 1).normalize();
   const FACE = [0, 16, 7, -16, -7];
   const selfView = () => st.sit && st.mode === 'observe' && touring();
-  const seesSelf = () => selfView() && !/skull|whole|apart/.test(viewOf(st.step));
-  function gaze(b, now, secs) {
-    const p = inset(), w = Math.max(80, W - p.l - p.r), h = Math.max(80, Hh - p.t - p.b), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
-    const at = new THREE.Vector3(...POSE.eyeAt(c.toArray(), view)), far = new THREE.Vector3(...POSE.eyeAt(c.toArray(), 0)).distanceTo(c); // 俯近時不改視角寬窄，骨頭才會變大
-    const need = Math.max((s.z + s.y * .5) * Hh / h, s.x * W / w / (W / Hh), .16);
-    cam.setViewOffset(W, Hh, (p.r - p.l) / 2, (p.b - p.t) / 2, W, Hh);
-    travel({ t: c, p: at, fov: Math.min(68, Math.max(isToe(st.step) ? 13 : 24, Math.atan(need * .62 / far) * 360 / Math.PI)), up: AHEAD, eye: true }, now, secs);
+  const MAX_K = .7; // 眼睛最多看這麼寬（視角一半的正切，約 70 度），再寬就變形
+  /** 從自己的眼睛看 pts；看不到（在背後、或寬得裝不下）就回 null，改從身外看。頭、脊骨、肩本來就看不到。 */
+  function gaze(pts, c, minR) {
+    if (!selfView() || /skull|whole|apart|spine|upperarm/.test(viewOf(st.step))) return null;
+    const [wx, wy] = room(), from = i => { const eye = POSE.eyeAt(c, i); return { eye, ...FRAME.look(pts, eye, AHEAD.toArray(), wx, wy, minR) }; };
+    const flat = from(0); if (flat.k > MAX_K) return null;
+    let g = from(view); if (g.k > MAX_K) g = flat; // 俯近了裝不下，就留在原來的位置看
+    return { t: new THREE.Vector3(...g.t), p: new THREE.Vector3(...g.eye), fov: Math.atan(Math.max(.1, g.k)) * 360 / Math.PI, up: AHEAD, eye: true };
   }
   /** 盤腿坐查四肢的骨：手、腳由上往下看，其他由斜上方看。 */
   const seatDir = region => /hand|foot/.test(region) ? POSE.TOP : DIR.t;
   const SV = { all: 'f', skull: 'f', spine: 's', thorax: 'f', arm: 'f', hand: 'f', leg: 'f', foot: 't' };
-  /** 觀腳趾時取景的範圍：連同前半腳，才看得出是哪一趾；手機上方的空間小，只取腳趾。 */
-  const front = () => ids(phone() ? /^o\d/ : /^o\d|^mt/);
+  /** 觀腳趾時五趾一起取景，才看得出是哪一趾。 */
+  const TOES = ids(/^o\d/);
   function aim(now, secs) {
     if (!renderer) return;
     if (st.mode === 'observe') {
       const s = STEPS[st.step], all = s[3].length > 100, like = viewOf(st.step), side = sideOf(st.step), away = d => side === 'R' ? [-d[0], d[1], d[2]] : d;
-      if (apart()) return fly(fallen(), turned([.12, 1.15, 1]), .3, now, fall < 1 ? 4.5 : secs); // 散落在地，由斜上方看；鏡頭跟著骨頭落下
-      if (seesSelf()) return gaze(boxOf(s[3], side), now, secs);
-      if (selfView()) { box.copy(boxOf(all ? ids(/./) : s[3], 'B')); return fly(box, [Math.sin(FACE[view] * Math.PI / 180), .04, Math.cos(FACE[view] * Math.PI / 180)], .2, now, secs); }
-      if (st.still && !touring() || all) { box.copy(boxOf(ids(/./), 'B')); return fly(box, turned(DIR.f), .2, now, secs); }
-      const toe = isToe(st.step), seat = st.sit && POSE.SEAT[like];
-      if (seat) return fly(boxOf(toe ? front() : s[3], side), turned(away(seat[0])), seat[1], now, secs); // 腳趾連同前半腳一起取景，才看得出是哪一趾
-      const b = boxOf(toe ? front() : s[3], side), v = toe ? [.3, 1.1, 1] : /instep|ankle/.test(like) ? [.75, .55, 1] : like === 'spine' ? [.95, .1, .5] : [.35, .1, 1];
-      return fly(b, turned(away(v)), toe ? .1 : .3, now, secs);
+      const spin = st.still && !touring() && !calm, toe = like === 'toe', swell = /swell|rot|open/.test(lookOf(st.step));
+      if (apart()) return fly(fallen(), turned([.12, 1.15, 1]), .3, now, fall < 1 ? 4.5 : secs, spin); // 散落在地，由斜上方看；鏡頭跟著骨頭落下
+      if (st.still && !touring() || all && !selfView()) return fly(ptsOf(ids(/./), 'B', swell), turned(DIR.f), .2, now, secs, spin);
+      const list = toe ? TOES : s[3], pts = ptsOf(list, side, swell), eye = gaze(pts, boxOf(list, side).getCenter(sph).toArray(), .12);
+      if (eye) return travel(eye, now, secs);
+      if (selfView() && /skull|whole/.test(like)) return fly(pts, [Math.sin(FACE[view] * Math.PI / 180), .04, Math.cos(FACE[view] * Math.PI / 180)], .2, now, secs);
+      const seat = st.sit && POSE.SEAT[like];
+      if (seat) return fly(pts, turned(away(seat[0])), seat[1], now, secs);
+      const v = toe ? [.3, 1.1, 1] : /instep|ankle/.test(like) ? [.75, .55, 1] : like === 'spine' ? [.95, .1, .5] : [.35, .1, 1];
+      return fly(pts, turned(away(v)), toe ? .1 : /instep|ankle|knee/.test(like) ? .18 : .3, now, secs);
     }
-    if (st.sel) { const b = BY[st.sel], bb = boxOf([st.sel], st.side), d = st.sit && POSE.segOf(real(st.sel), 'L') ? seatDir(b.region) : DIR[b.view]; return fly(bb, st.side === 'R' ? [-d[0], d[1], d[2]] : d, Math.max(.1, bb.getSize(sph).length() * 1.7), now, secs); }
+    if (st.sel) { const b = BY[st.sel], size = boxOf([st.sel], st.side).getSize(sph).length(), d = st.sit && POSE.segOf(real(st.sel), 'L') ? seatDir(b.region) : DIR[b.view]; return fly(ptsOf([st.sel], st.side), st.side === 'R' ? [-d[0], d[1], d[2]] : d, Math.max(.1, size * 1.7), now, secs); }
     const hits = hitSet();
     const list = hits ? [...hits] : BONES.filter(b => st.scope === 'all' || b.region === st.scope).map(b => b.id);
     const one = !hits && (st.scope === 'hand' || st.scope === 'foot');
-    box.copy(boxOf(list, one ? 'L' : 'B')); if (st.ex) box.expandByScalar(box.getSize(sph).length() * st.ex / 380);
-    fly(box, !hits && st.sit && /hand|leg|foot/.test(st.scope) ? seatDir(st.scope) : DIR[hits ? 'f' : SV[st.scope]], hits ? .35 : .1, now, secs);
+    fly(ptsOf(list, one ? 'L' : 'B', false, st.ex / 100), !hits && st.sit && /hand|leg|foot/.test(st.scope) ? seatDir(st.scope) : DIR[hits ? 'f' : SV[st.scope]], hits ? .35 : .1, now, secs);
   }
 
   // ── 每塊骨的外觀 ──
@@ -353,13 +370,22 @@
   const near = (m, sel) => DEEP.has(sel) && BY[m.host]?.region === 'skull';
   let exNow = 0, fall = 0; // fall：「節節解」散落的進度，0 完整、1 落定
   const FALL_SECS = 3.5;
+  /** 「拆開」以哪一點為中心推開。 */
+  function core() {
+    const sc = st.mode === 'names' ? st.scope : 'all';
+    return sc === 'all' ? new THREE.Vector3(0, st.sit ? 1.15 : .95, 0) : boxOf(BONES.filter(b => b.region === sc).map(b => b.id), sc === 'hand' || sc === 'foot' ? 'L' : 'B').getCenter(new THREE.Vector3());
+  }
+  /** 位置在 p 的骨，拆開 v（0～1）時從中心 c 推遠多少。 */
+  function spread(p, c, v) {
+    const d = p.clone().sub(c);
+    return st.mode === 'names' && st.scope !== 'all' ? d.multiplyScalar(v * 1.1) : new THREE.Vector3(d.x * 1.1, d.y * .55, d.z * 1.2).multiplyScalar(v);
+  }
   function explode() {
-    const v = exNow / 100, sc = st.mode === 'names' ? st.scope : 'all';
-    const c = sc === 'all' ? new THREE.Vector3(0, st.sit ? 1.15 : .95, 0) : boxOf(BONES.filter(b => b.region === sc).map(b => b.id), sc === 'hand' || sc === 'foot' ? 'L' : 'B').getCenter(new THREE.Vector3());
+    const v = exNow / 100, c = core();
     for (const m of M) {
       m.mesh.position.copy(m.p); m.mesh.quaternion.copy(m.q);
       if (fall && m.drop) { const [k, y] = SCATTER.drop(fall, m.drop.wait), { p, q } = m.drop; m.mesh.position.set(m.p.x + (p.x - m.p.x) * k, m.p.y + (p.y - m.p.y) * y, m.p.z + (p.z - m.p.z) * k); m.mesh.quaternion.slerp(q, k); continue; }
-      if (v) { const d = m.p.clone().sub(c); if (sc === 'all') m.mesh.position.add(new THREE.Vector3(d.x * 1.1, d.y * .55, d.z * 1.2).multiplyScalar(v)); else m.mesh.position.addScaledVector(d, v * 1.1); }
+      if (v) m.mesh.position.add(spread(m.p, c, v));
     }
   }
 

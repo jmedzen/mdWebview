@@ -95,7 +95,7 @@
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
-| `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-scatter.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前六個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
+| `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-scatter.js`、`bone-frame.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前六個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -2716,6 +2716,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 | `bone-view.js` | three.js 舞台、鏡頭、標名、觀修、查骨名、網址狀態；畫面有變才重畫 |
 | `bone-pose.js` | 站姿到盤腿坐：各段骨的關節位置與五個時刻的旋轉，`at(t)` 算出每段的位置。數值由骨骼表面算出，坐姿任兩塊骨不相交；`tests/test-bone-pose.test.js` 用三角面逐塊檢查坐姿與過程，改數字要重跑 |
 | `bone-scatter.js` | 「節節解」：每塊骨散落在地的位置與角度（固定種子，每次相同）。依俯視輪廓逐塊排，落定後任兩塊骨不相交，`tests/test-bone-scatter.test.js` 檢查；第一次觀到這一節才算 |
+| `bone-frame.js` | 取景：給骨頭表面的點與觀看方向，算出鏡頭位置，讓每一點都落在經文與按鈕以外的空位；鏡頭會貼到別的骨頭時抬高。空位由 `bone-view.js` 的 `inset()` 給 |
 | `bone-voice.js` | 「念經文」：用 `/api/tts/resolve`（`exact`）與 `/api/tts/speak`，音色與語速沿用讀者在閱讀頁選的 |
 | `bone-link.js` | 閱讀器裡的入口（首頁按鈕與右上角選單是 `index.html` 裡的連結）：《禪祕要法經》經名下一行（`renderContentHeader` 呼叫）、選到骨名時選字小選單多一顆（`term-card.js` 呼叫） |
 | `vendor/three/three-bones.min.js` | three.js 0.186.1，只含用到的類別，打包成全域 `THREE` |
@@ -2724,7 +2725,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 
 - `STEPS` 每一節是「標題、經文、第幾觀、骨、今名、觀想提示、代號」。觀想提示是編者所擬，畫面上與經文分開標示。程式一律用代號（`knee`、`thigh`、`o2M`…）認節，不寫死第幾節；`bone-pose.js` 的 `SEAT` 也以代號為鍵。次第線把腳趾合成一格，十四節的圓點在經文區（`toeMap()`）。舊網址 `?step=1`～`15` 由 `stepAt()` 換到對應的節。
 - 網址：`/bones?step=knee`、`/bones?bone=femur`、`/bones?q=髀骨`、`/bones?names`，盤腿坐時再加 `pose=sit`；畫面變動時隨時更新，重新整理或分享都回到同一處。
-- 「引導觀想」：每 `st.secs` 秒往下一節，其間每 `st.turn` 秒（預設 8，可選不換）由 `armView()` 沿弧線轉到 `VIEWS` 的下一個角度；讀者自己轉動畫面就重新計時。盤腿坐時改用自觀的視角（`gaze()`）：鏡頭在白骨眼睛前方往下看，`bone-pose.js` 的 `eyeAt()`、`wayIn()` 算位置與進出路線，測試檢查不碰到骨頭；頭骨與全身三節改成正面同高相對。盤腿坐而沒有自動播放時，起始角度在 `bone-pose.js` 的 `SEAT`：平放的手腳由上往下看，才看得出形狀。「暫停」（空白鍵）停在當下的角度，不換視角也不換節；「靜觀」裡也有暫停。
+- 「引導觀想」：每 `st.secs` 秒往下一節，其間每 `st.turn` 秒（預設 8，可選不換）由 `armView()` 沿弧線轉到 `VIEWS` 的下一個角度；讀者自己轉動畫面就重新計時。盤腿坐時改用自觀的視角（`gaze()`）：鏡頭在白骨眼睛前方往下看，`bone-pose.js` 的 `eyeAt()`、`wayIn()` 算位置與進出路線，測試檢查不碰到骨頭；頭骨與全身三節改成正面同高相對；脊骨、肩、以及寬得裝不下的（視角超過約 70 度）改從身外看。盤腿坐而沒有自動播放時，起始角度在 `bone-pose.js` 的 `SEAT`：平放的手腳由上往下看，才看得出形狀。「暫停」（空白鍵）停在當下的角度，不換視角也不換節；「靜觀」裡也有暫停。
 - 選經文：`#texts` 並排兩格，亮著的是目前這一部；`pickText()` 一起換掉 `TEXT`、`STEPS`、次第線與朗讀的經。次第線一格是一組（`groupOf()`），同組超過一節時經文區有圓點。預設的《禪祕要法經》不寫 `text=`，舊網址照舊。
 - **按鈕列位置固定**：`#sayText`（經文，太長就在裡面捲動）與 `#ctl`（按鈕）分開，`#ctl` 貼著 `#say` 底部，「更多」往上展開；`#ctl` 內容沒變就不重畫。這樣連按「下一節」不會落空，新增按鈕列的內容時高度不可隨節數改變。
 - 觀修的控制列分主次：第一排「上一節、下一節、引導觀想＋秒數」，第二排是念經文、站坐、男女、靜觀、更多，「更多」裡才是換視角的間隔。版面依 `narrow`（`bone-view.js`）與 `bone-view.css` 的同一個條件切換：直放手機與平板經文在下；橫放手機（高 480 以下）左右並排，`#say` 可捲動。兩邊條件要一起改。
