@@ -5,7 +5,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fit, look, gap, clear } = require('../bone-frame.js');
+const { sample, fit, look, gap, clear } = require('../bone-frame.js');
 
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -59,4 +59,13 @@ test('鏡頭會貼到別的骨頭時抬高，仍裝得下要看的骨', () => {
   const low = fit(foot, [-1, .1, 0], ...k), f = clear(foot, all, [-1, .1, 0], ...k);
   assert.ok(gap(all, low.p) < .06 && gap(all, f.p) > .1, `${gap(all, low.p)} ${gap(all, f.p)}`);
   assert.ok(f.p[1] > low.p[1] && used(foot, f.p, f.t, [0, 1, 0], ...k) <= .94);
+});
+
+test('挑點時不漏掉尖角：每個方向最突出的頂點都在裡面', () => {
+  const v = []; for (let i = 0; i < 5000; i++) v.push(rnd() * .1, rnd() * .1, rnd() * .1);
+  const tips = [[.2, .05, .05], [.05, -.1, .05], [.17, .17, .16], [-.07, .05, .18]];
+  tips.forEach((p, k) => v.splice((k * 700 + 13) * 3, 3, ...p));
+  const out = sample(v), has = (p) => { for (let i = 0; i < out.length; i += 4) if (p.every((x, k) => out[i + k] === x)) return true; return false; };
+  for (const p of tips) assert.ok(has(p), `${p}`);
+  assert.ok(out.length / 4 < 80);
 });

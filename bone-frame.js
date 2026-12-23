@@ -18,6 +18,25 @@
   /** 鏡頭的三軸：右、上、後（back 是從目標指向鏡頭）。 */
   function axes(back, up) { const z = unit(back), x = unit(cross(up, z)); return [x, cross(z, x), z]; }
 
+  // 立方體的 26 個方向（面、稜、角）
+  const AROUND = [];
+  for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) AROUND.push([x, y, z]);
+  /**
+   * 從一塊骨的頂點（[x, y, z] 接成一長串）挑出取景用的點：平均抽約 48 個，再加上每個方向最突出的那一個。
+   * 只平均抽會漏掉髖骨那樣的尖角，鏡頭近時角就露出畫面。
+   */
+  function sample(v) {
+    const n = v.length / 3, keep = new Set(), every = Math.max(1, n / 48 | 0), out = [];
+    for (let i = 0; i < n; i += every) keep.add(i);
+    for (const d of AROUND) {
+      let at = 0, max = -Infinity;
+      for (let i = 0; i < n; i++) { const w = v[i * 3] * d[0] + v[i * 3 + 1] * d[1] + v[i * 3 + 2] * d[2]; if (w > max) { max = w; at = i; } }
+      keep.add(at);
+    }
+    for (const i of keep) out.push(v[i * 3], v[i * 3 + 1], v[i * 3 + 2], 0);
+    return out;
+  }
+
   /**
    * 從 dir 那個方向看，剛好裝得下所有點的鏡頭：{ t 看的點, p 鏡頭位置, dist }。
    * minR：至少看到這麼寬（公尺），小骨才不會貼到眼前。spin：畫面會繞著轉，每個角度都要裝得下。
@@ -88,5 +107,5 @@
     }
   }
 
-  return { fit, look, gap, clear };
+  return { sample, fit, look, gap, clear };
 });

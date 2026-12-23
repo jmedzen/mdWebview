@@ -124,8 +124,9 @@
     const boxes = body.boxes;
     if (!boxes[sit]) {
       const b = boxes[sit] = {}, pts = body.pts[sit] = { all: [] }, was = poseNow, v = new THREE.Vector3(); pose(sit ? 1 : 0);
-      for (const m of M) if (m.kind === 'bone') { const k = m.id + m.side, a = m.mesh.geometry.attributes.position, box = b[k] ??= new THREE.Box3(); const own = pts[k] ??= [], every = Math.max(1, a.count / 48 | 0);
-        for (let i = 0; i < a.count; i++) { box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.q).add(m.p)); if (i % every === 0) { own.push(v.x, v.y, v.z, 0); pts.all.push(v.x, v.y, v.z, 0); } } }
+      for (const m of M) if (m.kind === 'bone') { const k = m.id + m.side, a = m.mesh.geometry.attributes.position, box = b[k] ??= new THREE.Box3(); const at = [];
+        for (let i = 0; i < a.count; i++) { box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.q).add(m.p)); at.push(v.x, v.y, v.z); }
+        const own = FRAME.sample(at); (pts[k] ??= []).push(...own); pts.all.push(...own); }
       pose(was);
     }
     BOX = boxes[sit];
