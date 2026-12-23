@@ -36,9 +36,9 @@ describe('骨名資料', () => {
     assert.equal(new Set(names.BONES.map((b) => b.id)).size, names.BONES.length);
   });
 
-  test('除了三塊聽小骨，每塊骨在模型裡都有對應，數量資料與內容相符', () => {
+  for (const file of ['bones-model.js', 'bones-female.js']) test(`除了三塊聽小骨，每塊骨在模型裡都有對應，數量資料與內容相符（${file}）`, () => {
     const w = {};
-    vm.runInNewContext(read('vendor/bones/bones-model.js'), { window: w });
+    vm.runInNewContext(read('vendor/bones/' + file), { window: w });
     const have = new Set(w.BONE_PARTS.map((p) => p[0].toLowerCase()));
     for (const b of names.BONES) {
       if (!b.parts) { assert.ok(['malleus', 'incus', 'stapes'].includes(b.id), b.id); continue; }
@@ -149,7 +149,7 @@ describe('頁面', () => {
       assert.ok(docker.includes(` ${f} `), `Dockerfile COPY 要有 ${f}`);
       assert.ok(!index.includes(f), `${f} 不該在首頁載入`);
     }
-    for (const f of ['vendor/three/three-bones.min.js', 'vendor/three/LICENSE', 'vendor/bones/bones-model.js']) {
+    for (const f of ['vendor/three/three-bones.min.js', 'vendor/three/LICENSE', 'vendor/bones/bones-model.js', 'vendor/bones/bones-female.js']) {
       assert.ok(fs.existsSync(path.join(ROOT, f)), f);
       assert.ok(!index.includes(f) && !sw.includes(`'/${f}'`), `${f} 只在 /bones 載入`);
     }

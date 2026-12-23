@@ -1,6 +1,6 @@
 /**
  * @file tests/test-bone-pose.test.js
- * 白骨觀的盤腿坐姿（bone-pose.js）：用模型的三角面逐塊檢查，骨頭不互相穿過。
+ * 白骨觀的盤腿坐姿（bone-pose.js）：用模型的三角面逐塊檢查，骨頭不互相穿過。男、女兩副模型各查一次。
  */
 'use strict';
 const { test, describe, before } = require('node:test');
@@ -12,10 +12,11 @@ const vm = require('vm');
 const { BONES, STEPS } = require('../bone-names.js');
 const pose = require('../bone-pose.js');
 
-const parts = []; // { key, seg, v: 站姿頂點, f: 三角面 }
-before(() => {
-  const w = {};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'vendor/bones/bones-model.js'), 'utf8'), { window: w });
+let parts = [], joints; // parts：{ key, seg, v: 站姿頂點, f: 三角面 }；joints：女性模型自己的關節
+function load(file) {
+  const w = {}; parts = [];
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'vendor/bones', file), 'utf8'), { window: w });
+  joints = w.BONE_JOINTS && JSON.parse(JSON.stringify(w.BONE_JOINTS));
   const where = {};
   for (const b of BONES) if (b.parts) for (const [s, name] of b.pair ? [['L', 'Left'], ['R', 'Right']] : [['', '']]) for (const p of b.parts(name)) where[p.toLowerCase()] = [b.id, s];
   const buf = Buffer.from(w.BONE_BIN, 'base64');
@@ -30,11 +31,11 @@ before(() => {
     const [id, s] = where[name.toLowerCase()] || (/sesamoid/i.test(name) ? ['mt1', side] : ['', '']);
     parts.push({ key: where[name.toLowerCase()] ? id + s : name, seg: pose.segOf(id, s), v, f });
   }
-});
+}
 
 /** 擺成某個姿勢：每塊骨的頂點與包圍盒。 */
 function place(t) {
-  const at = pose.at(t);
+  const at = pose.at(t, joints);
   return parts.map((p) => {
     const m = at[p.seg], v = m ? new Float64Array(p.v.length) : p.v, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     for (let i = 0; i < v.length; i += 3) {
@@ -88,7 +89,9 @@ function hits(t) {
   return out;
 }
 
-describe('盤腿坐姿', () => {
+for (const [who, file] of [['男性', 'bones-model.js'], ['女性', 'bones-female.js']]) describe(`盤腿坐姿（${who}）`, () => {
+  before(() => load(file));
+
   test('檢查方法有效：把兩腿直接內收會量到相交', () => {
     const ps = place(0), a = ps.find((x) => x.p.key === 'femurL'), b = ps.find((x) => x.p.key === 'femurR');
     assert.equal(cross(a, b), false);
@@ -97,7 +100,7 @@ describe('盤腿坐姿', () => {
   });
 
   test('四肢每塊骨都屬於某一段；頭、軀幹、骨盆不動', () => {
-    const at = pose.at(1);
+    const at = pose.at(1, joints);
     for (const b of BONES) {
       const limb = /hand|foot/.test(b.region) || (b.region === 'arm' && !/clavicle|scapula/.test(b.id)) || (b.region === 'leg' && b.id !== 'hip');
       for (const s of b.pair ? ['L', 'R'] : ['']) { const seg = pose.segOf(b.id, s); assert.equal(!!seg, limb, b.id); if (seg) assert.ok(at[seg], seg); }
@@ -105,7 +108,7 @@ describe('盤腿坐姿', () => {
   });
 
   test('t＝0 就是模型原本的站姿', () => {
-    const at = pose.at(0);
+    const at = pose.at(0, joints);
     for (const k in at) { const r = pose.turn(at[k].q, [.1, .9, .02]).map((x, i) => x + at[k].t[i]); [.1, .9, .02].forEach((x, i) => assert.ok(Math.abs(x - r[i]) < 1e-9, k)); }
   });
 
@@ -150,7 +153,7 @@ describe('盤腿坐姿', () => {
   });
 
   test('左腳、左手在上（《禪祕要法經》：結跏趺坐……左手著右手上）', () => {
-    const at = pose.at(1), y = (id, s) => { const p = parts.find((x) => x.key === id + s), m = at[p.seg]; let sum = 0; for (let i = 0; i < p.v.length; i += 3) sum += pose.turn(m.q, [p.v[i], p.v[i + 1], p.v[i + 2]])[1] + m.t[1]; return sum / (p.v.length / 3); };
+    const at = pose.at(1, joints), y = (id, s) => { const p = parts.find((x) => x.key === id + s), m = at[p.seg]; let sum = 0; for (let i = 0; i < p.v.length; i += 3) sum += pose.turn(m.q, [p.v[i], p.v[i + 1], p.v[i + 2]])[1] + m.t[1]; return sum / (p.v.length / 3); };
     assert.ok(y('mc3', 'L') > y('mc3', 'R') + .008);
     const thigh = y('femur', 'R'); assert.ok(y('talus', 'L') > thigh && y('talus', 'R') > y('femur', 'L'));
   });
