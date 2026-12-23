@@ -4281,7 +4281,8 @@ kbd {
   --rf-fs: var(--content-font-size, 16px);
   max-width: min(calc(var(--rf-fs) * 40), 100%);
   margin: 40px auto 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif;
+  /* 字型也跟著使用者選的閱讀字型（明體／黑體／楷體，reading-font.js），與經文同一套 */
+  font-family: var(--cjk-serif), serif;
   font-size: var(--rf-fs);
   color: var(--text-primary);
 }
