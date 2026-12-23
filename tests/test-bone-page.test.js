@@ -20,8 +20,8 @@ const page = require('../lib/bone-page');
 // 《禪祕要法經》卷上與本頁有關的三段原文（大正藏 T0613，節錄）
 const SUTRA = [
   '## 禪祕要法經卷上', '',
-  '佛告迦絺羅難陀：「先當繫念著左脚大指上，諦觀指半節，作泡起想，諦觀極使明了。然後作泡潰想，見指半節極令白淨，如有白光。」', '',
-  '「觀三節已，心漸廣大，當觀五節。見脚五節如有白光，白骨分明。心既住已，復當起想，令足趺肉兩向披，見足趺骨極令了了，見足趺骨白如珂雪。此想成已，次觀踝骨，使肉兩向披，亦見踝骨極令皎白。次觀脛骨，使肉褫落，自見脛骨皎然大白。次觀膝骨，亦使皎然分明。次觀臗骨，亦使極白。次觀脇骨，想肉從一一脇間兩向褫落，但見脇骨白如珂雪，乃至見於脊骨極令分明。次觀肩骨，想肩肉如以刀割，從肩至肘、從肘至腕、從腕至掌、從掌至指端，皆令肉兩向披，見半身白骨。見半身白骨已，次觀頭皮。', '',
+  '佛告迦絺羅難陀：「先當繫念著左脚大指上，諦觀指半節，作泡起想，諦觀極使明了。然後作泡潰想，見指半節極令白淨，如有白光。見此事已，次觀一節，令肉劈去，見指一節極令明了，如有白光。」', '',
+  '「觀一節已，次觀二節。觀二節已，次觀三節。觀三節已，心漸廣大，當觀五節。見脚五節如有白光，白骨分明。心既住已，復當起想，令足趺肉兩向披，見足趺骨極令了了，見足趺骨白如珂雪。此想成已，次觀踝骨，使肉兩向披，亦見踝骨極令皎白。次觀脛骨，使肉褫落，自見脛骨皎然大白。次觀膝骨，亦使皎然分明。次觀臗骨，亦使極白。次觀脇骨，想肉從一一脇間兩向褫落，但見脇骨白如珂雪，乃至見於脊骨極令分明。次觀肩骨，想肩肉如以刀割，從肩至肘、從肘至腕、從腕至掌、從掌至指端，皆令肉兩向披，見半身白骨。見半身白骨已，次觀頭皮。', '',
   '佛告阿難：「第二觀者，繫念額上。然後自觀頭骨，見頭骨白如頗梨色。如是漸見舉身白骨皎然白淨，身體完全，節節相拄。復見前地諸不淨聚，如上所說。', '',
   '從頭至足有三百六十三解，一一諦觀，令節節各解。若不足者，安心諦觀，令節節各解，唯角相拄。'
 ].join('\n');
@@ -56,8 +56,24 @@ describe('骨名資料', () => {
     assert.equal(Buffer.from(w.BONE_BIN, 'base64').length, bytes);
   });
 
-  test('觀修 15 步，用到的骨都存在', () => {
-    assert.equal(names.STEPS.length, 15);
+  test('腳趾十四節，一節一塊骨，由大趾到小趾、由趾端往腳掌；大腿骨與臗骨分成兩節', () => {
+    const toes = names.STEPS.filter((_, i) => names.isToe(i));
+    assert.deepEqual(toes.map((s) => s[3].join()), ['o1D', 'o1P', ...[2, 3, 4, 5].flatMap((n) => ['D', 'M', 'P'].map((k) => `o${n}${k}`))]);
+    for (const s of toes) assert.ok(s[5], `${s[0]} 要有觀想提示`);
+    const at = names.stepAt('thigh');
+    assert.deepEqual(names.STEPS.slice(at - 1, at + 2).map((s) => s[3]), [['patella'], ['femur'], ['hip']]);
+  });
+
+  test('網址的代號不重複；舊網址 ?step=1～15 開到對應的節', () => {
+    assert.equal(new Set(names.STEPS.map((s) => s[6])).size, names.STEPS.length);
+    names.STEPS.forEach((s, i) => assert.equal(names.stepAt(s[6]), i));
+    const old = Array.from({ length: 15 }, (_, i) => names.STEPS[names.stepAt(String(i + 1))][0]);
+    assert.deepEqual(old, ['大趾末節', '第二趾末節', '足趺', '踝骨', '脛骨', '膝骨', '臗骨', '脇骨', '脊骨', '肩至肘', '肘至腕', '腕至指端', '頭骨', '舉身白骨', '節節解']);
+    for (const v of ['0', '16', '29', 'x', '', null]) assert.equal(names.stepAt(v), -1);
+  });
+
+  test('觀修 28 節，用到的骨都存在', () => {
+    assert.equal(names.STEPS.length, 28);
     for (const s of names.STEPS) { assert.ok(s[3].length, s[0]); for (const id of s[3]) assert.ok(names.BY[id], `${s[0]}：${id}`); }
   });
 });
@@ -89,7 +105,7 @@ describe('查骨名', () => {
 });
 
 describe('經文定位', () => {
-  test('15 步都能在原文逐字找到，字數位置正確', () => {
+  test('每一節都能在原文逐字找到，字數位置正確', () => {
     const lines = SUTRA.split('\n');
     page.locateSteps(SUTRA).forEach((at, i) => {
       assert.ok(at, `找不到「${names.STEPS[i][0]}」`);

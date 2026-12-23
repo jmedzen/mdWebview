@@ -2693,7 +2693,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 
 ## 30. 白骨觀 3D 骨骼頁（/bones，2026-12）
 
-獨立頁面，不載入首頁殼；`GET /bones` 由 `lib/bone-page.js` 產生（主題色與條款頁共用 `LEGAL_THEME_CSS`）。兩種用法：「觀修」照《禪祕要法經》卷上 15 步，「查骨名」查 206 塊骨。
+獨立頁面，不載入首頁殼；`GET /bones` 由 `lib/bone-page.js` 產生（主題色與條款頁共用 `LEGAL_THEME_CSS`）。兩種用法：「觀修」照《禪祕要法經》卷上分 28 節（腳趾 14 節一節一塊骨、大腿骨與臗骨各一節），「查骨名」查 206 塊骨。
 
 | 檔案 | 內容 |
 |---|---|
@@ -2707,7 +2707,8 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 | `vendor/bones/bones-model.js` | 骨骼模型（傳輸約 1.5 MB）。**BodyParts3D，© The Database Center for Life Science，CC BY 4.0：頁面「說明」裡的出處不可拿掉** |
 | `vendor/bones/bones-female.js` | 女性骨骼與它的關節資料 `BONE_JOINTS`（格式同 `JOINTS`），選「女」才下載。頸部以下取自 **OpenSkeleton（zenodo.org/records/22833546，2026 年 9 月版，CC BY 4.0；之後的版本是 CC BY-NC）**，頭骨、舌骨與牙齒是 BodyParts3D 的模型縮小；兩者出處都不可拿掉。來源附的 Metadata 含往生者個資，不可放進 repo |
 
-- 網址：`/bones?step=5`、`/bones?bone=femur`、`/bones?q=髀骨`、`/bones?names`，盤腿坐時再加 `pose=sit`；畫面變動時隨時更新，重新整理或分享都回到同一處。
+- `STEPS` 每一節是「標題、經文、第幾觀、骨、今名、觀想提示、代號」。觀想提示是編者所擬，畫面上與經文分開標示。程式一律用代號（`knee`、`thigh`、`o2M`…）認節，不寫死第幾節；`bone-pose.js` 的 `SEAT` 也以代號為鍵。次第線把腳趾合成一格，十四節的圓點在經文區（`toeMap()`）。舊網址 `?step=1`～`15` 由 `stepAt()` 換到對應的節。
+- 網址：`/bones?step=knee`、`/bones?bone=femur`、`/bones?q=髀骨`、`/bones?names`，盤腿坐時再加 `pose=sit`；畫面變動時隨時更新，重新整理或分享都回到同一處。
 - 「引導觀想」：每 `st.secs` 秒往下一節，其間每 `st.turn` 秒（預設 8，可選不換）由 `armView()` 沿弧線轉到 `VIEWS` 的下一個角度；讀者自己轉動畫面就重新計時。盤腿坐時改用自觀的視角（`gaze()`）：鏡頭在白骨眼睛前方往下看，`bone-pose.js` 的 `eyeAt()`、`wayIn()` 算位置與進出路線，測試檢查不碰到骨頭；頭骨與全身三節改成正面同高相對。盤腿坐而沒有自動播放時，起始角度在 `bone-pose.js` 的 `SEAT`：平放的手腳由上往下看，才看得出形狀。「暫停」（空白鍵）停在當下的角度，不換視角也不換節；「靜觀」裡也有暫停。
 - 觀修的控制列分主次：第一排「上一節、下一節、引導觀想＋秒數」，第二排是念經文、站坐、男女、靜觀、更多，「更多」裡才是換視角的間隔。版面依 `narrow`（`bone-view.js`）與 `bone-view.css` 的同一個條件切換：直放手機與平板經文在下；橫放手機（高 480 以下）左右並排，`#say` 可捲動。兩邊條件要一起改。
 - 「站｜坐」「男｜女」：`bone-view.js` 的 `picks()` 產生並排兩格，亮著的是**目前的狀態**（不寫按下去會變成什麼）；觀修列、`#tools`、`#calm` 三處共用，`poseButtons()` 更新。
