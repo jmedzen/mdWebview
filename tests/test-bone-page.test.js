@@ -236,7 +236,7 @@ describe('頁面', () => {
 
   test('頁面用到的檔案都存在、都打包進映像；模型與 three.js 不放進首頁', () => {
     const docker = read('Dockerfile'), index = read('index.html'), sw = read('sw.js');
-    for (const f of ['bone-view.js', 'bone-voice.js', 'bone-names.js', 'bone-texts.js', 'bone-veil.js', 'bone-pose.js', 'bone-scatter.js', 'bone-view.css']) {
+    for (const f of ['bone-view.js', 'bone-voice.js', 'bone-names.js', 'bone-texts.js', 'bone-veil.js', 'bone-pose.js', 'bone-scatter.js', 'bone-frame.js', 'bone-view.css']) {
       assert.ok(docker.includes(` ${f} `), `Dockerfile COPY 要有 ${f}`);
       assert.ok(!index.includes(f), `${f} 不該在首頁載入`);
     }

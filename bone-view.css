@@ -82,7 +82,7 @@ input[type=range]{accent-color:#d9614a;width:110px;height:44px}
 #rail button:last-child::before{display:none}
 #rail .done i{background:#b9c0cd;border-color:#b9c0cd}
 #rail [aria-current]{color:#fff;font-weight:700}#rail [aria-current] i{background:#fff;border-color:#fff;box-shadow:0 0 0 5px #ffffff30}
-#say{position:absolute;right:0;top:0;bottom:0;width:min(38%,440px);display:flex;flex-direction:column;justify-content:flex-end;padding:68px 32px clamp(24px,13vh,130px) 12px;color:var(--bone);pointer-events:none}
+#say{position:absolute;right:0;top:0;bottom:0;width:min(38%,440px);display:flex;flex-direction:column;justify-content:flex-end;padding:68px 32px clamp(24px,13vh,130px) 12px;color:var(--bone);pointer-events:none;background:linear-gradient(90deg,#0b0f1800,#0b0f18a6 12%)}
 #say>*{pointer-events:auto}
 /* 經文長短不一：按鈕列（#ctl）固定在底部，經文往上長，放不下就在經文區裡捲動。連按「下一節」時按鈕不會跑掉 */
 #sayText{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-inline-start:6px;margin-inline-start:-6px}
