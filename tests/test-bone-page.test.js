@@ -13,6 +13,7 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const names = require('../bone-names.js');
+const texts = require('../bone-texts.js');
 const link = require('../bone-link.js');
 const { pickVoice } = require('../bone-voice.js');
 const page = require('../lib/bone-page');
@@ -129,7 +130,67 @@ describe('經文定位', () => {
   });
 });
 
+describe('選經文：《釋禪波羅蜜次第法門》卷十初背捨', () => {
+  const [chanmi, beishe] = texts.TEXTS;
+  // 大正藏 T1916 卷十，初背捨「觀內」到「遍身放光」的原文（節錄）；第一行是別卷相同的句子，不可以定位到那裡
+  const T1916 = [
+    '皮肉既脫，但見骨人節節相拄，端坐不動。', '',
+    '所言初背捨者，不壞內外色，不內外滅色相已，是不淨心觀色，是名初背捨。', '',
+    '云何觀內？行者端身正心，諦觀足大拇指，想如大豆脹黑，亦如脚繭之相。於靜心中，觀此相成，即復想脹起如梨豆大，如是乃至見一拇指脚如鷄卵大。次觀二指，三、四、五指亦然。次觀脚法，復見腫脹，乃至脚心、脚踵、脚踝、𨄔膝、髀臗，悉見腫脹。次觀右脚亦如是。復當靜心諦想大小便道、腰脊、腹背、胸脇，悉見腫脹。復當靜心諦觀左胛、臂肘、腕掌、五指，悉見腫脹，乃至右胛亦復如是。復當靜心諦觀頸項、頭頷，悉見腫脹。舉身項直，如是從頭至足，從足至頭，循身觀察，但見腫脹，心生厭惡。復當觀壞膿爛，血污不淨，大小便道蟲膿流出。腹既坼破，見諸內臟及三十六物臭爛不淨，心生厭惡，自觀己身甚於死狗，觀外所愛男女之身亦復如是，不可愛樂。', '',
+    '行者修此觀時，若欲界煩惱未息，當久住此觀中，令厭心純熟。若離貪愛，是時應當進觀白骨，一心靜定，諦觀眉間，想皮肉裂開，見白骨如爪大，的的分明。次當以心向上，裂開皮肉，即見額骨及髮際骨㘈然而開，即見骨相。復觀頂骨，亦見皮肉脫落，髑髏骨出。復當定心，從頭向下，想皮肉皆隨心漸漸剝落至足。皮肉既脫，但見骨人節節相拄，端坐不動。', '',
+    '行者爾時即定心，諦觀此骨從因緣生，依因指骨以拄足骨，依因足骨以拄踝骨，依因踝骨以拄𨄔骨，依因𨄔骨以拄膝骨，依因膝骨以拄髀骨，依因髀骨以拄臗骨，依因臗骨以拄腰骨，依因腰骨以拄脊骨，依因脊骨以拄肋骨。復因脊骨上拄項骨，依因項骨以拄頷骨，依因頷骨以拄牙齒，上有髑髏。復因項骨以拄肩骨，依因肩骨以拄臂骨，依因臂骨以拄腕骨，依因腕骨以拄掌骨，依因掌骨以拄指骨。如是展轉相依，有三百六十骨，一一諦觀，知大知小，知強知軟，共相依假，是中無主無我，何者是身見？', '',
+    '爾時復當定心，從頭至足，從足至頭，循身諦觀，深鍊白骨，乃經百千許，遍骨人筋骨既盡，骨色如珂如貝，深觀不已，即見骨上白光煜爚。見是相已，即當諦觀眉間，當觀時亦見白光焴焴，悉來趣心。行者不取光相，但定心眉間。若心恬然，任運自住，善根開發，即於眉間見八色光明旋轉而出，遍照十方，皆悉明淨。八色者，謂地、水、火、風、青、黃、赤、白。普照大地', '',
+    '如是次第定心，觀髮際、頂、兩耳孔、眉骨、眼骨、鼻、口、齒、頷骨、頸項骨。從上至下，三百六十諸骨諸節，悉見八色光明旋轉而出。行者攝心轉細，從頭至足，從足至頭，觀此骨人，悉見遍身放光，普照一切，悉皆明淨。'
+  ].join('\n');
+
+  test('每一節逐字找得到，照原文先後排列，不會定位到前面相同的句子', () => {
+    const lines = T1916.split('\n'), at = page.locateSteps(T1916, beishe);
+    let last = 0;
+    at.forEach((p, i) => {
+      const name = beishe.steps[i][0]; assert.ok(p, `找不到「${name}」`);
+      assert.equal(Array.from(lines[p.line - 1].replace(/\s/g, '')).join('').slice(p.a, p.b), beishe.steps[i][1].replace(/[…。]+$/, ''), name);
+      const order = p.line * 1e5 + p.a; assert.ok(order > last, `${name} 的先後`); last = order;
+    });
+    assert.ok(page.locateSteps(SUTRA, beishe).every((x) => x === null));
+  });
+
+  test('代號不重複、骨都存在、鏡頭角度與左右側都認得；同一段的各節連在一起', () => {
+    assert.equal(new Set(beishe.steps.map((s) => s[6])).size, beishe.steps.length);
+    const likes = new Set(['toe', ...names.STEPS.map((s) => s[6])]);
+    beishe.steps.forEach((s, i) => {
+      assert.ok(s[3].length && s[3].every((id) => names.BY[id]), s[0]);
+      assert.ok(likes.has(texts.viewOf(beishe, i)), s[0]);
+      assert.ok(['L', 'R', 'B'].includes(texts.sideOf(beishe, i)), s[0]);
+      assert.equal(texts.stepAt(beishe, s[6]), i);
+    });
+    const groups = beishe.steps.map((_, i) => texts.groupOf(beishe, i)).filter((g, i, a) => g !== a[i - 1]);
+    assert.equal(new Set(groups).size, groups.length);
+  });
+
+  test('預設是《禪祕要法經》，舊網址照舊；認不得的代號回到預設', () => {
+    for (const v of [null, '', 'xx', 'chanmi']) assert.equal(texts.textOf(v), chanmi);
+    assert.equal(texts.stepAt(chanmi, '3'), names.stepAt('instep'));
+    assert.equal(texts.stepAt(beishe, '3'), -1);
+  });
+
+  test('找檔案時以大正藏 T1916 優先，不認講記', () => {
+    const f = (p) => ({ name: path.basename(p), path: p });
+    assert.equal(page.findSutraPath([f('a/釋禪波羅蜜次第法門.md'), f('b/T1916《釋禪波羅蜜次第法門》.md')], beishe), 'b/T1916《釋禪波羅蜜次第法門》.md');
+    assert.equal(page.findSutraPath([f('a/《釋禪波羅蜜次第法門》講記.md')], beishe), '');
+  });
+});
+
 describe('頁面', () => {
+  test('按鈕列和經文分開，固定在經文區底部；「更多」往上展開，連按「下一節」時按鈕不會移動', () => {
+    const html = page.renderHtml(null, { headers: {} }, { name: 'paper', css: '' }), css = read('bone-view.css'), js = read('bone-view.js');
+    assert.match(html, /<div id="say" hidden><div id="sayText"><\/div><div id="ctl" class="ctl"><\/div><\/div>/);
+    assert.match(css, /#say\{[^}]*justify-content:flex-end/);
+    assert.match(css, /#sayText\{[^}]*min-height:0;overflow-y:auto/);
+    assert.match(css, /#ctl\{flex:none;touch-action:manipulation\}/);
+    assert.ok(js.indexOf('id="moreBox"') < js.indexOf('class="main-row"'));
+    assert.match(js, /if \(ctl !== drawn\)/);
+  });
+
   test('GET /bones：經庫有這部經時附行號，沒有也能開', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bones-'));
     try {
@@ -141,8 +202,9 @@ describe('頁面', () => {
       const data = (r) => JSON.parse(r.html.match(/id="boneInfo">(.*?)<\/script>/)[1]);
       const a = await get([{ name: '禪祕要法經.md', path: '禪祕要法經.md' }]);
       assert.equal(a.code, 200);
-      assert.equal(data(a).sutra.path, '禪祕要法經.md');
-      assert.equal(data(a).sutra.steps[0].line, 3);
+      assert.equal(data(a).sutras.chanmi.path, '禪祕要法經.md');
+      assert.equal(data(a).sutras.chanmi.steps[0].line, 3);
+      assert.equal(data(a).sutras.beishe, null);
       assert.match(a.headers['Content-Security-Policy'], /script-src 'self'/);
       // CSP 不允許行內腳本：除了資料區塊，每個 <script> 都要有 src；也不連外部網站的程式
       for (const m of a.html.matchAll(/<script\b([^>]*)>/g)) assert.match(m[1], /src="\/|application\/json/);
@@ -150,7 +212,7 @@ describe('頁面', () => {
       assert.match(a.html, /creativecommons\.org\/licenses\/by\/4\.0/);
       const b = await get([]);
       assert.equal(b.code, 200);
-      assert.equal(data(b).sutra, null);
+      assert.equal(data(b).sutras.chanmi, null);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -174,7 +236,7 @@ describe('頁面', () => {
 
   test('頁面用到的檔案都存在、都打包進映像；模型與 three.js 不放進首頁', () => {
     const docker = read('Dockerfile'), index = read('index.html'), sw = read('sw.js');
-    for (const f of ['bone-view.js', 'bone-voice.js', 'bone-names.js', 'bone-pose.js', 'bone-scatter.js', 'bone-view.css']) {
+    for (const f of ['bone-view.js', 'bone-voice.js', 'bone-names.js', 'bone-texts.js', 'bone-veil.js', 'bone-pose.js', 'bone-scatter.js', 'bone-view.css']) {
       assert.ok(docker.includes(` ${f} `), `Dockerfile COPY 要有 ${f}`);
       assert.ok(!index.includes(f), `${f} 不該在首頁載入`);
     }
