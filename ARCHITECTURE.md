@@ -95,7 +95,7 @@
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
-| `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前五個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
+| `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-scatter.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前六個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -2713,6 +2713,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 | `bone-names.js` | 骨名、別名、經文用字、說明，觀修次第 `STEPS`，查詢 `find()`（簡繁、異體字）。純資料與純函式，伺服器與測試也直接 `require` |
 | `bone-view.js` | three.js 舞台、鏡頭、標名、觀修、查骨名、網址狀態；畫面有變才重畫 |
 | `bone-pose.js` | 站姿到盤腿坐：各段骨的關節位置與五個時刻的旋轉，`at(t)` 算出每段的位置。數值由骨骼表面算出，坐姿任兩塊骨不相交；`tests/test-bone-pose.test.js` 用三角面逐塊檢查坐姿與過程，改數字要重跑 |
+| `bone-scatter.js` | 「節節解」：每塊骨散落在地的位置與角度（固定種子，每次相同）。依俯視輪廓逐塊排，落定後任兩塊骨不相交，`tests/test-bone-scatter.test.js` 檢查；第一次觀到這一節才算 |
 | `bone-voice.js` | 「念經文」：用 `/api/tts/resolve`（`exact`）與 `/api/tts/speak`，音色與語速沿用讀者在閱讀頁選的 |
 | `bone-link.js` | 閱讀器裡的入口（首頁按鈕與右上角選單是 `index.html` 裡的連結）：《禪祕要法經》經名下一行（`renderContentHeader` 呼叫）、選到骨名時選字小選單多一顆（`term-card.js` 呼叫） |
 | `vendor/three/three-bones.min.js` | three.js 0.186.1，只含用到的類別，打包成全域 `THREE` |
