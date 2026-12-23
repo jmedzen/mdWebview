@@ -98,10 +98,11 @@ noscript .doc{background:var(--bg);overflow:auto;position:fixed;inset:52px 0 0}
 .ctl button[aria-pressed=true]{color:#ffb3a2}
 .ctl .main{background:var(--bone);color:#1b1a18;border-color:var(--bone);font-weight:700}
 .ctl button:disabled{opacity:.4;cursor:default}
-/* 第一排是最常用的：上一節、下一節（加寬）、自動（連著每節停留的秒數） */
+/* 第一排是最常用的：上一節、下一節（加寬）、引導觀想（連著每節停留的秒數） */
 .main-row{display:flex;gap:8px}.main-row>button{flex:1 1 0;min-width:max-content;padding:0 3px}.main-row>.main{flex-grow:1.5}
 .auto{display:flex;flex:0 0 auto;border:1px solid #5d6a85;border-radius:6px;background:#0b0f18b3}
 .auto button,.auto select{flex:none;border:0;background:none;height:44px;padding:0 8px;text-align:center}
+.auto button{min-width:calc(4em + 16px)} /* 「引導觀想」換成「暫停」時，旁邊的按鈕不跟著移動 */
 .auto select{padding:0 2px 0 8px;border-inline-start:1px solid var(--rule);border-radius:0}.ctl option{background:#0e131e}
 /* 第二排只有字，不畫框；換視角的秒數收在「更多」 */
 .sub-row{display:flex;gap:4px;margin-top:4px}.sub-row button{flex:1 1 0;border-color:transparent;background:none;color:var(--haze);padding:0 4px}
