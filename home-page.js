@@ -1013,7 +1013,7 @@
     });
   }
 
-    return { renderHome, renderHomeVerse, renderHomeContinue, homeAllFiles, halfwidthAlnum, homeSearchKey, homeTitleMatches, openRandomScripture, renderHomeNotice, openAnnouncementArticle, setupHome };
+    return { renderHome, renderHomePaths, renderHomeVerse, renderHomeContinue, homeAllFiles, halfwidthAlnum, homeSearchKey, homeTitleMatches, openRandomScripture, renderHomeNotice, openAnnouncementArticle, setupHome };
   }
 
   const api = { create };

@@ -6,7 +6,7 @@
    （lib/reading-paths.js 解析，/api/suggest-list 的 readingPaths），首頁顯示前兩條，
    其餘收在「其他路線」。每條路線有「已讀 N／M 篇」、每一篇的進度，和「下一篇」按鈕。
 
-   進度用讀者本機的紀錄（歷程、書籤、read-map.js 的每篇進度），不隨帳號同步。
+   進度取自歷程、書籤與 read-map.js 的每篇進度，登入後都隨帳號同步。
    home-page.js 的 renderHome 呼叫 render()；純函式（summarize、stepLabel、toText）
    不碰 DOM，Node 測試可直接 require。
    ================================================================ */
