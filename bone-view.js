@@ -2,7 +2,7 @@
    mdWebview — 白骨觀 3D 骨骼頁（bone-view.js）
 
    只有 /bones 頁載入（lib/bone-page.js）。舞台（three.js）、觀修次第、查骨名、網址狀態。
-   骨名、次第與查詢比對在 bone-names.js，念經文在 bone-voice.js，盤腿坐的骨骼位置在 bone-pose.js。
+   骨名、次第與查詢比對在 bone-names.js，念經文在 bone-voice.js，盤腿坐的骨骼位置在 bone-pose.js，「節節解」散落的位置在 bone-scatter.js。
    three.js（vendor/three）與骨骼模型（vendor/bones，約 1.4 MB）由這支檔案載入，其他頁不會下載。
    畫面只在需要時重畫，省電。
    ================================================================ */
@@ -10,7 +10,7 @@
   'use strict';
   const self = document.currentScript;
   const INFO = JSON.parse(document.getElementById('boneInfo').textContent);
-  const { BONES, REGIONS, BY, STEPS, stepOf, stepAt, isToe, norm, find, seekWords } = window.MdwBoneNames, POSE = window.MdwBonePose;
+  const { BONES, REGIONS, BY, STEPS, stepOf, stepAt, isToe, norm, find, seekWords } = window.MdwBoneNames, POSE = window.MdwBonePose, SCATTER = window.MdwBoneScatter;
 
   // 從本站別頁點進來的，「返回」回到原來的位置；直接開這一頁的就回首頁
   {
@@ -94,7 +94,7 @@
       const mat = new THREE.MeshStandardMaterial({ color: 0xf0eadb, roughness: .72, metalness: 0, transparent: true });
       const mesh = new THREE.Mesh(g, mat); mesh.position.set(...c); group.add(mesh);
       const it = { mesh, mat, n, kind, id: hit?.[0], side: hit ? hit[1] : /left/i.test(n) ? 'L' : /right/i.test(n) ? 'R' : '', c: new THREE.Vector3(...c), op: 1, col: new THREE.Color(0xf0eadb), em: 0, to: null };
-      it.p = it.c.clone(); // 目前姿勢下的位置（c 是站姿）
+      it.p = it.c.clone(); it.q = mesh.quaternion.clone(); // 目前姿勢下的位置與旋轉（c 是站姿）
       // 牙齒跟著上下頜骨，籽骨跟著第一蹠骨
       it.host = kind === 'tooth' ? (/upper/.test(n) ? 'maxilla' : 'mandible') : kind === 'ses' ? 'mt1' : it.id;
       it.seg = POSE.segOf(it.host, it.side);
@@ -108,18 +108,30 @@
   let poseNow = 0;
   function pose(t) {
     poseNow = t; const at = POSE.at(t, body.joints);
-    for (const m of M) if (m.seg) { const { q, t: d } = at[m.seg]; m.mesh.quaternion.set(...q); m.p.copy(m.c).applyQuaternion(m.mesh.quaternion).add(sph.set(...d)); }
+    for (const m of M) if (m.seg) { const { q, t: d } = at[m.seg]; m.q.set(...q); m.p.copy(m.c).applyQuaternion(m.q).add(sph.set(...d)); }
   }
   /** 站姿、坐姿各算一次包圍盒，鏡頭依「要去的姿勢」取景。 */
   function measure(sit) {
     const boxes = body.boxes;
     if (!boxes[sit]) {
       const b = boxes[sit] = {}, was = poseNow, v = new THREE.Vector3(); pose(sit ? 1 : 0);
-      for (const m of M) if (m.kind === 'bone') { const k = m.id + m.side, a = m.mesh.geometry.attributes.position, box = b[k] ??= new THREE.Box3(); for (let i = 0; i < a.count; i++) box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.mesh.quaternion).add(m.p)); }
+      for (const m of M) if (m.kind === 'bone') { const k = m.id + m.side, a = m.mesh.geometry.attributes.position, box = b[k] ??= new THREE.Box3(); for (let i = 0; i < a.count; i++) box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.q).add(m.p)); }
       pose(was);
     }
     BOX = boxes[sit];
   }
+  /** 「節節解」散落在地的位置，第一次觀到時才算；每副白骨各一份。 */
+  function fallen() {
+    if (!body.box) {
+      const ms = body.list.filter(m => m.kind !== 'cart'), g = m => m.mesh.geometry;
+      SCATTER.scatter(ms.map(m => ({ key: m.host + m.side, c: m.c.toArray(), v: g(m).attributes.position.array, f: g(m).index.array }))).forEach((d, i) => { ms[i].drop = { q: ms[i].q.clone().set(...d.q), p: new THREE.Vector3(...d.p), wait: d.wait }; });
+      body.box = new THREE.Box3(); const v = new THREE.Vector3();
+      for (const m of ms) { const a = g(m).attributes.position; for (let i = 0; i < a.count; i++) body.box.expandByPoint(v.fromBufferAttribute(a, i).applyQuaternion(m.drop.q).add(m.drop.p)); }
+      body.box.expandByVector(v.set(.1, 0, .14)); // 斜看時近的一側比較大，四周多留一些
+    }
+    return body.box;
+  }
+  const apart = () => st.mode === 'observe' && STEPS[st.step][6] === 'apart';
   const SMALL = { malleus: 1, incus: 1, stapes: 1 };
   const real = id => SMALL[id] ? 'temporal' : id;
   const boxOf = (list, side) => { const b = new THREE.Box3(); for (const i of list) { const r = real(i); for (const s of BY[r].pair ? (side === 'B' ? ['L', 'R'] : [side]) : ['']) if (BOX[r + s]) b.union(BOX[r + s]); } return b; };
@@ -237,9 +249,10 @@
     if (!renderer) return;
     if (st.mode === 'observe') {
       const s = STEPS[st.step], all = s[3].length > 100;
+      if (apart()) return fly(fallen(), turned([.12, 1.15, 1]), .3, now, fall < 1 ? 4.5 : secs); // 散落在地，由斜上方看；鏡頭跟著骨頭落下
       if (seesSelf()) return gaze(boxOf(s[3], 'L'), now, secs);
-      if (selfView()) { box.copy(boxOf(all ? ids(/./) : s[3], 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, [Math.sin(FACE[view] * Math.PI / 180), .04, Math.cos(FACE[view] * Math.PI / 180)], .2, now, secs); }
-      if (st.still && !touring() || all) { box.copy(boxOf(ids(/./), 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, turned(DIR.f), .2, now, secs); }
+      if (selfView()) { box.copy(boxOf(all ? ids(/./) : s[3], 'B')); return fly(box, [Math.sin(FACE[view] * Math.PI / 180), .04, Math.cos(FACE[view] * Math.PI / 180)], .2, now, secs); }
+      if (st.still && !touring() || all) { box.copy(boxOf(ids(/./), 'B')); return fly(box, turned(DIR.f), .2, now, secs); }
       const toe = isToe(st.step), seat = st.sit && POSE.SEAT[toe ? 'toe' : s[6]];
       if (seat) return fly(boxOf(toe ? front() : s[3], 'L'), turned(seat[0]), seat[1], now, secs); // 腳趾連同前半腳一起取景，才看得出是哪一趾
       const b = boxOf(toe ? front() : s[3], s[6] === 'skull' ? 'B' : 'L'), v = toe ? [.3, 1.1, 1] : /instep|ankle/.test(s[6]) ? [.75, .55, 1] : s[6] === 'spine' ? [.95, .1, .5] : [.35, .1, 1];
@@ -263,7 +276,7 @@
       let col = C.bone, op = 1, em = 0; const id = m.host, mid = m.side === '' || (id && !BY[id].pair);
       if (obs) {
         const left = mid || m.side === 'L' || (id && BY[id].region === 'skull');
-        if (st.still && !touring() || full) { col = C.white; em = .03; if (m.kind === 'cart') { col = C.cart; op = st.ex ? 0 : .4; } }
+        if (st.still && !touring() || full) { col = C.white; em = .03; if (m.kind === 'cart') { col = C.cart; op = apart() ? 0 : .4; } }
         else if (m.kind === 'cart') op = 0;
         else if (left && cur.has(id)) { col = C.white; em = .1; }
         else if (left && before.has(id)) { col = C.done; op = .5; }
@@ -288,12 +301,14 @@
   // 選取的骨若藏在別的骨裡面，讓同一區的骨半透明
   const DEEP = new Set(['ethmoid', 'vomer', 'palatine', 'concha', 'sphenoid', 'lacrimal']);
   const near = (m, sel) => DEEP.has(sel) && BY[m.host]?.region === 'skull';
-  let exNow = 0;
+  let exNow = 0, fall = 0; // fall：「節節解」散落的進度，0 完整、1 落定
+  const FALL_SECS = 3.5;
   function explode() {
     const v = exNow / 100, sc = st.mode === 'names' ? st.scope : 'all';
     const c = sc === 'all' ? new THREE.Vector3(0, st.sit ? 1.15 : .95, 0) : boxOf(BONES.filter(b => b.region === sc).map(b => b.id), sc === 'hand' || sc === 'foot' ? 'L' : 'B').getCenter(new THREE.Vector3());
     for (const m of M) {
-      m.mesh.position.copy(m.p);
+      m.mesh.position.copy(m.p); m.mesh.quaternion.copy(m.q);
+      if (fall && m.drop) { const [k, y] = SCATTER.drop(fall, m.drop.wait), { p, q } = m.drop; m.mesh.position.set(m.p.x + (p.x - m.p.x) * k, m.p.y + (p.y - m.p.y) * y, m.p.z + (p.z - m.p.z) * k); m.mesh.quaternion.slerp(q, k); continue; }
       if (v) { const d = m.p.clone().sub(c); if (sc === 'all') m.mesh.position.add(new THREE.Vector3(d.x * 1.1, d.y * .55, d.z * 1.2).multiplyScalar(v)); else m.mesh.position.addScaledVector(d, v * 1.1); }
     }
   }
@@ -306,7 +321,9 @@
     else if (upright && cam.up.y < .9999) { cam.up.lerp(UP, Math.min(1, dt * 6)).normalize(); busy = true; } // 讀者自己轉動時，畫面緩緩擺正
     const to = st.sit ? 1 : 0;
     if (poseNow !== to) { pose(calm ? to : to ? Math.min(1, poseNow + dt / POSE_SECS) : Math.max(0, poseNow - dt / POSE_SECS)); explode(); busy = true; }
-    const goal = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex;
+    const down = apart() ? 1 : 0;
+    if (fall !== down) { fallen(); fall = calm ? down : down ? Math.min(1, fall + dt / FALL_SECS) : Math.max(0, fall - dt / FALL_SECS * 2); explode(); busy = true; }
+    const goal = st.mode === 'observe' ? 0 : st.ex;
     if (Math.abs(goal - exNow) > .2) { exNow = calm ? goal : exNow + (goal - exNow) * Math.min(1, dt * 3.5); explode(); busy = true; } else if (exNow !== goal) { exNow = goal; explode(); busy = true; }
     const k = Math.min(1, dt * 6);
     for (const m of M) if (m.to && (Math.abs(m.op - m.to.op) > .004 || Math.abs(m.em - m.to.em) > .004 || Math.abs(m.col.r - m.to.col.r) + Math.abs(m.col.b - m.to.col.b) > .006)) { m.op += (m.to.op - m.op) * k; m.em += (m.to.em - m.em) * k; m.col.lerp(m.to.col, k); busy = true; }
@@ -362,7 +379,7 @@
     for (const [k, e] of tagEls) if (!used.has(k)) { e.remove(); tagEls.delete(k); }
     $('lines').innerHTML = d;
     // 停下來之後再算哪些骨被擋在後面，名稱改成較淡、圓點改成空心
-    const at = cam.position.toArray().map(n => n.toFixed(3)).join() + st.scope + st.sel + Math.round(exNow) + poseNow;
+    const at = cam.position.toArray().map(n => n.toFixed(3)).join() + st.scope + st.sel + Math.round(exNow) + poseNow + fall;
     if (at !== hidAt) { hidAt = at; clearTimeout(hidT); hidT = setTimeout(() => occlude([...L, ...R]), 160); }
   }
   function occlude(cs) {
@@ -447,7 +464,7 @@
       sexBusy = true; poseButtons();
       try { await script(self.dataset.female); build(k); } catch (_) { note = '女性骨骼沒有載入成功，請檢查網路後再試一次。'; resay(); return; } finally { sexBusy = false; poseButtons(); }
     }
-    st.sex = k; wear(k); measure(st.sit); pose(poseNow); poseButtons(); look();
+    st.sex = k; wear(k); if (fall) fallen(); measure(st.sit); pose(poseNow); poseButtons(); look();
     for (const m of M) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); }
     explode(); aim(now); save(); paint();
   }
@@ -563,7 +580,7 @@
     if (p.get('body') === 'female') sex('f', true);
   }
   // 測試與截圖用
-  window.__view = { st, cam, ctrl, pick, seek, go, mode, still, sit, sex, pose, aim, draw, M, get poseNow() { return poseNow; }, look(v) { view = v; aim(true); draw(); }, settle() { flight = null; pose(st.sit ? 1 : 0); aim(true); exNow = st.mode === 'observe' ? (st.step === STEPS.length - 1 ? 60 : 0) : st.ex; explode(); for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); } ctrl.update(); draw(); } };
+  window.__view = { st, cam, ctrl, pick, seek, go, mode, still, sit, sex, pose, aim, draw, M, get poseNow() { return poseNow; }, look(v) { view = v; aim(true); draw(); }, settle() { flight = null; pose(st.sit ? 1 : 0); aim(true); exNow = st.mode === 'observe' ? 0 : st.ex; if (apart()) fallen(); fall = +apart(); explode(); for (const m of M) if (m.to) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); } ctrl.update(); draw(); } };
   start();
 
   }
