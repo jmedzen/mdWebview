@@ -10,7 +10,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SPLIT_FILES = [
-  'toast.js', 'wikilinks.js', 'update-watcher.js', 'page-search.js',
+  'lazy-scripts.js', 'toast.js', 'wikilinks.js', 'update-watcher.js', 'page-search.js',
   'media-lightbox.js', 'admin-tts.js', 'admin-listen.js', 'admin-accounts.js',
   'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js', 'admin-feedback.js', 'admin-sutra-names.js', 'admin-announce.js',
   'pwa-install.js', 'home-page.js', 'home-lotus.js', 'home-share.js', 'search-view.js', 'library-sync-client.js',

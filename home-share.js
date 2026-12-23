@@ -106,6 +106,7 @@
     const id = params.get('verse');
     if (!id) return;
     const l = params.get('l');
+    if ((l || params.get('b')) && !window.ShareCard && window.MdwLazy) await window.MdwLazy.ensure('share-card.js').catch(() => {});
     if (l && window.ShareCard) storage.set(SHARE_LAYOUT_KEY, window.ShareCard.normalizeLayout(l));
     const b = params.get('b');
     if (b && window.ShareCard && window.ShareCard.normalizeBase) storage.set(SHARE_BASE_KEY, window.ShareCard.normalizeBase(b));
@@ -488,7 +489,8 @@
    * 打開早安圖面板。subject 省略 = 首頁正在顯示的每日經句；
    * 選字製作時傳入選句 { kind: 'quote', id, text, source, path, line }。
    */
-  function openShareCard(subject) {
+  async function openShareCard(subject) {
+    if (!window.ShareCard) { try { await window.MdwLazy.ensure('share-card.js'); } catch (_) { /* 下面會提示 */ } }
     const verse = subject && subject.kind === 'quote' ? subject : state._homeVerseCurrent;
     if (!verse || !verse.id || !window.ShareCard) { showToast('這一句還不能分享，請重新整理後再試', 'error'); return; }
     const now = new Date();

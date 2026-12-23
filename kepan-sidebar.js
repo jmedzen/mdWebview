@@ -1390,6 +1390,7 @@
     if (typeof ResizeObserver === 'function' && $('kepanBar')) {
       new ResizeObserver(() => { S.anchorsDirty = true; barHeight(); }).observe($('kepanBar'));
     }
+    document.addEventListener('mdw:mindmap-loaded', () => { if (S.payload && S.N) renderRows(); }); // 「朗讀此科」鈕要用到心智圖那支（延後載入）
     window.addEventListener('resize', () => { S.anchorsDirty = true; renderRows(); if (S.payload && S.N && S.hereId) renderBar(); });
     document.addEventListener('click', e => {
       if (e.target.closest('.sidebar-tab[data-tab="kepan"]')) requestAnimationFrame(() => { renderRows(); keepVisible(S.hereId); });

@@ -2685,6 +2685,7 @@
 
   /** 把一段的每句音檔讀出來，接成一個檔。回傳 { blob, name, ms, ext } */
   async function ttsPassageBuildAudio(p, onProgress) {
+    if (!window.AudioJoin && window.MdwLazy) await window.MdwLazy.ensure('audio-join.js').catch(() => {});
     const J = window.AudioJoin;
     if (!J) throw new Error('接檔元件沒載入，請重新整理頁面');
     const sents = await ttsPassageSentences(p);

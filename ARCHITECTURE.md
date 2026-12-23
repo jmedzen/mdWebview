@@ -120,11 +120,12 @@
 1. **新功能**：前端程式寫在新的獨立檔，不再加進 `app.js`（例：`admin-errors.js`）。
 2. **改舊功能**：順手把那一段搬出去，行為不變，原封不動搬（例：`media-lightbox.js` 原 §6.5）。一次只搬一段，搬完跑完整測試。
 3. **檔案寫法**：IIFE；需要 `app.js` 內部工具時用工廠函式 `create(host)`，由 `app.js` 把要用的函式（`escHtml`、`showToast`…）傳進去，不去讀 `app.js` 的變數；不需要的就直接掛 `window.xxx`。純函式另外 `module.exports` 給 Node 測試。
-4. **新檔四處登記**（後台檔 `admin-*.js` 不放 `index.html` 也不放 `sw.js`，讀者用不到）：`index.html` 在 `app.js` 之前 `<script defer>`（帶 `?v=__APP_VERSION__`）、`sw.js` 的 `SHELL_ASSETS`、`Dockerfile` 的 `COPY`、`app.js` 檔頭「拆出去的獨立檔案」清單；並加一個測試鎖住這四處。
+4. **新檔四處登記**（後台檔 `admin-*.js` 不放 `index.html` 也不放 `sw.js`，讀者用不到）：`index.html` 在 `app.js` 之前 `<script defer>`（帶 `?v=__APP_VERSION__`）、`sw.js` 的 `SHELL_ASSETS`、`Dockerfile` 的 `COPY`、`app.js` 檔頭「拆出去的獨立檔案」清單；並加一個測試鎖住這四處。少用的程式可延後：`index.html` 寫成 `<script type="text/lazy" src="xxx.js?v=__APP_VERSION__"></script>`，由 `lazy-scripts.js` 在畫面出現、閒置後載入；用到的地方先 `MdwLazy.ensure('xxx.js')`。
    **後台檔例外**：`admin-*.js` 不放進 `index.html`，改列在 `app.js` 的 `ADMIN_SCRIPTS`；`openSettingsOverlay()` 一開始 `await loadAdminScripts()`，一般讀者不用下載（約 126 KB gzip）。在後台以外的地方要用後台函式（例：朗讀列的「重新生成這一句」），先 `await loadAdminScripts()`；全站都會呼叫的轉接（`isAdminSearchOpen`、`closeAdminSearch`）在還沒建立時直接回傳，不觸發載入。登記由 `tests/test-frontend-split.test.js` 檢查。
 5. **會變的值不能直接傳**：`app.js` 裡用 `let` 宣告、之後會重新指定的變數（例 `adminCurrentPage`、`_lastAdminSettings`、計時器）不能放進 `host`，否則拆出的檔只拿到當下的值；改傳讀取／寫入函式（`getAdminCurrentPage()`、`setLastAdminSettings()`）。兩邊共用、只改屬性的物件（`ttsAdmin`、`hwLoad`）留在 `app.js` 宣告再傳進去。
 6. **測試**：讀前端原始碼的測試用 `tests/helpers/frontend-src.js` 的 `readFrontendSrc()`（拆出的檔在前、`app.js` 在後），新檔加進它的 `SPLIT_FILES`。
 7. **CSS 暫不拆**：每多一個 `<link>` 就多一個擋住畫面的下載（手機上明顯），等有建置步驟再說；新功能的樣式先加在 `style.css` 檔尾自成一段。
+8. **經文先行**（`boot-doc.js`，2026-12-23）：從 `/?file=` 開經時，伺服器在 `<head>` 放經文與 `/api/admin/status` 的預先下載標籤（`lib/index-preload.js`）；`boot-doc.js` 對到同一部經就先不顯示首頁、不載字型，`app.js` `init()` 先 `openFile` 再 `loadTree`。經文顯示時 `endContentLoading()` 呼叫 `MdwBootDoc.shown()` 放行其他下載。因此 `openFile` 不能假設目錄樹已經載好。
 
 ### 0.1.2 近期錯誤（2026-12）
 

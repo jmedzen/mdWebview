@@ -127,7 +127,7 @@ describe('離線段落「下載音檔」：結構', () => {
   });
   test('audio-join.js 在 app.js 之前載入、預快取、打包進映像', () => {
     const html = read('index.html');
-    const aj = html.indexOf('<script src="audio-join.js?v=__APP_VERSION__" defer></script>');
+    const aj = html.indexOf('<script type="text/lazy" src="audio-join.js?v=__APP_VERSION__"></script>');
     assert.ok(aj !== -1 && aj < html.indexOf('<script src="app.js?v=__APP_VERSION__" defer></script>'));
     assert.match(read('sw.js'), /'\/audio-join\.js',/);
     assert.match(read('Dockerfile'), / audio-join\.js /);

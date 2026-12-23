@@ -38,8 +38,11 @@ describe('手機首頁按鈕：靜態檢查', () => {
   });
 
   test('開站收合手機側欄後要同步遮罩', () => {
-    const m = APP_JS.match(/sidebar\.classList\.add\('collapsed'\);\s*state\.sidebarCollapsed = true;\s*\}\s*(?:\/\/[^\n]*\n\s*)*updateSidebarBackdrop\(\);\s*await loadTree\(\);/);
-    assert.ok(m, '收合側欄後、loadTree 前必須呼叫 updateSidebarBackdrop()');
+    const m = APP_JS.match(/sidebar\.classList\.add\('collapsed'\);\s*state\.sidebarCollapsed = true;\s*\}\s*(?:\/\/[^\n]*\n\s*)*updateSidebarBackdrop\(\);/);
+    assert.ok(m, '收合側欄後必須緊接著呼叫 updateSidebarBackdrop()');
+    const rest = APP_JS.slice(m.index);
+    const at = rest.indexOf('updateSidebarBackdrop();');
+    assert.ok(at < rest.indexOf('await openFile(') && at < rest.indexOf('await loadTree()'), '要在開經與 loadTree 之前');
   });
 });
 
