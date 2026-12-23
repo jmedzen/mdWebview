@@ -629,6 +629,13 @@ sequenceDiagram
 - 後端 `lib/term-card.js`：`GET /api/term-card?q=`，詞條名對照表依辭典檔大小／修改時間快取，辭典改了才重建；用既有的 `getSectionIndex`、`readDictExcerpt`、字組 `fold`。
 - 前端 `term-card.js`（`window.MdwTermCard`）：`app.js` 的 `updateSelectionPopup` 在 `placePopupNear` 後呼叫 `update()`，`hidePopup` 與已劃線的編輯模式呼叫 `clear()`；結果在本頁快取 200 個詞，換選取時中斷上一個請求。
 
+### 5.6 全文搜尋結果頁的「辭典詞條」（2026-12-23）
+
+結果頁的經文結果上方多一段「辭典詞條」：詞條名稱裡含有整個搜尋字串的條目（和辭典面板的「模糊」同一規則，不查釋義），依辭典分組，每部最多五條；完全相同的在前並附釋義開頭，再來是開頭相同、中間含有。不計入經文處數，也不影響排序；沒有符合就不出現；「只比對經名」時不查。
+
+- 後端 `lib/dict-hits.js`：`GET /api/dict-hits?q=&variants=`，和名相小卡共用 `lib/term-card.js` 的 `headwordMap()`，不另外建索引。
+- 前端 `search-dict.js`（`window.MdwSearchDict`）：`search-view.js` 畫好外框後呼叫 `fill()`，獨立載入，經文結果不等它。辭典的勾選與排序照辭典面板；點一條在面板打開釋義，返回清單是同一個詞的模糊結果；收合狀態記在 `mdWebview-srp-dict-shut`。
+
 ## 6. 首頁（晨嵐）與公告
 
 v4.5.0 起首頁不再有「每日訊息」彈窗，公告與推薦都直接放在首頁上，由上而下：
@@ -1013,6 +1020,7 @@ flowchart TD
 | `/api/dict-headwords` | GET | `handleDictHeadwords()` | ❌ | 辭典詞條倒排索引資料（支援 `If-None-Match` 304） |
 | `/api/dict-search` | GET | `handleDictSearch()` | ❌ | 佛學辭典多模式搜尋（前綴 / 全文）；全文模式自 v3.7.6 起採**游標分頁**（`after` / `done` 進、`nextAfter` / `hasMore` / `exhausted` 出，每頁每檔 1500 筆） |
 | `/api/term-card` | GET | `lib/term-card.js` `handle()` | ❌ | 名相小卡：完全同名的辭典詞條釋義開頭（最多 2 部、每部約 110 字）＋佛門讀音／罕見字讀音（2026-12-20） |
+| `/api/dict-hits` | GET | `lib/dict-hits.js` `handle()` | ❌ | 全文搜尋結果頁的辭典詞條：名稱含有查詢字串的詞條，每部辭典最多 5 條，附總數（2026-12-23） |
 | `/api/dict-event` | POST | `handleDictEvent()` | ❌ | 辭典查閱行為日誌 Beacon |
 | `/api/tree-filter-event` | POST | `handleTreeFilterEvent()` | ❌ | 檔案瀏覽器篩選日誌與搜尋統計 Beacon（前端於注音/拼音組字結束且輸入靜止 1.2s 後發送） |
 | `/api/dict-files` | GET | `handleDictFiles()` | ❌ | 辭典來源檔案清單 |

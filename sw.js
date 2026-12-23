@@ -43,6 +43,7 @@ const SHELL_ASSETS = [
   '/home-lotus.js',
   '/home-share.js',
   '/search-view.js',
+  '/search-dict.js',
   '/library-sync-client.js',
   '/folder-view.js',
   '/file-tree.js',
