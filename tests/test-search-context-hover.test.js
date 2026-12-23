@@ -4,7 +4,7 @@
  * 全文搜尋結果頁的上下文（2026-12-06 使用者：「上下文有點太短，總體增加三倍；滑鼠移上去動態顯示更多」）：
  * - 伺服器另給 ctx（命中前 120、後 400 字，可跨行）；側欄仍用原本的 snippet（前後 60 字）
  * - 結果頁片段預設六行（原本兩行），被截掉的底部淡出（.clip）
- * - 桌機滑鼠停上去平滑展開成整段，移開收回；觸控裝置維持六行
+ * - 桌機滑鼠停上去平滑展開成整段，移開收回；觸控裝置按「展開」鈕就地展開（2026-12-23）
  */
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -141,6 +141,7 @@ describe('長上下文：瀏覽器實測', () => {
       assert.ok(a.full > a.h + 20, '還有被截掉的下文');
       assert.ok(a.text.length > 200, `片段比原本長（${a.text.length} 字）`);
       const short = await txInfo(page, '甲部/短經.md');
+      assert.equal(await page.isVisible('.srp-peek'), false, '有滑鼠不顯示「展開」鈕');
       assert.equal(short.clip, false, '短的不淡出');
 
       await page.hover('#srpList .srp-hit[data-file="甲部/長經.md"]');
@@ -159,13 +160,34 @@ describe('長上下文：瀏覽器實測', () => {
     } finally { await h.ctx.close(); }
   });
 
-  test('手機（觸控）：六行，不展開', { skip }, async (t) => {
+  test('手機（觸控）：六行，按「展開」就地看整段，按片段才打開經文', { skip }, async (t) => {
     const h = await openResults(t, { viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); if (!h) return;
     const { page, errors } = h;
     try {
       const a = await txInfo(page, '甲部/長經.md');
       assert.equal(a.lines, 6);
-      await page.tap('#srpList .srp-hit[data-file="甲部/短經.md"] .srp-meta').catch(() => {});
+      const peek = '#srpList .srp-hit[data-file="甲部/長經.md"] + .srp-peek';
+      assert.equal(await page.$$eval('.srp-peek', els => els.length), 1, '短的沒有「展開」鈕');
+      assert.ok((await page.$eval(peek, el => el.getBoundingClientRect().height)) >= 44);
+      await page.tap(peek);
+      await page.waitForTimeout(600);
+      const b = await txInfo(page, '甲部/長經.md');
+      assert.ok(Math.abs(b.h - b.full) < 2, `展開成整段（${b.h} vs ${b.full}）`);
+      assert.equal(await page.getAttribute(peek, 'aria-expanded'), 'true');
+      assert.ok(await page.isVisible('#searchView'), '展開不會離開結果頁');
+      // 網址列收放造成的 resize 不會把展開的收回去
+      await page.setViewportSize({ width: 375, height: 700 });
+      await page.waitForTimeout(400);
+      assert.equal(await page.getAttribute(peek, 'aria-expanded'), 'true');
+      // 打開經文再回來，展開的還在
+      await page.tap('#srpList .srp-hit[data-file="甲部/長經.md"] .srp-meta');
+      await page.waitForSelector('#srpNav:not([hidden]) [data-srp-back]');
+      await page.tap('#srpNav [data-srp-back]');
+      await page.waitForSelector(peek);
+      assert.equal(await page.getAttribute(peek, 'aria-expanded'), 'true');
+      await page.tap(peek);
+      await page.waitForTimeout(600);
+      assert.equal((await txInfo(page, '甲部/長經.md')).lines, 6, '收合回六行');
       assert.deepEqual(errors, []);
     } finally { await h.ctx.close(); }
   });

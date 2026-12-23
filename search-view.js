@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource } = host;
+    const { $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, fillSearchDict, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §8b 全文搜尋結果頁（主閱讀區；2026-12-06 使用者選 A「經卷式」）
@@ -196,6 +196,7 @@
       srpNoteOrder(data, data.results, 0);
       srp.groups = srpGroupResults(data);
       srp.expanded = new Set();
+      srp.openTx = new Set();
       srp.toggled = new Set();
       srp.collapseAll = false;
       srp.cur = -1;
@@ -344,11 +345,13 @@
         <button type="button" class="srp-ctl srp-narrow" data-srp-sheet aria-haspopup="dialog">${SRP_ICON.sliders}<span>篩選・排序</span></button>
       </div>
       ${myNotesSearchHtml(q)}
+      <section class="srp-dict" id="srpDict" hidden></section>
       <div class="srp-list" id="srpList"></div>
       <div class="srp-more-sentinel" id="srpMore" aria-live="off"></div>
     </div>`;
     srpWatchBar();
     if (srp.sheetOpen) srpRenderSheet();
+    if (srp.folder !== '__FILENAME_ONLY__') fillSearchDict($('srpDict'), d, searchHiliter(d)); // 辭典詞條（search-dict.js）
     const list = $('srpList');
     if (!any) {
       list.innerHTML = searchNoResultsHtml(d);
@@ -597,7 +600,42 @@
       if (st[i] === null) return;
       el.setAttribute('data-ck', '1');
       el.classList.toggle('clip', st[i]);
+      if (st[i]) srpAddPeek(el);
     });
+  }
+
+  // ── 觸控裝置看整段（2026-12-23 使用者要求：手機沒有滑鼠停留）──
+  // 被截掉的片段右下角多一顆「展開」，按了就地展開成和桌機滑鼠停留一樣的整段，再按「收合」；
+  // 按片段本身照舊打開經文。有滑鼠的裝置由 CSS 藏起這顆鈕。展開狀態記在 srp.openTx，回結果頁時還在。
+  function srpPeekKey(hit) { return `${hit.getAttribute('data-file')}|${hit.getAttribute('data-i')}`; }
+  function srpAddPeek(tx) {
+    const hit = tx.closest('.srp-hit');
+    if (!hit || (hit.nextElementSibling && hit.nextElementSibling.classList.contains('srp-peek'))) return;
+    hit.insertAdjacentHTML('afterend', `<button type="button" class="srp-peek" data-srp-peek aria-controls="${tx.id}"><span></span>${SRP_ICON.caret}</button>`);
+    srpSetPeek(hit, !!srp.openTx && srp.openTx.has(srpPeekKey(hit)), true);
+  }
+  /** instant：重畫時直接回到展開的樣子，不播動畫（捲動位置才對得上）。 */
+  function srpSetPeek(hit, open, instant) {
+    const tx = hit.querySelector('.srp-tx');
+    const btn = hit.nextElementSibling;
+    if (open) srpPrepExpand(hit);
+    if (instant) tx.style.transition = 'none';
+    tx.classList.toggle('open', open);
+    if (instant) { void tx.offsetHeight; tx.style.transition = ''; }
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', `${open ? '收合' : '展開'}上下文，${hit.getAttribute('aria-label') || ''}`);
+    btn.firstElementChild.textContent = open ? '收合' : '展開';
+  }
+  function srpTogglePeek(btn) {
+    const hit = btn.previousElementSibling;
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    if (!srp.openTx) srp.openTx = new Set();
+    if (open) srp.openTx.add(srpPeekKey(hit)); else srp.openTx.delete(srpPeekKey(hit));
+    // 收合時這一處的開頭若已捲出上緣，先捲回來，才不會收合後掉到別的地方
+    const bar = $('srpBar');
+    const gone = !open && bar && hit.getBoundingClientRect().top < bar.getBoundingClientRect().bottom;
+    srpSetPeek(hit, open, gone);
+    if (gone) hit.scrollIntoView({ block: 'start' });
   }
 
   /** 滑鼠停上去：把展開高度設成這段實際高度，max-height 才能平滑過渡。 */
@@ -1046,14 +1084,16 @@
           if (!srp.visible) return;
           const list = $('srpList');
           if (!list) return;
-          list.querySelectorAll('.srp-tx[data-ck]').forEach(el => { el.removeAttribute('data-ck'); el.classList.remove('clip'); });
+          list.querySelectorAll('.srp-tx.open').forEach(el => srpPrepExpand(el.closest('.srp-hit'))); // 展開中的不收，只重量高度
+          list.querySelectorAll('.srp-tx[data-ck]:not(.open)').forEach(el => { el.removeAttribute('data-ck'); el.classList.remove('clip'); const pk = el.closest('.srp-hit').nextElementSibling; if (pk && pk.classList.contains('srp-peek')) pk.remove(); });
           srpMarkClip(list);
         }, 200);
       });
       root.addEventListener('click', (e) => {
-        const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-expand],[data-srp-load-more],[data-srp-file-all],[data-srp-folder],[data-srp-close],[data-srp-mode],[data-srp-density],[data-srp-collapse-all],[data-srp-sheet],[data-srp-toggle],[data-srp-open-file],.srp-gh');
+        const t = e.target.closest && e.target.closest('.srp-hit,[data-srp-peek],[data-srp-expand],[data-srp-load-more],[data-srp-file-all],[data-srp-folder],[data-srp-close],[data-srp-mode],[data-srp-density],[data-srp-collapse-all],[data-srp-sheet],[data-srp-toggle],[data-srp-open-file],.srp-gh');
         if (!t) return;
         if (t.classList.contains('srp-hit')) { srpOpenHit(t.getAttribute('data-file'), t.getAttribute('data-line'), t.getAttribute('data-i')); return; }
+        if (t.hasAttribute('data-srp-peek')) { srpTogglePeek(t); return; }
         if (t.hasAttribute('data-srp-expand')) { srpExpandGroup(Number(t.getAttribute('data-srp-expand'))); return; }
         if (t.hasAttribute('data-srp-load-more')) { srpLoadMore(); return; }
         if (t.hasAttribute('data-srp-file-all')) { srpLoadFileAll(Number(t.getAttribute('data-srp-file-all'))); return; }

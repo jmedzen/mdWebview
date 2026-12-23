@@ -2538,6 +2538,14 @@ const termCard = require('./lib/term-card').create({
   builtinRows: () => require('./lib/tts-lexicon').builtinRows(),
   sendJSON: (...a) => sendJSON(...a),
 });
+const dictHits = require('./lib/dict-hits').create({
+  headwordMap: termCard.headwordMap,
+  readDictExcerpt: home.readDictExcerpt,
+  fold: s => searchVariants.fold(s),
+  isVariantSearch: (...a) => isVariantSearch(...a),
+  sendJSON: (...a) => sendJSON(...a),
+  onError: err => Logger.error('Dict', 'Headword lookup for the search page failed', err),
+});
 function loadDictIndexFromBinCacheAsync(...args) { return dictIndexMod.loadDictIndexFromBinCacheAsync(...args); }
 function saveDictIndexBinCacheAsync(...args) { return dictIndexMod.saveDictIndexBinCacheAsync(...args); }
 function buildDictIndexAsync(...args) { return dictIndexMod.buildDictIndexAsync(...args); }
@@ -4498,6 +4506,10 @@ const server = http.createServer((req, res) => {
   // 名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（lib/term-card.js，UI/UX 報告第 6 項）
   if (pathname === '/api/term-card' && req.method === 'GET') {
     return termCard.handle(req, res, query);
+  }
+  // 全文搜尋結果頁的「辭典詞條」（lib/dict-hits.js）
+  if (pathname === '/api/dict-hits' && req.method === 'GET') {
+    return dictHits.handle(req, res, query);
   }
   if (pathname === '/api/dict-event' && req.method === 'POST') {
     if (!accounts.lenientSameOrigin(req)) return sendJSON(res, 403, { error: '請求來源不符', code: 'BAD_ORIGIN' });
