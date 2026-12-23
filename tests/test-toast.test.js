@@ -490,7 +490,7 @@ describe('Toast 補齊與手機呈現（2026-12）', () => {
     assert.ok(!src.split('\n').some(l => /showToast\(/.test(l) && /'warn'/.test(l)), '請用 warning');
     assert.match(src, /showToast\('已刪除劃線', 'success', TOAST_ACTION_MIN_MS, \{ action: \{ label: '復原'/);
     assert.match(src, /showToast\('已移除這筆閱讀紀錄', 'success', TOAST_ACTION_MIN_MS, \{ action: \{ label: '復原'/);
-    assert.match(src, /showToast\('已移除這一篇的離線檔', 'success'\)/);
+    assert.match(src, /showToast\(removed \? '已移除這一篇的離線檔' : '[^']+', removed \? 'success' : 'warning'\)/);
     assert.match(src, /showToast\('邀請碼已作廢', 'success'\)/);
     assert.match(src, /showToast\('已解除鎖定', 'success'\)/);
     assert.match(src, /已還原，這一頁回到上次儲存的設定/);

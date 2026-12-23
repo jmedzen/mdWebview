@@ -114,6 +114,7 @@ const accounts = require('./lib/accounts');
 const accountsDb = require('./lib/db');
 const home = require('./lib/home');
 const sutraQuotes = require('./lib/sutra-quotes');
+const quietLog = require('./lib/quiet-log');
 const announceArticles = require('./lib/announcement-articles');
 announceArticles.init(() => config.settings);
 const shareCardServer = require('./lib/share-card-server');
@@ -362,11 +363,18 @@ function resetTreeWatcher() {
 
 // 排序用同一個 Collator：localeCompare 每次比較都重新解析語系選項，全庫掃描時主執行緒會停頓
 const treeNameCollator = new Intl.Collator('zh-TW', { numeric: true, sensitivity: 'base' });
+/** 經庫裡有資料夾讀不到：裡面的經文會從目錄與搜尋消失，要留紀錄。子資料夾剛被刪掉不算。 */
+function warnUnreadableDir(dir, relativePath, err) {
+  if (relativePath && quietLog.isMissing(err)) return;
+  quietLog.warn('Index', `Folder "${relativePath || dir}" could not be read; its files are missing from the library`, err);
+}
+
 async function scanDirAsync(dir, relativePath) {
   let entries;
   try {
     entries = await fs.promises.readdir(dir, { withFileTypes: true });
   } catch (err) {
+    warnUnreadableDir(dir, relativePath, err);
     return [];
   }
   const result = [];
@@ -552,6 +560,7 @@ function handleManifestJson(req, res) {
   } else {
     fs.readFile(manifestPath, 'utf8', (err, content) => {
       if (err) {
+        Logger.error('HTTP', 'manifest.json could not be read', err, req);
         res.writeHead(500, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
         res.end('Server Error');
         return;
@@ -811,6 +820,7 @@ async function handleCrawlerSsr(req, res, filePath, query) {
     const nonce = crypto.randomBytes(16).toString('base64');
     return getIndexHtml(nonce, req, async (err, baseHtmlBuffer) => {
       if (err) {
+        Logger.error('SSR', 'index.html could not be read for a crawler page', err, req);
         res.writeHead(500, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
         return res.end('Server Error');
       }
@@ -838,7 +848,7 @@ async function handleCrawlerSsr(req, res, filePath, query) {
           }
           crawlBody += `</ul>`;
         }
-      } catch (_) {}
+      } catch (err) { quietLog.warn('SSR', 'Recommended links could not be added to the crawler home page', err); }
 
       crawlBody += `<p style="margin-top:32px;"><a href="${escapeHtmlString(baseUrl)}/sitemap.xml">檢視全站經文索引 Sitemap.xml</a></p>`;
       crawlBody += `</div>`;
@@ -901,6 +911,7 @@ async function handleCrawlerSsr(req, res, filePath, query) {
     const nonce = crypto.randomBytes(16).toString('base64');
     getIndexHtml(nonce, req, (err, baseHtmlBuffer) => {
       if (err) {
+        Logger.error('SSR', 'index.html could not be read for a crawler page', err, req);
         res.writeHead(500, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
         return res.end('Server Error');
       }
@@ -1191,6 +1202,7 @@ async function handleMedia(req, res, query) {
     req.once('close', closeStream);
     res.once('close', closeStream);
   } catch (err) {
+    Logger.error('Media', `Error serving media file "${resolvedPath}"`, err, req);
     res.writeHead(500, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
     res.end('Error serving media');
   }
@@ -1301,6 +1313,7 @@ async function handleRender(req, res, query) {
       return sendJSON(res, 404, { error: 'File not found: ' + filePath });
     }
     if (err.statusCode === 503 || err.code === 'QUEUE_FULL') {
+      quietLog.warn('Render', 'Render queue is full; readers were asked to retry', null, { everyMs: 60000 });
       return sendJSON(res, 503, { error: 'Render queue is full' });
     }
     Logger.error('Render', `Error rendering file ${filePath}: ${err.message}`, err);
@@ -1700,6 +1713,7 @@ async function handleRenderChunk(req, res, query) {
       return sendJSON(res, 404, { error: 'File not found: ' + (query && query.path) });
     }
     if (err.statusCode === 503 || err.code === 'QUEUE_FULL') {
+      quietLog.warn('Render', 'Render queue is full; readers were asked to retry', null, { everyMs: 60000 });
       return sendJSON(res, 503, { error: 'Render queue is full' });
     }
     Logger.error('Render', `Error rendering chunk for ${query && query.path}: ${err.message}`, err);
@@ -1713,6 +1727,7 @@ async function collectFilesAsync(dir, relativePath = '') {
   try {
     entries = await fs.promises.readdir(dir, { withFileTypes: true });
   } catch (err) {
+    warnUnreadableDir(dir, relativePath, err);
     return [];
   }
   let files = [];
@@ -1796,7 +1811,7 @@ async function indexUnitsForFile(file) {
     try {
       const stat = await fs.promises.stat(file.fullPath);
       idx = await getSectionIndex(file.fullPath, stat, file.relPath);
-    } catch (_) {}
+    } catch (err) { quietLog.warn('Index', `Sections of "${file.relPath}" could not be read; indexed as one block`, err); }
     if (idx && idx.entries && idx.entries.length > 0) {
       return idx.entries.map((e, ei) => ({ entryIndex: ei, headword: e.headword, byteOffset: e.offset, byteLength: e.len, lineStart: e.lineStart }));
     }
@@ -3278,7 +3293,7 @@ async function getDailyWords() {
     let idx = null;
     try {
       idx = await getSectionIndex(f.fullPath, stat, f.relPath);
-    } catch (_) {}
+    } catch (err) { quietLog.warn('Dict', `Entries of "${f.relPath}" could not be read`, err); }
     if (idx && idx.entries && idx.entries.length > 0) {
       const validEntries = [];
       for (const e of idx.entries) {
@@ -3854,6 +3869,7 @@ async function handleHardwareStats(req, res) {
     const stats = await getSystemHardwareStats();
     return sendJSON(res, 200, stats);
   } catch (err) {
+    Logger.error('Hardware', 'Failed to collect system statistics', err, req);
     return sendJSON(res, 500, { error: err.message });
   }
 }
@@ -3867,6 +3883,7 @@ async function handleHardwareStats(req, res) {
 async function handleRebuildIndex(req, res) {
   if (!requireAdmin(req, res, sendJSON)) return;
   try {
+    Logger.info('Index', 'Full index rebuild requested from the admin panel', req);
     searchCache.clear();
     invalidateSectionIndexes();
     buildSearchIndexAsync(true, { full: true }).catch(err => {
@@ -3874,6 +3891,7 @@ async function handleRebuildIndex(req, res) {
     });
     return sendJSON(res, 200, { success: true, message: 'Index rebuild initiated' });
   } catch (err) {
+    Logger.error('Index', 'Manual index rebuild could not start', err, req);
     return sendJSON(res, 500, { error: err.message });
   }
 }
@@ -3881,11 +3899,13 @@ async function handleRebuildIndex(req, res) {
 async function handleRebuildDictIndex(req, res) {
   if (!requireAdmin(req, res, sendJSON)) return;
   try {
+    Logger.info('DictIndex', 'Dictionary index rebuild requested from the admin panel', req);
     buildDictIndexAsync(true).catch(err => {
       Logger.error('DictIndex', 'Manual dictionary index rebuild error', err);
     });
     return sendJSON(res, 200, { success: true, message: 'Dictionary index rebuild initiated' });
   } catch (err) {
+    Logger.error('DictIndex', 'Manual dictionary index rebuild could not start', err, req);
     return sendJSON(res, 500, { error: err.message });
   }
 }
@@ -3999,6 +4019,7 @@ async function handleAdminDiagnosePath(req, res) {
     });
   } catch (err) {
     if (err && err.status === 413) return sendPayloadTooLarge(res);
+    Logger.error('Admin', 'Path diagnosis failed', err, req);
     return sendJSON(res, 500, { error: err.message });
   }
 }
@@ -4026,6 +4047,7 @@ async function handleAdminRebuildSitemap(req, res) {
       sitemapBuiltAt: cachedSitemapTime
     });
   } catch (err) {
+    Logger.error('SEO', 'Manual sitemap rebuild failed', err, req);
     return sendJSON(res, 500, { error: err.message });
   }
 }
@@ -4299,7 +4321,9 @@ const server = http.createServer((req, res) => {
 
     const isSpecialTagRoute = pathname === '/api/search' || pathname === '/api/search-file' || pathname === '/api/render' || pathname === '/api/html-page' || pathname === '/api/html-page/info' || pathname === '/api/tree-filter-event' || pathname === '/api/share-card/event';
     if (!isSpecialTagRoute && (pathname.startsWith('/api/') || pathname.startsWith('/admin/') || res.statusCode >= 400 || duration > 50)) {
-      Logger.info('HTTP', `${req.method} ${pathname}${logSearch || ''} -> ${res.statusCode} (${duration}ms)`, req, { durationMs: duration });
+      // 5xx 記成 WARN，後台日誌篩「警告」就找得到；真正的原因由各路由自己的 ERROR 記錄
+      const level = res.statusCode >= 500 ? 'warn' : 'info';
+      Logger[level]('HTTP', `${req.method} ${pathname}${logSearch || ''} -> ${res.statusCode} (${duration}ms)`, req, { durationMs: duration });
     } else {
       Logger.debug('HTTP', `${req.method} ${pathname} -> ${res.statusCode} (${duration}ms)`, req, { durationMs: duration });
     }
@@ -4366,7 +4390,10 @@ const server = http.createServer((req, res) => {
   // 後台 HTML（首頁送出時抽掉，打開後台才載入；lib/static-cache.js splitAdminShell）
   if (pathname === '/admin-shell.html' && req.method === 'GET') {
     return getAdminShellHtml((err, html) => {
-      if (err) return sendJSON(res, 500, { error: 'Failed to load admin shell' });
+      if (err) {
+        Logger.error('Admin', 'admin-shell.html could not be read', err, req);
+        return sendJSON(res, 500, { error: 'Failed to load admin shell' });
+      }
       const buf = Buffer.from(html, 'utf-8');
       const etag = `"as-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)}"`;
       if (req.headers['if-none-match'] === etag) {
@@ -4777,6 +4804,7 @@ const server = http.createServer((req, res) => {
       }
 
       const updateSettings = () => {
+        const settingsBefore = Object.fromEntries(Object.entries(config.settings).map(([k, v]) => [k, JSON.stringify(v)]));
         if (config.settings.mdRoot !== resolvedPath) {
           config.settings.mdRoot = resolvedPath;
           resetTreeWatcher();
@@ -4894,6 +4922,9 @@ const server = http.createServer((req, res) => {
           resetDictWatcher();
         }
         saveConfig();
+        // 只記改了哪些欄位，不記內容（公告、經句可能很長）
+        const changed = Object.keys(config.settings).filter(k => k !== 'suggestListUpdatedAt' && JSON.stringify(config.settings[k]) !== settingsBefore[k]);
+        Logger.info('Admin', `Site settings saved; changed: ${changed.join(', ') || 'none'}`, req);
         return sendJSON(res, 200, { success: true, settings: config.settings });
       };
 
@@ -4914,7 +4945,10 @@ const server = http.createServer((req, res) => {
               if (createIfNotExists) {
                 return fs.promises.mkdir(nextDictPath, { recursive: true })
                   .then(() => updateSettings())
-                  .catch(mkdirErr => sendJSON(res, 500, { error: 'Failed to create dictionary directory: ' + mkdirErr.message }));
+                  .catch(mkdirErr => {
+                    Logger.error('Admin', `Creating dictionary folder ${nextDictPath} failed`, mkdirErr, req);
+                    return sendJSON(res, 500, { error: 'Failed to create dictionary directory: ' + mkdirErr.message });
+                  });
               }
               return sendJSON(res, 404, {
                 error: `辭典目錄路徑 "${nextDictPath}" 不存在。`,
@@ -4949,7 +4983,10 @@ const server = http.createServer((req, res) => {
           if (createIfNotExists) {
             return fs.promises.mkdir(resolvedPath, { recursive: true })
               .then(() => afterVaultOk())
-              .catch(mkdirErr => sendJSON(res, 500, { error: 'Failed to create directory: ' + mkdirErr.message }));
+              .catch(mkdirErr => {
+                Logger.error('Admin', `Creating library folder ${resolvedPath} failed`, mkdirErr, req);
+                return sendJSON(res, 500, { error: 'Failed to create directory: ' + mkdirErr.message });
+              });
           }
           return sendJSON(res, 404, {
             error: `目錄路徑 "${resolvedPath}" 不存在。`,
@@ -4962,6 +4999,7 @@ const server = http.createServer((req, res) => {
       });
     }).catch(err => {
       if (err && err.status === 413) return sendPayloadTooLarge(res);
+      Logger.error('Admin', 'Saving site settings failed', err, req);
       return sendJSON(res, 500, { error: err.message });
     });
   }

@@ -483,7 +483,11 @@
         const blob = await r.blob();
         const file = new File([blob], fname, { type: 'image/jpeg' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try { await navigator.share({ files: [file], text: folderShareUrl(dir) }); } catch (_) {}
+          try { await navigator.share({ files: [file], text: folderShareUrl(dir) }); }
+          catch (err) {
+            if (err && err.name === 'NotAllowedError') showToast('圖片準備好了，請再按一次', 'info', 3200);
+            else if (!err || err.name !== 'AbortError') showToast('分享沒有成功，請改用連結分享', 'error');
+          }
           return;
         }
         const a = document.createElement('a');

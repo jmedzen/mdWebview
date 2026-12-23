@@ -9,7 +9,7 @@
   'use strict';
 
   function create(host) {
-    const { $, appConfig, escHtml, openFile, renderHome, state, wikilinkIndex } = host;
+    const { $, appConfig, escHtml, log, openFile, renderHome, state, wikilinkIndex } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §3 SUGGEST LIST (Homepage Recommend & Hot)
@@ -22,7 +22,7 @@
   async function fetchSuggestList() {
     try {
       const res = await fetch('/api/suggest-list');
-      if (!res.ok) return;
+      if (!res.ok) { log.warn(`首頁資料讀取失敗（HTTP ${res.status}）`); return; }
       const data = await res.json();
       const items = data.items || [];
       state._homeData = data;
@@ -37,7 +37,7 @@
       }
       renderSuggestList(items, data.enabled !== false);
       renderHome();
-    } catch (_) {}
+    } catch (err) { log.error('首頁資料讀取失敗', err); }
   }
 
   function resolveSuggestPath(rawPath) {

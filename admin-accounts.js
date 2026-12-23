@@ -312,9 +312,17 @@
       v ? `已發布第 ${v} 版` : needed ? '尚未發布，開放註冊前應先發布' : '尚未發布（關閉註冊時不需要）');
   }
 
+  /** 後台卡片的資料讀不到：以前卡片停在空白或舊值，看不出是失敗。401 由登入流程處理。 */
+  function adminLoadFailed(what, r) {
+    if (r.status === 401) return;
+    console.warn(`[Admin] ${what}讀取失敗（HTTP ${r.status}）`);
+    if (r.status === 429) return; // 剛打開後台時請求太密，換頁會再讀
+    showToast(`後台資料讀取失敗：${r.data.error || `HTTP ${r.status}`}`, 'error'); // 不寫是哪一張卡：同時失敗時只會疊成一則
+  }
+
   async function loadAdminRegistration() {
     const r = await accountApi('/api/admin/registration');
-    if (!r.ok) return;
+    if (!r.ok) { adminLoadFailed('註冊設定', r); return; }
     $('adminRegMode').value = r.data.mode;
     $('adminRegCap').value = r.data.hourlyCap;
     $('adminRegDomains').value = (r.data.disposableDomains || []).join('\n');
@@ -361,7 +369,7 @@
 
   async function loadAdminBotStats() {
     const r = await accountApi('/api/admin/bot-stats');
-    if (!r.ok) return;
+    if (!r.ok) { adminLoadFailed('防機器人統計', r); return; }
     const b = r.data.blocked || {};
     const ts = r.data.turnstile || {};
     setAdminCardLight('bots', r.data.capHitAt ? 'warn' : 'off', r.data.capHitAt ? `最近達到每小時註冊上限（${fmtDateTime(r.data.capHitAt)}）` : '');
@@ -415,7 +423,7 @@
     if (adminUsersState.eventsBefore) q.set('before', String(adminUsersState.eventsBefore));
     const r = await accountApi(`/api/admin/auth-events?${q}`);
     const tbody = $('adminEventsTbody');
-    if (!r.ok) return;
+    if (!r.ok) { adminLoadFailed('登入紀錄', r); return; }
     if (reset) tbody.innerHTML = '';
     for (const e of r.data.events) {
       const tr = document.createElement('tr');
@@ -728,7 +736,7 @@
 
   async function loadAdminProviders() {
     const r = await accountApi('/api/admin/auth-providers');
-    if (!r.ok) return;
+    if (!r.ok) { adminLoadFailed('登入方式', r); return; }
     const list = $('adminProviderList');
     list.innerHTML = '';
     const active = r.data.providers.filter(p => p.active).length;
@@ -1227,7 +1235,7 @@
 
   async function loadAdminLegal() {
     const r = await accountApi('/api/admin/legal');
-    if (!r.ok) return;
+    if (!r.ok) { adminLoadFailed('條款', r); return; }
     $('adminLegalPrivacy').value = r.data.privacy || '';
     $('adminLegalTerms').value = r.data.terms || '';
     $('adminLegalMajor').checked = false;

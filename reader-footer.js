@@ -81,7 +81,7 @@
       readerFooterRt.manual = Object.assign({ path: state.currentFile }, found);
       renderReaderFooter(state.currentFile);
     } catch (err) {
-      log.warn('檔尾手寫導覽判讀失敗', err);
+      log.error('檔尾手寫導覽判讀失敗', err);
     }
   }
 
@@ -200,11 +200,14 @@
   function readerFooterShare(filePath) {
     const url = currentPageShareUrl({ origin: location.origin, pathname: location.pathname, search: '' }, filePath);
     const title = `${rfName(filePath)} — ${state.siteName}`;
+    const done = () => showToast('🔗 已複製經文連結至剪貼簿', 'success');
     if (isPhoneOrTablet() && navigator.share) {
-      navigator.share({ title, url }).catch(() => {});
+      navigator.share({ title, url }).catch(err => {
+        if (err && err.name === 'AbortError') return; // 使用者自己關掉
+        if (fallbackCopy(url)) done(); else showToast('分享沒有成功，請再試一次', 'error');
+      });
       return;
     }
-    const done = () => showToast('🔗 已複製經文連結至剪貼簿', 'success');
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(done).catch(() => { if (fallbackCopy(url)) done(); else showToast('❌ 複製失敗', 'error'); });
     } else if (fallbackCopy(url)) done();

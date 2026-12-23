@@ -1064,7 +1064,7 @@
         b.textContent = '登出';
         b.addEventListener('click', async () => {
           const d = await accountApi(`/api/me/sessions/${s.id}`, { method: 'DELETE' });
-          if (d.ok) loadMySessions();
+          if (d.ok) { showBox($('accountSettingsError'), ''); showBox($('accountSettingsMsg'), '已登出那台裝置'); loadMySessions(); }
           else showBox($('accountSettingsError'), d.data.error || '登出失敗');
         });
         row.appendChild(b);
@@ -1089,13 +1089,16 @@
     // 先把書籤與歷程送上帳號，成功才清掉這台裝置上的本機資料
     const cleared = await finishLibrarySyncBeforeLogout();
     const hadLocal = (state.bookmarks || []).length || (state.recentFiles || []).length;
-    await accountApi('/api/auth/logout', { method: 'POST', body: {} });
+    const out = await accountApi('/api/auth/logout', { method: 'POST', body: {} });
     setAccountUser(null);
-    if (ask) await ttsClearAllOffline();
+    const offlineCleared = ask ? await ttsClearAllOffline() !== false : true;
     if (!cleared && hadLocal) showToast('目前無法同步，書籤與歷程先保留在這台裝置，下次登入時會同步', 'info', 4500);
     closeOverlay('accountSettingsOverlay');
     closeOverlay('consentOverlay');
-    showToast(ask ? '👋 已登出，這台裝置上的離線朗讀也已清除' : '👋 已登出', 'info');
+    // 伺服器沒收到登出：登入 cookie 還在，重新整理會變回登入。共用裝置上一定要讓人知道
+    if (!out.ok && out.status !== 401) showToast('伺服器沒有收到登出，重新整理後可能仍是登入狀態。請連上網路再登出一次', 'warning', 8000);
+    else if (!offlineCleared) showToast('已登出，但這台裝置上的離線朗讀沒有清乾淨，請在瀏覽器設定清除本站資料', 'warning', 8000);
+    else showToast(ask ? '👋 已登出，這台裝置上的離線朗讀也已清除' : '👋 已登出', 'info');
   }
 
   // 重新驗證：有密碼的人輸入密碼；只用第三方登入的人跳去該家驗證（回來後要再按一次）。
@@ -1212,8 +1215,10 @@
 
     $('consentAcceptBtn').addEventListener('click', async () => {
       const r = await accountApi('/api/auth/accept-terms', { method: 'POST', body: {} });
+      if (!r.ok) { showToast(r.data.error || '目前無法送出，請稍後再試', 'error'); return; } // 視窗留著，可以再按一次
       closeOverlay('consentOverlay');
-      if (r.ok) setAccountUser(r.data.user);
+      setAccountUser(r.data.user);
+      showToast('已同意條款', 'success');
     });
     $('consentLogoutBtn').addEventListener('click', accountLogout);
 
