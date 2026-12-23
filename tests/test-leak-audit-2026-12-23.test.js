@@ -126,8 +126,10 @@ describe('#2 #4 朗讀', () => {
 });
 
 describe('#3 索引喊停', () => {
-  test('三處建索引都把停止條件傳給 worker pool', () => {
-    assert.equal((read('server.js').match(/\(\) => buildId !== activeIndexBuildId\)/g) || []).length, 2);
+  test('三處建索引都把停止條件傳給工作執行緒', () => {
+    // 主庫的整個重建與增量合併在 lib/index-build.js 的專用執行緒：喊停就整個結束執行緒（test-index-build 實測）
+    assert.match(read('server.js'), /buildBigramsInWorkers\(tasks, \{ isAborted: \(\) => buildId !== activeIndexBuildId \}\)/);
+    assert.match(read('server.js'), /mergeBigramsInWorker\(job, \(\) => buildId !== activeIndexBuildId\)/);
     assert.match(read('lib/dict-index.js'), /\(\) => buildId !== activeDictIndexBuildId\)/);
   });
 });
