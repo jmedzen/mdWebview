@@ -104,6 +104,7 @@ const {
 } = require('./lib/auth');
 const { rateLimitKey } = require('./lib/rate-key');
 const searchGuard = require('./lib/search-guard');
+const searchCtx = require('./lib/search-ctx');
 const mediaLookup = require('./lib/media-lookup');
 const { pickPublic } = require('./lib/public-settings');
 
@@ -165,7 +166,7 @@ const {
 const { getAssetVersion } = require('./lib/asset-version');
 
 const {
-  extractBigramsFromText, normalizeLooseTerm, trimSearchCtx
+  extractBigramsFromText, normalizeLooseTerm
 } = require('./lib/text');
 
 const {
@@ -322,11 +323,12 @@ function setupTreeWatcher() {
           treeWatcherDebounceTimer = null;
           treeWatcherChangeCount = 0;
           Logger.info('Index', `Vault files quiet for ${VAULT_INDEX_DEBOUNCE_MS / 1000}s (accumulated ${totalChanges} change events). Starting Bigram Index build & Sitemap auto-update...`);
-          buildSearchIndexAsync(true).catch(() => {});
-          if (sitemapDirty) {
+          // 索引更新時已經重掃過目錄樹，sitemap 接在後面沿用同一棵樹，不再掃第二次
+          buildSearchIndexAsync(true).catch(() => {}).then(() => {
+            if (!sitemapDirty || treeWatcherDebounceTimer) return; // 又有檔案變更：等下一次
             Logger.info('SEO', `Triggering debounced sitemap auto-update after ${totalChanges} vault change events...`);
-            autoRebuildSitemapAsync().catch(() => {});
-          }
+            return autoRebuildSitemapAsync(cachedTree);
+          }).catch(() => {});
         }, VAULT_INDEX_DEBOUNCE_MS);
       });
     }
@@ -356,6 +358,8 @@ function resetTreeWatcher() {
   Logger.info('Index', 'Vault configuration changed: Resetting tree watcher, Bigram Index and Sitemap');
 }
 
+// 排序用同一個 Collator：localeCompare 每次比較都重新解析語系選項，全庫掃描時主執行緒會停頓
+const treeNameCollator = new Intl.Collator('zh-TW', { numeric: true, sensitivity: 'base' });
 async function scanDirAsync(dir, relativePath) {
   let entries;
   try {
@@ -398,7 +402,7 @@ async function scanDirAsync(dir, relativePath) {
   await Promise.all(promises);
   result.sort((a, b) => {
     if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
-    return a.name.localeCompare(b.name, 'zh-TW', { numeric: true, sensitivity: 'base' });
+    return treeNameCollator.compare(a.name, b.name);
   });
   return result;
 }
@@ -612,8 +616,10 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
     xml += '  </url>\n';
   }
 
-  // 3. 所有 Markdown 檔案
+  // 3. 所有 Markdown 檔案（每 500 筆讓出一次主執行緒，不擋讀者的請求）
+  let sinceYield = 0;
   for (const file of files) {
+    if (++sinceYield % 500 === 0) await new Promise(resolve => setImmediate(resolve));
     const locUrl = `${effectiveBaseUrl}/?file=${encodeURIComponent(file.path)}`;
     let lastmod = today;
     if (file.mtime) {
@@ -636,8 +642,9 @@ async function generateSitemapXml(baseUrl, optionalTree = null) {
 /**
  * 背景自動重新建置 sitemap.xml（防抖 20 秒沉降期滿時觸發）。
  * 在大量檔案上傳完畢且靜止後自動執行，防止爬蟲即時請求時承受 CPU 負載。
+ * @param {Array|null} [freshTree] 剛掃描好的目錄樹；沒給就重新掃描磁碟
  */
-async function autoRebuildSitemapAsync() {
+async function autoRebuildSitemapAsync(freshTree = null) {
   // A single-user library has no public address to publish and is never
   // crawled; rebuilding the sitemap would only walk the whole vault on every
   // quiet period for an output nothing can request. Returning early here keeps
@@ -651,9 +658,9 @@ async function autoRebuildSitemapAsync() {
   try {
     const t0 = Date.now();
     Logger.info('SEO', 'Starting debounced background auto-rebuild for sitemap.xml...');
-    cachedTree = null; // 強制重置目錄樹快取，確保反映磁碟最新狀態
+    if (!freshTree) cachedTree = null; // 強制重置目錄樹快取，確保反映磁碟最新狀態
     const baseUrl = getBaseUrl(null, config.settings.siteUrl);
-    const { xml, totalUrls } = await generateSitemapXml(baseUrl, null);
+    const { xml, totalUrls } = await generateSitemapXml(baseUrl, freshTree);
     cachedSitemapXml = xml;
     cachedSitemapTime = Date.now();
     sitemapDirty = false;
@@ -1759,6 +1766,7 @@ const SEARCH_INDEX_CACHE_BIN = path.join(INDEX_DIR, 'search-index-cache.bin');
 // 每個檔案建索引當時的「大小:修改時間」（lib/index-incremental.js）：有它才能只重斷改過的檔案
 const SEARCH_INDEX_STAMPS = SEARCH_INDEX_CACHE_BIN + '.stamps.json';
 const { fileStamp: indexFileStamp, diffFiles: diffIndexFiles, updateIndexIncrementally } = require('./lib/index-incremental');
+const { buildInWorkers: buildBigramsInWorkers, mergeInWorker: mergeBigramsInWorker } = require('./lib/index-build');
 
 async function saveIndexStampsAsync(vaultSig, stamps) {
   if (!stamps) return;
@@ -1814,6 +1822,8 @@ const { liteTreeFor } = require('./lib/tree-lite');
 const { expandIndexForChunks, clearChunkSplitCache } = require('./lib/chunk-split');
 // 全庫搜尋：每部經前幾處帶長上下文（search-view.js srpHitsPerGroup 桌機 3、手機 2）
 const SEARCH_CTX_PER_FILE = 3;
+// 只有排在前面的幾部經帶（結果頁先畫這幾部）；其餘捲到時前端再要（lib/search-ctx.js）
+const SEARCH_CTX_FILES = 30;
 // 已渲染的經文 HTML（/api/render；鍵含檔案大小與修改時間，改檔自動失效）
 const renderCache = require('./lib/render-cache').createRenderCache({ maxBytes: 64 * 1024 * 1024 });
 // 讀經網址 /?file= 的經文預先下載（index.html <head> 加 preload，見 lib/index-preload.js）
@@ -1856,6 +1866,24 @@ function computeVaultSignature(files) {
   return hash.digest('hex');
 }
 
+/** 整個檔讀進共用記憶體：索引的三段陣列直接用這塊，增量更新傳給工作執行緒時不必複製 600 MB。 */
+async function readFileShared(file) {
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    const { size } = await fh.stat();
+    const buf = Buffer.from(new SharedArrayBuffer(size));
+    let pos = 0;
+    while (pos < size) {
+      const { bytesRead } = await fh.read(buf, pos, Math.min(size - pos, 64 * 1024 * 1024), pos);
+      if (!bytesRead) break;
+      pos += bytesRead;
+    }
+    return buf.subarray(0, pos);
+  } finally {
+    await fh.close();
+  }
+}
+
 /**
  * Loads Bigram Index from binary disk cache (.bin) for ultra-fast startup and minimal RAM allocation
  */
@@ -1864,16 +1892,25 @@ async function loadSearchIndexFromBinCacheAsync(expectedVaultSig) {
     if (!fs.existsSync(SEARCH_INDEX_CACHE_BIN)) return false;
     Logger.info('Index', 'Loading Bigram Index from disk cache...');
     const loadStart = Date.now();
-    const binBuf = await fs.promises.readFile(SEARCH_INDEX_CACHE_BIN);
+    const binBuf = await readFileShared(SEARCH_INDEX_CACHE_BIN);
     if (binBuf.length < 10) return false;
 
     // 新格式（BGX9，lib/bigram-store.js）：三段陣列直接使用，不逐筆解析
     if (binBuf.readUInt32BE(0) === MAGIC_PACKED) {
-      const parsed = parseIndex(binBuf, expectedVaultSig);
+      let parsed = parseIndex(binBuf, expectedVaultSig);
       if (!parsed) return false;
+      let staleStamps = null;
       if (parsed.sigMismatch) {
-        Logger.info('Index', `Disk cache signature mismatch (Expected: ${expectedVaultSig.substring(0, 8)}, Cached: ${String(parsed.vaultSig).substring(0, 8)}), rebuilding...`);
-        return false;
+        // 檔案清單變了（網站關著時新增、刪除、改名）：有逐檔紀錄就先用舊索引，呼叫端再增量更新；沒有才整個重建
+        staleStamps = await loadIndexStampsAsync(parsed.vaultSig);
+        const usable = staleStamps ? parseIndex(binBuf, parsed.vaultSig) : null;
+        // 經文資料夾換了位置：舊索引記的完整路徑不能用
+        const f0 = usable && usable.fileList[0];
+        if (!f0 || path.join(getMdRoot(), f0.relPath) !== path.normalize(f0.fullPath)) {
+          Logger.info('Index', `Disk cache signature mismatch (Expected: ${expectedVaultSig.substring(0, 8)}, Cached: ${String(parsed.vaultSig).substring(0, 8)}), rebuilding...`);
+          return false;
+        }
+        parsed = usable;
       }
       let createdAt = null;
       try {
@@ -1881,8 +1918,8 @@ async function loadSearchIndexFromBinCacheAsync(expectedVaultSig) {
         createdAt = stat.mtime ? stat.mtime.toISOString() : null;
       } catch (_) {}
       searchIndex = {
-        ready: true, building: false, vaultSig: expectedVaultSig, createdAt,
-        fileList: parsed.fileList, fileMap: parsed.fileMap, units: parsed.units, bigrams: parsed.bigrams
+        ready: true, building: false, vaultSig: parsed.vaultSig, createdAt,
+        fileList: parsed.fileList, fileMap: parsed.fileMap, units: parsed.units, bigrams: parsed.bigrams, fileStamps: staleStamps
       };
       const rssGb = (process.memoryUsage().rss / (1024 * 1024 * 1024)).toFixed(2);
       Logger.info('Index', `Loaded Bigram Index from disk cache: ${parsed.fileList.length} files, ${parsed.units.length} units, ${parsed.bigrams.size} bigrams (RSS: ${rssGb} GB) in ${Date.now() - loadStart}ms`);
@@ -2334,10 +2371,13 @@ async function buildSearchIndexAsync(forceRebuild = false, opts = {}) {
       const loadedFromCache = await loadSearchIndexFromCacheAsync(vaultSig);
       if (buildId !== activeIndexBuildId) return;
       if (loadedFromCache) {
-        searchIndex.fileStamps = await loadIndexStampsAsync(vaultSig);
-        Logger.info('Index', `Loaded valid Bigram Index from disk cache for ${files.length} files (${searchIndex.bigrams.size} unique 2-grams) in ${Date.now() - indexStart}ms (Vault Unchanged)`);
-        // 伺服器關著時改過的檔案（路徑沒變，簽章看不出來）：有逐檔紀錄就補做增量更新
-        const pending = searchIndex.fileStamps ? diffIndexFiles(files, searchIndex.fileStamps).changed.size : 0;
+        const stale = searchIndex.vaultSig !== vaultSig;
+        searchIndex.building = true; // 載入時換了新物件，要補回「建置中」
+        if (!stale) searchIndex.fileStamps = await loadIndexStampsAsync(vaultSig);
+        Logger.info('Index', `Loaded valid Bigram Index from disk cache for ${files.length} files (${searchIndex.bigrams.size} unique 2-grams) in ${Date.now() - indexStart}ms (${stale ? 'File List Changed' : 'Vault Unchanged'})`);
+        // 伺服器關著時改過、新增、刪除的檔案：有逐檔紀錄就補做增量更新
+        const diff = searchIndex.fileStamps ? diffIndexFiles(files, searchIndex.fileStamps) : null;
+        const pending = diff ? diff.changed.size + diff.removed.length : 0;
         if (!pending) {
           searchIndex.building = false;
           return;
@@ -2355,9 +2395,7 @@ async function buildSearchIndexAsync(forceRebuild = false, opts = {}) {
         files,
         vaultSig,
         unitsForFile: (file) => indexUnitsForFile(file),
-        tokenize: (tasks, onResult) => runIndexWorkerPool(tasks,
-          (task) => ({ type: 'index-build-file', payload: { fullPath: task.fullPath, units: task.units } }),
-          onResult, Math.max(1, Math.min(os.cpus().length - 1, 8))),
+        merge: (job) => mergeBigramsInWorker(job, () => buildId !== activeIndexBuildId),
         isAborted: () => buildId !== activeIndexBuildId,
       });
       if (buildId !== activeIndexBuildId) return;
@@ -2414,51 +2452,12 @@ async function buildSearchIndexAsync(forceRebuild = false, opts = {}) {
     }
     const tasks = Array.from(byFile.values());
 
-    const bigrams = new Map();
-    const concurrency = Math.max(1, Math.min(os.cpus().length - 1, 8));
-    let doneUnits = 0;
-    const totalUnits = units.length;
-    // 每 2000 units 記錄一次進度（見下方跨越門檻判斷）
-    let nextProgressMilestone = 2000;
-
-    await runIndexWorkerPool(tasks,
-      (task) => ({ type: 'index-build-file', payload: { fullPath: task.fullPath, units: task.units } }),
-      (result, task) => {
-        for (const r of result.results) {
-          for (const bg of r.bigrams) {
-            // Growable Uint32Array posting buffer (4 B/entry, no per-element boxing)
-            // instead of a JS number[] — roughly halves peak heap during build.
-            let list = bigrams.get(bg);
-            if (!list) { list = { buf: new Uint32Array(2), n: 0 }; bigrams.set(bg, list); }
-            if (list.n === list.buf.length) {
-              const grown = new Uint32Array(list.buf.length * 2);
-              grown.set(list.buf);
-              list.buf = grown;
-            }
-            list.buf[list.n++] = r.unitId;
-          }
-          // 逐 unit 累加並檢查里程碑：worker 是一檔一 task 回傳，若只在 task
-          // 結束時累加，單一大檔案會一次跳過好幾個里程碑（實測曾一次跳 4200
-          // units），進度就無法穩定每 2000 一則。逐 unit 判斷可精準落在門檻上。
-          // 同時涵蓋收尾：totalUnits 非 2000 倍數時，最後一個 unit 會觸發
-          // doneUnits === totalUnits 而補上 100% 那則；若是倍數則由里程碑
-          // 條件本身命中，兩者互斥，不會重複記錄。
-          doneUnits++;
-          if (doneUnits >= nextProgressMilestone || doneUnits === totalUnits) {
-            Logger.info('Index', `Indexing progress (build #${buildId}): ${doneUnits}/${totalUnits} units...`);
-            nextProgressMilestone = (Math.floor(doneUnits / 2000) + 1) * 2000;
-          }
-        }
-      },
-      concurrency);
-
-    if (buildId !== activeIndexBuildId) {
+    // 斷詞、排序、合併都在工作執行緒做（lib/index-build.js），主執行緒照常回應讀者
+    const packedBigrams = await buildBigramsInWorkers(tasks, { isAborted: () => buildId !== activeIndexBuildId });
+    if (!packedBigrams || buildId !== activeIndexBuildId) {
       Logger.warn('Index', `[Build #${buildId}] Aborted: Vault files modified during indexing.`);
       return;
     }
-
-    // 轉成緊湊格式（排序＋首尾相接，lib/bigram-store.js），邊轉邊清掉暫存的 Map
-    const packedBigrams = PackedBigrams.fromMap(bigrams, { consume: true });
 
     const createdAt = new Date().toISOString();
     searchIndex = {
@@ -2663,7 +2662,11 @@ async function handleSearch(req, res, query) {
   const startAt = Number.isFinite(rawStart) && rawStart > 0 ? Math.floor(rawStart) : 0;
   const wantCtx = query.ctx === '1';
   const cacheKey = `${mode}::${variants ? 'v' : 'x'}::${targetFolder}::${startAt}::${wantCtx ? 'c' : ''}::${q}`;
+  // ctxfrom：同一次搜尋，只要後面幾部經的長上下文（lib/search-ctx.js）；不算一次新的搜尋
+  const ctxPart = searchCtx.parseQuery(query);
+  const reply = (data) => sendJSON(res, 200, ctxPart ? searchCtx.slice(data, ctxPart.from, ctxPart.count) : data);
   const cached = searchCache.get(cacheKey);
+  if (cached && ctxPart) return reply(cached.data);
   if (cached && (Date.now() - cached.time) < 60000) {
     searchMetrics.totalQueries++;
     searchMetrics.cacheHits++;
@@ -2679,7 +2682,7 @@ async function handleSearch(req, res, query) {
       const data = await inflight;
       searchMetrics.totalQueries++;
       searchMetrics.cacheHits++;
-      return sendJSON(res, 200, data);
+      return reply(data);
     } catch (err) {
       if (err && err.code === 'SEARCH_BUSY') {
         res.setHeader('Retry-After', String(err.retryAfter));
@@ -2908,10 +2911,9 @@ async function handleSearch(req, res, query) {
 
     // 相關度：這一頁的結果整部經一起依「經名相符 → 處數多 → 原順序」排（lib/search-rank.js）
     if (!isSingleFile && !isFilenameOnly) searchRank.rankResultsByFile(results, nameHits.map(h => h.file));
-    // 每部經只有前 3 處帶長上下文 ctx（結果頁先顯示 2～3 處；展開時前端再要），回應小約 6 成
-    if (!isSingleFile && !isFilenameOnly) trimSearchCtx(results, SEARCH_CTX_PER_FILE);
-
     const searchData = { query: q, mode, variants, terms, results, total: results.length, capped: stoppedEarly || (isFilenameOnly && results.length >= MAX_RESULTS), start: startAt, nextStart, truncatedFiles, perFileLimit: MAX_FILE_MATCHES, nameHits, nameHitsTotal };
+    // 長上下文 ctx 只給前 30 部經、每部前 3 處（結果頁先顯示 2～3 處）；其餘捲到、展開時前端再要
+    if (!isSingleFile && !isFilenameOnly) searchCtx.hold(searchData, SEARCH_CTX_PER_FILE, SEARCH_CTX_FILES);
     if (searchCache.size >= SEARCH_CACHE_MAX) {
       const oldestKey = searchCache.keys().next().value;
       searchCache.delete(oldestKey);
@@ -2919,9 +2921,9 @@ async function handleSearch(req, res, query) {
     searchCache.set(cacheKey, { time: Date.now(), data: searchData });
 
     const indexInfo = usedIndex ? ` (Index Candidates: ${candidateUnits ? candidateUnits.length : 0}/${searchIndex.units.length} units)` : '';
-    Logger.info('Search', `[${mode}] Query: "${q}"${targetFolder ? `, Scope: "${targetFolder}"` : ''}${indexInfo} -> ${results.length} matches in ${searchDuration}ms`, req, { query: q });
+    if (!ctxPart) Logger.info('Search', `[${mode}] Query: "${q}"${targetFolder ? `, Scope: "${targetFolder}"` : ''}${indexInfo} -> ${results.length} matches in ${searchDuration}ms`, req, { query: q });
     settleInflight.resolve(searchData);
-    sendJSON(res, 200, searchData);
+    reply(searchData);
   } catch (err) {
     settleInflight.reject(err);
     if (err && err.code === 'SEARCH_BUSY') {

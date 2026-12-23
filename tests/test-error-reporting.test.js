@@ -176,11 +176,11 @@ describe('新檔案登記（index.html、sw.js、Dockerfile）', () => {
     assert.match(html, /id="adminPaneErrors"/);
     assert.match(read('app.js'), /errors: 'adminPaneErrors'/);
   });
-  test('兩個新檔都預快取、打包進映像', () => {
+  test('兩個新檔都打包進映像；讀者端的預快取，後台檔不預抓', () => {
     const sw = read('sw.js');
     const docker = read('Dockerfile');
     for (const f of ['error-report.js', 'admin-errors.js']) {
-      assert.match(sw, new RegExp(`'/${f.replace('.', '\\.')}',`));
+      assert.equal(sw.includes(`'/${f}',`), !f.startsWith('admin-'), f);
       assert.ok(docker.includes(` ${f} `), `Dockerfile 要 COPY ${f}`);
     }
   });

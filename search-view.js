@@ -193,6 +193,7 @@
     if (!restore) {
       srp.data = data;
       srp.folder = opts.folder !== undefined ? opts.folder : ($('searchFolderSelect') ? $('searchFolderSelect').value : '');
+      srpNoteOrder(data, data.results, 0);
       srp.groups = srpGroupResults(data);
       srp.expanded = new Set();
       srp.toggled = new Set();
@@ -621,6 +622,69 @@
     const more = $('srpMore');
     if (more) more.innerHTML = srpFooterHtml();
     srpWatch();
+    srpFillBatchCtx();
+  }
+
+  /** 記下每部經在伺服器回應裡的位置（第幾頁的 start、那一頁的第幾部），補長上下文時用。 */
+  function srpNoteOrder(d, results, start) {
+    if (!d.ctxOrder) d.ctxOrder = new Map();
+    Array.from(new Set((results || []).map(r => r.file))).forEach((file, at) => {
+      if (!d.ctxOrder.has(file)) d.ctxOrder.set(file, { start: start || 0, at });
+    });
+  }
+
+  /**
+   * 伺服器只給前 30 部經長上下文（lib/search-ctx.js）。畫到後面的經時，一次要一批補上再重畫；
+   * 拿不到就沿用短片段，捲到下一批時再試。
+   */
+  async function srpFillBatchCtx() {
+    const d = srp.data;
+    if (!d || !d.ctxOrder || d.ctxBusy) return;
+    const k = srpHitsPerGroup();
+    const lacks = (g) => !g.ctxTried && d.ctxOrder.has(g.file) && g.items.slice(0, k).some(it => it.ctx === undefined);
+    const first = srp.groups.slice(0, srp.rendered).find(lacks);
+    if (!first) return;
+    const { start, at } = d.ctxOrder.get(first.file);
+    const n = state.searchSort === 'relevance' ? 40 : 1500; // 依經名、處數排時次序打散，一次拿完
+    d.ctxBusy = true;
+    let ok = false;
+    try {
+      const res = await fetch(`${srpSearchUrl(d, { start })}&ctxfrom=${at}&ctxn=${n}`);
+      if (!res.ok) return;
+      const part = (await res.json()).ctx || {};
+      if (srp.data !== d) return;
+      ok = true;
+      first.ctxTried = true; // 伺服器那邊也沒有（檔案剛改過）：不再重要
+      srp.groups.forEach((g, i) => {
+        const list = part[g.file];
+        if (!list) return;
+        g.ctxTried = true;
+        let changed = false;
+        list.forEach(([line, ctx, ctxAt], j) => {
+          const it = g.items[j];
+          if (it && it.ctx === undefined && Number(it.line) === Number(line)) { it.ctx = ctx; it.ctxAt = ctxAt; changed = true; }
+        });
+        if (changed && i < srp.rendered) srpRedrawGroup(i);
+      });
+    } catch (_) {
+      // 沿用短片段
+    } finally {
+      d.ctxBusy = false;
+    }
+    if (ok) srpFillBatchCtx();
+  }
+
+  /** 就地重畫一部經（資料補齊後），焦點留在原來那一處。 */
+  function srpRedrawGroup(i) {
+    const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+    if (!sec) return;
+    const hadFocus = sec.contains(document.activeElement) ? Array.from(sec.querySelectorAll('.srp-hit')).indexOf(document.activeElement) : -1;
+    sec.outerHTML = srpGroupHtml(srp.groups[i], i, searchHiliter(srp.data));
+    const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
+    if (!fresh) return;
+    srpMarkClip(fresh);
+    if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); }
+    if (hadFocus >= 0) { const el = fresh.querySelectorAll('.srp-hit')[hadFocus]; if (el) el.focus({ preventScroll: true }); }
   }
 
   /** 伺服器還有沒列出的結果（全庫一次最多約 1,500 處，「載入更多」接著列下一批）。 */
@@ -669,12 +733,14 @@
     srpRenderSidebarToc();
     const before = srp.groups.length;
     try {
-      const res = await fetch(srpSearchUrl(d, { start: d.nextStart }));
+      const start = d.nextStart;
+      const res = await fetch(srpSearchUrl(d, { start }));
       if (!res.ok) throw await httpError(res, '載入更多失敗');
       const next = await res.json();
       if (srp.data !== d) return; // 等的時候換了搜尋
       const known = new Set(d.results.map(r => r.file));
       const add = (next.results || []).filter(r => !known.has(r.file));
+      srpNoteOrder(d, next.results, start);
       d.results.push(...add);
       d.total = d.results.length;
       d.nextStart = next.nextStart === undefined ? null : next.nextStart;
@@ -867,16 +933,7 @@
         if (hit) { it.ctx = hit.ctx; it.ctxAt = hit.ctxAt; changed = true; }
       }
       if (!changed || !srp.expanded.has(g.file)) return;
-      const sec = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
-      if (!sec) return;
-      const hadFocus = sec.contains(document.activeElement) ? Array.from(sec.querySelectorAll('.srp-hit')).indexOf(document.activeElement) : -1;
-      sec.outerHTML = srpGroupHtml(g, i, searchHiliter(d));
-      const fresh = document.querySelector(`#srpList .srp-group[data-g="${i}"]`);
-      if (fresh) {
-        srpMarkClip(fresh);
-        if (srp.spy) { fresh.setAttribute('data-spy', '1'); srp.spy.observe(fresh); }
-        if (hadFocus >= 0) { const el = fresh.querySelectorAll('.srp-hit')[hadFocus]; if (el) el.focus({ preventScroll: true }); }
-      }
+      srpRedrawGroup(i);
     } catch (_) {
       // 沿用短片段
     } finally {
