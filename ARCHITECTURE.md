@@ -922,6 +922,8 @@ flowchart TD
 | `lib/media-lookup.js` | 經文引用的圖片／PDF 要到哪些位置找，以及路徑長度與層數上限 | `candidatePaths`, `mimeOf`, `tooLong` |
 | `lib/public-settings.js` | 可以公開給所有人的設定欄位白名單；新增設定預設不公開 | `PUBLIC_SETTINGS`, `pickPublic` |
 | `lib/rate-key.js` | 限速用的來源鍵：IPv4 原樣、IPv6 取 /64 網段；計數表滿了時丟掉樣本中次數最少的（不丟鎖定中的）。只給限速用，分析與日誌照舊用 `getClientIP()` 的原始位址 | `rateLimitKey`, `expandIPv6`, `evictLowest` |
+| `lib/search-empty.js` | 索引找不到同段落候選時，縮小到「各詞都出現過」的檔；一檔都沒有就直接回報沒有結果，不重讀整個經藏（2026-12-23） | `filesWithAllTerms` |
+| `lib/send-file.js` | 串流檔案到回應，讀者中途離開時一定關檔（2026-12-23） | `pipeFile` |
 | `lib/search-guard.js` | 全文搜尋資源上限：查詢最多 500 字、20 個詞（400）；索引沒縮小範圍時的全庫逐檔掃描同時最多 2 個（503＋Retry-After） | `queryProblem`, `tryAcquireFullScan`, `busyError`, `MAX_QUERY_CHARS`, `MAX_TERMS`, `MAX_FULL_SCANS` |
 | `lib/time-buckets.js` | 數據分析的統一期間定義（v5.2.8，#342）：`1d`＝最近 24 個當地整點小時（24 格），`Nd`＝後台時區最近 N 個日曆日（含今天，N 格）；處理日光節約與 :30 偏移時區；Intl 格式器每時區只建一次。網站流量、朗讀統計、活躍使用者、報表信共用 | `HOUR_MS`, `DAY_MS`, `RANGE_DAYS`, `validTz`, `tzParts`, `tzOffset`, `zonedMidnight`, `dateKey`, `localClock`, `analyticsWindow`, `dayWindow` |
 | `lib/markdown.js` | Markdown 與 Frontmatter 文本處理：YAML 標頭剝離、metadata 解析與行號偏移 (lineOffset) 計算 | `stripFrontmatter` |
