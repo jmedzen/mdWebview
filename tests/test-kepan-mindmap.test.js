@@ -253,7 +253,7 @@ describe('接線（靜態檢查）', () => {
   test('index.html 載入 kepan-mindmap.js（帶版本指紋、在 app.js 之前），側欄有心智圖鈕', () => {
     const html = read('index.html');
     const a = html.indexOf('kepan-sidebar.js?v=__APP_VERSION__');
-    const b = html.indexOf('<script src="kepan-mindmap.js?v=__APP_VERSION__" defer></script>');
+    const b = html.indexOf('<script type="text/lazy" src="kepan-mindmap.js?v=__APP_VERSION__"></script>');
     const c = html.indexOf('<script src="app.js');
     assert.ok(a > 0 && b > a && c > b);
     assert.match(html, /id="kepanMindmapBtn"[^>]*data-mm-open/);

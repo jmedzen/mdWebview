@@ -19418,3 +19418,14 @@ body.split-on .split-a.is-narrow .content-wrapper { padding: 14px 14px 80px; }
   .welcome-legal-links { gap: 4px; margin-top: 4px; }
   .welcome-legal-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   經文先行（boot-doc.js，2026-12-23）：從連結開經時，經文出現前不顯示首頁
+   （隱藏的首頁也就不下載蓮花圖），直接顯示「載入中」。
+   ═══════════════════════════════════════════════════════════ */
+html.boot-doc #welcomeScreen { display: none; }
+html.boot-doc #contentLoading { display: flex !important; }
+html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」 */
+@media (max-width: 768px) {
+  html.boot-doc #sidebar { display: none; } /* 程式跑起來才會收合，先別蓋住經文 */
+}

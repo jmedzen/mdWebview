@@ -155,7 +155,8 @@ describe('接線', () => {
 
   test('第二篇等主頁指定，不恢復上次閱讀、不記成「上次讀到哪裡」、不帶 ?file= 進站', () => {
     const init = app.slice(app.indexOf('async function init()'));
-    assert.ok(init.indexOf('splitMod().paneBoot(); return;') < init.indexOf('takeThemeReloadSpot()'), '要在恢復閱讀位置之前就返回');
+    assert.ok(init.indexOf('splitMod().paneBoot(); return;') < init.indexOf('restoreReadProgress('), '要在恢復閱讀位置之前就返回');
+    assert.match(init, /splitMod\(\)\.isPane \? null : takeThemeReloadSpot\(\)/, '內嵌頁不取走主頁換主題時記的位置');
     assert.match(app, /if \(!splitMod\(\)\.isPane\) storage\.setJson\(STORAGE_KEYS\.LAST_READ_PROGRESS/);
     assert.match(src, /f\.src = '\/\?pane=1'/);
   });

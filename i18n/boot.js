@@ -20,7 +20,9 @@
   try { l = document.getElementById(id); } catch (_) { /* 非瀏覽器環境 */ }
   if (!l) return;
   var on = function () { l.media = 'all'; };
-  if (l.sheet) on(); else { l.addEventListener('load', on); }
+  var go = function () { if (l.sheet) on(); else { l.addEventListener('load', on); } };
+  // 從連結開經（boot-doc.js）：先用本機字型顯示經文，字型等經文出現後再載（2026-12-23 性能審計第 6 項）
+  if (typeof window !== 'undefined' && window.MdwBootDoc) window.MdwBootDoc.onShown(go); else go();
 });
 
 // 字型（明體／黑體／楷體，reading-font.js）：在 body 解析前掛上 data-reading-font，

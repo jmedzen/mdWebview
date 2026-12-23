@@ -82,6 +82,8 @@
   <link rel="stylesheet" href="style.css?v=__APP_VERSION__">
   <!-- 讀者端錯誤回報：最先載入（不 defer），之後所有腳本的錯誤都收得到；送到後台「近期錯誤」 -->
   <script src="error-report.js?v=__APP_VERSION__"></script>
+  <!-- 從連結開經時經文先行：要在 i18n/boot.js（字型）之前 -->
+  <script src="boot-doc.js?v=__APP_VERSION__"></script>
   <!-- 繁簡顯示開機前置：須同步執行，於 body 解析前決定是否先隱藏畫面並預載 OpenCC -->
   <script src="i18n/boot.js?v=__APP_VERSION__" data-opencc-src="vendor/opencc/t2cn.js?v=__APP_VERSION__"></script>
 </head>
@@ -4020,18 +4022,19 @@
   <script src="i18n/display-script.js?v=__APP_VERSION__" defer></script>
   <script src="i18n/search-variants.js?v=__APP_VERSION__" defer></script>
   <script src="library-sync.js?v=__APP_VERSION__" defer></script>
-  <script src="share-card.js?v=__APP_VERSION__" defer></script>
+  <script type="text/lazy" src="share-card.js?v=__APP_VERSION__"></script>
   <script src="highlights.js?v=__APP_VERSION__" defer></script>
   <script src="kepan-sidebar.js?v=__APP_VERSION__" defer></script>
   <script src="numbered-outline.js?v=__APP_VERSION__" defer></script>
-  <script src="mindmap-explain.js?v=__APP_VERSION__" defer></script>
-  <script src="kepan-mindmap.js?v=__APP_VERSION__" defer></script>
+  <script type="text/lazy" src="mindmap-explain.js?v=__APP_VERSION__"></script>
+  <script type="text/lazy" src="kepan-mindmap.js?v=__APP_VERSION__"></script>
+  <script src="lazy-scripts.js?v=__APP_VERSION__" defer></script>
   <script src="toast.js?v=__APP_VERSION__" defer></script>
   <script src="wikilinks.js?v=__APP_VERSION__" defer></script>
   <script src="update-watcher.js?v=__APP_VERSION__" defer></script>
   <script src="page-search.js?v=__APP_VERSION__" defer></script>
   <script src="media-lightbox.js?v=__APP_VERSION__" defer></script>
-  <script src="audio-join.js?v=__APP_VERSION__" defer></script>
+  <script type="text/lazy" src="audio-join.js?v=__APP_VERSION__"></script>
   <script src="pwa-install.js?v=__APP_VERSION__" defer></script>
   <script src="home-page.js?v=__APP_VERSION__" defer></script>
   <script src="home-share.js?v=__APP_VERSION__" defer></script>

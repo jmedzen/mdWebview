@@ -350,7 +350,8 @@ describe('首頁與伺服器接線', () => {
     assert.match(indexHtml, /id="shareCardOverlay"/);
     assert.doesNotMatch(indexHtml, /id="shareMode(Image|Link)"/, '分享方式切換已拿掉，連結功能在「複製連結」');
     assert.match(indexHtml, /id="shareCardCopyLink"/);
-    assert.match(indexHtml, /<script src="share-card\.js\?v=[^"]+" defer><\/script>\s*<script src="highlights\.js/);
+    assert.match(indexHtml, /<script type="text\/lazy" src="share-card\.js\?v=[^"]+"><\/script>\s*<script src="highlights\.js/);
+    assert.match(appJs, /if \(!window\.ShareCard\) \{ try \{ await window\.MdwLazy\.ensure\('share-card\.js'\)/, '延後載入：打開面板前先確定載好');
   });
 
   test('卡片沒帶日期／問候時用網站時區；瀏覽器端畫卡用讀者本機時間', () => {

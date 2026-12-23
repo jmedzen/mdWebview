@@ -409,8 +409,10 @@
   const narrow = () => window.innerWidth <= 600;
   const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 網址帶 mm=1（科判）或 mm=2（大綱）的分享連結：等樹載入、定位好後直接打開。app.js 之後可能改寫網址，所以這裡先記下
-  const wantOnLoad = /[?&]mm=1\b/.test(location.search) ? 'kepan' : /[?&]mm=2\b/.test(location.search) ? 'outline' : '';
-  const lineOnLoad = (() => { const m = /[?&]line=(\d+)/.exec(location.search); return m ? Number(m[1]) : 0; })();
+  // （本檔延後載入，執行時網址可能已被改寫，所以用 lazy-scripts.js 一開始記下的）
+  const searchOnLoad = window.MdwLazy ? window.MdwLazy.bootSearch : location.search;
+  const wantOnLoad = /[?&]mm=1\b/.test(searchOnLoad) ? 'kepan' : /[?&]mm=2\b/.test(searchOnLoad) ? 'outline' : '';
+  const lineOnLoad = (() => { const m = /[?&]line=(\d+)/.exec(searchOnLoad); return m ? Number(m[1]) : 0; })();
   // 兩種來源的用語
   const WORDS = {
     kepan: { title: '科判心智圖', u: '科', search: '搜尋科名、科判字或品名', text: '經文', exp: '解釋', list: '科判列表' },
@@ -1879,6 +1881,10 @@
   }
   document.addEventListener('mdw:kepan-ready', () => { openFromUrl('kepan'); checkStale(); });
   document.addEventListener('mdw:outline-ready', () => { openFromUrl('outline'); checkStale(); });
+  // 這支延後載入（lazy-scripts.js）：載入前科判、大綱可能已經好了
+  if (KS().N) openFromUrl('kepan');
+  if (outlineState()) openFromUrl('outline');
+  document.dispatchEvent(new CustomEvent('mdw:mindmap-loaded'));
   /**
    * 心智圖開著時換到另一篇（上一頁、分享連結、搜尋結果…）：這一篇的資料若不是圖上那一份
    * （例如從科判講記換到只有大綱的文章），圖已經過時，關掉，讀者再按就會打開這一篇的（2026-12-02 回報）。
