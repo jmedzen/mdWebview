@@ -17,7 +17,7 @@ describe('登出清除離線朗讀：結構', () => {
   const app = require('./helpers/frontend-src').readFrontendSrc();
   test('登出前有離線內容才確認；確認後清掉段落、整篇紀錄與離線快取', () => {
     assert.match(app, /const ask = logoutOfflineConfirmText\(ttsOfflineCounts\(\)\);\s*if \(ask && !confirm\(ask\)\) return;/);
-    assert.match(app, /setAccountUser\(null\);\s*if \(ask\) await ttsClearAllOffline\(\);/);
+    assert.match(app, /setAccountUser\(null\);\s*const offlineCleared = ask \? await ttsClearAllOffline\(\) !== false : true;/);
     const fn = app.slice(app.indexOf('async function ttsClearAllOffline'), app.indexOf('async function ttsRemovePassage'));
     assert.match(fn, /storage\.remove\(STORAGE_KEYS\.TTS_PASSAGES\)/);
     assert.match(fn, /storage\.remove\(STORAGE_KEYS\.TTS_OFFLINE\)/);
@@ -250,6 +250,32 @@ describe('登出清除離線朗讀：瀏覽器', () => {
       await page.waitForFunction(() => [...document.querySelectorAll('#toastStack *')].some(n => /已登出/.test(n.textContent)), null, { timeout: 10000 });
       assert.equal(asked, false);
       assert.equal((await leftovers(page)).me, null);
+    } finally { await ctx.close(); }
+  });
+
+  test('伺服器沒收到登出（斷線）：提醒可能仍是登入狀態，不說「已登出」', { skip, timeout: 90000 }, async (t) => {
+    const h = await setup(t, { offline: false }); if (!h) return;
+    const { page, ctx, errors } = h;
+    try {
+      await page.route('**/api/auth/logout', (r) => r.abort());
+      await clickLogout(page);
+      await page.waitForFunction(() => /伺服器沒有收到登出/.test(document.getElementById('toastStack').textContent), null, { timeout: 10000 });
+      const shown = await page.evaluate(() => document.getElementById('toastStack').textContent);
+      assert.doesNotMatch(shown, /👋 已登出/);
+      if (SHOT_DIR) { await page.waitForTimeout(700); await page.screenshot({ path: path.join(SHOT_DIR, 'desk-3-logout-not-received.png') }); }
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
+
+  test('儲存空間滿了：加書籤時提醒這台裝置存不下', { skip, timeout: 90000 }, async (t) => {
+    const h = await setup(t, { offline: false }); if (!h) return;
+    const { page, ctx, errors } = h;
+    try {
+      await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+      await page.evaluate(() => document.getElementById('bookmarkBtn').click());
+      await page.waitForFunction(() => /存不下/.test(document.getElementById('toastStack').textContent), null, { timeout: 10000 });
+      if (SHOT_DIR) { await page.waitForTimeout(700); await page.screenshot({ path: path.join(SHOT_DIR, 'desk-4-storage-full.png') }); }
+      assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });
 

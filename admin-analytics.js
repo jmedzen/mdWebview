@@ -91,7 +91,7 @@
 
   async function fetchAdminLogs() {
     const viewer = $('adminLogViewer');
-    if (!viewer) return;
+    if (!viewer) return false;
     viewer.innerHTML = '<div class="search-loading"><div class="spinner"></div><span>載入日誌中…</span></div>';
     try {
       const headers = {};
@@ -101,8 +101,10 @@
       stateAdminLogs = Array.isArray(data.logs) ? data.logs : [];
       updateLogsPageLight(data);
       renderAdminLogs();
+      return true;
     } catch (err) {
       viewer.innerHTML = `<div class="panel-placeholder"><span class="placeholder-icon">⚠️</span><span>無法讀取系統日誌: ${escHtml(err.message)}</span></div>`;
+      return false;
     }
   }
 

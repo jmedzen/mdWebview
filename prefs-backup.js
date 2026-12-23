@@ -132,6 +132,7 @@
         .filter(fp => fp && !fp.startsWith('dict:') && !isLibraryFileMissing(fp));
       if (paths.length) showToast(`⏳ 正在整理 ${paths.length} 份文件的劃線…`, 'info');
       const docs = new Map();
+      let unread = 0;
       let next = 0;
       const worker = async () => {
         while (next < paths.length) {
@@ -146,6 +147,8 @@
         }
       };
       await Promise.all(Array.from({ length: Math.min(4, paths.length) }, worker));
+      for (const fp of paths) if (!docs.get(fp)) unread++;
+      if (unread) showToast(`${unread} 份經文讀不到，這幾份的劃線不會有上下文`, 'warning', 5000);
       if (typeof o.prepare === 'function') { try { await o.prepare(paths); } catch (_) { /* 科判取不到就照舊用標題分組 */ } }
 
       const md = HL.buildLibraryMarkdown({

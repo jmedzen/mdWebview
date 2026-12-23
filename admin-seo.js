@@ -89,7 +89,7 @@
       const res = await fetch('/api/admin/seo-stats', {
         headers: {}
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
       const totalFilesEl = $('seoStatTotalFiles');

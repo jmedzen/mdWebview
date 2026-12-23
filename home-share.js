@@ -115,9 +115,11 @@
     history.replaceState(history.state, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
     try {
       const r = await fetch(`/api/daily-verse?id=${encodeURIComponent(id)}`);
+      if (!r.ok && r.status !== 404) throw new Error(`HTTP ${r.status}`);
       const data = r.ok ? await r.json() : null;
       if (data && data.verse) { state._homeVerseOverride = data.verse; renderHomeVerse(); }
-    } catch (_) {}
+      else showToast('找不到這個連結分享的經句，改顯示今天的經句', 'info', 4000);
+    } catch (_) { showToast('分享的經句讀取失敗，改顯示今天的經句', 'warning', 4000); }
     // 找不到那一句（後台刪了）就把 ?verse= 拿掉，免得網址列和畫面不一致
     syncHomeVerseUrl();
   }
@@ -639,6 +641,7 @@
         sendShareEvent('line');
       } catch (err) {
         if (err && err.name === 'NotAllowedError') showToast('圖片準備好了，請再按一次「傳到 LINE」', 'info', 3200);
+        else if (!err || err.name !== 'AbortError') showToast('分享沒有成功，請再試一次', 'error');
         // AbortError = 使用者關掉了分享選單，不用提示
       }
       return;
