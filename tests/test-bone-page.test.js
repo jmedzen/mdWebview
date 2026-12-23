@@ -36,13 +36,21 @@ describe('骨名資料', () => {
     assert.equal(new Set(names.BONES.map((b) => b.id)).size, names.BONES.length);
   });
 
-  test('除了三塊聽小骨，每塊骨在模型裡都有對應，數量資料與內容相符', () => {
+  for (const file of ['bones-model.js', 'bones-female.js']) test(`除了三塊聽小骨，每塊骨在模型裡都有對應，數量資料與內容相符（${file}）`, () => {
     const w = {};
-    vm.runInNewContext(read('vendor/bones/bones-model.js'), { window: w });
+    vm.runInNewContext(read('vendor/bones/' + file), { window: w });
     const have = new Set(w.BONE_PARTS.map((p) => p[0].toLowerCase()));
     for (const b of names.BONES) {
       if (!b.parts) { assert.ok(['malleus', 'incus', 'stapes'].includes(b.id), b.id); continue; }
-      for (const s of b.pair ? ['Left', 'Right'] : ['']) for (const p of b.parts(s)) assert.ok(have.has(p.toLowerCase()), `模型缺 ${p}`);
+      for (const s of b.pair ? ['Left', 'Right'] : ['']) for (const p of b.parts(s)) {
+        // OpenSkeleton 的胸骨是一整塊（柄、體、劍突不分），掛在「Body of sternum」這個名字下
+        if (file === 'bones-female.js' && ['Manubrium', 'Xiphoid process'].includes(p)) {
+          const whole = w.BONE_PARTS.find((x) => x[0] === 'Body of sternum');
+          assert.ok(whole[7] - whole[4] > .14, '胸骨要是從柄到劍突的整塊');
+          continue;
+        }
+        assert.ok(have.has(p.toLowerCase()), `模型缺 ${p}`);
+      }
     }
     const bytes = w.BONE_PARTS.reduce((n, p) => n + p[1] * 6 + p[2] * 2, 0);
     assert.equal(Buffer.from(w.BONE_BIN, 'base64').length, bytes);
@@ -149,7 +157,7 @@ describe('頁面', () => {
       assert.ok(docker.includes(` ${f} `), `Dockerfile COPY 要有 ${f}`);
       assert.ok(!index.includes(f), `${f} 不該在首頁載入`);
     }
-    for (const f of ['vendor/three/three-bones.min.js', 'vendor/three/LICENSE', 'vendor/bones/bones-model.js']) {
+    for (const f of ['vendor/three/three-bones.min.js', 'vendor/three/LICENSE', 'vendor/bones/bones-model.js', 'vendor/bones/bones-female.js']) {
       assert.ok(fs.existsSync(path.join(ROOT, f)), f);
       assert.ok(!index.includes(f) && !sw.includes(`'/${f}'`), `${f} 只在 /bones 載入`);
     }
