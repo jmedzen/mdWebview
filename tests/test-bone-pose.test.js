@@ -119,6 +119,16 @@ for (const [who, file] of [['男性', 'bones-model.js'], ['女性', 'bones-femal
     for (let i = 1; i < 24; i++) assert.deepEqual(hits(i / 24).filter((x) => !rest.has(x)), [], `t＝${i}/24`);
   });
 
+  test('腳趾逐節排成直線，不歪扭', () => {
+    const mid = (key) => { const { v } = parts.find((x) => x.key === key), n = v.length / 3; return [0, 1, 2].map((k) => { let m = 0; for (let i = k; i < v.length; i += 3) m += v[i]; return m / n; }); };
+    for (const s of ['L', 'R']) for (const i of [2, 3, 4, 5]) {
+      const [a, b, c] = ['P', 'M', 'D'].map((k) => mid(`o${i}${k}${s}`)), u = b.map((x, k) => x - a[k]), w = c.map((x, k) => x - b[k]);
+      const bend = Math.acos(u.reduce((n, x, k) => n + x * w[k], 0) / Math.hypot(...u) / Math.hypot(...w)) * 180 / Math.PI;
+      const drop = Math.asin(u[1] / Math.hypot(...u)) * 180 / Math.PI, out = Math.atan2(s === 'L' ? u[0] : -u[0], u[2]) * 180 / Math.PI;
+      assert.ok(bend < 12 && drop < 5 && drop > -20 && out > 15 && out < 45, `第 ${i} 趾 ${s}：彎 ${bend.toFixed()}°、仰 ${drop.toFixed()}°、外張 ${out.toFixed()}°`);
+    }
+  });
+
   test('自觀的鏡頭：每一節、每個視角，連同進出的路線，都離骨頭 6 公分以上', () => {
     const ps = place(1), near = (c) => { let d = 9; for (const { v } of ps) for (let i = 0; i < v.length; i += 3) d = Math.min(d, Math.hypot(v[i] - c[0], v[i + 1] - c[1], v[i + 2] - c[2])); return d; };
     STEPS.slice(0, 12).forEach((s, n) => {
