@@ -169,6 +169,46 @@ describe('載入更多', () => {
     } finally { await ctx.close(); }
   });
 
+  // 2026-12-23 性能審計第 5 項：第一次回應只有前 30 部經帶長上下文，往下捲時一批一批補
+  test('長上下文：只有前 30 部隨結果送來，捲到後面與第二頁時自動補上', async (t) => {
+    const first = await api('ctx=1');
+    const withCtx = new Set(first.results.filter(r => r.ctx !== undefined).map(r => r.file));
+    assert.equal(withCtx.size, 30);
+    const part = await api('ctx=1&ctxfrom=30&ctxn=5');
+    assert.deepEqual(Object.keys(part), ['ctx']);
+    assert.deepEqual(Object.keys(part.ctx), Array.from(new Set(first.results.map(r => r.file))).slice(30, 35));
+
+    if (!browser) { t.skip('無法啟動 Chromium'); return; }
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const asked = [];
+    page.on('request', r => { const u = new URL(r.url()).searchParams; if (u.has('ctxfrom')) asked.push([Number(u.get('start') || 0), Number(u.get('ctxfrom'))]); });
+    try {
+      await page.goto(`http://127.0.0.1:${port}/?search=${encodeURIComponent('須菩提')}`);
+      await page.waitForSelector('#searchView:not([hidden]) .srp-group', { timeout: 20000 });
+      const toEnd = async () => {
+        for (let i = 0; i < 40 && !(await page.$('#srpMore [data-srp-load-more]')) && await page.$('#srpMore'); i++) {
+          await page.evaluate(() => { const c = document.getElementById('content'); c.scrollTop = c.scrollHeight; });
+          await page.waitForTimeout(100);
+        }
+      };
+      // 每部經第一處都帶前後文：短片段只有這一行，長上下文會帶到隔行
+      const short = () => page.$$eval('#srpList .srp-group:not([data-file="甲部/大經.md"])', els => els.filter(el => el.querySelector('.srp-tx').textContent.split('須菩提').length < 3).length);
+      await toEnd();
+      await page.waitForFunction(() => document.querySelectorAll('#srpList .srp-group').length > 60, null, { timeout: 10000 });
+      const settle = async () => { for (let i = 0; i < 50 && await short(); i++) await page.waitForTimeout(100); return short(); };
+      assert.equal(await settle(), 0, '第一頁每部經都補上長上下文');
+      assert.ok(asked.length >= 2 && asked.every(([s]) => s === 0), JSON.stringify(asked));
+      assert.equal(new Set(asked.map(String)).size, asked.length, '同一批不重複要');
+      await page.click('#srpMore [data-srp-load-more]');
+      await page.waitForFunction(() => !document.querySelector('.srp-cap'), null, { timeout: 20000 });
+      await page.evaluate(() => { const c = document.getElementById('content'); c.scrollTop = c.scrollHeight; });
+      await page.waitForTimeout(300);
+      assert.equal(await settle(), 0, '第二頁也補上');
+      assert.ok(asked.some(([s]) => s > 0), JSON.stringify(asked));
+    } finally { await ctx.close(); }
+  });
+
   test('側欄結果目錄：「還有更多」旁有「載入更多」，按了接著列，列完鈕就消失', async (t) => {
     if (!browser) { t.skip('無法啟動 Chromium'); return; }
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } });
