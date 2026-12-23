@@ -16360,7 +16360,7 @@ body.mm-dict .dict-sidebar { z-index: 10010 !important; }
 .srp-meta { display: block; font-size: 12px; color: var(--text-muted); }
 /* 片段預設六行（原本兩行的三倍）；被截掉的（.clip）底部淡出。
    桌機滑鼠停上去約 0.15 秒後平滑展開成整段（--srp-full 由 srpPrepExpand 量好），移開再收回。
-   觸控裝置沒有滑鼠停留，就只看六行。 */
+   觸控裝置沒有滑鼠停留：右下角多一顆「展開」（.srp-peek，見檔尾）。 */
 .srp-tx { display: block; max-height: calc(1.75em * 6); overflow: hidden; font-family: var(--cjk-serif, serif); font-size: calc(var(--content-font-size, 16px) * 0.95); line-height: 1.75; overflow-wrap: anywhere; transition: max-height .35s cubic-bezier(.2, .7, .2, 1); }
 .srp-tx.clip { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75em), transparent); }
 @media (hover: hover) and (pointer: fine) {
@@ -19429,3 +19429,57 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 @media (max-width: 768px) {
   html.boot-doc #sidebar { display: none; } /* 程式跑起來才會收合，先別蓋住經文 */
 }
+
+/* ═══════════════════════════════════════════════════════════
+   全文搜尋結果頁「辭典詞條」（search-dict.js，2026-12-23）
+   經文結果上方一段：依辭典分組，每部最多五條；完全相同的一列附釋義，其餘排成一行一行的詞。
+   ═══════════════════════════════════════════════════════════ */
+.srp-dict { margin: 12px 0 14px; padding: 6px 14px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.srp-dict[hidden], .srp-dict-body[hidden] { display: none; }
+.srp-dict.shut { padding-bottom: 6px; }
+.srp-dict-h { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 36px; }
+.srp-dict-h .srp-gopen { margin-left: auto; }
+.srp-dict.shut .srp-gtog svg { transform: rotate(-90deg); }
+.srp-dict-n { font-size: 14px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.srp-dict-g { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 0 12px; padding: 6px 0; border-top: 1px solid var(--border-subtle); }
+.srp-dict-name { padding-top: 6px; font-size: 14px; color: var(--text-primary); overflow-wrap: anywhere; }
+.srp-dict-name .srp-dict-n { display: block; font-size: 12px; }
+.srp-dict-exact { display: block; width: 100%; padding: 5px 8px; text-align: left; font-family: var(--cjk-serif, serif); color: var(--text-primary); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.srp-dict-exact b { font-size: 17px; font-weight: 600; }
+.srp-dict-def { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
+.srp-dict-words { display: flex; flex-wrap: wrap; gap: 0 4px; }
+.srp-dict-word { max-width: 100%; min-height: 34px; padding: 3px 8px; text-align: left; font-size: 16px; font-family: var(--cjk-serif, serif); color: var(--text-primary); background: transparent; border: 0; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+@media (hover: hover) { :is(.srp-dict-exact, .srp-dict-word):hover { background: var(--hover-bg); } }
+.srp-dict mark { background: var(--search-highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
+:is(.srp-dict-exact, .srp-dict-word):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@container (max-width: 700px) {
+  .srp-dict-g { grid-template-columns: minmax(0, 1fr); }
+  .srp-dict-name { padding: 2px 8px 0; }
+  .srp-dict-name .srp-dict-n { display: inline; margin-left: 8px; }
+  /* 窄版：每部的詞排成一行、左右滑，經文結果才不會被推得太遠 */
+  .srp-dict-words { flex-wrap: nowrap; overflow-x: auto; margin-right: -14px; padding-right: 14px; scrollbar-width: none; }
+  .srp-dict-words::-webkit-scrollbar { display: none; }
+  .srp-dict-word { flex: none; max-width: 85%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (pointer: coarse) {
+  .srp-dict-word, .srp-dict-h .srp-gopen { min-height: 44px; }
+  .srp-dict-h .srp-gtog { width: 44px; height: 44px; margin-left: -12px; }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   全文搜尋結果頁：觸控裝置的「展開」鈕（search-view.js srpAddPeek，2026-12-23）
+   疊在片段最後一行淡出的右下角，不多佔高度；展開後移到整段下面變成「收合」。
+   ═══════════════════════════════════════════════════════════ */
+.srp-peek { position: relative; display: flex; align-items: center; gap: 4px; width: max-content; min-height: 44px; margin: -40px -10px 0 auto; padding: 0 10px 0 14px; font-size: 14px; font-family: inherit; color: var(--link-color, var(--accent)); background: transparent; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.srp-peek svg { transition: transform .25s ease; }
+.srp-brief .srp-peek { margin-top: -28px; }
+.srp-page .srp-peek[aria-expanded="true"] { margin-top: -8px; }
+.srp-peek[aria-expanded="true"] svg { transform: rotate(180deg); }
+.srp-peek:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 12px; }
+.srp-tx.clip.open { max-height: var(--srp-full, none); -webkit-mask-image: none; mask-image: none; }
+/* 右下角留給「展開」：淡出提早一點，字不會和鈕疊在一起（精簡兩行太短，照原本的淡法） */
+@media (hover: none), (pointer: coarse) {
+  .srp-page:not(.srp-brief) .srp-tx.clip:not(.open) { -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent calc(100% - .9em)); mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent calc(100% - .9em)); }
+}
+@media (hover: hover) and (pointer: fine) { .srp-peek { display: none; } }
+@media (prefers-reduced-motion: reduce) { .srp-peek svg { transition: none; } }
