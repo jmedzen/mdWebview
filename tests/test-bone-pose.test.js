@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const { BONES, STEPS } = require('../bone-names.js');
+const { BONES, STEPS, stepAt, isToe } = require('../bone-names.js');
 const pose = require('../bone-pose.js');
 
 let parts = [], joints; // parts：{ key, seg, v: 站姿頂點, f: 三角面 }；joints：女性模型自己的關節
@@ -131,7 +131,7 @@ for (const [who, file] of [['男性', 'bones-model.js'], ['女性', 'bones-femal
 
   test('自觀的鏡頭：每一節、每個視角，連同進出的路線，都離骨頭 6 公分以上', () => {
     const ps = place(1), near = (c) => { let d = 9; for (const { v } of ps) for (let i = 0; i < v.length; i += 3) d = Math.min(d, Math.hypot(v[i] - c[0], v[i + 1] - c[1], v[i + 2] - c[2])); return d; };
-    STEPS.slice(0, 12).forEach((s, n) => {
+    STEPS.slice(0, stepAt('skull')).forEach((s, n) => {
       const lo = [9, 9, 9], hi = [-9, -9, -9];
       for (const x of ps) if (s[3].some((id) => x.p.key === id || x.p.key === id + 'L')) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], x.lo[k]); hi[k] = Math.max(hi[k], x.hi[k]); }
       const c = lo.map((v, k) => (v + hi[k]) / 2);
@@ -154,11 +154,11 @@ for (const [who, file] of [['男性', 'bones-model.js'], ['女性', 'bones-femal
       let xx = 0, yy = 0, xy = 0; for (const [x, y] of pts) { xx += (x - m[0]) ** 2; yy += (y - m[1]) ** 2; xy += (x - m[0]) * (y - m[1]); }
       const h = Math.hypot(xx - yy, 2 * xy); return Math.sqrt((xx + yy - h) / (xx + yy + h));
     };
-    assert.equal(pose.SEAT.length, 12);
+    assert.deepEqual(Object.keys(pose.SEAT), ['toe', ...STEPS.slice(0, stepAt('skull')).filter((_, i) => !isToe(i)).map((s) => s[6])]);
     const foot = BONES.filter((b) => b.region === 'foot').map((b) => b.id), hand = BONES.filter((b) => b.region === 'hand').map((b) => b.id);
-    for (const [ids, step] of [[foot, 0], [hand, 11]]) {
-      assert.ok(shape(ids, pose.SEAT[step][0]) > .3, `${STEPS[step][0]} ${shape(ids, pose.SEAT[step][0])}`);
-      assert.ok(shape(ids, pose.SEAT[step][0]) > shape(ids, [.3, .5, 1]) * 1.3, `${STEPS[step][0]} 比平看清楚 ${shape(ids, [.3, .5, 1])}`);
+    for (const [ids, step] of [[foot, 'toe'], [hand, 'hand']]) {
+      assert.ok(shape(ids, pose.SEAT[step][0]) > .3, `${step} ${shape(ids, pose.SEAT[step][0])}`);
+      assert.ok(shape(ids, pose.SEAT[step][0]) > shape(ids, [.3, .5, 1]) * 1.3, `${step} 比平看清楚 ${shape(ids, [.3, .5, 1])}`);
     }
   });
 
