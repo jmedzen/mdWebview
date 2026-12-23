@@ -436,8 +436,6 @@
 
   // ── 站立／盤腿坐 ──
   const POSE_SECS = 4;
-  /** 三處按鈕（觀修、查骨名、靜觀）同一個開關，字寫的是按下去會變成的姿勢。 */
-  const sexText = () => st.sex === 'm' ? '女性' : '男性';
   let sexBusy = false;
   /** 換成男性或女性的白骨；女性模型第一次用到才下載。姿勢、正在觀的一節與鏡頭都留著。 */
   async function sex(k, now) {
@@ -450,15 +448,24 @@
     for (const m of M) { m.op = m.to.op; m.em = m.to.em; m.col.copy(m.to.col); }
     explode(); aim(now); save(); paint();
   }
-  const poseText = () => st.sit ? '站立' : '盤腿坐';
-  function poseButtons() { for (const id of ['po', 'bPose', 'cPose']) if ($(id)) $(id).textContent = poseText(); for (const id of ['sx', 'bSex']) if ($(id)) { $(id).textContent = sexBusy ? '載入中' : sexText(); $(id).disabled = sexBusy; } }
+  /** 「站｜坐」「男｜女」：兩個選項並排，亮著的是目前的狀態。觀修、查骨名、靜觀三處都由這裡產生。 */
+  const PICKS = { sit: ['姿勢', [['0', '站', '站立'], ['1', '坐', '盤腿坐']]], sex: ['骨骼', [['m', '男', '男性'], ['f', '女', '女性']]] };
+  const picked = k => k === 'sit' ? String(+st.sit) : st.sex;
+  const picks = k => `<span class="picks" role="group" aria-label="${PICKS[k][0]}">${PICKS[k][1].map(([v, t, full]) => `<button data-${k}="${v}" aria-label="${full}" title="${full}" aria-pressed="${picked(k) === v}">${t}</button>`).join('')}</span>`;
+  function poseButtons() {
+    for (const k in PICKS) for (const b of document.querySelectorAll(`.picks [data-${k}]`)) b.setAttribute('aria-pressed', picked(k) === b.dataset[k]);
+    for (const b of document.querySelectorAll('.picks [data-sex]')) { b.disabled = sexBusy; b.setAttribute('aria-busy', sexBusy && b.dataset.sex !== st.sex); }
+  }
+  for (const e of document.querySelectorAll('[data-picks]')) e.outerHTML = e.dataset.picks.split(' ').map(picks).join('');
+  $('stage').addEventListener('click', e => {
+    const b = e.target.closest?.('.picks button'); if (!b) return;
+    if (b.dataset.sex) sex(b.dataset.sex); else if (+b.dataset.sit !== +st.sit) sit(!st.sit);
+  });
   function sit(on, now) {
     st.sit = on; measure(on); poseButtons();
     if (now) { pose(on ? 1 : 0); explode(); }
     look(); aim(now, POSE_SECS); save(); paint();
   }
-  $('bSex').onclick = () => sex(st.sex === 'm' ? 'f' : 'm');
-  $('bPose').onclick = $('cPose').onclick = () => sit(!st.sit);
 
   // ── 觀修 ──
   $('rail').innerHTML = STEPS.map((s, i) => `<button data-i="${i}" aria-label="${s[0]}"><i></i><span>${s[0]}</span></button>`).join('');
@@ -475,7 +482,7 @@
     [...$('rail').children].forEach((b, i) => { b.className = (i < st.step ? 'done' : '') + (Math.abs(i - st.step) < 2 ? ' near' : ''); i === st.step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
     $('say').innerHTML = `<div aria-live="polite"><h2>${s[0]}</h2><blockquote class="markdown-body">${s[1]}</blockquote>${cite(st.step)}</div><p class="now">今名：${s[4]}</p>
   <div class="ctl"><div class="main-row"><button id="pv" ${st.step ? '' : 'disabled'}>上一節</button><button class="main" id="nx">${st.step < STEPS.length - 1 ? '下一節' : '再觀'}</button><span class="auto"><button id="pl">${st.play ? '暫停' : st.paused ? '繼續' : '引導觀想'}</button><select id="sec" aria-label="引導觀想時，每節停留時間">${[10, 20, 60, 180].map(n => `<option value="${n}" ${n === st.secs ? 'selected' : ''}>${n < 60 ? n + ' 秒' : n / 60 + ' 分'}</option>`).join('')}</select></span></div>
-  <div class="sub-row">${hasVoice ? `<button id="vo" aria-pressed="${st.voice !== 'off'}">${VOICE_TEXT[st.voice]}</button>` : ''}<button id="po">${poseText()}</button><button id="sx" ${sexBusy ? 'disabled' : ''}>${sexBusy ? '載入中' : sexText()}</button><button id="qt">靜觀</button><button id="more" aria-expanded="${st.more}" aria-controls="moreBox">更多</button></div>
+  <div class="sub-row">${hasVoice ? `<button id="vo" aria-pressed="${st.voice !== 'off'}">${VOICE_TEXT[st.voice]}</button>` : ''}${picks('sit')}${picks('sex')}<button id="qt">靜觀</button><button id="more" aria-expanded="${st.more}" aria-controls="moreBox">更多</button></div>
   <label id="moreBox" ${st.more ? '' : 'hidden'}>引導觀想時換視角<select id="turn">${[5, 8, 15, 30, 0].map(n => `<option value="${n}" ${n === st.turn ? 'selected' : ''}>${n ? `每 ${n} 秒` : '不換'}</option>`).join('')}</select></label></div>${note ? `<p class="note" role="status">${note}</p>` : ''}`;
     if (phone()) document.body.style.setProperty('--say-h', $('say').offsetHeight + 'px'); // 經文長短不一，次第線與鏡頭讓出這麼高
   }
@@ -501,7 +508,7 @@
   function go(i) { st.step = i; view = 0; armView(); note = ''; resay(); st.ex = 0; look(); aim(); if (st.voice !== 'off') voice.play(i); arm(); save(); }
   const voice = window.MdwBoneVoice.create({ sutra: INFO.sutra, onState(s, msg) { st.voice = s; note = msg || ''; if (st.mode === 'observe') resay(); arm(); }, onDone() {} });
   voice.init().then(ok => { hasVoice = ok; $('aboutVoice').hidden = !ok; if (ok && st.mode === 'observe') resay(); });
-  $('say').onclick = e => { const k = e.target.id; if (k === 'pv') go(st.step - 1); if (k === 'nx') go((st.step + 1) % STEPS.length); if (k === 'pl') playPause(); if (k === 'vo') { if (st.voice === 'off') { voice.unlock(); voice.play(st.step); } else voice.stop(); } if (k === 'po') sit(!st.sit); if (k === 'sx') sex(st.sex === 'm' ? 'f' : 'm'); if (k === 'qt') still(true); if (k === 'more') { st.more = !st.more; resay(); aim(); } };
+  $('say').onclick = e => { const k = e.target.id; if (k === 'pv') go(st.step - 1); if (k === 'nx') go((st.step + 1) % STEPS.length); if (k === 'pl') playPause(); if (k === 'vo') { if (st.voice === 'off') { voice.unlock(); voice.play(st.step); } else voice.stop(); } if (k === 'qt') still(true); if (k === 'more') { st.more = !st.more; resay(); aim(); } };
   $('say').onchange = e => { if (e.target.id === 'sec') { st.secs = +e.target.value; arm(); } if (e.target.id === 'turn') { st.turn = +e.target.value; armView(); } };
   // 靜觀時只留兩顆按鈕，幾秒後隱去；動一下滑鼠、碰一下畫面或按鍵再出現
   let calmTimer = 0;
