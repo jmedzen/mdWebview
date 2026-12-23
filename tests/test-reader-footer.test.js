@@ -34,6 +34,13 @@ describe('卷終頁尾：設定與結構', () => {
     const px = [...seg.matchAll(/font-size:\s*([^;]+);/g)].map(m => m[1]).filter(v => /\d+px/.test(v));
     assert.deepEqual(px, [], `頁尾的 font-size 不可寫死 px：${px.join(', ')}`);
   });
+  test('頁尾字型跟著閱讀字型（--cjk-serif，明體／黑體／楷體），整段不寫死字型', () => {
+    const css = read('style.css');
+    const seg = css.slice(css.indexOf('/* ── 卷終頁尾'), css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .rf-next { transition: none; }'));
+    const fams = [...seg.matchAll(/font-family:\s*([^;]+);/g)].map(m => m[1]);
+    assert.match(seg, /\.reader-footer \{[^}]*font-family: var\(--cjk-serif\), serif;/);
+    assert.deepEqual(fams.filter(v => v !== 'var(--cjk-serif), serif'), []);
+  });
   test('卷終兩側線：原 120px／22vw 加長 70%', () => {
     assert.match(read('style.css'), /\.rf-colophon::after \{[^}]*width: min\(calc\(var\(--rf-fs\) \* 12\.75\), 37\.4vw\)/);
   });

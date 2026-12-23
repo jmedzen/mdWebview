@@ -78,7 +78,8 @@
    reader-footer.js    卷終頁尾（原 §17f）
    related-sites.js    相關網站（首頁頁尾、卷終最後一行）
    section-label.js    劃線與紀錄的所在科／小標題（本篇筆記、今日複習；只記本機）
-   read-map.js         每一篇讀到幾 %（只記本機）；總目錄頁加每講進度與「繼續讀」
+   read-map.js         每一篇讀到幾 %；總目錄頁加每講進度與「繼續讀」
+   read-map-sync.js    每一篇的進度跟著帳號走（POST /api/me/read-map）
    reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
    sutra-names.js      常用經名找本經（首頁、側欄）與「相關經論」（卷終、經文資訊）（新功能）
    user-guide.js       「使用說明」入口：右上角選單與首頁頁尾，經藏最上層有指南檔時才顯示（新功能）
@@ -2273,6 +2274,7 @@
   function renderHome(...args) { return homePageMod().renderHome(...args); }
   function renderHomeVerse(...args) { return homePageMod().renderHomeVerse(...args); }
   function renderHomeContinue(...args) { return homePageMod().renderHomeContinue(...args); }
+  function renderHomePaths(...args) { return homePageMod().renderHomePaths(...args); }
   function homeAllFiles(...args) { return homePageMod().homeAllFiles(...args); }
   function halfwidthAlnum(...args) { return homePageMod().halfwidthAlnum(...args); }
   function homeSearchKey(...args) { return homePageMod().homeSearchKey(...args); }
@@ -8059,9 +8061,15 @@
   function persistLibrary(...args) { return librarySyncClientMod().persistLibrary(...args); }
   function persistHighlightReview(...args) { return librarySyncClientMod().persistHighlightReview(...args); }
   function renderSyncStatus(...args) { return librarySyncClientMod().renderSyncStatus(...args); }
-  function onLibraryAccountChange(...args) { splitMod().onAccountChange(args[0]); return librarySyncClientMod().onLibraryAccountChange(...args); }
-  function finishLibrarySyncBeforeLogout(...args) { return librarySyncClientMod().finishLibrarySyncBeforeLogout(...args); }
-  function setupLibrarySync(...args) { return librarySyncClientMod().setupLibrarySync(...args); }
+  function onLibraryAccountChange(...args) { splitMod().onAccountChange(args[0]); readMapSyncMod().onAccountChange(args[0]); return librarySyncClientMod().onLibraryAccountChange(...args); }
+  async function finishLibrarySyncBeforeLogout(...args) { await readMapSyncMod().finishBeforeLogout(); return librarySyncClientMod().finishLibrarySyncBeforeLogout(...args); }
+  function setupLibrarySync(...args) { readMapSyncMod().setup(); return librarySyncClientMod().setupLibrarySync(...args); }
+  // 每一篇的進度跟著帳號走 → read-map-sync.js
+  let _readMapSyncMod = null;
+  function readMapSyncMod() {
+    if (!_readMapSyncMod) _readMapSyncMod = window.MdwReadMapSync.create({ accountApi, log, isSingleUser: () => state.isSingleUser, onChange: () => { annotateTocProgress($('markdownBody')); renderHomePaths(); } });
+    return _readMapSyncMod;
+  }
 
   const librarySnap = { b: new Map(), h: new Map(), l: new Map() };
   // ═══════════════════════════════════════════════════════════
