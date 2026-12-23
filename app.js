@@ -70,6 +70,7 @@
    home-lotus.js       首頁封面：站名大字與每日三色蓮花（新功能）
    home-share.js       每日經句換一句、分享早安圖、選字製作早安圖（原 §4 後半）
    search-view.js      全文搜尋結果頁（原 §8b）
+   search-dict.js      全文搜尋結果頁的「辭典詞條」：每部辭典最多五條（/api/dict-hits）（新功能）
    library-sync-client.js  書籤與歷程跨裝置同步（原 §14b；合併規則在 library-sync.js）
    folder-view.js      資料夾總覽（原 §17e）
    file-tree.js        側欄檔案樹的畫樹、展開摺疊、找列（原 §5 一部分；資料夾展開才畫下一層）
@@ -6061,8 +6062,14 @@
   // SRP_ICON 與 srp（結果頁狀態）側欄搜尋也會用，留在這裡宣告、傳進去。
   let _searchViewMod = null;
   function searchViewMod() {
-    if (!_searchViewMod) _searchViewMod = window.MdwSearchView.create({ $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource });
+    if (!_searchViewMod) _searchViewMod = window.MdwSearchView.create({ $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, fillSearchDict, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource });
     return _searchViewMod;
+  }
+  // 結果頁的「辭典詞條」（search-dict.js）
+  let _searchDictMod = null;
+  function fillSearchDict(...args) {
+    if (!_searchDictMod) _searchDictMod = window.MdwSearchDict.create({ $, state, storage, caret: SRP_ICON.caret, setDictView, toggleDictSidebar, syncDictSearchClear, runDictSearch, openDictResultItem, dictPrefs: () => { loadDictFileOrder(); return { selected: loadDictFileSelect(), order: state.dictFileOrder }; } });
+    return _searchDictMod.fill(...args);
   }
   function setSearchSort(...args) { return searchViewMod().setSearchSort(...args); }
   function srpPushUrl(...args) { return searchViewMod().srpPushUrl(...args); }
