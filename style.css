@@ -19479,7 +19479,7 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 .srp-tx.clip.open { max-height: var(--srp-full, none); -webkit-mask-image: none; mask-image: none; }
 /* 右下角留給「展開」：淡出提早一點，字不會和鈕疊在一起（精簡兩行太短，照原本的淡法） */
 @media (hover: none), (pointer: coarse) {
-  .srp-page:not(.srp-brief) .srp-tx.clip:not(.open) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent calc(100% - .9em)); mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent calc(100% - .9em)); }
+  .srp-page:not(.srp-brief) .srp-tx.clip:not(.open) { -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent calc(100% - .9em)); mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent calc(100% - .9em)); }
 }
 @media (hover: hover) and (pointer: fine) { .srp-peek { display: none; } }
 @media (prefers-reduced-motion: reduce) { .srp-peek svg { transition: none; } }
