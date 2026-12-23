@@ -73,6 +73,10 @@
     stopwatch: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M10 3h4M12 3v3"/>',
     play: '<path d="M7 4.5l12 7.5-12 7.5z"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    wifiOff: '<path d="M3 3l18 18M5 12.5a10 10 0 0 1 4-2.4M19 12.5a10 10 0 0 0-5-2.7M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 4.5-2.8M22 9a15 15 0 0 0-11-4M12 19.5v.01"/>',
+    wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L11 20a2.8 2.8 0 0 1-4-4z"/><path d="M14.7 6.3L17 4a5 5 0 0 1 3 3l-2.5 2.4"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    refresh: '<path d="M20 11a8 8 0 0 0-14.5-3.5L3 10M4 13a8 8 0 0 0 14.5 3.5L21 14"/><path d="M3 5v5h5M21 19v-5h-5"/>',
     check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
   };
   const EMOJI_TO_ICON = {
@@ -85,6 +89,7 @@
     '📨': 'send', '🧪': 'flask', '🎙️': 'mic', '📏': 'ruler', '📚': 'books', '🖼️': 'image', '📤': 'upload', '🔗': 'link',
     '⚠️': 'alert', '🔥': 'flame', '🌅': 'sunrise', '🚩': 'flag', '🧭': 'compass',
     '💬': 'chat', '⏳': 'hourglass', '⌛': 'hourglass', '⏱️': 'stopwatch', '▶️': 'play', '🎯': 'target', '✅': 'check',
+    '📶': 'wifiOff', '🔒': 'lock', '🛠️': 'wrench', '📥': 'download', '🔄': 'refresh',
   };
   function uiIconSvg(name, size = 18) {
     const d = UI_ICON_PATHS[name];
@@ -92,8 +97,22 @@
     return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
   }
   const ICON_SLOT_SEL = '.admin-nav-icon, .config-card-icon, .analytics-card-icon, .card-icon, .suggest-section-icon, .panel-placeholder-icon, .status-icon, .install-card-icon, .modal-icon, .active-file-icon, .placeholder-icon, .search-result-file-icon, .admin-palette-icon, .admin-side-brand > span[aria-hidden], .admin-search-btn > span[aria-hidden]';
+  // 按鈕文字開頭的 emoji（「📥 匯出 CSV」「🔄 重新整理」）也換成線條圖示，後面的字不動
+  const ICON_BTN_SEL = '.modal-btn, .action-btn';
+  const LEAD_EMOJI = /^\s*(\p{Extended_Pictographic}\uFE0F?)\s*(?=\S)/u;
+  function swapButtonIcon(btn) {
+    const t = btn.firstChild;
+    if (!t || t.nodeType !== 3) return;
+    const m = LEAD_EMOJI.exec(t.data), name = m && EMOJI_TO_ICON[m[1]];
+    if (!name) return;
+    t.data = t.data.slice(m[0].length);
+    t.before(document.createRange().createContextualFragment(uiIconSvg(name, 16)));
+    btn.classList.add('has-lead-icon');
+  }
   function swapEmojiIcons(root) {
     if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches(ICON_BTN_SEL)) swapButtonIcon(root);
+    root.querySelectorAll(ICON_BTN_SEL).forEach(swapButtonIcon);
     const slots = root.matches && root.matches(ICON_SLOT_SEL) ? [root] : [];
     root.querySelectorAll(ICON_SLOT_SEL).forEach(el => slots.push(el));
     for (const el of slots) {
@@ -111,10 +130,13 @@
     swapEmojiIcons(document.body);
     // 經名膠囊、側欄（搜尋提示、結果）、後台會重畫：只看這幾區新加進來的節點
     const mo = new MutationObserver((recs) => {
-      for (const r of recs) r.addedNodes.forEach(n => { if (n.nodeType === 1) swapEmojiIcons(n); });
+      for (const r of recs) r.addedNodes.forEach(n => {
+        if (n.nodeType === 1) swapEmojiIcons(n);
+        else if (n.nodeType === 3 && r.target.matches(ICON_BTN_SEL)) swapButtonIcon(r.target); // 按鈕換字（「⏳ 重建中…」）
+      });
     });
     const watch = (el) => { if (el && !el.dataset.iconWatch) { el.dataset.iconWatch = '1'; mo.observe(el, { childList: true, subtree: true }); } };
-    ['headerActiveFile', 'sidebar', 'adminShell'].forEach(id => watch($(id)));
+    ['headerActiveFile', 'sidebar', 'adminShell', 'userSettingsOverlay'].forEach(id => watch($(id)));
     // 後台 HTML 延遲載入（lazy-admin-shell.js）：放回頁面時換掉圖示，之後也盯著它
     if (!$('adminShell')) {
       new MutationObserver((recs, self) => {
@@ -127,7 +149,10 @@
     }
   }
 
-    return { setupEmojiIconSwap, swapEmojiIcons, ICON_SLOT_SEL };
+    /** 一個 emoji 對應的線條圖示；沒有對應時照原樣回傳。 */
+    const iconHtml = (emoji, size) => uiIconSvg(EMOJI_TO_ICON[emoji], size) || emoji;
+
+    return { setupEmojiIconSwap, swapEmojiIcons, iconHtml, ICON_SLOT_SEL };
   }
 
   const api = { create };

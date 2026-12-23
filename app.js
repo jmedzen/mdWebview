@@ -2035,7 +2035,7 @@
   function stateCardHtml({ icon = '', title = '', body = '', actions = [], note = '', compact = false, role = 'alert' }) {
     const btns = actions.map(a => `<button type="button" class="state-card-btn${a.primary ? ' primary' : ''}" data-state-act="${escHtml(a.act)}"${a.arg != null ? ` data-state-arg="${escHtml(a.arg)}"` : ''}>${escHtml(a.label)}</button>`).join('');
     return `<div class="state-card${compact ? ' compact' : ''}" role="${role}">`
-      + (icon ? `<div class="state-card-icon" aria-hidden="true">${icon}</div>` : '')
+      + (icon ? `<div class="state-card-icon" aria-hidden="true">${uiIconsMod().iconHtml(icon, compact ? 26 : 36)}</div>` : '')
       + (title ? `<div class="state-card-title">${escHtml(title)}</div>` : '')
       + (body ? `<p class="state-card-body">${body}</p>` : '')
       + (btns ? `<div class="state-card-actions">${btns}</div>` : '')
@@ -2060,6 +2060,8 @@
   /** 經文開不起來：在閱讀區顯示錯誤卡（不再加一個重複的 toast），並收起卷終頁尾。 */
   function showFileLoadError(filePath, err) {
     const body = $('markdownBody');
+    state.loadError = filePath; // 錯誤畫面不是經文：不記閱讀位置，標題列的進度歸零
+    titleCardMod().refreshProgress();
     const name = String(filePath || '').replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const extra = [
       { act: 'find-name', arg: name, label: '用經名搜尋', only: ['missing'] },
@@ -2570,7 +2572,7 @@
   let _htmlPageMod = null;
   function htmlPageMod() {
     if (!_htmlPageMod) _htmlPageMod = window.MdwHtmlPage.create({
-      $, state, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
+      $, state, addRecentFile, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
       isPane: () => splitMod().isPane,
       onProgress: () => titleCardMod().refreshProgress(),
       onTouched: () => splitMod().pageTouched(),
@@ -4039,7 +4041,7 @@
     if (isSwitchingFile) resetTocFilterUI();
     log.info(`Opening file "${filePath}"${scrollToLineNum ? ` (Line: ${scrollToLineNum})` : ''}`);
 
-    addRecentFile(filePath);
+    state.loadError = '';
     updateBookmarkButtonUI(filePath);
     updateEntryNav();
 
@@ -4079,6 +4081,7 @@
     // requested entry — consecutive dictionary result clicks then feel instant.
     if (state.virtual && state.virtual.filePath === filePath && !forceFull) {
       highlightActiveFile(filePath);
+      addRecentFile(filePath);
       await scrollToLineVirtual(scrollToLineNum || 1, highlightQuery, searchMode);
       if (token !== state._openToken) return;
       return;
@@ -4286,6 +4289,7 @@
   }
 
   function renderContentHeader(filePath, fm) {
+    addRecentFile(filePath); // 內容讀到了才記歷程：打不開的篇（404、斷線、429）不記
     updateActiveFileUI(filePath, fm);
     if (fm && fm.title && !filePath.startsWith('dict:')) rememberDocTitle(filePath, fm.title);
     const header = $('contentHeader');
@@ -4719,6 +4723,7 @@
     const derived = ft.getAttribute('data-derived') === '1';
     const titleText = ft.firstChild ? ft.firstChild.textContent : ft.textContent;
     ft.hidden = !!h1 && (derived || normTitle(h1.textContent) === normTitle(titleText));
+    if (h1) h1.classList.toggle('is-doc-title', ft.hidden); // 內文標題就是經名：上方留白縮小（style.css 檔尾）
   }
 
   /** 總目錄頁：每一講後面加讀到幾 %、篇名下加「已讀完 N 篇・繼續讀」（read-map.js，UI/UX 報告第 5 項）。 */
@@ -8393,11 +8398,11 @@
 
   let _saveProgressTimer = null;
   function saveReadProgress(filePath) {
-    if (!filePath || !state.autoReadProgress || isHtmlPage(filePath)) return; // 互動網頁自己記（html-page.js）
+    if (!filePath || filePath === state.loadError || !state.autoReadProgress || isHtmlPage(filePath)) return; // 互動網頁自己記（html-page.js）
     if (_saveProgressTimer) clearTimeout(_saveProgressTimer);
     _saveProgressTimer = setTimeout(() => {
       const content = $('content');
-      if (!content) return;
+      if (!content || filePath === state.loadError) return;
 
       const currentLine = topVisibleLine(content);
 

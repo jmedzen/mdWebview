@@ -459,6 +459,9 @@
   // 科判與大綱兩個分頁都留著，科判分頁裡說明並列出可去的講次）
   function setTabMode(mode) {
     const on = mode === true, none = mode === 'none';
+    // 總目錄頁（不在這棵樹的講次裡）：全書科判樹照樣可用，但讀者是來選講次的，
+    // 不自動換到科判分頁，也不浮出「尚未進入科判」的前後科按鈕
+    const index = on && S.fileIndex < 0;
     const kTab = document.querySelector('.sidebar-tab[data-tab="kepan"]');
     const tTab = document.querySelector('.sidebar-tab[data-tab="toc"]');
     if (!kTab || !tTab) return;
@@ -468,11 +471,11 @@
     if (on && active === tTab) kTab.click();
     // 第一次讀到某部科判系列：從「檔案」自動換到「科判」分頁，讓人知道有科判樹（每部只一次；
     // 正在看搜尋結果時不搶走，v4.27.9）
-    else if (on && active && active.dataset.tab === 'files' && S.dir && !seenBook(S.dir)) kTab.click();
-    if (on && S.dir) markSeen(S.dir);
+    else if (on && !index && active && active.dataset.tab === 'files' && S.dir && !seenBook(S.dir)) kTab.click();
+    if (on && !index && S.dir) markSeen(S.dir);
     if (!on && !none && active === kTab) tTab.click();
     $('kepanBar').hidden = !on;
-    $('kepanNav').hidden = !on;
+    $('kepanNav').hidden = !on || index;
     document.body.classList.toggle('has-kepan', on);
     const panel = $('panelKepan');
     if (panel) panel.classList.toggle('is-none', none);
@@ -819,19 +822,27 @@
     const less = S.pathOpen && chain.length > keep
       ? `<button type="button" class="kepan-path-more is-open" data-path-toggle aria-expanded="true" title="只顯示最後幾層">收起</button>` : '';
     const path = $('kepanPath');
-    // 剛換到另一篇：路徑那一行先說「本篇從 X 講到 Y」，捲動到下一科就換回路徑（2026-12-02 審計 #14）
+    path.innerHTML = more + links + less;
+    // 剛換到另一篇、還在第一科：手機先收起路徑那一行，經文早一點出來（.is-intro）；
+    // 「本篇從 X 講到 Y」放在滑過說明與本篇小卡（title-card.js），不佔版面
     const f = S.fileIndex;   // 目前打開的這一篇（開頭還在上一篇最後一科時，N[id].f 是上一篇）
     if (f !== S.barFile) { S.barFile = f; S.intro = f >= 0 ? id : 0; }
     else if (S.intro && S.intro !== id) S.intro = 0;
-    const span = S.intro ? fileSpan(N, f) : null;
-    if (span && span.last !== span.first) {
-      path.innerHTML = `<span class="kepan-span">本篇從 <a href="#" data-go="${span.first}" title="${esc(N[span.first].m + '、' + N[span.first].t)}">${esc(N[span.first].m)} ${esc(shortTitle(N[span.first].t, N[span.first].k.length))}</a>`
-        + ` 講到 <a href="#" data-go="${span.last}" title="${esc(N[span.last].m + '、' + N[span.last].t)}">${esc(N[span.last].m)} ${esc(shortTitle(N[span.last].t, N[span.last].k.length))}</a>，共 ${span.count.toLocaleString('en-US')} 科</span>`;
-    } else path.innerHTML = more + links + less;
+    kb.classList.toggle('is-intro', !!S.intro && !S.pathOpen);
+    $('kepanLandmark').title = spanText();
     if (S.pathOpen) path.scrollTop = path.scrollHeight;   // 展開後若仍在列內捲動，停在目前科
     const t = navTargets(N, id), nx = t.next ? N[t.next] : null, pv = t.prev ? N[t.prev] : null;
     setNavBtn($('kepanPrev'), pv, '前一科', '已是第一科', navRel(N, id, t.prev));
     setNavBtn($('kepanNext'), nx, '後一科', '已是最後一科', navRel(N, id, t.next));
+  }
+
+  /** 「本篇從 甲一 序分 講到 己二 …，共 55 科」；不是科判系列、或本篇只有一科時回空字串。 */
+  function spanText() {
+    const { N, payload } = S;
+    const span = N && payload && S.fileIndex >= 0 ? fileSpan(N, S.fileIndex) : null;
+    if (!span || span.last === span.first) return '';
+    const name = x => `${N[x].m} ${shortTitle(N[x].t, N[x].k.length)}`;
+    return `本篇從 ${name(span.first)} 講到 ${name(span.last)}，共 ${span.count.toLocaleString('en-US')} 科`;
   }
 
   // 前後科按鈕：按鈕上寫該科科名（不寫目前科名）；首末科停用
@@ -1330,11 +1341,27 @@
       // 前一科／後一科膠囊：捲動時淡出、停下約 0.6 秒再出現，免得讀的時候壓在正文上
       let quietTimer = 0;
       const nav = $('kepanNav');
+      // 手機膠囊幾乎滿寬：讀者往下讀時一直收著，往回捲、到了頁頂頁尾、或畫面裡有科名時才再出現
+      let reading = false;
+      const headingInView = () => {
+        if (!S.payload || S.fileIndex < 0) return false;
+        const r = content.getBoundingClientRect();
+        for (const [line] of S.payload.heads[S.fileIndex] || []) {
+          const el = document.getElementById('L' + line);
+          const y = el ? (el.closest('h1, h2, h3, h4, h5, h6, p') || el).getBoundingClientRect().top : -1;
+          if (y > r.top && y < r.bottom) return true;
+        }
+        return false;
+      };
       const quiet = () => {
         if (!nav || nav.hidden || nav.contains(document.activeElement)) return;
         nav.classList.add('is-quiet');
         clearTimeout(quietTimer);
-        quietTimer = setTimeout(() => nav.classList.remove('is-quiet'), NAV_QUIET_MS);
+        quietTimer = setTimeout(() => {
+          const atEnd = content.scrollTop + content.clientHeight > content.scrollHeight - 120;
+          if (reading && narrowMq.matches && !atEnd && !headingInView()) return;
+          nav.classList.remove('is-quiet');
+        }, NAV_QUIET_MS);
       };
       // 手機往下讀時地標列收成一行（目前的科＋位置），往上捲、回到頁頂或點一下再展開（UI/UX 報告第 1 項）
       const narrowMq = window.matchMedia ? window.matchMedia('(max-width: 768px)') : { matches: false };
@@ -1368,6 +1395,8 @@
         const top = content.scrollTop, dy = top - lastTop;
         lastTop = top;
         const user = Date.now() - userAt < USER_SCROLL_MS;
+        if (!user || top < COMPACT_TOP_PX || dy < -6) reading = false;
+        else if (dy > 6) reading = true;
         if (user) userAt = Date.now(); // 手指放開後的慣性捲動也算
         clearTimeout(idleTimer);
         if (narrowMq.matches && !user) {
@@ -1400,5 +1429,5 @@
   else init();
 
   // payloadFor：筆記匯出依科判分組時借用同一份快取（notes-export.js）
-  return Object.assign(api, { onDocumentRendered, onDocumentClosed, onChunkMounted, goTo, _state: S, payloadFor: fetchPayload });
+  return Object.assign(api, { onDocumentRendered, onDocumentClosed, onChunkMounted, goTo, spanText, _state: S, payloadFor: fetchPayload });
 });
