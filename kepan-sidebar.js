@@ -459,6 +459,9 @@
   // 科判與大綱兩個分頁都留著，科判分頁裡說明並列出可去的講次）
   function setTabMode(mode) {
     const on = mode === true, none = mode === 'none';
+    // 總目錄頁（不在這棵樹的講次裡）：全書科判樹照樣可用，但讀者是來選講次的，
+    // 不自動換到科判分頁，也不浮出「尚未進入科判」的前後科按鈕
+    const index = on && S.fileIndex < 0;
     const kTab = document.querySelector('.sidebar-tab[data-tab="kepan"]');
     const tTab = document.querySelector('.sidebar-tab[data-tab="toc"]');
     if (!kTab || !tTab) return;
@@ -468,11 +471,11 @@
     if (on && active === tTab) kTab.click();
     // 第一次讀到某部科判系列：從「檔案」自動換到「科判」分頁，讓人知道有科判樹（每部只一次；
     // 正在看搜尋結果時不搶走，v4.27.9）
-    else if (on && active && active.dataset.tab === 'files' && S.dir && !seenBook(S.dir)) kTab.click();
-    if (on && S.dir) markSeen(S.dir);
+    else if (on && !index && active && active.dataset.tab === 'files' && S.dir && !seenBook(S.dir)) kTab.click();
+    if (on && !index && S.dir) markSeen(S.dir);
     if (!on && !none && active === kTab) tTab.click();
     $('kepanBar').hidden = !on;
-    $('kepanNav').hidden = !on;
+    $('kepanNav').hidden = !on || index;
     document.body.classList.toggle('has-kepan', on);
     const panel = $('panelKepan');
     if (panel) panel.classList.toggle('is-none', none);

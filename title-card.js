@@ -132,6 +132,7 @@
 
     /** 和歷程記錄同一個算法（app.js saveReadProgress）：捲動位置佔全篇的比例。 */
     function readPct() {
+      if (state.loadError && state.loadError === rt.path) return 0; // 沒讀到內容，畫面上是錯誤說明
       const inPage = htmlPagePct(); // 互動網頁在內嵌頁裡自己捲動
       if (inPage !== null) return inPage;
       const c = $('content');
