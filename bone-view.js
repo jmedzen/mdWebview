@@ -219,6 +219,8 @@
     cam.setViewOffset(W, Hh, (p.r - p.l) / 2, (p.b - p.t) / 2, W, Hh);
     travel({ t: c, p: at, fov: Math.min(68, Math.max(24, Math.atan(need * .62 / far) * 360 / Math.PI)), up: AHEAD, eye: true }, now, secs);
   }
+  /** 盤腿坐查四肢的骨：手、腳由上往下看，其他由斜上方看。 */
+  const seatDir = region => /hand|foot/.test(region) ? POSE.TOP : DIR.t;
   const SV = { all: 'f', skull: 'f', spine: 's', thorax: 'f', arm: 'f', hand: 'f', leg: 'f', foot: 't' };
   function aim(now, secs) {
     if (!renderer) return;
@@ -227,15 +229,16 @@
       if (seesSelf()) return gaze(boxOf(s[3], 'L'), now, secs);
       if (selfView()) { box.copy(boxOf(all ? ids(/./) : s[3], 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, [Math.sin(FACE[view] * Math.PI / 180), .04, Math.cos(FACE[view] * Math.PI / 180)], .2, now, secs); }
       if (st.still && !touring() || all) { box.copy(boxOf(ids(/./), 'B')); if (st.step === STEPS.length - 1) box.expandByVector(new THREE.Vector3(.22, .32, .1)); return fly(box, turned(DIR.f), .2, now, secs); }
-      const b = boxOf(st.step < 2 ? BONES.filter(x => x.region === 'foot').map(x => x.id) : s[3], s[3][0] === 'frontal' ? 'B' : 'L'), v = st.step < 4 ? [.75, .55, 1] : st.step === 8 ? [.95, .1, .5] : st.sit && st.step !== 7 && st.step !== 12 ? [.3, .5, 1] : [.35, .1, 1];
+      if (st.sit && POSE.SEAT[st.step]) { const [d, r] = POSE.SEAT[st.step]; return fly(boxOf(st.step ? s[3] : ids(/^o\d|^mt/), 'L'), turned(d), r, now, secs); } // 大趾連同前半腳一起取景，才看得出在哪裡
+      const b = boxOf(st.step < 2 ? BONES.filter(x => x.region === 'foot').map(x => x.id) : s[3], s[3][0] === 'frontal' ? 'B' : 'L'), v = st.step < 4 ? [.75, .55, 1] : st.step === 8 ? [.95, .1, .5] : [.35, .1, 1];
       return fly(b, turned(v), st.step < 2 ? .1 : .3, now, secs);
     }
-    if (st.sel) { const b = BY[st.sel], bb = boxOf([st.sel], st.side), d = st.sit && POSE.segOf(real(st.sel), 'L') ? DIR.t : DIR[b.view]; return fly(bb, st.side === 'R' ? [-d[0], d[1], d[2]] : d, Math.max(.1, bb.getSize(sph).length() * 1.7), now, secs); }
+    if (st.sel) { const b = BY[st.sel], bb = boxOf([st.sel], st.side), d = st.sit && POSE.segOf(real(st.sel), 'L') ? seatDir(b.region) : DIR[b.view]; return fly(bb, st.side === 'R' ? [-d[0], d[1], d[2]] : d, Math.max(.1, bb.getSize(sph).length() * 1.7), now, secs); }
     const hits = hitSet();
     const list = hits ? [...hits] : BONES.filter(b => st.scope === 'all' || b.region === st.scope).map(b => b.id);
     const one = !hits && (st.scope === 'hand' || st.scope === 'foot');
     box.copy(boxOf(list, one ? 'L' : 'B')); if (st.ex) box.expandByScalar(box.getSize(sph).length() * st.ex / 380);
-    fly(box, DIR[hits ? 'f' : st.sit && /hand|leg|foot/.test(st.scope) ? 't' : SV[st.scope]], hits ? .35 : .1, now, secs);
+    fly(box, !hits && st.sit && /hand|leg|foot/.test(st.scope) ? seatDir(st.scope) : DIR[hits ? 'f' : SV[st.scope]], hits ? .35 : .1, now, secs);
   }
 
   // ── 每塊骨的外觀 ──
@@ -252,7 +255,7 @@
         else if (m.kind === 'cart') op = 0;
         else if (left && cur.has(id)) { col = C.white; em = .1; }
         else if (left && before.has(id)) { col = C.done; op = .5; }
-        else { col = C.ghost; op = .17; }
+        else { col = C.ghost; op = st.sit && st.step < 2 && left && BY[id]?.region === 'foot' ? .4 : .17; } // 坐姿的腳疊在腿上，整隻左腳淡淡顯出來
       } else {
         const inS = m.kind === 'cart' ? (st.scope === 'all' || (/disk/i.test(m.n) ? st.scope === 'spine' : st.scope === 'thorax')) : st.scope === 'all' || (BY[id].region === st.scope && !((st.scope === 'hand' || st.scope === 'foot') && m.side === 'R'));
         if (m.kind === 'cart') { col = C.cart; op = st.cart && inS ? .55 : 0; } else if (!inS) { col = C.ghost; op = .07; }
@@ -430,7 +433,7 @@
   function sit(on, now) {
     st.sit = on; measure(on); poseButtons();
     if (now) { pose(on ? 1 : 0); explode(); }
-    aim(now, POSE_SECS); save(); paint();
+    look(); aim(now, POSE_SECS); save(); paint();
   }
   $('bPose').onclick = $('cPose').onclick = () => sit(!st.sit);
 

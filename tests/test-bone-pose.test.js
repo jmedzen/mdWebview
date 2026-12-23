@@ -130,6 +130,25 @@ describe('盤腿坐姿', () => {
     });
   });
 
+  test('沒有自動播放時的起始角度：看得到骨頭的正面，不是側面一條線', () => {
+    const ps = place(1);
+    // 投影到畫面上，量「短邊／長邊」（主軸的比例），越小越像一條線
+    const shape = (ids, d) => {
+      const n = Math.hypot(...d), [a, b, c] = d.map((x) => x / n), r = Math.hypot(a, c), pts = [];
+      for (const { p, v } of ps) if (ids.some((id) => p.key === id + 'L')) for (let i = 0; i < v.length; i += 3) pts.push([(c * v[i] - a * v[i + 2]) / r, (-a * b * v[i] + r * r * v[i + 1] - b * c * v[i + 2]) / r]);
+      assert.ok(pts.length);
+      const m = [0, 1].map((k) => pts.reduce((s, q) => s + q[k], 0) / pts.length);
+      let xx = 0, yy = 0, xy = 0; for (const [x, y] of pts) { xx += (x - m[0]) ** 2; yy += (y - m[1]) ** 2; xy += (x - m[0]) * (y - m[1]); }
+      const h = Math.hypot(xx - yy, 2 * xy); return Math.sqrt((xx + yy - h) / (xx + yy + h));
+    };
+    assert.equal(pose.SEAT.length, 12);
+    const foot = BONES.filter((b) => b.region === 'foot').map((b) => b.id), hand = BONES.filter((b) => b.region === 'hand').map((b) => b.id);
+    for (const [ids, step] of [[foot, 0], [hand, 11]]) {
+      assert.ok(shape(ids, pose.SEAT[step][0]) > .3, `${STEPS[step][0]} ${shape(ids, pose.SEAT[step][0])}`);
+      assert.ok(shape(ids, pose.SEAT[step][0]) > shape(ids, [.3, .5, 1]) * 1.3, `${STEPS[step][0]} 比平看清楚 ${shape(ids, [.3, .5, 1])}`);
+    }
+  });
+
   test('左腳、左手在上（《禪祕要法經》：結跏趺坐……左手著右手上）', () => {
     const at = pose.at(1), y = (id, s) => { const p = parts.find((x) => x.key === id + s), m = at[p.seg]; let sum = 0; for (let i = 0; i < p.v.length; i += 3) sum += pose.turn(m.q, [p.v[i], p.v[i + 1], p.v[i + 2]])[1] + m.t[1]; return sum / (p.v.length / 3); };
     assert.ok(y('mc3', 'L') > y('mc3', 'R') + .008);
