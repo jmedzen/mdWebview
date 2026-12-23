@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource } = host;
+    const { $, $$, LOOSE_TRANSPARENT_RE, SEARCH_RENDER_BATCH, SRP_ICON, a11yAnnounce, classifyLoadError, closeMobileSidebars, escHtml, fileShareQuery, fillSearchDict, folderDisplayName, goHome, httpError, isNarrowView, loadErrorHtml, myNotesSearchHtml, openFile, performGlobalSearch, renderSearchResultsPortion, occurrenceInLine, safeDecodeURIComponent, scrollToLine, scrollToLineVirtual, searchListPart, searchNoResultsHtml, setJumpOccurrence, setSearchMode, showToast, smoothBehavior, srp, state, storage, syncSearchThisPageBtn, termRegexSource } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §8b 全文搜尋結果頁（主閱讀區；2026-12-06 使用者選 A「經卷式」）
@@ -344,11 +344,13 @@
         <button type="button" class="srp-ctl srp-narrow" data-srp-sheet aria-haspopup="dialog">${SRP_ICON.sliders}<span>篩選・排序</span></button>
       </div>
       ${myNotesSearchHtml(q)}
+      <section class="srp-dict" id="srpDict" hidden></section>
       <div class="srp-list" id="srpList"></div>
       <div class="srp-more-sentinel" id="srpMore" aria-live="off"></div>
     </div>`;
     srpWatchBar();
     if (srp.sheetOpen) srpRenderSheet();
+    if (srp.folder !== '__FILENAME_ONLY__') fillSearchDict($('srpDict'), d, searchHiliter(d)); // 辭典詞條（search-dict.js）
     const list = $('srpList');
     if (!any) {
       list.innerHTML = searchNoResultsHtml(d);
