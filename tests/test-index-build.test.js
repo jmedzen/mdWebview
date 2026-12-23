@@ -80,3 +80,11 @@ test('KeyTable：加倍後流水號不變', () => {
   keys.forEach((k, i) => assert.equal(table.idOf(k), i));
   keys.forEach((k, i) => assert.equal(table.idOf(k), i));
 });
+
+test('喊停：很快回 null，不等剩下的段落做完', async (t) => {
+  const r = rnd(5);
+  const { tasks } = corpus(tmp(t), Array.from({ length: 40 }, () => [text(r, 200000)]));
+  let stop = false;
+  setTimeout(() => { stop = true; }, 30);
+  assert.equal(await buildInWorkers(tasks, { isAborted: () => stop, threads: 1, partBytes: 1000 }), null);
+});

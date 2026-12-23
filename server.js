@@ -105,6 +105,8 @@ const {
 const { rateLimitKey } = require('./lib/rate-key');
 const searchGuard = require('./lib/search-guard');
 const searchCtx = require('./lib/search-ctx');
+const { filesWithAllTerms } = require('./lib/search-empty');
+const { pipeFile } = require('./lib/send-file');
 const mediaLookup = require('./lib/media-lookup');
 const { pickPublic } = require('./lib/public-settings');
 
@@ -2771,12 +2773,18 @@ async function handleSearch(req, res, query) {
             return f && (f.relPath === folderFilter || f.relPath.startsWith(folderFilter + '/'));
           });
         }
-        if (candidateUnits.length === 0) candidateUnits = null; // all filtered out → full-scan fallback
+        if (candidateUnits.length === 0) candidateUnits = null;
         else usedIndex = true;
+      }
+      // 索引說沒有同段落的候選：只掃「各詞都出現過」的檔；一檔都沒有就直接回報沒有結果（lib/search-empty.js）。
+      // 檔案剛改過、索引還在更新時不能相信「沒有」，照舊全掃。
+      if (finalCandidates && !candidateUnits && !searchIndex.building && !treeWatcherDebounceTimer) {
+        const maybe = filesWithAllTerms(searchIndex, terms, t => indexCandidates(searchIndex.bigrams, [t], variants, x => normalizeLooseTerm(x).length));
+        if (maybe) files = files.filter(f => maybe.has(f.relPath) || !searchIndex.fileMap.has(f.relPath));
       }
     }
 
-    const isSingleFile = files.length === 1;
+    const isSingleFile = initialFileCount === 1;
     let stoppedEarly = false;
     let nextStart = null;        // 還有沒掃的檔：下一頁的 start
     const truncatedFiles = [];   // 這一頁裡處數超過每經上限（250）、只列出前面的經
@@ -3400,7 +3408,7 @@ function sendAnnouncementImage(req, res, pathname) {
   headers['Content-Length'] = img.size;
   res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(img.file).on('error', () => res.destroy()).pipe(res);
+  pipeFile(img.file, res);
 }
 
 /** /api/admin/announcement-articles：後台清單、儲存、刪除、預覽。 */
@@ -5086,6 +5094,7 @@ function setupGracefulShutdown() {
   let shuttingDown = false;
   const signals = ['SIGTERM', 'SIGINT'];
   const forceExitMs = 5000;
+  const drainMs = 2000;
 
   const shutdown = (signal) => {
     if (shuttingDown) return;
@@ -5100,7 +5109,13 @@ function setupGracefulShutdown() {
     }, forceExitMs);
     if (forceTimer && forceTimer.unref) forceTimer.unref();
 
+    // 有人正在下載（或手機斷訊、連線掛著）時 server.close 會一直等：給 2 秒收尾，之後切斷連線，
+    // 下面的存檔與關資料庫才輪得到，不會等到強制結束。
+    const drainTimer = setTimeout(() => server.closeAllConnections(), drainMs);
+    drainTimer.unref();
+
     server.close(() => {
+      clearTimeout(drainTimer);
       // Flush any debounced section-index save FIRST: otherwise up to
       // SECTION_INDEX_SAVE_DEBOUNCE_MS of freshly built indexes would be lost, and
       // worker teardown below can be slow enough that the force-exit timer fires
