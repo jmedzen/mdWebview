@@ -74,6 +74,7 @@ const SHELL_ASSETS = [
   '/review-cards.js',
   '/section-label.js',
   '/read-map.js',
+  '/read-map-sync.js',
   '/bone-link.js',
   '/term-card.js',
   '/reading-paths.js',

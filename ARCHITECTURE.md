@@ -665,7 +665,7 @@ flowchart TD
 
 - 站長在後台「推薦閱讀」頁的「入門次第（讀經路線）」文字框排路線：`#` 開頭是路線名稱（全形「｜」後一句說明），下面每行一篇（「｜」後是顯示的篇名），`//` 開頭是備註。存在 `settings.suggestList.readingPaths`（陣列；`lib/reading-paths.js` `parse()`／`toText()` 互轉，最多 6 條、每條 40 篇）。
 - `/api/suggest-list` 回 `readingPaths`（`publicPaths()` 拿掉黑名單與不存在的檔；只寫檔名的交給前端 `resolveSuggestPath` 找）。不受推薦開關影響，清空文字框就不顯示。
-- 首頁 `#homePaths`（今日複習下面）由 `reading-paths.js` 畫：前兩條直接顯示，其餘收在「其他路線」；每條有「已讀 N／M 篇」、每篇的讀完／%，先列下一篇附近 5 篇（「看全部」展開），主按鈕是「從第一篇開始／接著讀／下一篇」，接著讀會跳到上次讀到的行。進度取歷程、書籤、`read-map.js`，只在本機。測試 `tests/test-reading-paths.test.js`。
+- 首頁 `#homePaths`（今日複習下面）由 `reading-paths.js` 畫：前兩條直接顯示，其餘收在「其他路線」；每條有「已讀 N／M 篇」、每篇的讀完／%，先列下一篇附近 5 篇（「看全部」展開），主按鈕是「從第一篇開始／接著讀／下一篇」，接著讀會跳到上次讀到的行。進度取歷程、書籤、`read-map.js`，登入後隨帳號同步。測試 `tests/test-reading-paths.test.js`。
 
 ### 新讀者的首頁、使用說明入口（2026-12-21，UI/UX 審計第 4、5 項）
 
@@ -690,7 +690,7 @@ flowchart TD
 - **入口**：檔案樹資料夾列右邊的 🗂️ 總覽鈕（2026-12-06 由「總覽 ›」文字改為 emoji，title／aria-label 保留「總覽」；取代原本的檔案數膠囊，點擊區以 `::after` 加大；檔案樹鍵盤 Enter 開總覽、空白鍵展開）、經文上方路徑列的資料夾段、首頁「瀏覽全部經目」（最上層）。
 - **預覽摘要**：`GET /api/file-brief?path=`（路徑穿越擋掉；超過 8 MB 只讀前 2 MB），回譯者、卷數、前 12 個標題（含行號）、開頭一段、字數。
 - **分享**：短連結 `/D<14碼>`（與 `/F` 同一套 cyrb53 雜湊，`dirCode()`；伺服器用經文清單推出所有資料夾反查，`resolveDir()`）。`/?dir=` 的首頁 HTML 換成資料夾自己的 og 標題、描述（前幾部經名）與 `/api/folder-card.jpg`。分享對話框三種：連結預覽（`size=og` 1200×630）、目錄卡片（`size=portrait` 1080×1350，米色紙底＋QR）、純文字目錄。圖由 `lib/folder-card.js` 以早安圖同一套 `@napi-rs/canvas` 與字型畫出。
-- **總目錄頁的每講進度**（2026-12-20，UI/UX 報告第 5 項）：有手作總目錄的資料夾直接開總目錄，看不到上面的「讀到幾 %」。`read-map.js` 另存每篇讀到幾 %（localStorage `mdw-read-map-v1`，最多 5000 篇、只在本機；讀完的不會倒退），捲動存進度時記（library-lists.js `updateRecentProgress`）。打開總目錄時（`folderIndexName`），`annotateTocProgress()` 在每個連到經文的 wikilink 後面加「讀完／N%／上次讀到 N%」，篇名下加「這部共 N 篇：已讀完 X 篇・讀了一部分 Y 篇」與「繼續讀」。資料夾總覽查不到歷程時也用它。測試 `tests/test-read-map.test.js`。
+- **總目錄頁的每講進度**（2026-12-20，UI/UX 報告第 5 項）：有手作總目錄的資料夾直接開總目錄，看不到上面的「讀到幾 %」。`read-map.js` 另存每篇讀到幾 %（localStorage `mdw-read-map-v1`，最多 5000 篇，登入後隨帳號同步，見 §19「每一篇的進度同步」；讀完的不會倒退），捲動存進度時記（library-lists.js `updateRecentProgress`）。打開總目錄時（`folderIndexName`），`annotateTocProgress()` 在每個連到經文的 wikilink 後面加「讀完／N%／上次讀到 N%」，篇名下加「這部共 N 篇：已讀完 X 篇・讀了一部分 Y 篇」與「繼續讀」。資料夾總覽查不到歷程時也用它。測試 `tests/test-read-map.test.js`。
 - **測試**：`tests/test-folder-overview.test.js`（總目錄判斷、檔名拆解、預覽摘要、/D 反查、app.js 與 lib 函式逐字相同、/D 轉址、/?dir= og、/api/file-brief）。
 
 ---
@@ -937,6 +937,7 @@ flowchart TD
 | `lib/home.js` | 首頁內容的伺服器端純函式：每日經文預設清單與解析、時段輪換（同一時段所有讀者看到同一句）、經句代號 `verseId`、辭典釋義摘要 | `DEFAULT_DAILY_VERSES`, `MAX_VERSES`, `parseVerses`, `versesToText`, `resolveVerses`, `verseKey`, `verseId`, `parseQuoteMarkdown`, `mergeVerses`, `DEFAULT_VERSE_ROTATE_HOURS`, `normalizeRotateHours`, `timezoneOffsetMs`, `verseSlot`, `verseIndexForSlot`, `pickRotatingVerse`, `excerptFromMarkdown` |
 | `lib/sutra-quotes.js` | 每日經文的**資料夾來源**：讀 `sutra-quote/` 下所有 `.md`（一行一句「經句｜出處｜經文路徑」，只認全形「｜」），10 秒節流重掃、mtime/size 沒變就不重新解析 | `quoteDir`, `getFolderVerses`, `resetCache` |
 | `lib/integrations.js` | 寄信與 Turnstile／第三方登入金鑰的**兩層來源**（環境變數優先，否則用後台存進 `app_settings`）；金鑰以 AES-256-GCM 加密（金鑰檔 `secrets.key`，權限 600）；金鑰只寫不讀，API 只回末四碼 | `FIELDS`, `get`, `source`, `describe`, `set`, `mask`, `isProviderEnabled`, `setProviderEnabled` |
+| `lib/read-map-store.js` | 每一篇讀到哪裡的同步（`POST /api/me/read-map`），每帳號最多 5000 篇 | `syncReadMap`、`exportFor` |
 | `lib/library-store.js` | 書籤與閱讀歷程的伺服器端同步（`POST /api/me/sync`）：以使用者遞增 `seq` 當游標（不受裝置時鐘影響）、墓碑、配額與列數上限 | `syncLibrary` |
 | `lib/share-quotes.js` | 選字製作的早安圖（選句）純函式：到原檔核對選取的字（只比 `\p{L}\p{N}`、簡繁 fold）、卡片文字一律取自原檔、代號產生 | `MAX_CHARS`, `MIN_CHARS`, `MAX_INPUT_CHARS`, `QUOTA_PER_HOUR`, `QUOTA_PER_DAY`, `ID_RE`, `cleanMarkdownLine`, `buildKey`, `cardLength`, `tidyCardText`, `locate`, `extractQuote`, `textKey` |
 | `lib/share-qr.js` | 早安圖 QR 碼的短網址：`/V<7碼><版型>`（每日經句）、`/Q<7碼><版型>`（經文選句），全大寫英數以縮小 QR 密度；掃描後 302 轉到原文那一行並記 `qrScan` | `CODE_LEN`, `shortCode`, `qrUrl`, `parseQrPath`, `findLine`, `candidateFiles`, `locateVerse`, `fileUrl` |
@@ -1936,6 +1937,17 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **跨裝置繼續閱讀**：同步後若歷程第一筆比本機的上次閱讀新，「繼續閱讀」改用那一筆（以行號定位）。
 - **依行首文字重新定位**（v5.3.0，#373）：書籤除了行號，另記讀到那一行開頭約 16 字與前後文（先去掉標點與空白），存在既有的 `bookmarks.anchor` 欄位隨同步送出（不需資料庫遷移）。從書籤／繼續讀開啟時，若行號仍是書籤記的那個，就用 `highlights.js` `resolveReadingLine()` 在目前經文重新找：增刪行、換新標點版、斷行不同都能回到原處，文字小改容許近似比對，找不到沿用舊行號（`app.js` `readingAnchorForLine()`）。大檔（分段載入）與簡體顯示時不記、不重新定位。舊書籤下次閱讀時自動補上。測試 `tests/test-bookmark-reading-anchor.test.js`。
 - 偏好設定（主題、字級等）目前不同步。
+
+### 每一篇的進度同步（2026-12-23）
+
+歷程只留最近的紀錄，總目錄、資料夾總覽與入門次第靠 `read-map.js` 的每篇進度；登入後這份也跟著帳號走。
+
+- **瀏覽器**：`read-map.js` 記錄與合併，`read-map-sync.js` 收送。每筆 `{p, l, t, d}`，`d` 是還沒送上帳號。閱讀時每 60 秒最多送一次、只送有變動的篇；離開頁面用 `sendBeacon` 補送；登入、回到前景與每 5 分鐘拉取。同一瀏覽器的多個分頁寫入前先合併，不互相蓋掉。
+- **合併**（`join()`，瀏覽器與伺服器共用）：位置以較新的為準；任一台讀完就算讀完。
+- **伺服器**：`lib/read-map-store.js`，資料表 `read_map`（migration v10，一人一篇一列，每人 5000 篇，超過刪最舊的）與 `read_map_state`（異動序號）。每次最多收 500 筆、回 1000 筆，每人每分鐘 60 次。游標與書籤同步分開，舊版前端才不會跳過這份資料。
+- **換帳號、登出**：規則同書籤。第一次登入把本機原有進度送上去；換另一個帳號時清掉本機的；登出前送完才清，送不出去就留著。
+- 清除歷程不會清掉每篇進度。`/api/me/export` 包含 `readMap`，刪除帳號時一併刪除。
+- 測試 `tests/test-read-map-sync.test.js`。
 
 ### 選字彈窗（v4.10.0）
 
