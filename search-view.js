@@ -605,36 +605,46 @@
   }
 
   // ── 觸控裝置看整段（2026-12-23 使用者要求：手機沒有滑鼠停留）──
-  // 手指按住被截掉的片段滿一秒，就地展開成和桌機滑鼠停留一樣的整段（再按住一次，或按下面的「收合」收回）；
-  // 輕點照舊直接打開經文。沒用過的人在第一段上方看到一行提示（SRP_HOLD_KEY）。
+  // 手指停在被截掉的片段上滿 0.3 秒，就地展開成和桌機滑鼠停留一樣的整段；上下滑動時照樣計時，
+  // 只要時間到的那一刻手指還在同一段裡（2026-12-23 使用者指定）。收回按下面的「收合」：
+  // 滑動也算按住，若再按住就收回，讀到一半一滑就會收掉。輕點直接打開經文。
+  // 用 touch 事件不用 pointer 事件：瀏覽器一開始捲動就送 pointercancel，touchmove 則會繼續來。
+  // 沒用過的人在第一段上方看到一行提示（SRP_HOLD_KEY）。
   // 還沒展開時「展開」鈕只給讀屏軟體（VoiceOver 不方便按住）。展開狀態記在 srp.openTx，回結果頁時還在。
-  const SRP_HOLD_MS = 1000;
-  const SRP_HOLD_SLOP = 10; // 手指移動超過這麼多 px 就是在捲動，不算按住
+  const SRP_HOLD_MS = 300;
+  const SRP_REST_MS = 500; // 已展開的段落：手指停這麼久再放開，當成在讀，不打開經文
   const SRP_HOLD_KEY = 'mdWebview-srp-hold-used';
   let srpHold = null;       // 按住中：{ hit, x, y, timer }
-  let srpHeld = false;      // 剛由按住展開／收合：放開手指時的 click 不要打開經文（收合後手指下可能已是別的一處）
+  let srpHeld = false;      // 剛由按住展開：放開手指時的 click 不要打開經文
   function srpHoldStart(e) {
     srpHoldEnd();
     srpHeld = false;
-    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    if (e.touches.length !== 1) return; // 兩指縮放不算
     const hit = e.target.closest && e.target.closest('.srp-hit');
-    if (!hit || !hit.querySelector('.srp-tx.clip')) return;
-    hit.classList.add('holding');
-    srpHold = { hit, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+    const tx = hit && hit.querySelector('.srp-tx.clip');
+    if (!tx) return;
+    const p = e.touches[0];
+    const open = tx.classList.contains('open');
+    if (!open) hit.classList.add('holding');
+    srpHold = { hit, x: p.clientX, y: p.clientY, timer: setTimeout(() => {
+      const { x, y } = srpHold;
       srpHoldEnd();
-      if (!hit.isConnected || !hit.nextElementSibling) return;
+      if (open) { srpHeld = true; return; }
+      const at = document.elementFromPoint(x, y);
+      if (!at || !hit.contains(at) || !hit.nextElementSibling) return; // 手指已滑出這一段
       srpHeld = true;
       storage.set(SRP_HOLD_KEY, '1');
       const tip = $('srpHoldTip'); if (tip) tip.remove();
-      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) { /* 不支援就不震動 */ } }
       srpTogglePeek(hit.nextElementSibling);
-    }, SRP_HOLD_MS) };
+    }, open ? SRP_REST_MS : SRP_HOLD_MS) };
   }
   function srpHoldMove(e) {
-    if (srpHold && Math.hypot(e.clientX - srpHold.x, e.clientY - srpHold.y) > SRP_HOLD_SLOP) srpHoldEnd();
+    if (!srpHold) return;
+    if (e.touches.length !== 1) { srpHoldEnd(); return; }
+    srpHold.x = e.touches[0].clientX; srpHold.y = e.touches[0].clientY;
   }
   function srpHoldEnd(e) {
-    if (e && srpHeld) setTimeout(() => { srpHeld = false; }, 400);
+    if (e && srpHeld) setTimeout(() => { srpHeld = false; }, 250);
     if (!srpHold) return;
     clearTimeout(srpHold.timer);
     srpHold.hit.classList.remove('holding');
@@ -643,7 +653,7 @@
   function srpHoldTip(hit) {
     if ($('srpHoldTip') || storage.get(SRP_HOLD_KEY, '') === '1') return;
     const sec = hit.closest('.srp-gb');
-    if (sec) sec.insertAdjacentHTML('afterbegin', '<p class="srp-hold-tip" id="srpHoldTip" aria-hidden="true">按住一段經文一秒，可就地看更多；輕點直接打開</p>');
+    if (sec) sec.insertAdjacentHTML('afterbegin', '<p class="srp-hold-tip" id="srpHoldTip" aria-hidden="true">手指停在一段經文上，可就地看更多；輕點直接打開</p>');
   }
   function srpPeekKey(hit) { return `${hit.getAttribute('data-file')}|${hit.getAttribute('data-i')}`; }
   function srpAddPeek(tx) {
@@ -1112,11 +1122,11 @@
         const hit = e.target.closest && e.target.closest('.srp-hit');
         if (hit && !hit.contains(e.relatedTarget)) srpPrepExpand(hit);
       });
-      // 觸控：按住一秒展開（srpHoldStart）
-      root.addEventListener('pointerdown', srpHoldStart);
-      root.addEventListener('pointermove', srpHoldMove, { passive: true });
-      root.addEventListener('pointerup', srpHoldEnd);
-      root.addEventListener('pointercancel', srpHoldEnd);
+      // 觸控：手指停在一段上 0.3 秒展開，滑動中也算（srpHoldStart）
+      root.addEventListener('touchstart', srpHoldStart, { passive: true });
+      root.addEventListener('touchmove', srpHoldMove, { passive: true });
+      root.addEventListener('touchend', srpHoldEnd, { passive: true });
+      root.addEventListener('touchcancel', srpHoldEnd, { passive: true });
       root.addEventListener('contextmenu', (e) => {
         // Android 按住約半秒會跳選單，把展開打斷
         if (srpHold || srpHeld) e.preventDefault();
