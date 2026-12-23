@@ -47,6 +47,7 @@ function extractConst(name) {
 function makeCtx(extra = {}) {
   const ctx = Object.assign({
     navigator: { onLine: true },
+    uiIconsMod: () => ({ iconHtml: s => s }),
     escHtml: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
   }, extra);
   vm.createContext(ctx);

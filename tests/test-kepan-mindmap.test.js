@@ -261,7 +261,7 @@ describe('接線（靜態檢查）', () => {
 
   test('kepan-sidebar.js 匯出 goTo、發出 mdw:kepan-here／mdw:kepan-ready、地標列有心智圖鈕', () => {
     const src = read('kepan-sidebar.js');
-    assert.match(src, /onChunkMounted, goTo, _state: S/);
+    assert.match(src, /onChunkMounted, goTo, spanText, _state: S/);
     assert.match(src, /new CustomEvent\('mdw:kepan-here'/);
     assert.match(src, /new CustomEvent\('mdw:kepan-ready'\)/);
     assert.match(src, /class="kepan-mm-btn" data-mm-open/);

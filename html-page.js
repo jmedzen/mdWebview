@@ -50,7 +50,7 @@
   }
 
   function create(host) {
-    const { $, state, endContentLoading, httpError, isPane, onProgress, onTouched, openFile, openFolderView, releaseDocument,
+    const { $, state, addRecentFile, endContentLoading, httpError, isPane, onProgress, onTouched, openFile, openFolderView, releaseDocument,
       saveLastRead, showFileLoadError, showToast, updateActiveFileUI, rememberDocTitle, updateRecentProgress } = host;
 
     const rt = { path: '', frame: null, at: null, timer: 0, saveTimer: 0 };
@@ -172,6 +172,7 @@
       view.hidden = false;
       document.body.classList.add('html-page-open');
       updateActiveFileUI(filePath, { title });
+      addRecentFile(filePath);
       rememberDocTitle(filePath, title);
       document.title = `${title} — ${state.siteName}`;
       if (!isPane()) save(filePath, {}); // 記下最近開過，滿了才知道丟哪一頁

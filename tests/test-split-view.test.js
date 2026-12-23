@@ -319,11 +319,13 @@ describe('瀏覽器實測', () => {
       await p.locator('#contentHeader .split-open-btn').waitFor();
       assert.deepEqual(await overlaps(p, '#contentHeader button'), [], `單篇 ${width}`);
       for (const split of ['tb', 'lr']) {
+        await p.waitForTimeout(1000); // 全站 API 每秒 30 次限速：連著開頁，經文請求會被擋成 429
         await p.goto(url(split));
         await p.frameLocator('.split-frame').locator('#markdownBody', { hasText: '流支譯' }).waitFor();
         assert.deepEqual(await overlaps(p, '.app-header button, #splitBarA button'), [], `對讀 ${split} ${width}`);
       }
       await ctx.close();
+      await new Promise(r => setTimeout(r, 1000));
     }
   });
 

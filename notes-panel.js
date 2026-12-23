@@ -497,6 +497,9 @@
     if (notesPane) notesPane.hidden = !isNotes;
     const offPane = $('libraryOfflinePane');
     if (offPane) offPane.hidden = !isOffline || libraryBodyInPanel;
+    // 劃線篩選與匯出列只給書籤分頁（notes-export.js）；本篇筆記自己有一排，要在下面兩個 return 之前收起
+    const noteBar = $('libraryNoteBar');
+    if (noteBar) noteBar.hidden = !isBm;
     if (isOffline) {
       // 寬螢幕：側欄有自己的離線分頁，抽屜這份不畫
       if (!libraryBodyInPanel) renderOfflinePane(offPane);
@@ -512,9 +515,6 @@
 
     const sortBtn = $('librarySortBtn');
     sortBtn.hidden = !isBm;
-    // 劃線篩選與匯出列只在書籤分頁（notes-export.js）
-    const noteBar = $('libraryNoteBar');
-    if (noteBar) noteBar.hidden = !isBm;
     const filtered = isBm && noteFilterActive();
     sortBtn.textContent = libraryUi.sort === 'name' ? '名稱 A→Z' : '最新優先';
 

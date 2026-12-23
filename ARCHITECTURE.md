@@ -493,7 +493,7 @@ sequenceDiagram
 **Bigram 索引架構：**
 - **建立時機**：首次搜尋時 lazy build，之後快取（記憶體 + `.bin` 二進位磁碟快取）
 - **標點/空白/換行透明性**：CJK 字元間遇到標點符號、空白或行終止符（`\p{P}`、`\s`——含半形空白、Tab、全形空格 U+3000、NBSP、LF、CR、`\u2028`、`\u2029`——以及 NEL `\u0085`）等透明字元 T 時不中斷 Bigram 產生（如「菩薩，行深」、「菩薩　行深」或跨行「菩薩\n行深」均產生「薩行」）。v4.12.0 以前空白不屬於 T、會斷詞；現在寬鬆比對也忽略空白。查詢字串仍先以空白切成多詞（多詞鄰近比對），切完才正規化。
-- **索引超集不變式 (Index Superset Invariant)**：索引抽取透明集必須 ⊇ 掃描透明集，否則寬鬆查詢的候選檔會缺跨字元 Bigram 而漏掉。目前兩者共用 `lib/text.js` 的同一張表。v4.12.0 把空白納入 T 時已 bump magic（主庫 `BGX5/BGX6` → `BGX7/BGX8`，辭典 `DGX5/DGX6` → `DGX7/DGX8`），舊 `.bin` 讀取時被拒、自動重建一次。日後再改 T 也要 bump。
+- **索引超集不變式 (Index Superset Invariant)**：索引抽取透明集必須 ⊇ 掃描透明集，否則寬鬆查詢的候選檔會缺跨字元 Bigram 而漏掉。目前兩者共用 `lib/text.js` 的同一張表。v4.12.0 把空白納入 T 時已 bump magic（主庫 `BGX5/BGX6` → `BGX7/BGX8`，辭典 `DGX5/DGX6` → `DGX7/DGX8`；2026-12-23 辭典補上開頭段落再換成 `DGX9/DGXA`），舊 `.bin` 讀取時被拒、自動重建一次。日後再改 T 也要 bump。
 - **主庫索引緊湊格式 (BGX9)**：`lib/bigram-store.js` 把 Bigram 倒排表存成三個連續陣列（排序後的鍵 `字1×65536+字2`、位移、段落編號），載入時直接映到 TypedArray，不再建上百萬個 Map 項目（實測 RSS 約 3 GB → 0.6 GB、載入不阻塞事件迴圈）。讀到舊 `BGX7/BGX8` 會轉換後於背景改存 BGX9。BGX9 沿用 BGX8 的透明集，日後改 T 時要再換 magic。重建期間保留舊索引供搜尋使用。
 - **搜尋提早停止與按需讀檔**（v5.2.9，#348）：命中達 `MAX_RESULTS`（全庫 1500、單檔 5000）就停；候選段落不到檔案一半時只讀那些段落的位元組範圍（「如來」讀檔量 5,233 檔／1.1 GB → 52 檔／6.3 MB）。相同查詢同時進來只算一次（`searchInflight`，single-flight）。
 - **單字查詢走索引**：只有一個字的詞改用「以該字開頭或結尾的 Bigram」聯集（含異體字）縮小候選，不再全庫掃描。行為變化：多個單字詞的查詢（如「法 地」）現在和多字查詢一樣，限定在同一段落裡比對。
@@ -926,6 +926,7 @@ flowchart TD
 | `lib/media-lookup.js` | 經文引用的圖片／PDF 要到哪些位置找，以及路徑長度與層數上限 | `candidatePaths`, `mimeOf`, `tooLong` |
 | `lib/public-settings.js` | 可以公開給所有人的設定欄位白名單；新增設定預設不公開 | `PUBLIC_SETTINGS`, `pickPublic` |
 | `lib/rate-key.js` | 限速用的來源鍵：IPv4 原樣、IPv6 取 /64 網段；計數表滿了時丟掉樣本中次數最少的（不丟鎖定中的）。只給限速用，分析與日誌照舊用 `getClientIP()` 的原始位址 | `rateLimitKey`, `expandIPv6`, `evictLowest` |
+| `lib/index-units.js` | 索引段落：大檔與辭典第一個條目之前的內容也成一段（2026-12-23）；舊版索引缺這一段時只補建那些檔 | `unitsFromSections`, `filesWithUnindexedHead` |
 | `lib/search-empty.js` | 索引找不到同段落候選時，縮小到「各詞都出現過」的檔；一檔都沒有就直接回報沒有結果，不重讀整個經藏（2026-12-23） | `filesWithAllTerms` |
 | `lib/send-file.js` | 串流檔案到回應，讀者中途離開時一定關檔（2026-12-23） | `pipeFile` |
 | `lib/search-guard.js` | 全文搜尋資源上限：查詢最多 500 字、20 個詞（400）；索引沒縮小範圍時的全庫逐檔掃描同時最多 2 個（503＋Retry-After） | `queryProblem`, `tryAcquireFullScan`, `busyError`, `MAX_QUERY_CHARS`, `MAX_TERMS`, `MAX_FULL_SCANS` |
@@ -2061,6 +2062,8 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 - **UI**：觸控 44px（展開、折疊鈕以 `::after` 擴大）、字級 12／14／16／18、減少動態、深淺主題配色；列印時隱藏縮放鈕。
 - **測試**：`tests/test-kepan-mindmap.test.js`（經文抽取、API 端對端、短連結 M、展開規則、橫排／直排版面、深鏈、大樹範圍、`speakRange`、`zoomStep`、直排預設、接線與 CSS）、`tests/test-outline-mindmap.test.js`。
 
+**2026-12-23 視覺與可用性調整**：電腦版頁頂不再放路徑（`.file-path-row.is-doc` 的按鈕和經名同一排），資料夾與「在檔案樹中找到這一篇」在經名小卡（`title-card.js`）。內文標題就是經名時 `dedupeDocTitle` 加 `is-doc-title`，上方留白縮小。科判地標列剛開篇時加 `is-intro`（手機先收起路徑），「本篇從…講到…」由 `spanText()` 提供給小卡。手機往下讀時科判膠囊一直收著，往回捲、到頁頂頁尾、或畫面裡有科名才出現。總目錄頁的科判樹照常可用，但不自動切到「科判」分頁，也不顯示膠囊。打開失敗的篇（`state.loadError`）不記歷程、不存進度。對讀時每一格收起 `.content-header`，兩格邊距相同，經文才對齊。
+
 ---
 
 ## 21. 後台介面結構（v4.31.0）
@@ -2696,6 +2699,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 
 - 網址：`/bones?step=5`、`/bones?bone=femur`、`/bones?q=髀骨`、`/bones?names`，盤腿坐時再加 `pose=sit`；畫面變動時隨時更新，重新整理或分享都回到同一處。
 - 「自動」：每 `st.secs` 秒往下一節，其間每 `st.turn` 秒（預設 8，可選不換）由 `armView()` 沿弧線轉到 `VIEWS` 的下一個角度；讀者自己轉動畫面就重新計時。盤腿坐時改用自觀的視角（`gaze()`）：鏡頭在白骨眼睛前方往下看，`bone-pose.js` 的 `eyeAt()`、`wayIn()` 算位置與進出路線，測試檢查不碰到骨頭；頭骨與全身三節改成正面同高相對。盤腿坐而沒有自動播放時，起始角度在 `bone-pose.js` 的 `SEAT`：平放的手腳由上往下看，才看得出形狀。「暫停」（空白鍵）停在當下的角度，不換視角也不換節；「靜觀」裡也有暫停。
+- 觀修的控制列分主次：第一排「上一節、下一節、自動＋秒數」，第二排是文字按鈕（念經文、坐站、靜觀、更多），「更多」裡才是換視角的間隔。版面依 `narrow`（`bone-view.js`）與 `bone-view.css` 的同一個條件切換：直放手機與平板經文在下；橫放手機（高 480 以下）左右並排，`#say` 可捲動。兩邊條件要一起改。
 - 「操作說明」（頁首按鈕）列出滑鼠、觸控、鍵盤操作，改了操作方式要一起改 `lib/bone-page.js` 的表。
 - 查到好幾種骨時，模型上一起標紅並列出；今名完全相同，或只有一種骨叫這個名字時直接選它。
 - 模型沒有聽小骨（查到時標出顳骨）；薦骨與尾骨原本一塊，依高度切開。重做模型與 three.js 的步驟寫在 `tools/bones/build-model.mjs` 檔頭。

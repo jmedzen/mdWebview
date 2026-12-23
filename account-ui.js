@@ -106,7 +106,8 @@
     if (accountBox) accountBox.hidden = !accounts && !user;
     const avatar = $('userMenuAvatar');
     if (avatar) {
-      avatar.textContent = initial || '👤';
+      if (initial) avatar.textContent = initial;
+      else avatar.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
       avatar.classList.toggle('signed-out', !user);
     }
     if ($('userMenuName')) $('userMenuName').textContent = user ? name : '尚未登入';
