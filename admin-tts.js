@@ -30,7 +30,11 @@
   function ttsAdminPlay(url) {
     if (!ttsAdmin.previewAudio) ttsAdmin.previewAudio = new Audio();
     const a = ttsAdmin.previewAudio;
-    a.src = url; a.play().catch(() => showToast('瀏覽器擋下了播放，請再按一次', 'info'));
+    a.src = url; a.play().catch((err) => {
+      if (err && err.name === 'AbortError') return; // 又點了別的音檔
+      if (err && err.name === 'NotAllowedError') showToast('瀏覽器擋下了播放，請再按一次', 'info');
+      else showToast('音檔播放失敗，請稍後再試', 'error');
+    });
   }
 
   function fmtTtsBytes(n) {

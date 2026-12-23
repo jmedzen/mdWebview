@@ -108,6 +108,8 @@
    account-ui.js       登入、註冊、我的帳號、右上角整合選單（原 §21.7 前半）
    review-cards.js     今日複習：首頁複習卡、手機全螢幕複習（排程存在劃線上，隨劃線同步）
    search-input-clear.js  側欄全文搜尋框的 ✕ 清除鈕（新功能）
+   boot-doc.js         從連結開經時經文先行（在 <head> 執行；新功能）
+   lazy-scripts.js     少用的程式（心智圖、早安圖、接檔）等畫面出現後才載入（新功能）
    mindmap-explain.js  心智圖解釋欄：框下「解釋 N 字」、桌機右欄／手機底部抽屜讀全文（新功能，由 kepan-mindmap.js 建立）
    kepan-sidebar.js、kepan-mindmap.js、highlights.js、share-card.js、library-sync.js
    拆檔規則：ARCHITECTURE.md「前端拆檔」
@@ -420,8 +422,18 @@
   const log = {
     info: (msg, ...args) => console.log(`%c[mdWebview]%c ${msg}`, 'color:#8b6b43;font-weight:bold', 'color:inherit', ...args),
     warn: (msg, ...args) => console.warn(`%c[mdWebview]%c ${msg}`, 'color:#d97706;font-weight:bold', 'color:inherit', ...args),
-    error: (msg, ...args) => console.error(`%c[mdWebview]%c ${msg}`, 'color:#dc2626;font-weight:bold', 'color:inherit', ...args)
+    // 不該發生的錯誤：除了主控台，也送到後台「近期錯誤」。斷網、伺服器回的錯誤（有 status）和使用者取消不送。
+    error: (msg, ...args) => {
+      console.error(`%c[mdWebview]%c ${msg}`, 'color:#dc2626;font-weight:bold', 'color:inherit', ...args);
+      const err = args.find(a => a instanceof Error);
+      if (err && window.mdwReportError && isUnexpectedError(err)) window.mdwReportError(err, { source: msg });
+    }
   };
+
+  function isUnexpectedError(err) {
+    if (err.status || err.offline || err.name === 'AbortError' || err.name === 'NotAllowedError' || err.code === 20) return false;
+    return !/Failed to fetch|NetworkError|Load failed|network connection|Internet connection|^HTTP \d/i.test(err.message || '');
+  }
 
   function isMobileBrowser() {
     const ua = navigator.userAgent || '';
@@ -958,14 +970,25 @@
     // 收合後一定要同步一次，否則手機首頁會被一層看不見點不穿的遮罩蓋住，
     // 第一下點按鈕只會被遮罩吃掉（「瀏覽全部經目」「在經藏中搜尋」看似沒反應）。
     updateSidebarBackdrop();
+    const themeReloadSpot = splitMod().isPane ? null : takeThemeReloadSpot();
+    // 從連結開經：經文先開，目錄樹與首頁資料等經文出現後再載（boot-doc.js）
+    const bootDoc = window.MdwBootDoc;
+    const docFirst = !!(bootDoc && bootDoc.active && !themeReloadSpot);
+    if (docFirst) {
+      const u = getFileFromURL() || {};
+      if (bootDoc.large) state.fileSizes.set(bootDoc.file, LARGE_FILE_MIN_BYTES); // 目錄樹還沒到，先照伺服器說的走大檔模式
+      try { await openFile(bootDoc.file, u.line, u.query); } catch (err) { console.error('Open from URL failed:', err); }
+    }
+    if (bootDoc) bootDoc.shown();
     await loadTree();
     if (!splitMod().isPane) fetchSuggestList(); // 首頁的每日經文、公告、每日一詞與推薦（不再開站彈窗）
 
     // Open file from URL query or hash on first load; if home/frontpage specified, show welcome screen; if none, attempt restoring last read progress
     if (splitMod().isPane) { splitMod().paneBoot(); return; } // 對讀的內嵌頁：開哪一篇由主頁決定
     const urlInfo = getFileFromURL();
-    const themeReloadSpot = takeThemeReloadSpot();
-    if (themeReloadSpot) {
+    if (docFirst) {
+      // 上面已經開好了
+    } else if (themeReloadSpot) {
       restoreReadProgress(true, themeReloadSpot);
     } else if (urlInfo && urlInfo.search) {
       // ?search= 為明確的入口意圖，優先於其他參數（此時不會有 file）。
@@ -1953,6 +1976,7 @@
 
   /** 新內容到了（或載入失敗要顯示訊息）：收遮罩、淡入閱讀區。 */
   function endContentLoading() {
+    if (window.MdwBootDoc) window.MdwBootDoc.shown();
     const loading = $('contentLoading');
     const wrapper = $('contentWrapper');
     clearContentLoadingTimers();
@@ -2035,7 +2059,7 @@
   function stateCardHtml({ icon = '', title = '', body = '', actions = [], note = '', compact = false, role = 'alert' }) {
     const btns = actions.map(a => `<button type="button" class="state-card-btn${a.primary ? ' primary' : ''}" data-state-act="${escHtml(a.act)}"${a.arg != null ? ` data-state-arg="${escHtml(a.arg)}"` : ''}>${escHtml(a.label)}</button>`).join('');
     return `<div class="state-card${compact ? ' compact' : ''}" role="${role}">`
-      + (icon ? `<div class="state-card-icon" aria-hidden="true">${icon}</div>` : '')
+      + (icon ? `<div class="state-card-icon" aria-hidden="true">${uiIconsMod().iconHtml(icon, compact ? 26 : 36)}</div>` : '')
       + (title ? `<div class="state-card-title">${escHtml(title)}</div>` : '')
       + (body ? `<p class="state-card-body">${body}</p>` : '')
       + (btns ? `<div class="state-card-actions">${btns}</div>` : '')
@@ -2060,6 +2084,8 @@
   /** 經文開不起來：在閱讀區顯示錯誤卡（不再加一個重複的 toast），並收起卷終頁尾。 */
   function showFileLoadError(filePath, err) {
     const body = $('markdownBody');
+    state.loadError = filePath; // 錯誤畫面不是經文：不記閱讀位置，標題列的進度歸零
+    titleCardMod().refreshProgress();
     const name = String(filePath || '').replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const extra = [
       { act: 'find-name', arg: name, label: '用經名搜尋', only: ['missing'] },
@@ -2148,6 +2174,7 @@
     if (clearUrl && splitMod().isPane) { splitMod().closeSelf(); return; } // 對讀的內嵌頁沒有首頁：關掉它
     // Invalidate every pending open, including operations that cannot be aborted
     // (for example response-body decoding), before changing the visible screen.
+    if (window.MdwBootDoc) window.MdwBootDoc.shown();
     state._openToken++;
     if (state._openFileAbort) {
       state._openFileAbort.abort();
@@ -2226,7 +2253,7 @@
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
   let _suggestListMod = null;
   function suggestListMod() {
-    if (!_suggestListMod) _suggestListMod = window.MdwSuggestList.create({ $, appConfig, escHtml, openFile, renderHome, state, wikilinkIndex });
+    if (!_suggestListMod) _suggestListMod = window.MdwSuggestList.create({ $, appConfig, escHtml, log, openFile, renderHome, state, wikilinkIndex });
     return _suggestListMod;
   }
   function fetchSuggestList(...args) { return suggestListMod().fetchSuggestList(...args); }
@@ -2570,7 +2597,7 @@
   let _htmlPageMod = null;
   function htmlPageMod() {
     if (!_htmlPageMod) _htmlPageMod = window.MdwHtmlPage.create({
-      $, state, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
+      $, state, addRecentFile, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
       isPane: () => splitMod().isPane,
       onProgress: () => titleCardMod().refreshProgress(),
       onTouched: () => splitMod().pageTouched(),
@@ -4039,7 +4066,7 @@
     if (isSwitchingFile) resetTocFilterUI();
     log.info(`Opening file "${filePath}"${scrollToLineNum ? ` (Line: ${scrollToLineNum})` : ''}`);
 
-    addRecentFile(filePath);
+    state.loadError = '';
     updateBookmarkButtonUI(filePath);
     updateEntryNav();
 
@@ -4079,6 +4106,7 @@
     // requested entry — consecutive dictionary result clicks then feel instant.
     if (state.virtual && state.virtual.filePath === filePath && !forceFull) {
       highlightActiveFile(filePath);
+      addRecentFile(filePath);
       await scrollToLineVirtual(scrollToLineNum || 1, highlightQuery, searchMode);
       if (token !== state._openToken) return;
       return;
@@ -4249,6 +4277,7 @@
       headingTextMap.clear();
       cachedLineAnchors = [];
       endContentLoading();
+      log.error('開啟經文失敗', err);
       // 錯誤卡就在閱讀區正中間（說原因＋再試一次／回首頁），不再另跳一個內容相同的 toast
       showFileLoadError(filePath, err);
     }
@@ -4286,6 +4315,7 @@
   }
 
   function renderContentHeader(filePath, fm) {
+    addRecentFile(filePath); // 內容讀到了才記歷程：打不開的篇（404、斷線、429）不記
     updateActiveFileUI(filePath, fm);
     if (fm && fm.title && !filePath.startsWith('dict:')) rememberDocTitle(filePath, fm.title);
     const header = $('contentHeader');
@@ -4719,6 +4749,7 @@
     const derived = ft.getAttribute('data-derived') === '1';
     const titleText = ft.firstChild ? ft.firstChild.textContent : ft.textContent;
     ft.hidden = !!h1 && (derived || normTitle(h1.textContent) === normTitle(titleText));
+    if (h1) h1.classList.toggle('is-doc-title', ft.hidden); // 內文標題就是經名：上方留白縮小（style.css 檔尾）
   }
 
   /** 總目錄頁：每一講後面加讀到幾 %、篇名下加「已讀完 N 篇・繼續讀」（read-map.js，UI/UX 報告第 5 項）。 */
@@ -4737,7 +4768,7 @@
         escHtml,
         open: (path, line) => openFile(path, line || undefined),
       });
-    } catch (err) { log.warn('總目錄進度標示失敗', err); }
+    } catch (err) { log.error('總目錄進度標示失敗', err); }
   }
 
   function postProcessMarkdownDOM(container) {
@@ -7878,7 +7909,7 @@
     const top = scroller ? scroller.scrollTop : 0;
     Promise.resolve(openFile(file))
       .then(() => { if (scroller) scroller.scrollTop = top; })
-      .catch(err => log.warn('重新渲染失敗', err));
+      .catch(err => log.error('重新渲染失敗', err));
   }
 
   /**
@@ -8014,7 +8045,7 @@
   // librarySnap 最近閱讀清單也會改，留在這裡宣告、傳進去。
   let _librarySyncClientMod = null;
   function librarySyncClientMod() {
-    if (!_librarySyncClientMod) _librarySyncClientMod = window.MdwLibrarySyncClient.create({ $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, state, storage, updateBookmarkButtonUI });
+    if (!_librarySyncClientMod) _librarySyncClientMod = window.MdwLibrarySyncClient.create({ $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, showToast, state, storage, updateBookmarkButtonUI });
     return _librarySyncClientMod;
   }
   function syncMeta(...args) { return librarySyncClientMod().syncMeta(...args); }
@@ -8393,11 +8424,11 @@
 
   let _saveProgressTimer = null;
   function saveReadProgress(filePath) {
-    if (!filePath || !state.autoReadProgress || isHtmlPage(filePath)) return; // 互動網頁自己記（html-page.js）
+    if (!filePath || filePath === state.loadError || !state.autoReadProgress || isHtmlPage(filePath)) return; // 互動網頁自己記（html-page.js）
     if (_saveProgressTimer) clearTimeout(_saveProgressTimer);
     _saveProgressTimer = setTimeout(() => {
       const content = $('content');
-      if (!content) return;
+      if (!content || filePath === state.loadError) return;
 
       const currentLine = topVisibleLine(content);
 
@@ -11355,8 +11386,7 @@
 
     if (refreshBtn) {
       refreshBtn.addEventListener('click', () => {
-        fetchAdminLogs();
-        showToast('🔄 系統日誌與狀態已更新', 'info');
+        fetchAdminLogs().then(ok => showToast(ok ? '系統日誌與狀態已更新' : '系統日誌讀取失敗，請稍後再試', ok ? 'success' : 'error'));
       });
     }
 

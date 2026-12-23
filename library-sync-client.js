@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, state, storage, updateBookmarkButtonUI } = host;
+    const { $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, showToast, state, storage, updateBookmarkButtonUI } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §14b LIBRARY SYNC（書籤與歷程跨裝置同步）
@@ -62,6 +62,17 @@
     l: { list: () => state.highlights, key: 'id', storageKey: () => STORAGE_KEYS.HIGHLIGHTS, tombs: 'tl', dirty: 'dl' }
   };
 
+  /** 這台裝置存不下（空間滿了、瀏覽器禁止儲存）：同一段時間只說一次。 */
+  let notSavedAt = 0;
+  function warnNotSaved() {
+    log.warn('書籤或劃線寫不進這台裝置的儲存空間');
+    if (notSavedAt && Date.now() - notSavedAt < 60000) return;
+    notSavedAt = Date.now();
+    showToast(syncRt.user
+      ? '這台裝置的儲存空間存不下了，剛才的變更只會同步到你的帳號'
+      : '這台裝置的儲存空間存不下了，剛才的變更重新整理後會消失', 'warning', 6000);
+  }
+
   /**
    * 把 state.bookmarks（'b'）或 state.recentFiles（'h'）寫回 localStorage，並與上次的快照比對：
    * 新增或時間戳變動的記為待送出，消失的記為墓碑。所有本機異動都經過這裡。
@@ -91,7 +102,9 @@
       tombs[p] = Math.max(now, (tombs[p] || 0) + 1);
       dirty[p] = 1;
     }
-    storage.setJson(K.storageKey(), list);
+    const saved = storage.setJson(K.storageKey(), list);
+    // 歷程與進度是自動記的，存不下不打擾；書籤與劃線是讀者自己加的，一定要說
+    if (!saved && kind !== 'h' && !(opts && opts.progressOnly)) warnNotSaved();
     saveSyncMeta(m);
     scheduleLibrarySync(opts && opts.progressOnly ? SYNC_PROGRESS_DELAY_MS : SYNC_PUSH_DELAY_MS);
   }
@@ -103,7 +116,7 @@
   function persistHighlightReview(id) {
     const m = syncMeta();
     m.dl[id] = 1;
-    storage.setJson(STORAGE_KEYS.HIGHLIGHTS, state.highlights || []);
+    if (!storage.setJson(STORAGE_KEYS.HIGHLIGHTS, state.highlights || [])) warnNotSaved();
     saveSyncMeta(m);
     scheduleLibrarySync(SYNC_PUSH_DELAY_MS);
   }
@@ -301,6 +314,7 @@
           return false;
         }
         if (!r.ok) {
+          if (r.status !== 0) log.warn(`同步失敗（HTTP ${r.status}）：${(r.data && r.data.error) || ''}`);
           setSyncStatus(r.status === 0 ? 'pending' : 'error');
           if (hasPendingSync()) scheduleLibrarySync(30000);
           return false;
@@ -340,7 +354,7 @@
         else if (hasPendingSync()) scheduleLibrarySync(SYNC_PROGRESS_DELAY_MS);
         return true;
       } catch (err) {
-        log.warn('library sync failed', err);
+        log.error('同步書籤與劃線失敗', err);
         setSyncStatus('error');
         return false;
       } finally {

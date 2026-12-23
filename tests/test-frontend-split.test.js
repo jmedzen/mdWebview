@@ -28,15 +28,17 @@ describe('拆出去的前端檔案都有登記', () => {
       // home-lotus.js 例外：放在首頁蓮花後面 async 載入（蓮花圖早點開始下載）
       const tag = f === 'home-lotus.js'
         ? html.indexOf(`<script src="${f}?v=__APP_VERSION__" async></script>`)
-        : html.indexOf(`<script src="${f}?v=__APP_VERSION__" defer></script>`);
+        // 延後載入的（lazy-scripts.js）寫成 type="text/lazy"，其餘 defer
+        : Math.max(html.indexOf(`<script src="${f}?v=__APP_VERSION__" defer></script>`), html.indexOf(`<script type="text/lazy" src="${f}?v=__APP_VERSION__"></script>`));
       if (f.startsWith('admin-')) {
         // 後台檔按需載入：不在 index.html，要在 app.js 的 ADMIN_SCRIPTS 清單
         assert.equal(tag, -1, `${f} 是後台檔，不要放進 index.html（由 loadAdminScripts 按需載入）`);
         assert.ok(adminScripts.includes(`'${f}'`), `app.js ADMIN_SCRIPTS 要列 ${f}`);
+        assert.ok(!sw.includes(`'/${f}',`), `${f} 是後台檔，讀者用不到，不要放進 sw.js SHELL_ASSETS（全部讀者都會預抓）`);
       } else {
         assert.ok(tag !== -1 && tag < appTag, `index.html 要在 app.js 之前 defer 載入 ${f}`);
+        assert.ok(sw.includes(`'/${f}',`), `sw.js SHELL_ASSETS 要有 /${f}`);
       }
-      assert.ok(sw.includes(`'/${f}',`), `sw.js SHELL_ASSETS 要有 /${f}`);
       assert.ok(docker.includes(` ${f} `), `Dockerfile COPY 要有 ${f}`);
       assert.ok(app.slice(0, app.indexOf("'use strict'")).includes(f), `app.js 檔頭「拆出去的獨立檔案」要列 ${f}`);
     });

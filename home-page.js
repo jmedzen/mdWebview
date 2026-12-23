@@ -858,6 +858,14 @@
 
   function setupHome() {
     setupShareCard();
+    // 手機是單欄，每日一詞的全文可以長到兩個畫面：先放今日推薦。搬 DOM 而不是只換外觀，讀屏與 Tab 的次序才一致
+    const cols = $('homeColumns'), rec = $('suggestListContainer'), word = $('homeWord');
+    if (cols && rec && word && window.matchMedia) {
+      const single = window.matchMedia('(max-width: 768px)');
+      const order = () => { if (single.matches) cols.insertBefore(rec, word); else cols.insertBefore(word, rec); };
+      order();
+      if (single.addEventListener) single.addEventListener('change', order);
+    }
     const verseBtn = $('homeVerseOpen');
     if (verseBtn) verseBtn.addEventListener('click', () => {
       if (verseBtn.dataset.path) openHomeTarget(verseBtn.dataset.path, null);

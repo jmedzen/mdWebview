@@ -438,19 +438,23 @@
   // 對應後端 /api/admin/hardware（server.js 的 getSystemHardwareStats）。
   // 含索引重建按鈕與自動刷新計時器；計時器握把宣告在 §21 開頭。
 
+  let hwFailing = false;
   async function loadHardwareStats() {
     if (!ttsAdmin.hwChecked) { ttsAdmin.hwChecked = true; refreshTtsAdminLight(); }
     try {
       const res = await fetch('/api/admin/hardware', {
         headers: {}
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      hwFailing = false;
       renderHardwareDashboard(data);
       loadLoadStats(!hwLoad.lastChartAt);
     } catch (err) {
       console.error('Failed to load hardware stats:', err);
-      showToast('❌ 硬體狀態載入失敗', 'error');
+      // 自動更新會一直重試：只在剛開始失敗時說一次
+      if (!hwFailing) showToast('硬體狀態載入失敗，恢復後會自動更新', 'error');
+      hwFailing = true;
     }
   }
 
@@ -816,7 +820,7 @@
     hwLoad.busy = true;
     try {
       const res = await fetch(`/api/admin/load?range=${encodeURIComponent(hwLoad.range)}&tz=${encodeURIComponent(getEffectiveTimezone())}`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.range !== hwLoad.range) return;
       renderLoadLive(data.live || {});

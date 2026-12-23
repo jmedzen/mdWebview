@@ -46,10 +46,10 @@
     return /^[^《》0-9A-Za-z][^《》]*目錄$/.test(n);
   }
 
-  /** 資料夾顯示名：去掉排序用的前綴（01-大正藏 → 大正藏、01阿含部類 → 阿含部類）。 */
+  /** 資料夾顯示名：去掉排序用的編號與藏經代號（01-大正藏 → 大正藏、01阿含部類 → 阿含部類、ZW藏外… → 藏外…）。
+   *  其他英文名、編號範圍（NLM、057-166《…》）照原名。lib/folder-api.js 的 strip 用同一條規則。 */
   function folderDisplayName(name) {
-    const s = String(name || '');
-    return s.replace(/^[0-9A-Z]+-?(?=\S)/, '') || s;
+    return String(name || '').replace(/^(?:\d+-(?=[^\d\s-])|(?:[A-Z]|CC|GA|GB|JB|LC|TX|YP|ZS|ZW)?\d*-?(?=[^\x00-\x7F]))/, '');
   }
 
   /** 樹裡找資料夾節點；'' 是最上層。找不到回 null。 */
@@ -483,7 +483,11 @@
         const blob = await r.blob();
         const file = new File([blob], fname, { type: 'image/jpeg' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try { await navigator.share({ files: [file], text: folderShareUrl(dir) }); } catch (_) {}
+          try { await navigator.share({ files: [file], text: folderShareUrl(dir) }); }
+          catch (err) {
+            if (err && err.name === 'NotAllowedError') showToast('圖片準備好了，請再按一次', 'info', 3200);
+            else if (!err || err.name !== 'AbortError') showToast('分享沒有成功，請改用連結分享', 'error');
+          }
           return;
         }
         const a = document.createElement('a');

@@ -10,7 +10,7 @@
    - IIFE；需要 `app.js` 的工具時用 `create(host)`，由 `app.js` 傳進去，`app.js` 只留一小段轉接。
    - 會重新指定的 `let` 變數不能直接放進 `host`，改傳讀取／寫入函式。
    - 新檔要登記四處：`index.html`（在 `app.js` 之前 `<script defer src="xxx.js?v=__APP_VERSION__">`）、`sw.js` 的 `SHELL_ASSETS`、`Dockerfile` 的 `COPY`、`app.js` 檔頭「拆出去的獨立檔案」清單；`tests/test-frontend-split.test.js` 會檢查。
-   - 後台檔 `admin-*.js` 例外：不放 `index.html`，列在 `app.js` 的 `ADMIN_SCRIPTS`，打開後台才載入。
+   - 後台檔 `admin-*.js` 例外：不放 `index.html`、也不放 `sw.js`，列在 `app.js` 的 `ADMIN_SCRIPTS`，打開後台才載入。
    - 讀前端原始碼的測試用 `tests/helpers/frontend-src.js` 的 `readFrontendSrc()`，新檔加進 `SPLIT_FILES`。
 2. **改到 `app.js` 裡的舊功能時，順手把那一段搬出去**：原封不動搬、行為不變，一次只搬一段，搬完跑完整測試。
 3. **後端新邏輯寫在 `lib/` 的新模組**，`server.js` 只留路由與接線。`lib/` 由 `Dockerfile` 整個複製，不用另外登記。

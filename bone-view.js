@@ -54,11 +54,12 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const phone = () => innerWidth <= 820;
+  // 直放的手機、平板：經文在下、次第在左。橫放的手機很矮，用左右並排（條件和 bone-view.css 的兩段 @media 一致）
+  const narrow = matchMedia('(max-width:599px),(max-width:820px) and (min-height:481px)'), phone = () => narrow.matches;
   const count = r => BONES.filter(b => r === 'all' || b.region === r).reduce((n, b) => n + (b.pair ? 2 : 1), 0);
   const ids = re => BONES.filter(b => re.test(b.id)).map(b => b.id);
 
-  const st = { mode: 'observe', scope: 'all', sel: null, side: 'L', q: '', only: false, step: 0, labels: true, cart: true, ex: 0, still: false, play: false, paused: false, hold: false, secs: 20, turn: 8, voice: 'off', sit: false };
+  const st = { mode: 'observe', scope: 'all', sel: null, side: 'L', q: '', only: false, step: 0, labels: true, cart: true, ex: 0, still: false, play: false, paused: false, hold: false, secs: 20, turn: 8, more: false, voice: 'off', sit: false };
 
   // ── 舞台 ──
   const stage = $('stage');
@@ -143,7 +144,7 @@
 
   // 經文或工具占掉的邊，鏡頭要避開
   function inset() {
-    if (st.mode === 'observe' && !st.still) return phone() ? { l: 34, r: 0, t: 6, b: Math.min($('say').offsetHeight || 270, Hh * .6) - 34 } : { l: 170, r: Math.min(W * .38, 440), t: 14, b: 14 };
+    if (st.mode === 'observe' && !st.still) return phone() ? { l: innerWidth < 600 ? 34 : 120, r: 0, t: 6, b: Math.min($('say').offsetHeight || 270, Hh * .6) - 34 } : { l: 170, r: Math.min(W * .38, 440), t: 14, b: 14 };
     if (st.mode === 'names') return st.labels ? (phone() ? { l: 76, r: 76, t: 10, b: 58 } : { l: 170, r: 170, t: 18, b: 66 }) : { l: 10, r: 10, t: 14, b: 60 };
     return { l: 10, r: 10, t: 16, b: 16 };
   }
@@ -449,9 +450,11 @@
   let hasVoice = false, note = '';
   function say() {
     const s = STEPS[st.step];
-    [...$('rail').children].forEach((b, i) => { b.className = i < st.step ? 'done' : ''; i === st.step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
+    [...$('rail').children].forEach((b, i) => { b.className = (i < st.step ? 'done' : '') + (Math.abs(i - st.step) < 2 ? ' near' : ''); i === st.step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
     $('say').innerHTML = `<div aria-live="polite"><h2>${s[0]}</h2><blockquote class="markdown-body">${s[1]}</blockquote>${cite(st.step)}</div><p class="now">今名：${s[4]}</p>
-  <div class="ctl"><button id="pv" ${st.step ? '' : 'disabled'}>上一節</button><button class="main" id="nx">${st.step < STEPS.length - 1 ? '下一節' : '再觀'}</button><button id="pl">${st.play ? '暫停' : st.paused ? '繼續' : '自動'}</button><select id="sec" aria-label="每節停留時間">${[10, 20, 60, 180].map(n => `<option value="${n}" ${n === st.secs ? 'selected' : ''}>停留 ${n < 60 ? n + ' 秒' : n / 60 + ' 分'}</option>`).join('')}</select><i class="brk"></i><select id="turn" aria-label="自動播放時，每隔多久換一個視角">${[5, 8, 15, 30, 0].map(n => `<option value="${n}" ${n === st.turn ? 'selected' : ''}>${n ? `${n} 秒換視角` : '不換視角'}</option>`).join('')}</select>${hasVoice ? `<button id="vo" aria-pressed="${st.voice !== 'off'}">${VOICE_TEXT[st.voice]}</button>` : ''}<button id="po">${poseText()}</button><button id="qt">靜觀</button></div>${note ? `<p class="note" role="status">${note}</p>` : ''}`;
+  <div class="ctl"><div class="main-row"><button id="pv" ${st.step ? '' : 'disabled'}>上一節</button><button class="main" id="nx">${st.step < STEPS.length - 1 ? '下一節' : '再觀'}</button><span class="auto"><button id="pl">${st.play ? '暫停' : st.paused ? '繼續' : '自動'}</button><select id="sec" aria-label="自動播放時，每節停留時間">${[10, 20, 60, 180].map(n => `<option value="${n}" ${n === st.secs ? 'selected' : ''}>${n < 60 ? n + ' 秒' : n / 60 + ' 分'}</option>`).join('')}</select></span></div>
+  <div class="sub-row">${hasVoice ? `<button id="vo" aria-pressed="${st.voice !== 'off'}">${VOICE_TEXT[st.voice]}</button>` : ''}<button id="po">${poseText()}</button><button id="qt">靜觀</button><button id="more" aria-expanded="${st.more}" aria-controls="moreBox">更多</button></div>
+  <label id="moreBox" ${st.more ? '' : 'hidden'}>自動播放時換視角<select id="turn">${[5, 8, 15, 30, 0].map(n => `<option value="${n}" ${n === st.turn ? 'selected' : ''}>${n ? `每 ${n} 秒` : '不換'}</option>`).join('')}</select></label></div>${note ? `<p class="note" role="status">${note}</p>` : ''}`;
     if (phone()) document.body.style.setProperty('--say-h', $('say').offsetHeight + 'px'); // 經文長短不一，次第線與鏡頭讓出這麼高
   }
   let timer = 0, viewTimer = 0;
@@ -476,7 +479,7 @@
   function go(i) { st.step = i; view = 0; armView(); note = ''; resay(); st.ex = 0; look(); aim(); if (st.voice !== 'off') voice.play(i); arm(); save(); }
   const voice = window.MdwBoneVoice.create({ sutra: INFO.sutra, onState(s, msg) { st.voice = s; note = msg || ''; if (st.mode === 'observe') resay(); arm(); }, onDone() {} });
   voice.init().then(ok => { hasVoice = ok; $('aboutVoice').hidden = !ok; if (ok && st.mode === 'observe') resay(); });
-  $('say').onclick = e => { const k = e.target.id; if (k === 'pv') go(st.step - 1); if (k === 'nx') go((st.step + 1) % STEPS.length); if (k === 'pl') playPause(); if (k === 'vo') { if (st.voice === 'off') { voice.unlock(); voice.play(st.step); } else voice.stop(); } if (k === 'po') sit(!st.sit); if (k === 'qt') still(true); };
+  $('say').onclick = e => { const k = e.target.id; if (k === 'pv') go(st.step - 1); if (k === 'nx') go((st.step + 1) % STEPS.length); if (k === 'pl') playPause(); if (k === 'vo') { if (st.voice === 'off') { voice.unlock(); voice.play(st.step); } else voice.stop(); } if (k === 'po') sit(!st.sit); if (k === 'qt') still(true); if (k === 'more') { st.more = !st.more; resay(); aim(); } };
   $('say').onchange = e => { if (e.target.id === 'sec') { st.secs = +e.target.value; arm(); } if (e.target.id === 'turn') { st.turn = +e.target.value; armView(); } };
   // 靜觀時只留兩顆按鈕，幾秒後隱去；動一下滑鼠、碰一下畫面或按鍵再出現
   let calmTimer = 0;

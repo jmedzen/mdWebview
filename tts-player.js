@@ -1394,7 +1394,11 @@
     if (ttsRt.playing) ttsTogglePlay();
     if (!ttsRt.sampleAudio) ttsRt.sampleAudio = new Audio();
     ttsRt.sampleAudio.src = url;
-    ttsRt.sampleAudio.play().catch(() => {});
+    ttsRt.sampleAudio.play().catch((err) => {
+      if (err && err.name === 'AbortError') return; // 又點了別的音色
+      log.warn('試聽播放失敗', err);
+      showToast(err && err.name === 'NotAllowedError' ? '瀏覽器擋下了播放，請再按一次' : '試聽音檔播放失敗，請稍後再試', err && err.name === 'NotAllowedError' ? 'info' : 'error');
+    });
   }
 
   /**
@@ -1977,6 +1981,13 @@
     $('ttsOfflineInfo').textContent = ttsRt.offlineMsg || (partial ? '之前只下載了音檔，按「下載」補存經文，斷網才打得開' : rec ? `已下載 ${fmtTtsSize(rec.bytes)}・${rec.shas.length} 句，離線可聽` : '下載整篇（目前音色），沒有網路也能聽');
   }
 
+  /** 下載失敗的原因說成人話：空間滿了、斷網最常見，瀏覽器給的是英文。 */
+  function ttsOfflineErrorText(err) {
+    if (err && err.name === 'QuotaExceededError') return '這台裝置的儲存空間不足，請先移除一些離線內容';
+    if (navigator.onLine === false || /Failed to fetch|NetworkError|Load failed/i.test((err && err.message) || '')) return '網路中斷，連上後再按一次補下載';
+    return (err && err.message) || '請稍後再試';
+  }
+
   function fmtTtsSize(bytes) { return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
 
   async function ttsDownloadOffline(forPath, voiceId) {
@@ -1985,7 +1996,7 @@
     if (path && isHtmlPage(path)) { showToast('這一頁是互動網頁，不能朗讀', 'info'); return; }
     if (!path || !v || ttsRt.offlineBusy) return;
     ttsTrack('feature', { key: 'offline' });
-    if (!window.caches) { renderTtsOffline('這個瀏覽器不支援離線儲存。'); return; }
+    if (!window.caches) { renderTtsOffline('這個瀏覽器不支援離線儲存。'); showToast('這個瀏覽器不支援離線儲存', 'warning'); return; }
     const token = ttsRt.offlineToken = (ttsRt.offlineToken || 0) + 1;
     if (!ttsRt.offlineListener) ttsRt.offlineListener = ttsListenerId('o'); // 跟播放分開：換音色不影響下載
     ttsRt.offlineCtl = new AbortController();
@@ -1997,7 +2008,7 @@
       const manifest = {};
       const all = await ttsAllSentences(path, token, manifest);
       if (!all) return;
-      if (!all.length) { renderTtsOffline('這一篇沒有可朗讀的文字。'); return; }
+      if (!all.length) { renderTtsOffline('這一篇沒有可朗讀的文字。'); showToast('這一篇沒有可朗讀的文字', 'info'); return; }
       const est = all.reduce((n, s) => n + (s.cached ? (s.ms || 3000) : s.text.length * TTS_MS_PER_CHAR) * TTS_BYTES_PER_MS, 0);
       const missing = all.filter(s => !s.cached).length;
       const go = await passageSheet({
@@ -2024,6 +2035,9 @@
           if (need.some(s => ['login', 'quota', 'unavailable'].includes(got.get(s)))) {
             const st = need.map(s => got.get(s)).find(x => ['login', 'quota', 'unavailable'].includes(x));
             renderTtsOffline(st === 'login' ? '有些句子還沒生成，登入後才能下載整篇。' : st === 'quota' ? '這一小時的生成額度用完了，稍後再繼續。' : '朗讀服務暫時無法使用，稍後再試。');
+            // 面板多半已經關了，只寫在面板裡看不到
+            showToast(`整篇下載停在 ${done}／${all.length} 句：${st === 'login' ? '有些句子還沒生成，登入後才能下載' : st === 'quota' ? '這一小時的生成額度用完了，稍後再繼續' : '朗讀服務暫時無法使用，稍後再試'}`, 'warning', TOAST_ACTION_MIN_MS,
+              st === 'login' ? { action: { label: '登入', onClick: () => openAccountAuth('login') } } : { action: { label: '查看', onClick: () => openLibrary('offline') } });
             return;
           }
         }
@@ -2038,7 +2052,7 @@
               if (res && res.ok) { bytes += Number(res.headers.get('content-length')) || 0; await cache.put(url, res); } else failed++;
             }
             else bytes += Number((await cache.match(url)).headers.get('content-length')) || 0;
-          } catch (_) { failed++; }
+          } catch (err) { if (err && err.name === 'QuotaExceededError') throw err; failed++; }
           done++;
         }
         renderTtsOffline(`已下載 ${done}／${all.length} 句（${fmtTtsSize(bytes)}）…`);
@@ -2066,7 +2080,10 @@
       ttsPassagesChanged(); // 離線清單、段落「含在整篇」
     } catch (err) {
       if (token !== ttsRt.offlineToken) return; // 使用者按了取消：中斷的請求不算失敗
-      renderTtsOffline(`下載失敗：${err.message}`);
+      log.error('整篇離線下載失敗', err);
+      const why = ttsOfflineErrorText(err);
+      renderTtsOffline(`下載失敗：${why}`);
+      showToast(`整篇下載失敗：${why}`, 'error', TOAST_ACTION_MIN_MS, { action: { label: '查看', onClick: () => openLibrary('offline') } });
     } finally {
       if (token === ttsRt.offlineToken && ttsRt.offlineBusy) { ttsRt.offlineBusy = false; renderTtsOffline(ttsRt.offlineMsg); }
       if (ttsRt.offlineJob && ttsRt.offlineJob.token === token) { ttsRt.offlineJob = null; renderOfflinePanes(); }
@@ -2102,14 +2119,15 @@
     delete map[key];
     storage.setJson(STORAGE_KEYS.TTS_OFFLINE, map);
     ttsPartialDrop(key);
+    let removed = true;
     try {
       const cache = await caches.open(TTS_OFFLINE_CACHE);
       for (const s of rec.shas) if (!use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
       for (const k of rec.docKeys || []) if (!use.docs.has(k)) await cache.delete(k);
-    } catch (_) {}
+    } catch (err) { removed = false; log.warn('離線檔刪除失敗', err); }
     if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
     renderTtsOffline();
-    if (!quiet) { showToast('已移除這一篇的離線檔', 'success'); ttsPassagesChanged(); }
+    if (!quiet) { showToast(removed ? '已移除這一篇的離線檔' : '已從清單移除，但有些離線檔刪不掉，仍佔著空間', removed ? 'success' : 'warning'); ttsPassagesChanged(); }
   }
 
   // ── 離線段落：選一段經文存成離線朗讀（2026-12，使用者選定設計報告的建議） ──
@@ -2496,7 +2514,7 @@
               const res = await fetchRetry429(url);
               if (res && res.ok) { n = Number(res.headers.get('content-length')) || 0; await cache.put(url, res); } else { failed++; continue; }
             }
-          } catch (_) { failed++; continue; }
+          } catch (err) { if (err && err.name === 'QuotaExceededError') throw err; failed++; continue; }
           shas.push(s.sha); sz.push(n); bytes += n;
         }
         passRt.busy.set(rec.id, { done: Math.min(sents.length, i + batch.length), total: sents.length });
@@ -2520,7 +2538,8 @@
       }
     } catch (err) {
       ttsPassageUpdate(rec.id, { state: 'partial' });
-      showToast(`離線段落下載失敗：${err.message}`, 'warning', 5000);
+      log.error('離線段落下載失敗', err);
+      showToast(`離線段落下載失敗：${ttsOfflineErrorText(err)}`, 'error', 5000);
     } finally {
       passRt.busy.delete(rec.id);
       ttsPassagesChanged();
@@ -2612,16 +2631,18 @@
    * 主題、字級、朗讀偏好等設定不動；一般播放留下的朗讀快取（不是「離線」內容）也不動。
    */
   async function ttsClearAllOffline() {
+    let cleared = true;
     ttsCancelOfflineDownload();
     passRt.busy.clear();
     storage.remove(STORAGE_KEYS.TTS_PASSAGES);
     storage.remove(STORAGE_KEYS.TTS_OFFLINE);
     storage.remove(STORAGE_KEYS.TTS_OFFLINE_PARTIAL);
-    try { if (window.caches) await caches.delete(TTS_OFFLINE_CACHE); } catch (_) {}
+    try { if (window.caches) await caches.delete(TTS_OFFLINE_CACHE); } catch (err) { cleared = false; log.warn('離線朗讀清除失敗', err); }
     if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
     ttsRt.offlineMsg = '';
     if ($('ttsPanel') && !$('ttsPanel').hidden) renderTtsOffline('');
     ttsPassagesChanged();
+    return cleared;
   }
 
   async function ttsRemovePassage(id, quiet) {
@@ -2631,15 +2652,16 @@
     const use = ttsOfflineInUse(null, id);
     ttsSavePassages(list.filter(x => x.id !== id));
     const part = ttsPartialDrop('p:' + id);
+    let removed = true;
     const mine = new Set([...(p.shas || []), ...((part && part.shas) || [])]);
     try {
       const cache = await caches.open(TTS_OFFLINE_CACHE);
       for (const s of mine) if (s && !use.shas.has(s)) await cache.delete(`/api/tts/audio/${s}`);
       for (const k of p.docKeys || []) if (!use.docs.has(k)) await cache.delete(k);
       await cache.delete(ttsPassageKey(id));
-    } catch (_) {}
+    } catch (err) { removed = false; log.warn('離線段落刪除失敗', err); }
     if (ttsRt.offlineDocs) ttsRt.offlineDocs.clear();
-    if (!quiet) showToast('已移除這段離線朗讀', 'success');
+    if (!quiet) showToast(removed ? '已移除這段離線朗讀' : '已從清單移除，但有些離線檔刪不掉，仍佔著空間', removed ? 'success' : 'warning');
   }
 
   // ── 播放 ──
@@ -2685,6 +2707,7 @@
 
   /** 把一段的每句音檔讀出來，接成一個檔。回傳 { blob, name, ms, ext } */
   async function ttsPassageBuildAudio(p, onProgress) {
+    if (!window.AudioJoin && window.MdwLazy) await window.MdwLazy.ensure('audio-join.js').catch(() => {});
     const J = window.AudioJoin;
     if (!J) throw new Error('接檔元件沒載入，請重新整理頁面');
     const sents = await ttsPassageSentences(p);
@@ -2774,7 +2797,7 @@
     });
     if (!go) { if (passRt.sheetChoice === 'no') ttsSaveBlobAs(res.blob, res.name); return; }
     try { await navigator.share({ files: [file], title: res.name }); }
-    catch (err) { if (err && err.name !== 'AbortError') ttsSaveBlobAs(res.blob, res.name); }
+    catch (err) { if (err && err.name !== 'AbortError') { ttsSaveBlobAs(res.blob, res.name); showToast('分享沒有成功，已改成下載音檔', 'info', 4000); } }
   }
 
   function fmtTtsDur(ms) {
@@ -3047,6 +3070,7 @@
       const name = prompt('段落名稱（清單上顯示的文字）', ttsPassageName(p));
       if (name === null) return;
       ttsPassageUpdate(p.id, { name: name.trim().slice(0, 60) });
+      showToast('已改名', 'success');
       return;
     }
     if (act === 'whole') {

@@ -155,7 +155,8 @@ describe('接線', () => {
 
   test('第二篇等主頁指定，不恢復上次閱讀、不記成「上次讀到哪裡」、不帶 ?file= 進站', () => {
     const init = app.slice(app.indexOf('async function init()'));
-    assert.ok(init.indexOf('splitMod().paneBoot(); return;') < init.indexOf('takeThemeReloadSpot()'), '要在恢復閱讀位置之前就返回');
+    assert.ok(init.indexOf('splitMod().paneBoot(); return;') < init.indexOf('restoreReadProgress('), '要在恢復閱讀位置之前就返回');
+    assert.match(init, /splitMod\(\)\.isPane \? null : takeThemeReloadSpot\(\)/, '內嵌頁不取走主頁換主題時記的位置');
     assert.match(app, /if \(!splitMod\(\)\.isPane\) storage\.setJson\(STORAGE_KEYS\.LAST_READ_PROGRESS/);
     assert.match(src, /f\.src = '\/\?pane=1'/);
   });
@@ -318,11 +319,13 @@ describe('瀏覽器實測', () => {
       await p.locator('#contentHeader .split-open-btn').waitFor();
       assert.deepEqual(await overlaps(p, '#contentHeader button'), [], `單篇 ${width}`);
       for (const split of ['tb', 'lr']) {
+        await p.waitForTimeout(1000); // 全站 API 每秒 30 次限速：連著開頁，經文請求會被擋成 429
         await p.goto(url(split));
         await p.frameLocator('.split-frame').locator('#markdownBody', { hasText: '流支譯' }).waitFor();
         assert.deepEqual(await overlaps(p, '.app-header button, #splitBarA button'), [], `對讀 ${split} ${width}`);
       }
       await ctx.close();
+      await new Promise(r => setTimeout(r, 1000));
     }
   });
 
