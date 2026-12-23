@@ -940,10 +940,11 @@
         const part = lines.slice(i, i + SUTRA_BATCH);
         const ends = explain ? `&explain=1&ends=${part.map(l => M.nextLine.get(`${f}:${l}`) || 0).join(',')}` : '';
         fetch(`/api/kepan/sutra?path=${encodeURIComponent(file)}&lines=${part.join(',')}${ends}`)
-          .then(r => (r.ok ? r.json() : { texts: {} }))
-          .catch(() => ({ texts: {} }))
+          .then(r => (r.ok ? r.json() : { texts: {}, failed: true }))
+          .catch(() => ({ texts: {}, failed: true }))
           .then(j => {
             if (payload !== M.payload) return;
+            if (j.failed && M.on) toast('有些經文讀取失敗，關掉心智圖再打開可以重試');
             for (const l of part) { const k = `${f}:${l}`; pending.delete(k); texts.set(k, (j.texts && j.texts[l]) || ''); }
             if (!M.on) return;
             render(true);
@@ -1437,7 +1438,10 @@
     const file = fileOf(M.payload, n.f);
     const url = mindmapShareUrl(window.mdwShareFileUrl(file, n.l), M.src);
     const text = `${M.payload.title}｜${n.m ? n.m + ' ' : ''}${label(n)}（${W().title}）`;
-    if (touch() && navigator.share) { navigator.share({ title: text, url }).catch(() => {}); return; }
+    if (touch() && navigator.share) {
+      navigator.share({ title: text, url }).catch(err => { if (!err || err.name !== 'AbortError') prompt('複製這個連結', url); });
+      return;
+    }
     const done = () => toast(`已複製這一${W().u}的心智圖連結`);
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => prompt('複製這個連結', url));
     else prompt('複製這個連結', url);

@@ -420,8 +420,18 @@
   const log = {
     info: (msg, ...args) => console.log(`%c[mdWebview]%c ${msg}`, 'color:#8b6b43;font-weight:bold', 'color:inherit', ...args),
     warn: (msg, ...args) => console.warn(`%c[mdWebview]%c ${msg}`, 'color:#d97706;font-weight:bold', 'color:inherit', ...args),
-    error: (msg, ...args) => console.error(`%c[mdWebview]%c ${msg}`, 'color:#dc2626;font-weight:bold', 'color:inherit', ...args)
+    // 不該發生的錯誤：除了主控台，也送到後台「近期錯誤」。斷網、伺服器回的錯誤（有 status）和使用者取消不送。
+    error: (msg, ...args) => {
+      console.error(`%c[mdWebview]%c ${msg}`, 'color:#dc2626;font-weight:bold', 'color:inherit', ...args);
+      const err = args.find(a => a instanceof Error);
+      if (err && window.mdwReportError && isUnexpectedError(err)) window.mdwReportError(err, { source: msg });
+    }
   };
+
+  function isUnexpectedError(err) {
+    if (err.status || err.offline || err.name === 'AbortError' || err.name === 'NotAllowedError' || err.code === 20) return false;
+    return !/Failed to fetch|NetworkError|Load failed|network connection|Internet connection|^HTTP \d/i.test(err.message || '');
+  }
 
   function isMobileBrowser() {
     const ua = navigator.userAgent || '';
@@ -2228,7 +2238,7 @@
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
   let _suggestListMod = null;
   function suggestListMod() {
-    if (!_suggestListMod) _suggestListMod = window.MdwSuggestList.create({ $, appConfig, escHtml, openFile, renderHome, state, wikilinkIndex });
+    if (!_suggestListMod) _suggestListMod = window.MdwSuggestList.create({ $, appConfig, escHtml, log, openFile, renderHome, state, wikilinkIndex });
     return _suggestListMod;
   }
   function fetchSuggestList(...args) { return suggestListMod().fetchSuggestList(...args); }
@@ -4252,6 +4262,7 @@
       headingTextMap.clear();
       cachedLineAnchors = [];
       endContentLoading();
+      log.error('開啟經文失敗', err);
       // 錯誤卡就在閱讀區正中間（說原因＋再試一次／回首頁），不再另跳一個內容相同的 toast
       showFileLoadError(filePath, err);
     }
@@ -4742,7 +4753,7 @@
         escHtml,
         open: (path, line) => openFile(path, line || undefined),
       });
-    } catch (err) { log.warn('總目錄進度標示失敗', err); }
+    } catch (err) { log.error('總目錄進度標示失敗', err); }
   }
 
   function postProcessMarkdownDOM(container) {
@@ -7883,7 +7894,7 @@
     const top = scroller ? scroller.scrollTop : 0;
     Promise.resolve(openFile(file))
       .then(() => { if (scroller) scroller.scrollTop = top; })
-      .catch(err => log.warn('重新渲染失敗', err));
+      .catch(err => log.error('重新渲染失敗', err));
   }
 
   /**
@@ -8019,7 +8030,7 @@
   // librarySnap 最近閱讀清單也會改，留在這裡宣告、傳進去。
   let _librarySyncClientMod = null;
   function librarySyncClientMod() {
-    if (!_librarySyncClientMod) _librarySyncClientMod = window.MdwLibrarySyncClient.create({ $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, state, storage, updateBookmarkButtonUI });
+    if (!_librarySyncClientMod) _librarySyncClientMod = window.MdwLibrarySyncClient.create({ $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, showToast, state, storage, updateBookmarkButtonUI });
     return _librarySyncClientMod;
   }
   function syncMeta(...args) { return librarySyncClientMod().syncMeta(...args); }
@@ -11360,8 +11371,7 @@
 
     if (refreshBtn) {
       refreshBtn.addEventListener('click', () => {
-        fetchAdminLogs();
-        showToast('🔄 系統日誌與狀態已更新', 'info');
+        fetchAdminLogs().then(ok => showToast(ok ? '系統日誌與狀態已更新' : '系統日誌讀取失敗，請稍後再試', ok ? 'success' : 'error'));
       });
     }
 
