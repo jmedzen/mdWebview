@@ -19472,7 +19472,8 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
    ═══════════════════════════════════════════════════════════ */
 .srp-peek { position: relative; display: flex; align-items: center; gap: 4px; width: max-content; min-height: 44px; margin: -40px -10px 0 auto; padding: 0 10px 0 14px; font-size: 14px; font-family: inherit; color: var(--link-color, var(--accent)); background: transparent; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .srp-peek svg { transition: transform .25s ease; }
-.srp-peek[aria-expanded="true"] { margin-top: -8px; }
+.srp-brief .srp-peek { margin-top: -28px; }
+.srp-page .srp-peek[aria-expanded="true"] { margin-top: -8px; }
 .srp-peek[aria-expanded="true"] svg { transform: rotate(180deg); }
 .srp-peek:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 12px; }
 .srp-tx.clip.open { max-height: var(--srp-full, none); -webkit-mask-image: none; mask-image: none; }
