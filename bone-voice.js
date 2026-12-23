@@ -24,7 +24,7 @@
 
   /** @param {{ sutra: {path:string, steps:Array}|null, onState: (s:string, msg?:string)=>void, onDone: ()=>void }} o */
   function create(o) {
-    const sutra = o.sutra;
+    let sutra = o.sutra;
     const cache = new Map();
     const listener = 'bones-' + Math.random().toString(36).slice(2, 12);
     let audio = null, voice = null, rate = 1, token = 0, release = null;
@@ -127,7 +127,10 @@
       if (!keep) o.onState('off');
     }
 
-    return { init, unlock, play, stop, voiceName: () => (voice ? voice.name : '') };
+    /** 換一部經；換完要再 init() 一次，音色可能依經不同。 */
+    function use(next) { stop(); sutra = next; cache.clear(); }
+
+    return { init, use, unlock, play, stop, voiceName: () => (voice ? voice.name : '') };
   }
 
   const api = { create, pickVoice };

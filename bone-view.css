@@ -7,12 +7,12 @@
 --ink:var(--fg);--ink2:var(--muted);--line:var(--border);--red:var(--accent);--redbg:var(--accent);--onred:var(--bg);
 --bg2:color-mix(in srgb,var(--fg) 6%,var(--bg));--hit:color-mix(in srgb,var(--accent) 16%,var(--bg));
 --night:#0e131e;--bone:#f4f0e6;--haze:#aeb8ca;--rule:#3a465e;
---serif:'Noto Serif TC','Songti TC','PMingLiU',serif}
-html[data-display-script=hans]{--serif:'Noto Serif SC','Songti SC','SimSun','Noto Serif TC',serif}
+--serif:'Noto Serif TC','Songti TC','PMingLiU','mdRare',serif}
+html[data-display-script=hans]{--serif:'Noto Serif SC','Songti SC','SimSun','Noto Serif TC','mdRare',serif}
 html[data-display-script=hans]:not([data-t2s-ready]) body{visibility:hidden}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--night);color:var(--ink);font:16px/1.6 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;overflow:hidden;display:flex;flex-direction:column;height:100dvh}
+body{margin:0;background:var(--night);color:var(--ink);font:16px/1.6 'Noto Sans TC','PingFang TC','Microsoft JhengHei','mdRare',sans-serif;overflow:hidden;display:flex;flex-direction:column;height:100dvh}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;min-height:44px}
 :focus-visible{outline:2px solid var(--red);outline-offset:2px}
 [hidden]{display:none!important}
@@ -82,8 +82,20 @@ input[type=range]{accent-color:#d9614a;width:110px;height:44px}
 #rail button:last-child::before{display:none}
 #rail .done i{background:#b9c0cd;border-color:#b9c0cd}
 #rail [aria-current]{color:#fff;font-weight:700}#rail [aria-current] i{background:#fff;border-color:#fff;box-shadow:0 0 0 5px #ffffff30}
-#say{position:absolute;right:0;top:0;bottom:0;width:min(38%,440px);display:flex;flex-direction:column;justify-content:center;padding:24px 32px 24px 12px;color:var(--bone);pointer-events:none}
+#say{position:absolute;right:0;top:0;bottom:0;width:min(38%,440px);display:flex;flex-direction:column;justify-content:flex-end;padding:68px 32px clamp(24px,13vh,130px) 12px;color:var(--bone);pointer-events:none}
 #say>*{pointer-events:auto}
+/* 經文長短不一：按鈕列（#ctl）固定在底部，經文往上長，放不下就在經文區裡捲動。連按「下一節」時按鈕不會跑掉 */
+#sayText{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-inline-start:6px;margin-inline-start:-6px}
+#ctl{flex:none;touch-action:manipulation}
+/* 選經文 */
+#texts{position:absolute;z-index:1;top:14px;right:0;width:min(38%,440px);padding-inline-start:12px;pointer-events:none}
+#texts .picks{margin:0;pointer-events:auto;background:#0b0f18b3}#stage #texts .picks button{padding:0 12px;font-size:15px;white-space:nowrap}
+/* 八色光：地水火風青黃赤白，在骨骼後面緩緩旋轉。顏色依《釋禪波羅蜜》卷十的形容 */
+#stage{isolation:isolate}#halo{position:absolute;z-index:-1;left:0;top:0;pointer-events:none}
+#halo::before{content:'';position:absolute;inset:0;border-radius:50%;opacity:.6;background:conic-gradient(#d9c08a,#9cc9d6,#f0a868,#d5dfe6,#5f8fd6,#f0cf52,#ef8d86,#fbfaf4,#d9c08a);-webkit-mask:radial-gradient(closest-side,#000 5%,#000a 35%,#0004 65%,#0000 100%);mask:radial-gradient(closest-side,#000 5%,#000a 35%,#0004 65%,#0000 100%);animation:halo 48s linear infinite}
+#halo[data-at=body]::before{opacity:.5}
+@keyframes halo{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#halo::before{animation:none}}
 #say h2{font:700 38px/1.15 var(--serif);margin:0 0 14px}
 #say blockquote{font:500 23px/1.85 var(--serif);margin:0;text-wrap:pretty}
 #say cite{display:block;font-style:normal;color:var(--haze);font-size:15px;margin:10px 0 0}
@@ -102,6 +114,7 @@ noscript .doc{background:var(--bg);overflow:auto;position:fixed;inset:52px 0 0}
 #toes button{flex:1;min-height:32px;padding:0;display:grid;place-content:center}
 #toes button::before{content:'';width:9px;height:9px;border-radius:50%;border:1.5px solid #7c89a3}
 #toes .done::before{background:#b9c0cd;border-color:#b9c0cd}
+#toes.one>span{flex:1}#toes.one small{text-align:start;margin-bottom:2px}
 #toes [aria-current]::before{background:#fff;border-color:#fff;box-shadow:0 0 0 5px #ffffff30}
 .ctl{max-width:460px}
 .ctl button,.ctl select{border:1px solid #5d6a85;border-radius:6px;padding:0 13px;height:46px;background:#0b0f18b3;color:var(--bone);font-size:16px;white-space:nowrap}
@@ -117,7 +130,7 @@ noscript .doc{background:var(--bg);overflow:auto;position:fixed;inset:52px 0 0}
 /* 第二排只有字，不畫框；換視角的秒數收在「更多」 */
 .sub-row{display:flex;gap:4px;margin-top:4px}.sub-row{align-items:center}.sub-row>button{min-width:max-content}.sub-row button{flex:1 1 0;border-color:transparent;background:none;color:var(--haze);padding:0 4px}
 .sub-row button:hover,.sub-row [aria-expanded=true]{color:var(--bone)}
-#moreBox{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;padding-inline:8px 0;color:var(--haze);font-size:15px}
+#moreBox{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;padding-inline:8px 0;color:var(--haze);font-size:15px}
 /* 「站｜坐」「男｜女」：亮著的是目前的狀態 */
 .picks{margin:0 2px;display:inline-flex;align-self:center;flex:none;border:1px solid #5d6a85;border-radius:8px;overflow:hidden}
 #stage .picks button{flex:none;min-width:38px;min-height:0;height:40px;padding:0 4px;border:0;border-radius:0;background:none;color:var(--haze);font-size:16px;font-weight:400}
@@ -130,7 +143,7 @@ noscript .doc{background:var(--bg);overflow:auto;position:fixed;inset:52px 0 0}
 #calm{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;pointer-events:none;transition:opacity .5s}
 #calm button{pointer-events:auto;padding:0 20px;color:var(--bone);background:#0b0f18cc;border:1px solid #5d6a85;border-radius:22px;font-size:16px}
 #calm.fade{opacity:0}#calm.fade button{pointer-events:none}#calm:has(:focus-visible){opacity:1}
-.still header,.still #rail,.still #say{display:none}
+.still header,.still #rail,.still #say,.still #texts{display:none}
 
 /* 說明 */
 dialog{width:min(860px,100%);max-height:92dvh;border:0;border-radius:10px;background:var(--bg);color:var(--ink);padding:0;overflow:auto}
@@ -155,7 +168,8 @@ dialog::backdrop{background:#070a11c9}
  #labels button{font-size:13px;padding:0 4px;min-height:24px;line-height:24px}
  #tools{right:8px;bottom:8px;padding:0 2px}#tools button{padding:0 7px;font-size:14px}#tools label{padding:0 3px;gap:6px;font-size:14px}input[type=range]{width:62px}
  #rail{width:auto;left:4px;top:10px;bottom:calc(var(--say-h,270px) + 6px);pointer-events:none}#rail button{pointer-events:auto;width:fit-content}
- #say{left:0;right:0;top:auto;bottom:0;width:auto;padding:52px 16px 14px;background:linear-gradient(#0b0f1800,#0b0f18e6 22%);min-height:270px;justify-content:flex-end}
+ #say{left:0;right:0;top:auto;bottom:0;width:auto;padding:52px 16px 14px;background:linear-gradient(#0b0f1800,#0b0f18e6 22%);min-height:270px}#sayText{max-height:40dvh}
+ #texts{top:8px;right:8px;width:auto;padding:0}
  #say h2{font-size:26px;margin-bottom:6px}#say blockquote{font-size:19px;line-height:1.7}#say cite{margin-top:4px;font-size:14px}#say .now{font-size:14px;margin:4px 0 10px;line-height:1.55}
  .keys :is(th,td):nth-child(4){display:none}.keys :is(th,td){padding:7px 8px}
  #say .guide{font-size:15px;line-height:1.6;margin-top:8px}#say .guide b{display:inline;margin-inline-end:.6em;font-size:14px}#toes{margin-top:8px;gap:2px;max-width:none}#toes button{min-height:28px}
@@ -167,11 +181,11 @@ dialog::backdrop{background:#070a11c9}
 @media(max-width:599px) and (max-height:640px){#rail .near:not([aria-current]) span{display:none}}
 /* 矮的手機：骨骼看得到比較要緊，腳趾的十四個圓點收起來，用上一節、下一節 */
 @media(max-width:599px) and (max-height:640px){#toes{display:none}}
-/* 橫放的手機：畫面很矮，字與間距縮小；還放不下就在經文區裡捲動，按鈕不會被切掉 */
+/* 橫放的手機：畫面很矮，字與間距縮小；放不下就在經文區裡捲動，按鈕留在原處 */
 @media(max-height:480px) and (min-width:600px){
  header{padding:0 12px;gap:8px}h1{font-size:19px}#home,header button{min-height:40px}
  #rail{top:4px;bottom:4px;width:120px}#rail button{font-size:13px}
- #say{width:42%;padding:8px 16px 8px 8px;overflow-y:auto;overscroll-behavior:contain;justify-content:safe center;pointer-events:auto}
+ #say{width:42%;padding:50px 16px 8px 8px}#texts{top:4px;width:42%;padding-inline-start:8px}#stage #texts .picks button{padding:0 8px;height:36px}
  #say h2{font-size:24px;margin-bottom:2px}#say blockquote{font-size:17px;line-height:1.55}#say cite{margin-top:2px;font-size:14px}#say .now{font-size:14px;line-height:1.5;margin:2px 0 6px}
  #say .guide{font-size:15px;line-height:1.5;margin-top:4px}#say .guide b{display:inline;margin-inline-end:.6em}#toes{margin-top:4px}#toes button{min-height:26px}
  .ctl button,.ctl select{height:44px;font-size:15px}.auto button,.auto select{height:42px}

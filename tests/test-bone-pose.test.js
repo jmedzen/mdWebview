@@ -10,6 +10,7 @@ const path = require('path');
 const vm = require('vm');
 
 const { BONES, STEPS, stepAt, isToe } = require('../bone-names.js');
+const texts = require('../bone-texts.js');
 const pose = require('../bone-pose.js');
 const { cross } = require('./helpers/bone-mesh');
 
@@ -96,9 +97,11 @@ for (const [who, file] of [['男性', 'bones-model.js'], ['女性', 'bones-femal
 
   test('自觀的鏡頭：每一節、每個視角，連同進出的路線，都離骨頭 6 公分以上', () => {
     const ps = place(1), near = (c) => { let d = 9; for (const { v } of ps) for (let i = 0; i < v.length; i += 3) d = Math.min(d, Math.hypot(v[i] - c[0], v[i + 1] - c[1], v[i + 2] - c[2])); return d; };
-    STEPS.slice(0, stepAt('skull')).forEach((s, n) => {
+    // 兩部經的各節；頭骨與全身是正面相對，不用自觀的鏡頭
+    const plan = texts.TEXTS.flatMap((t) => t.steps.map((s, i) => ({ s, side: texts.sideOf(t, i), view: texts.viewOf(t, i) }))).filter((x) => !/skull|whole|apart/.test(x.view));
+    plan.forEach(({ s, side }, n) => {
       const lo = [9, 9, 9], hi = [-9, -9, -9];
-      for (const x of ps) if (s[3].some((id) => x.p.key === id || x.p.key === id + 'L')) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], x.lo[k]); hi[k] = Math.max(hi[k], x.hi[k]); }
+      for (const x of ps) if (s[3].some((id) => x.p.key === id || (side !== 'R' && x.p.key === id + 'L') || (side !== 'L' && x.p.key === id + 'R'))) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], x.lo[k]); hi[k] = Math.max(hi[k], x.hi[k]); }
       const c = lo.map((v, k) => (v + hi[k]) / 2);
       pose.LEAN.forEach((_, i) => {
         const eye = pose.eyeAt(c, i); assert.ok(near(eye) > .06, `${s[0]} 視角 ${i}`);
