@@ -135,7 +135,6 @@ describe('前端契約', () => {
 
 describe('伺服器路由', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mdw-folder-'));
-  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const md = path.join(tmp, 'md');
   fs.mkdirSync(path.join(md, '01-大正藏/01阿含部類'), { recursive: true });
   fs.writeFileSync(path.join(md, '01-大正藏/01阿含部類/T0001《長阿含經》.md'), '# T0001《長阿含經》\n\n後秦弘始年佛陀耶舍共竺佛念譯\n\n## 長阿含經卷第一\n\n如是我聞：一時佛在舍衛國祇樹花林窟，與大比丘眾千二百五十人俱。\n');
@@ -163,7 +162,15 @@ describe('伺服器路由', () => {
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
     }).on('error', reject);
   });
-  after(() => { if (child && child.exitCode === null) child.kill('SIGTERM'); });
+  // 先等伺服器結束再刪資料夾：反過來時伺服器還在寫檔，刪除失敗，伺服器也沒人關，整套測試會卡住
+  after(async () => {
+    if (child && child.exitCode === null) {
+      const gone = new Promise((r) => child.once('exit', r));
+      child.kill('SIGTERM');
+      await gone;
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
 
   test('/D<碼> 轉到 /?dir=', async () => {
     await start();
