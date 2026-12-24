@@ -2546,6 +2546,19 @@ const dictHits = require('./lib/dict-hits').create({
   sendJSON: (...a) => sendJSON(...a),
   onError: err => Logger.error('Dict', 'Headword lookup for the search page failed', err),
 });
+// 引用複製（cite-copy.js）的 CBETA 頁欄行與校勘 → lib/cbeta-cite.js
+const cbetaCite = require('./lib/cbeta-cite').create({
+  cacheDir: path.join(INDEX_DIR, 'cbeta-cache'),
+  resolveMdPath: (...a) => resolveMdPath(...a),
+  getMdRoot: (...a) => getMdRoot(...a),
+  isRealPathWithinRoot: (...a) => isRealPathWithinRoot(...a),
+  readBodyOr413: (...a) => readBodyOr413(...a),
+  sendJSON: (...a) => sendJSON(...a),
+  sameOrigin: req => accounts.lenientSameOrigin(req),
+  clientKey: req => rateLimitKey(getClientIP(req)),
+  isBot: req => CRAWLER_UA_REGEX.test(req.headers['user-agent'] || ''),
+  logger: Logger,
+});
 function loadDictIndexFromBinCacheAsync(...args) { return dictIndexMod.loadDictIndexFromBinCacheAsync(...args); }
 function saveDictIndexBinCacheAsync(...args) { return dictIndexMod.saveDictIndexBinCacheAsync(...args); }
 function buildDictIndexAsync(...args) { return dictIndexMod.buildDictIndexAsync(...args); }
@@ -4506,6 +4519,10 @@ const server = http.createServer((req, res) => {
   // 名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（lib/term-card.js，UI/UX 報告第 6 項）
   if (pathname === '/api/term-card' && req.method === 'GET') {
     return termCard.handle(req, res, query);
+  }
+  // 引用複製：選取經文的 CBETA 頁欄行、品名與校勘（lib/cbeta-cite.js）
+  if (pathname === '/api/cite' && req.method === 'POST') {
+    return cbetaCite.handle(req, res);
   }
   // 全文搜尋結果頁的「辭典詞條」（lib/dict-hits.js）
   if (pathname === '/api/dict-hits' && req.method === 'GET') {
