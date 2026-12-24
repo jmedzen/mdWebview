@@ -2955,7 +2955,30 @@
     return out;
   }
 
-  function renderOfflinePanes() { for (const h of offlinePaneHosts()) renderOfflinePane(h); }
+  function renderOfflinePanes() {
+    for (const h of offlinePaneHosts()) renderOfflinePane(h);
+    document.dispatchEvent(new CustomEvent('mdw:offline-changed')); // 簡易模式的離線清單
+  }
+
+  /** 簡易模式的離線清單：正在下載的、存好的（data-offl 的動作與這裡相同，按了交給 onOfflinePaneClick）。 */
+  function offlineSimpleList() {
+    const items = [];
+    for (const g of offlineEntries()) {
+      for (const w of g.whole) items.push({ act: 'play-whole', key: w.key, path: g.path, title: g.title, sub: g.whole.length > 1 ? `整部經・${w.voiceName}` : '整部經' });
+      for (const p of g.parts) {
+        const st = ttsPassageState(p);
+        items.push({ act: st === 'partial' ? 'retry' : 'play', id: p.id, path: g.path, title: ttsPassageName(p), busy: st === 'loading',
+          sub: st === 'loading' ? '正在存…' : st === 'partial' ? '還沒存完，按一下繼續存' : `一段・${g.title}` });
+      }
+    }
+    return { job: ttsRt.offlineJob, items };
+  }
+
+  /** 這一篇可以存成整篇離線（有朗讀、瀏覽器能存、還沒存過）。 */
+  function canSaveOffline(path) {
+    const v = ttsVoice();
+    return !!(path && v && window.caches && ttsEnabled() && !/^dict:/.test(path) && !isHtmlPage(path) && !ttsWholeRec(path, v.id));
+  }
 
   const OFFL_PLAY = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8v10.4a.6.6 0 00.9.52l8.6-5.2a.6.6 0 000-1.04L4.9 2.28A.6.6 0 004 2.8z"/></svg>';
 
@@ -3330,7 +3353,7 @@
     setupFolderView();
   }
 
-    return { ttsPrefs, ttsVoice, ttsRate, ttsAnnounce, ttsFocusPlayer, trimTtsVoiceName, refreshTtsStatus, ttsEnabled, ttsUnlock, ttsSetStartMode, ttsStartFromLine, ttsStartFromSelection, ttsResumeFromHome, renderHomeResume, ttsTogglePlay, ttsStop, ttsResumeAfterLogin, ttsScheduleRepaint, renderTtsBar, ttsPassageFromRange, ttsOfflineCounts, ttsClearAllOffline, schedulePassageMarks, offlineCount, renderOfflinePanes, renderOfflinePane, setupOfflinePassages, isTtsTypingTarget, setupTts };
+    return { ttsPrefs, ttsVoice, ttsRate, ttsAnnounce, ttsFocusPlayer, trimTtsVoiceName, refreshTtsStatus, ttsEnabled, ttsUnlock, ttsSetStartMode, ttsStartFromLine, ttsStartFromSelection, ttsResumeFromHome, renderHomeResume, ttsTogglePlay, ttsStop, ttsResumeAfterLogin, ttsScheduleRepaint, renderTtsBar, ttsPassageFromRange, ttsOfflineCounts, ttsClearAllOffline, schedulePassageMarks, offlineCount, renderOfflinePanes, renderOfflinePane, offlineSimpleList, canSaveOffline, onOfflinePaneClick, setupOfflinePassages, isTtsTypingTarget, setupTts };
   }
 
   const api = { create };

@@ -467,10 +467,12 @@
           <div class="simple-home" id="simpleHome">
             <div class="simple-view" data-simple-view="home">
               <div class="simple-title"><img src="/favicon.svg" alt="" width="40" height="40" loading="lazy"><span class="simple-site">大覺藏集</span></div>
-              <button type="button" class="simple-btn simple-big simple-main" id="simpleResume" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg><span><strong>接著讀</strong><small id="simpleResumeName"></small></span></button>
+              <button type="button" class="simple-btn simple-big simple-main" id="simpleResume" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 7v5l3.5 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg><span><strong>接著讀</strong><small id="simpleResumeName"></small></span></button>
               <button type="button" class="simple-btn simple-big" id="simpleRead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></svg><span><strong>讀經</strong><small>常讀的經都在這裡</small></span></button>
               <button type="button" class="simple-btn simple-big" id="simpleListen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/></svg><span><strong>聽經</strong><small>有聲音念給您聽</small></span></button>
               <button type="button" class="simple-btn simple-big" id="simpleFind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span><strong>找經</strong><small>打經名就能找</small></span></button>
+              <button type="button" class="simple-btn simple-big" id="simpleBookmarks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg><span><strong>書籤</strong><small>自己記下來的經</small></span></button>
+              <button type="button" class="simple-btn simple-big" id="simpleOffline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 20h16"/></svg><span><strong>離線朗讀</strong><small>沒有網路也能聽</small></span></button>
               <div class="simple-size" role="group" aria-label="字的大小">
                 <span class="simple-size-demo" aria-hidden="true">經文</span>
                 <button type="button" class="simple-btn" data-simple-font="-1">字小</button>
@@ -488,6 +490,14 @@
                 <input type="search" class="simple-input" id="simpleFindInput" placeholder="打經名" aria-labelledby="simpleFindLabel" enterkeyhint="search">
               </form>
               <div class="simple-rows" id="simpleFindResults" aria-live="polite"></div>
+            </div>
+            <div class="simple-view" data-simple-view="bookmarks" hidden>
+              <h2 class="simple-h2" tabindex="-1">書籤</h2>
+              <div class="simple-rows" id="simpleBookmarkList"></div>
+            </div>
+            <div class="simple-view" data-simple-view="offline" hidden>
+              <h2 class="simple-h2" tabindex="-1">離線朗讀</h2>
+              <div class="simple-rows" id="simpleOfflineList"></div>
             </div>
           </div>
           <div class="home-greet" id="homeGreet" aria-live="off"></div>
@@ -4032,14 +4042,14 @@
   <!-- Toast 堆疊（app.js §16）：一般 toast 在上、需要按的提示（新版本）固定在最下面，
        位置由 layoutToastStack() 避開朗讀列、前後科膠囊、後台儲存列與螢幕鍵盤。 -->
   <!-- 手機底部分頁列（≤768）：經藏／搜尋／聽經／我的。往下捲收起、往上捲出現；朗讀中讓位給播放列。 -->
-  <!-- 簡易模式（simple-mode.js）：上面「回首頁」、下面字小／字大／念給我聽 -->
-  <div class="simple-top" id="simpleTop"><button type="button" class="simple-btn" id="simpleHomeBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>回首頁</span></button></div>
-  <div class="simple-bar" id="simpleBar" role="group" aria-label="閱讀按鈕">
-    <p class="simple-status" id="simpleStatus" role="status" hidden></p>
+  <!-- 簡易模式（simple-mode.js）：上面回首頁、字小、字大；下面加書籤、念給我聽（朗讀中換成完整的 #ttsBar） -->
+  <div class="simple-top" id="simpleTop"><button type="button" class="simple-btn" id="simpleHomeBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>回首頁</span></button>
     <button type="button" class="simple-btn simple-font" data-simple-font="-1">字小</button>
     <button type="button" class="simple-btn simple-font" data-simple-font="1">字大</button>
+  </div>
+  <div class="simple-bar" id="simpleBar" role="group" aria-label="閱讀按鈕">
+    <button type="button" class="simple-btn" id="simpleMark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg><span id="simpleMarkText">加書籤</span></button>
     <button type="button" class="simple-btn simple-main simple-play" id="simplePlay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/></svg><span id="simplePlayText">念給我聽</span></button>
-    <button type="button" class="simple-btn" id="simpleStop" hidden>停止</button>
   </div>
   <nav class="mobile-tabbar" id="mobileTabBar" aria-label="主要分頁" hidden>
     <button type="button" class="mobile-tab" data-mtab="files" aria-label="經藏：經論目錄"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>經藏</span></button>
