@@ -94,6 +94,7 @@
 | `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
+| `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
 | `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-scatter.js`、`bone-frame.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前六個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
@@ -2751,6 +2752,16 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 測試：`tests/test-bone-page.test.js`。
 
 ---
+
+## 31. 簡易模式與大字級（simple-mode.js，2026-12）
+
+- **字級**：12–56。32 以前按一次加減 1，之後一次跳一級（40、48、56），`stepFont()`；選單、快捷鍵都走 `app.js` 的 `stepFontSize(±1)`，直接設定用 `applyFontSize()`。32 以上只放大經文：`--ui-font-scale`、`--sidebar-font-size`、`--dict-font-size`、`--rf-fs` 以 32 為上限，`<html class="font-xl">` 讓標題與內文同大、靠左對齊。
+- **入口與儲存**：右上角選單「簡易模式」（專注模式下一項）。開關存 localStorage `mdWebview-user-simplemode`＝`1`，`lib/static-cache.js` 的行內腳本在畫面出現前就加上 `<html class="simple-mode">`。完整版與簡易模式各記自己的字級（`mdWebview-user-simplemode-fonts`）。
+- **首頁**：`#simpleHome` 放在 `#welcomeScreen` 裡，何時算首頁沿用 `goHome()`。畫面 home／list／find／bookmarks／offline 用 `history.state.simpleView` 記，手機返回鍵可用。開站一律先到這裡，不自動回到上次那篇（按「接著讀」）。
+- **讀經清單**：取自聽經目錄（§25，後台可改），`FEATURED` 六部排前面，其餘在「更多的經」。
+- **書籤、離線朗讀**：只是把 `state.bookmarks` 與 `tts-player.js` 的 `offlineSimpleList()` 畫成大按鈕，動作仍走 `toggleBookmark()`、`onOfflinePaneClick()`（`data-offl`）。簡易模式裡 `openLibrary(tab)` 改開這兩個畫面（下載提示的「查看」）。內容變動靠 `mdw:bookmarks`、`mdw:offline-changed` 事件重畫。
+- **閱讀**：`body` 的 `simple-away`（有「回首頁」）、`simple-doc`（開著經文，上面有字小／字大）、`simple-bar-on`（下面加書籤、念給我聽）由 `sync()` 依畫面加減。朗讀中下面換成完整模式的 `#ttsBar`，`#ttsSubtitle` 用 CSS 藏起（經文已標出正在念的句子）。新的浮動工具若不該給老人家看到，加進 `style.css`「簡易模式」的隱藏清單。
+- 對讀的內嵌頁不套用。測試 `tests/test-simple-mode.test.js`。
 
 ## 公告說明文章（2026-12）
 

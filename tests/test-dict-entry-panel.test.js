@@ -101,7 +101,7 @@ describe('辭典釋義面板', () => {
     const a = css.indexOf('/* ── §35 Dictionary Sidebar');
     const b = css.indexOf('.entry-nav {', a);
     const sec = css.slice(a, b);
-    assert.match(sec, /--dict-font-size: var\(--content-font-size, 16px\)/);
+    assert.match(sec, /--dict-font-size: min\(var\(--content-font-size, 16px\), 32px\)/);
     assert.doesNotMatch(sec, /font-size:\s*[0-9.]+px/, '面板內不得有固定 px 字級');
     assert.doesNotMatch(sec, /var\(--sidebar-font-size\)/, '面板不再用檔案樹較小的字級');
     assert.match(sec, /\.dict-entry-md \{[^}]*font-size: var\(--content-font-size, 16px\)/);

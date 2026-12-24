@@ -54,7 +54,7 @@ html {
   font-size: calc(16px * var(--ui-font-scale, 1));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --sidebar-font-size: calc(var(--content-font-size, 16px) * 0.875);
+  --sidebar-font-size: calc(min(var(--content-font-size, 16px), 32px) * 0.875);
   /* 側欄次要文字（排序、計數、搜尋摘要）：桌機 12，手機見 §24b */
   --sidebar-small-font-size: calc(var(--sidebar-font-size) * 12 / 14);
   --content-text-align: justify;
@@ -4278,7 +4278,7 @@ kbd {
 /* ── 卷終頁尾（app.js §17f）：讀到最後的接續。主行動只有「接著讀」，其餘降一級 ── */
 .reader-footer {
   /* 字級跟著使用者的閱讀字級（--content-font-size，§13 applyFontSize）；以下一律用 em，16px 時與原設計一樣 */
-  --rf-fs: var(--content-font-size, 16px);
+  --rf-fs: min(var(--content-font-size, 16px), 32px);
   max-width: min(calc(var(--rf-fs) * 40), 100%);
   margin: 40px auto 0;
   /* 字型也跟著使用者選的閱讀字型（明體／黑體／楷體，reading-font.js），與經文同一套 */
@@ -5594,7 +5594,7 @@ img.markdown-img:hover {
    - 輸入框一律 16px：iOS Safari 遇到小於 16px 的輸入框會在聚焦時放大整頁。 */
 @media (max-width: 768px) {
   html {
-    --sidebar-font-size: calc(var(--content-font-size, 16px) * 0.9375);
+    --sidebar-font-size: calc(min(var(--content-font-size, 16px), 32px) * 0.9375);
     --sidebar-small-font-size: 14px;
   }
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
@@ -9977,7 +9977,7 @@ details.callout[open] > summary .callout-fold-icon {
 /* ── §35 Dictionary Sidebar ─────────────────────────────────── */
 /* 辭典是閱讀用的面板，字級跟隨使用者設定的內文字級（不用檔案樹較小的 --sidebar-font-size） */
 .dict-sidebar {
-  --dict-font-size: var(--content-font-size, 16px);
+  --dict-font-size: min(var(--content-font-size, 16px), 32px);
   /* 字級階梯（同全站 12／14／16）：可點的文字、標籤 14；計數、說明小字 12（經文 16 時） */
   --dict-fs-sm: calc(var(--dict-font-size) * 0.875);
   --dict-fs-xs: calc(var(--dict-font-size) * 0.75);
@@ -19509,4 +19509,116 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
   .cite-preview { max-height: 32vh; }
   .cite-row { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
   .cite-copy { align-self: stretch; }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   字級 32 以上（2026-12-24，上限 56）：只放大經文，標題與面板不再跟著變大
+   ═══════════════════════════════════════════════════════════ */
+.font-xl .markdown-body { text-align: start; }  /* 一行只有幾個字，兩端對齊會拉出大空隙 */
+.font-xl .markdown-body h1 { font-size: 1em; }
+.font-xl .markdown-body :is(h2, h3, h4) { font-size: 1em; }
+.simple-mode .markdown-body h1 { font-size: min(1.75em, 40px); }
+
+/* ═══════════════════════════════════════════════════════════
+   簡易模式（simple-mode.js，2026-12-24）：給老人家的大字、大按鈕
+   ═══════════════════════════════════════════════════════════ */
+.simple-home, .simple-top, .simple-bar { display: none; }
+.simple-mode {
+  --simple-top-h: calc(76px + env(safe-area-inset-top, 0px));
+  --simple-bar-h: calc(88px + env(safe-area-inset-bottom, 0px));
+}
+/* 其他工具全部收起來 */
+.simple-mode :is(.app-header, .sidebar, .sidebar-backdrop, .resize-handle, .mobile-tabbar, .dict-sidebar, .notes-panel, .back-to-top,
+  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .focus-mode-pill,
+  .rf-row2, .rf-acts, .rf-texts, .rf-related) { display: none !important; }
+.simple-mode .welcome-screen > :not(.simple-home) { display: none !important; }
+.simple-mode .welcome-screen { padding: 0; }
+.simple-mode .app { padding-top: env(safe-area-inset-top, 0px); }
+.simple-mode .simple-away .app { padding-top: var(--simple-top-h); }
+.simple-mode .reader-footer { --rf-fs: 26px; }
+.simple-mode .listen-view { zoom: 1.35; } /* 聽經目錄沿用原版面，整個放大 */
+.simple-mode .simple-bar-on .app { padding-bottom: var(--simple-bar-h); }
+.simple-mode body:not(.tts-active) #toastStack { bottom: calc(var(--simple-bar-h) + 12px); }
+/* 朗讀中：播放器用完整模式的（#ttsBar），只藏起「正在念的句子」；展開時蓋過上面的回首頁 */
+.simple-mode .tts-bar.is-open { z-index: 210; }
+.simple-mode .tts-active .simple-home { padding-bottom: calc(var(--tts-bar-h) + 24px); }
+.simple-mode .tts-active .simple-view[data-simple-view="home"] { min-height: 0; }
+
+.simple-btn {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  min-height: 64px; padding: 8px 18px;
+  border: 2px solid var(--bg-elevated); border-radius: 14px;
+  background: var(--bg-secondary); color: var(--text-primary);
+  font: 700 24px/1.35 var(--cjk-serif), serif; cursor: pointer; touch-action: manipulation;
+}
+.simple-btn[hidden], .simple-view[hidden], .simple-rows[hidden] { display: none; }
+.simple-btn:disabled { opacity: 0.45; cursor: default; }
+.simple-btn svg { width: 1.15em; height: 1.15em; flex: none; color: var(--accent); }
+.simple-btn.simple-main { background: var(--accent); border-color: var(--accent); color: var(--bg-primary); }
+.simple-btn.simple-main :is(svg, small) { color: inherit; }
+:is(.simple-btn, .simple-leave, .simple-input):focus-visible { outline: 3px solid var(--text-primary); outline-offset: 2px; }
+@media (hover: hover) { .simple-btn:not(:disabled):hover { border-color: var(--accent); } }
+.simple-btn:not(:disabled):active { filter: brightness(0.94); }
+
+.simple-mode .simple-home { display: block; width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 16px; text-align: start; font-family: var(--cjk-serif), serif; }
+.simple-view { display: flex; flex-direction: column; gap: 12px; padding: 14px 0 16px; }
+.simple-view[data-simple-view="home"] { min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+.simple-title { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0 4px; font-size: 28px; line-height: 1.3; color: var(--heading-color); }
+.simple-big { flex: 1 1 auto; min-height: 84px; justify-content: flex-start; gap: 18px; padding: 8px 20px; font-size: 36px; text-align: start; }
+.simple-big strong { display: block; line-height: 1.3; }
+.simple-big small { display: block; font-size: 21px; font-weight: 400; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
+.simple-size { display: flex; align-items: center; gap: 12px; min-height: 76px; }
+.simple-size-demo { flex: 1; min-width: 0; font-size: var(--content-font-size, 16px); line-height: 1.3; white-space: nowrap; overflow: hidden; }
+.simple-size .simple-btn { flex: none; min-width: 88px; }
+.simple-leave { align-self: center; min-height: 48px; padding: 0 16px; border: 0; background: none; color: var(--text-secondary); font: 400 22px/1.4 var(--cjk-serif), serif; text-decoration: underline; text-underline-offset: 5px; cursor: pointer; }
+.simple-h2 { margin: 0; padding: 0 4px; font-size: 36px; line-height: 1.3; color: var(--heading-color); outline: none; }
+.simple-rows { display: flex; flex-direction: column; gap: 12px; }
+.simple-rows .simple-btn { min-height: 84px; justify-content: flex-start; font-size: 32px; text-align: start; overflow-wrap: anywhere; }
+.simple-rows small { display: block; font-size: 21px; font-weight: 400; line-height: 1.35; color: var(--text-secondary); }
+.simple-rows .simple-more { justify-content: center; font-size: 26px; background: none; }
+.simple-note { margin: 0; padding: 8px 4px; font-size: 26px; line-height: 1.6; color: var(--text-secondary); }
+.simple-input { width: 100%; min-height: 76px; padding: 8px 18px; border: 2px solid var(--text-muted); border-radius: 14px; background: var(--bg-primary); color: var(--text-primary); font: 400 32px/1.4 var(--cjk-serif), serif; }
+html.simple-mode #simpleHome #simpleFindInput { font-size: 32px !important; } /* 蓋過手機輸入框一律 16px 的規則 */
+
+.simple-mode .simple-away .simple-top {
+  position: fixed; inset: 0 0 auto; z-index: 200; display: flex; align-items: center;
+  gap: 10px; height: var(--simple-top-h); padding: env(safe-area-inset-top, 0px) 16px 0; background: var(--bg-primary);
+}
+.simple-top .simple-btn { min-height: 56px; font-size: 26px; white-space: nowrap; }
+#simpleHomeBtn { margin-right: auto; }
+.simple-mode .simple-bar-on .simple-bar {
+  position: fixed; inset: auto 0 0; z-index: 200; display: flex; align-items: center; justify-content: center; gap: 10px;
+  height: var(--simple-bar-h); padding: 0 12px env(safe-area-inset-bottom, 0px);
+  border-top: 2px solid var(--bg-elevated); background: var(--bg-primary);
+}
+.simple-bar .simple-btn { flex: 1; max-width: 340px; min-width: 0; min-height: 64px; padding: 6px 14px; }
+#simpleMark[aria-pressed="true"] { border-color: var(--accent); }
+#simpleMark[aria-pressed="true"] svg { fill: currentColor; }
+body:not(.simple-doc) .simple-top .simple-font { display: none; }
+body:not(.tts-enabled) :is(#simplePlay, #simpleListen, #simpleOffline) { display: none; }
+
+@media (max-width: 480px) {
+  .simple-mode .content-wrapper { max-width: 100%; padding-left: 12px; padding-right: 12px; }
+  .simple-mode .markdown-body { max-width: 100%; }
+  .simple-bar { white-space: nowrap; }
+  .simple-mode .simple-bar-on .simple-bar { gap: 8px; padding-left: 8px; padding-right: 8px; }
+  .simple-bar .simple-btn { padding: 6px 10px; font-size: clamp(20px, 6vw, 24px); }
+  .simple-top .simple-btn { padding: 6px 12px; font-size: clamp(20px, 6vw, 24px); }
+}
+@media (min-width: 900px) {
+  .simple-mode .simple-home { padding: 0 48px; }
+  .simple-top, .simple-mode .simple-away .simple-top { padding-left: 48px; }
+  .simple-view { padding: 22px 0 20px; gap: 16px; }
+  .simple-title { font-size: 34px; }
+  .simple-big { font-size: 42px; padding: 8px 32px; gap: 26px; }
+  .simple-big small { font-size: 25px; }
+  .simple-size-demo { flex: none; }
+  .simple-size .simple-btn, .simple-top .simple-btn { min-width: 130px; }
+  .simple-view[data-simple-view="home"] { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto repeat(3, minmax(84px, 1fr)) auto auto; }
+  .simple-title, .simple-size, .simple-leave { grid-column: 1 / -1; }
+  #simpleResume[hidden] ~ #simpleOffline { grid-column: 1 / -1; }
+  .simple-leave { justify-self: start; padding: 0 4px; }
+  #simpleList, #simpleFindResults, #simpleMoreList, #simpleBookmarkList, #simpleOfflineList { display: grid; grid-template-columns: 1fr 1fr; }
+  #simpleMoreList[hidden] { display: none; }
+  #simpleMore, #simpleMoreList, .simple-rows .simple-note { grid-column: 1 / -1; }
 }
