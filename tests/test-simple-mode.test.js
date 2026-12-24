@@ -133,10 +133,10 @@ describe('真瀏覽器', { skip: playwright ? false : '沒有 playwright' }, () 
       await page.click('#simpleRead');
       await page.click('#simpleList button:has-text("般若心經")');
       await page.waitForSelector('#markdownBody p');
-      await page.click('#simpleBar [data-simple-font="1"]');
-      await page.click('#simpleBar [data-simple-font="1"]');
+      await page.click('#simpleTop [data-simple-font="1"]');
+      await page.click('#simpleTop [data-simple-font="1"]');
       assert.equal(await font(page), '56');
-      assert.equal(await page.locator('#simpleBar [data-simple-font="1"]').isDisabled(), true);
+      assert.equal(await page.locator('#simpleTop [data-simple-font="1"]').isDisabled(), true);
       const m = await page.evaluate(() => ({ p: getComputedStyle(document.querySelector('#markdownBody p')).fontSize, ui: getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale'), over: document.documentElement.scrollWidth - innerWidth }));
       assert.equal(m.p, '56px');
       assert.ok(Number(m.ui) <= 1.5, `介面放大倍率 ${m.ui}`);
@@ -175,25 +175,62 @@ describe('真瀏覽器', { skip: playwright ? false : '沒有 playwright' }, () 
     await page.waitForSelector('#simpleRead', { state: 'visible' });
     await ctx.close();
   });
-  test('念給我聽：開始、暫停、繼續、停止，原本的播放列不出現', async () => {
-    const { ctx, page, errors } = await open(PHONE, { 'mdWebview-user-simplemode': '1' });
-    await page.click('#simpleRead');
-    await page.click('#simpleList button:has-text("般若心經")');
+  /** 進簡易模式打開心經。 */
+  async function openHeart(opts) {
+    const r = await open(opts, { 'mdWebview-user-simplemode': '1' });
+    await r.page.click('#simpleRead');
+    await r.page.click('#simpleList button:has-text("般若心經")');
+    await r.page.waitForSelector('#markdownBody p');
+    return r;
+  }
+  for (const [name, opts] of [['手機', PHONE], ['桌面', { viewport: { width: 1280, height: 800 } }]]) {
+    test(`${name}：念給我聽用完整的播放器，不顯示正在念的句子；停止後按鈕回來`, async () => {
+      const { ctx, page, errors } = await openHeart(opts);
+      assert.equal(await page.locator('#ttsBar').isVisible(), false);
+      await page.click('#simplePlay');
+      await page.waitForSelector('#ttsBar', { state: 'visible' });
+      await page.waitForFunction(() => document.getElementById('ttsSubtitle').textContent, null, { timeout: 15000 });
+      assert.equal(await page.locator('#ttsSubtitle').isVisible(), false);
+      assert.equal(await page.locator('#simpleBar').isVisible(), false, '下面只有一排');
+      await page.click('#ttsExpandBtn');
+      assert.equal(await page.locator('#ttsPanel').isVisible() || await page.locator('#ttsSeek').isVisible(), true);
+      assert.equal(await page.locator('#ttsSubtitle').isVisible(), false, '展開也不顯示');
+      await page.locator('#ttsCloseBtn').click();
+      await page.waitForSelector('#simplePlay', { state: 'visible' });
+      assert.equal(await page.locator('#ttsBar').isVisible(), false);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    });
+  }
+  test('書籤：閱讀時加，首頁的書籤打得開，再按一次移除', async () => {
+    const { ctx, page, errors } = await openHeart(PHONE);
+    await page.click('#simpleMark');
+    assert.equal(await page.locator('#simpleMarkText').textContent(), '已加書籤');
+    await page.click('#simpleHomeBtn');
+    await page.click('#simpleBookmarks');
+    await page.click('#simpleBookmarkList button:has-text("般若波羅蜜多心經")');
     await page.waitForSelector('#markdownBody p');
-    const label = t => page.waitForFunction(x => document.getElementById('simplePlayText').textContent === x, t);
-    await page.click('#simplePlay');
-    await label('暫停');
-    await page.waitForFunction(() => document.querySelector('#simpleStatus').hidden, null, { timeout: 15000 }); // 聲音真的開始了
-    assert.equal(await page.locator('#ttsBar').isVisible(), false);
-    const box = await page.locator('#simpleStop').boundingBox();
-    assert.ok(box.x + box.width <= 390, '四顆按鈕排得下');
-    await page.click('#simplePlay');
-    await label('繼續念');
-    await page.click('#simplePlay');
-    await label('暫停');
-    await page.click('#simpleStop');
-    await label('念給我聽');
-    assert.equal(await page.locator('#simpleStop').isVisible(), false);
+    await page.click('#simpleMark');
+    assert.equal(await page.locator('#simpleMarkText').textContent(), '加書籤');
+    await page.goBack();
+    await page.waitForSelector('#simpleBookmarkList .simple-note', { state: 'visible' });
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+  test('離線朗讀：從清單存整部，斷網後按一下就念', async () => {
+    const { ctx, page, errors } = await openHeart(PHONE);
+    await page.click('#simpleHomeBtn');
+    await page.click('#simpleOffline');
+    assert.match(await page.locator('#simpleOfflineList').textContent(), /還沒有存好的經/);
+    await page.click('#simpleOfflineList [data-offl="whole"]');
+    await page.click('.tts-psheet [data-ps="ok"]');
+    await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('mdWebview-tts-offline') || '{}')).length === 1, null, { timeout: 60000 });
+    await page.click('#toastStack button:has-text("查看")');
+    await page.waitForSelector('#simpleOfflineList [data-offl="play-whole"]', { state: 'visible' });
+    await ctx.setOffline(true);
+    await page.click('#simpleOfflineList [data-offl="play-whole"]');
+    await page.waitForSelector('#ttsBar', { state: 'visible' });
+    await page.waitForFunction(() => document.body.classList.contains('tts-active') && !document.getElementById('ttsBar').classList.contains('is-error') && document.getElementById('ttsSubtitle').textContent, null, { timeout: 15000 });
     assert.deepEqual(errors, []);
     await ctx.close();
   });

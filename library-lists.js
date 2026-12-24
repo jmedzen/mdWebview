@@ -178,6 +178,7 @@
 
   function updateBookmarkButtonUI(filePath) {
     if (filePath === state.currentFile) updateReaderFooterFav(filePath);
+    document.dispatchEvent(new CustomEvent('mdw:bookmarks')); // 簡易模式的「加書籤」
     const btn = $('bookmarkBtn');
     const lbl = $('bookmarkLabel');
     if (!btn) return;

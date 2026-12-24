@@ -2,9 +2,10 @@
    mdWebview — 簡易模式與字級的級距（simple-mode.js）
 
    給老人家用的大字、大按鈕版面（2026-12-24）。右上角選單「簡易模式」打開後：
-     - 首頁只有接著讀、讀經、聽經、找經、字小／字大、回到完整版（index.html #simpleHome，
+     - 首頁只有接著讀、讀經、聽經、找經、書籤、離線朗讀、字小／字大、回到完整版（index.html #simpleHome，
        放在 #welcomeScreen 裡，所以「哪時候算首頁」完全沿用 goHome 的規則）
-     - 閱讀與聽經只留「回首頁」和底部的字小、字大、念給我聽
+     - 閱讀時上面是回首頁、字小、字大，下面是加書籤、念給我聽；朗讀中下面換成完整模式的播放器
+       （#ttsBar），只藏起「正在念的句子」，因為上面的經文已經標示出來
    其他工具（側欄、標題列、選字選單、頁尾工具）由 style.css「簡易模式」一段藏起來。
 
    開關存 localStorage（STORAGE_KEY），<html> 的 simple-mode 類別在畫面出現前就加上
@@ -82,10 +83,11 @@
 
   function create(host) {
     const { $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, escHtml, getFileFromURL, goHome,
-      homeAllFiles, homeTitleMatches, isPane, listenLoad, openAccountAuth, openFile, openListenView, pinHomeHits,
-      restoreReadProgress, state, storage, ttsRt, ttsStop, ttsTogglePlay, userMenuAction } = host;
+      homeAllFiles, homeTitleMatches, isPane, libraryTitleOf, listenLoad, offline, openFile, openListenView, pinHomeHits,
+      restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction } = host;
     const html = document.documentElement;
     const FIND_MAX = 8;
+    const VIEWS = ['list', 'find', 'bookmarks', 'offline'];
     let view = 'home';
 
     const isOn = () => html.classList.contains('simple-mode');
@@ -103,15 +105,17 @@
       });
     }
 
-    // ── 首頁的三個畫面：home、list（讀經）、find（找經） ──
+    // ── 首頁的畫面：home、list（讀經）、find（找經）、bookmarks（書籤）、offline（離線朗讀） ──
     function setView(name, { push = false, focus = true } = {}) {
-      view = name === 'list' || name === 'find' ? name : 'home';
+      view = VIEWS.includes(name) ? name : 'home';
       if (push) history.pushState({ simpleView: view }, '', location.pathname + location.search);
       document.querySelectorAll('#simpleHome [data-simple-view]').forEach(el => { el.hidden = el.dataset.simpleView !== view; });
       sync();
       const content = $('content');
       if (content) content.scrollTop = 0;
       if (view === 'list') renderList();
+      if (view === 'bookmarks') renderBookmarks();
+      if (view === 'offline') renderOffline();
       if (!focus) return;
       const target = view === 'find' ? $('simpleFindInput') : document.querySelector(`#simpleHome [data-simple-view="${view}"] h2, #simpleHome [data-simple-view="${view}"] button:not([hidden])`);
       if (target) target.focus({ preventScroll: true });
@@ -137,7 +141,39 @@
       else openFile(r.filePath, Number(r.line) || undefined);
     }
 
-    const sutraBtn = (s) => `<button type="button" class="simple-btn" data-simple-path="${escHtml(s.path)}" data-simple-line="${s.line || ''}">${escHtml(s.label)}</button>`;
+    const rowText = (title, sub) => (sub ? `<span>${escHtml(title)}<small>${escHtml(sub)}</small></span>` : escHtml(title));
+    const sutraBtn = (s) => `<button type="button" class="simple-btn" data-simple-path="${escHtml(s.path)}" data-simple-line="${s.line || ''}">${rowText(s.label, s.sub)}</button>`;
+
+    // ── 書籤 ──
+    function renderBookmarks() {
+      const box = $('simpleBookmarkList');
+      const list = (state.bookmarks || []).filter(b => b && b.filePath);
+      box.innerHTML = list.length
+        ? list.map(b => sutraBtn({ path: b.filePath, line: b.line, label: shortTitle(libraryTitleOf(b)), sub: b.pct > 0 ? `讀到 ${Math.round(b.pct)}%` : '' })).join('')
+        : '<p class="simple-note">還沒有書籤。讀經的時候按下面的「加書籤」，那部經就會出現在這裡。</p>';
+    }
+
+    // ── 離線朗讀：清單與動作都由 tts-player.js 提供，這裡只換成大按鈕 ──
+    function renderOffline() {
+      const box = $('simpleOfflineList');
+      const { job, items } = offline().offlineSimpleList();
+      const last = lastRead();
+      let out = items.map(i => `<button type="button" class="simple-btn" data-offl="${i.act}" data-k="${escHtml(i.key || '')}" data-id="${escHtml(i.id || '')}"${i.busy ? ' disabled' : ''}>${rowText(shortTitle(i.title), i.sub)}</button>`).join('');
+      if (!out && !job) out = '<p class="simple-note">這裡還沒有存好的經。先在有網路的地方存下來，之後沒有網路也能聽。</p>';
+      if (job) {
+        out += `<p class="simple-note">正在存「${escHtml(shortTitle(job.title))}」${job.total ? `：${job.done}／${job.total} 句` : '…'}</p>`
+          + '<button type="button" class="simple-btn simple-more" data-offl="cancel-whole">先不要存</button>';
+      } else if (last && offline().canSaveOffline(last.filePath)) {
+        out += `<button type="button" class="simple-btn simple-more" data-offl="whole" data-path="${escHtml(last.filePath)}">${rowText('存下剛才讀的經', shortTitle(libraryTitleOf(last)))}</button>`;
+      }
+      if (box.innerHTML !== out) box.innerHTML = out;
+    }
+
+    /** 其他地方要開「書籤與歷程」抽屜時（例如下載提示的「查看」），改到這裡的大按鈕清單。 */
+    function openView(tab) {
+      goHome();
+      setView(tab === 'offline' ? 'offline' : 'bookmarks', { push: true });
+    }
 
     async function renderList() {
       const box = $('simpleList');
@@ -165,19 +201,13 @@
         : `<p class="simple-note">${files.length ? '找不到這個經名，換幾個字試試。' : '經目還在載入，請稍等一下再試。'}</p>`;
     }
 
-    // ── 底部的字小、字大、念給我聽 ──
+    // ── 底部的加書籤、念給我聽 ──
     function renderBar() {
-      const play = $('simplePlay');
-      if (!play) return;
-      const err = ttsRt.active ? ttsRt.error : null;
-      const needLogin = !!err && err.kind === 'login';
-      $('simplePlayText').textContent = needLogin ? '登入' : !ttsRt.active ? '念給我聽' : ttsRt.playing ? '暫停' : '繼續念';
-      play.dataset.login = needLogin ? '1' : '';
-      $('simpleStop').hidden = !ttsRt.active;
-      const status = $('simpleStatus');
-      const text = err ? err.msg : ttsRt.active && ttsRt.playing && ttsRt.waiting ? '聲音準備中，請稍等…' : '';
-      if (status.textContent !== text) status.textContent = text;
-      status.hidden = !text;
+      const mark = $('simpleMark');
+      if (!mark) return;
+      const on = (state.bookmarks || []).some(b => b.filePath === state.currentFile);
+      mark.setAttribute('aria-pressed', on ? 'true' : 'false');
+      $('simpleMarkText').textContent = on ? '已加書籤' : '加書籤';
     }
 
     /** 依現在的畫面決定要不要「回首頁」與底部按鈕（類別加在 body，樣式在 style.css）。 */
@@ -187,7 +217,7 @@
       const onHome = !!welcome && welcome.style.display !== 'none';
       document.body.classList.toggle('simple-away', !onHome || view !== 'home');
       document.body.classList.toggle('simple-doc', !!state.currentFile && !onHome);
-      document.body.classList.toggle('simple-bar-on', (!!state.currentFile && !onHome) || !!ttsRt.active);
+      document.body.classList.toggle('simple-bar-on', !!state.currentFile && !onHome && !ttsRt.active); // 朗讀中換成 #ttsBar
       renderResume();
       renderBar();
       syncFontButtons();
@@ -234,6 +264,9 @@
       $('simpleRead').addEventListener('click', () => setView('list', { push: true }));
       $('simpleListen').addEventListener('click', () => openListenView());
       $('simpleFind').addEventListener('click', () => setView('find', { push: true }));
+      $('simpleBookmarks').addEventListener('click', () => setView('bookmarks', { push: true }));
+      $('simpleOffline').addEventListener('click', () => setView('offline', { push: true }));
+      $('simpleOfflineList').addEventListener('click', (e) => offline().onOfflinePaneClick(e));
       $('simpleLeave').addEventListener('click', leave);
       $('simpleHomeBtn').addEventListener('click', home);
       $('simpleFindInput').addEventListener('input', renderFind);
@@ -249,11 +282,11 @@
         }
       });
       document.querySelectorAll('[data-simple-font]').forEach(b => b.addEventListener('click', () => stepFontSize(Number(b.dataset.simpleFont))));
-      $('simplePlay').addEventListener('click', () => {
-        if ($('simplePlay').dataset.login) openAccountAuth('login');
-        else ttsTogglePlay();
+      $('simplePlay').addEventListener('click', ttsTogglePlay);
+      $('simpleMark').addEventListener('click', () => {
+        const t = document.querySelector('#contentHeader .file-title, .content-header .file-title');
+        toggleBookmark(state.currentFile, t && (t.dataset.bmTitle ?? t.textContent).trim());
       });
-      $('simpleStop').addEventListener('click', () => { ttsStop(); $('simplePlay').focus({ preventScroll: true }); });
 
       // 換畫面（goHome、openFile、聽經目錄）時 #welcomeScreen 的 display 會變；朗讀狀態看播放列
       const mo = new MutationObserver(sync);
@@ -261,6 +294,8 @@
       mo.observe($('contentWrapper'), { attributes: true, attributeFilter: ['style'] });
       if ($('ttsBar')) mo.observe($('ttsBar'), { attributes: true, attributeFilter: ['class', 'hidden'] });
       document.addEventListener('mdw:tts-state', sync);
+      document.addEventListener('mdw:bookmarks', renderBar);
+      document.addEventListener('mdw:offline-changed', () => { if (isOn() && view === 'offline') renderOffline(); });
 
       window.addEventListener('popstate', (e) => {
         if (!isOn()) return;
@@ -278,7 +313,7 @@
       sync();
     }
 
-    return { isOn, setupSimpleMode, stepFontSize };
+    return { isOn, openView, setupSimpleMode, stepFontSize };
   }
 
   root.MdwSimpleMode = Object.assign({ create }, api);

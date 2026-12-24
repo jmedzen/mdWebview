@@ -8188,7 +8188,7 @@
   function libraryProgressPct(...args) { return notesPanelMod().libraryProgressPct(...args); }
   function renderLibrary(...args) { return notesPanelMod().renderLibrary(...args); }
   function renderNotesPanel(...args) { return notesPanelMod().renderNotesPanel(...args); }
-  function openLibrary(...args) { return notesPanelMod().openLibrary(...args); }
+  function openLibrary(...args) { return simpleModeMod().isOn() ? simpleModeMod().openView(args[0]) : notesPanelMod().openLibrary(...args); }
   function closeLibrary(...args) { return notesPanelMod().closeLibrary(...args); }
   function setupLibrary(...args) { return notesPanelMod().setupLibrary(...args); }
 
@@ -11699,7 +11699,7 @@
   // 簡易模式、字級的級距 → simple-mode.js
   let _simpleModeMod = null;
   function simpleModeMod() {
-    if (!_simpleModeMod) _simpleModeMod = window.MdwSimpleMode.create({ $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, escHtml, getFileFromURL, goHome, homeAllFiles, homeTitleMatches, isPane: () => splitMod().isPane, listenLoad, openAccountAuth, openFile, openListenView, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a), restoreReadProgress, state, storage, ttsRt, ttsStop, ttsTogglePlay, userMenuAction });
+    if (!_simpleModeMod) _simpleModeMod = window.MdwSimpleMode.create({ $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, escHtml, getFileFromURL, goHome, homeAllFiles, homeTitleMatches, isPane: () => splitMod().isPane, libraryTitleOf, listenLoad, offline: () => ttsPlayerMod(), openFile, openListenView, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a), restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction });
     return _simpleModeMod;
   }
   function stepFontSize(...args) { return simpleModeMod().stepFontSize(...args); }

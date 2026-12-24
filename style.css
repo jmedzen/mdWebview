@@ -19529,7 +19529,7 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 }
 /* 其他工具全部收起來 */
 .simple-mode :is(.app-header, .sidebar, .sidebar-backdrop, .resize-handle, .mobile-tabbar, .dict-sidebar, .notes-panel, .back-to-top,
-  .tts-bar, .tts-head-btn, .tts-skip-link, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .focus-mode-pill,
+  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .focus-mode-pill,
   .rf-row2, .rf-acts, .rf-texts, .rf-related) { display: none !important; }
 .simple-mode .welcome-screen > :not(.simple-home) { display: none !important; }
 .simple-mode .welcome-screen { padding: 0; }
@@ -19538,7 +19538,11 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 .simple-mode .reader-footer { --rf-fs: 26px; }
 .simple-mode .listen-view { zoom: 1.35; } /* 聽經目錄沿用原版面，整個放大 */
 .simple-mode .simple-bar-on .app { padding-bottom: var(--simple-bar-h); }
-.simple-mode body #toastStack { bottom: calc(var(--simple-bar-h) + 12px); }
+.simple-mode body:not(.tts-active) #toastStack { bottom: calc(var(--simple-bar-h) + 12px); }
+/* 朗讀中：播放器用完整模式的（#ttsBar），只藏起「正在念的句子」；展開時蓋過上面的回首頁 */
+.simple-mode .tts-bar.is-open { z-index: 210; }
+.simple-mode .tts-active .simple-home { padding-bottom: calc(var(--tts-bar-h) + 24px); }
+.simple-mode .tts-active .simple-view[data-simple-view="home"] { min-height: 0; }
 
 .simple-btn {
   display: flex; align-items: center; justify-content: center; gap: 12px;
@@ -19559,9 +19563,8 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 .simple-mode .simple-home { display: block; width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 16px; text-align: start; font-family: var(--cjk-serif), serif; }
 .simple-view { display: flex; flex-direction: column; gap: 12px; padding: 14px 0 16px; }
 .simple-view[data-simple-view="home"] { min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
-.simple-mode .simple-bar-on .simple-view[data-simple-view="home"] { min-height: 0; }
 .simple-title { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0 4px; font-size: 28px; line-height: 1.3; color: var(--heading-color); }
-.simple-big { flex: 1 1 auto; min-height: 96px; justify-content: flex-start; gap: 18px; padding: 8px 20px; font-size: 36px; text-align: start; }
+.simple-big { flex: 1 1 auto; min-height: 84px; justify-content: flex-start; gap: 18px; padding: 8px 20px; font-size: 36px; text-align: start; }
 .simple-big strong { display: block; line-height: 1.3; }
 .simple-big small { display: block; font-size: 21px; font-weight: 400; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
 .simple-size { display: flex; align-items: center; gap: 12px; min-height: 76px; }
@@ -19571,6 +19574,7 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 .simple-h2 { margin: 0; padding: 0 4px; font-size: 36px; line-height: 1.3; color: var(--heading-color); outline: none; }
 .simple-rows { display: flex; flex-direction: column; gap: 12px; }
 .simple-rows .simple-btn { min-height: 84px; justify-content: flex-start; font-size: 32px; text-align: start; overflow-wrap: anywhere; }
+.simple-rows small { display: block; font-size: 21px; font-weight: 400; line-height: 1.35; color: var(--text-secondary); }
 .simple-rows .simple-more { justify-content: center; font-size: 26px; background: none; }
 .simple-note { margin: 0; padding: 8px 4px; font-size: 26px; line-height: 1.6; color: var(--text-secondary); }
 .simple-input { width: 100%; min-height: 76px; padding: 8px 18px; border: 2px solid var(--text-muted); border-radius: 14px; background: var(--bg-primary); color: var(--text-primary); font: 400 32px/1.4 var(--cjk-serif), serif; }
@@ -19578,20 +19582,20 @@ html.simple-mode #simpleHome #simpleFindInput { font-size: 32px !important; } /*
 
 .simple-mode .simple-away .simple-top {
   position: fixed; inset: 0 0 auto; z-index: 200; display: flex; align-items: center;
-  height: var(--simple-top-h); padding: env(safe-area-inset-top, 0px) 16px 0; background: var(--bg-primary);
+  gap: 10px; height: var(--simple-top-h); padding: env(safe-area-inset-top, 0px) 16px 0; background: var(--bg-primary);
 }
-.simple-top .simple-btn { min-height: 56px; font-size: 26px; }
+.simple-top .simple-btn { min-height: 56px; font-size: 26px; white-space: nowrap; }
+#simpleHomeBtn { margin-right: auto; }
 .simple-mode .simple-bar-on .simple-bar {
   position: fixed; inset: auto 0 0; z-index: 200; display: flex; align-items: center; justify-content: center; gap: 10px;
   height: var(--simple-bar-h); padding: 0 12px env(safe-area-inset-bottom, 0px);
   border-top: 2px solid var(--bg-elevated); background: var(--bg-primary);
 }
-.simple-bar .simple-btn { flex: none; min-height: 64px; padding: 6px 14px; }
-.simple-bar .simple-play { flex: 1; max-width: 340px; min-width: 0; }
-body:not(.simple-doc) .simple-bar .simple-font { display: none; }
-body:not(.tts-enabled) :is(#simplePlay, #simpleListen) { display: none; }
-.simple-status { position: absolute; inset: auto 0 100%; margin: 0; padding: 10px 16px; background: var(--bg-secondary); border-top: 2px solid var(--bg-elevated); color: var(--text-primary); font: 400 22px/1.5 var(--cjk-serif), serif; text-align: center; }
-.simple-status[hidden] { display: none; }
+.simple-bar .simple-btn { flex: 1; max-width: 340px; min-width: 0; min-height: 64px; padding: 6px 14px; }
+#simpleMark[aria-pressed="true"] { border-color: var(--accent); }
+#simpleMark[aria-pressed="true"] svg { fill: currentColor; }
+body:not(.simple-doc) .simple-top .simple-font { display: none; }
+body:not(.tts-enabled) :is(#simplePlay, #simpleListen, #simpleOffline) { display: none; }
 
 @media (max-width: 480px) {
   .simple-mode .content-wrapper { max-width: 100%; padding-left: 12px; padding-right: 12px; }
@@ -19599,7 +19603,7 @@ body:not(.tts-enabled) :is(#simplePlay, #simpleListen) { display: none; }
   .simple-bar { white-space: nowrap; }
   .simple-mode .simple-bar-on .simple-bar { gap: 8px; padding-left: 8px; padding-right: 8px; }
   .simple-bar .simple-btn { padding: 6px 10px; font-size: clamp(20px, 6vw, 24px); }
-  .simple-bar .simple-play svg { display: none; }
+  .simple-top .simple-btn { padding: 6px 12px; font-size: clamp(20px, 6vw, 24px); }
 }
 @media (min-width: 900px) {
   .simple-mode .simple-home { padding: 0 48px; }
@@ -19609,9 +19613,12 @@ body:not(.tts-enabled) :is(#simplePlay, #simpleListen) { display: none; }
   .simple-big { font-size: 42px; padding: 8px 32px; gap: 26px; }
   .simple-big small { font-size: 25px; }
   .simple-size-demo { flex: none; }
-  .simple-size .simple-btn, .simple-bar .simple-btn { min-width: 130px; }
-  .simple-leave { align-self: flex-start; padding: 0 4px; }
-  #simpleList, #simpleFindResults, #simpleMoreList { display: grid; grid-template-columns: 1fr 1fr; }
+  .simple-size .simple-btn, .simple-top .simple-btn { min-width: 130px; }
+  .simple-view[data-simple-view="home"] { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto repeat(3, minmax(84px, 1fr)) auto auto; }
+  .simple-title, .simple-size, .simple-leave { grid-column: 1 / -1; }
+  #simpleResume[hidden] ~ #simpleOffline { grid-column: 1 / -1; }
+  .simple-leave { justify-self: start; padding: 0 4px; }
+  #simpleList, #simpleFindResults, #simpleMoreList, #simpleBookmarkList, #simpleOfflineList { display: grid; grid-template-columns: 1fr 1fr; }
   #simpleMoreList[hidden] { display: none; }
   #simpleMore, #simpleMoreList, .simple-rows .simple-note { grid-column: 1 / -1; }
 }
