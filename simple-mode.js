@@ -18,6 +18,7 @@
   'use strict';
 
   const STORAGE_KEY = 'mdWebview-user-simplemode';
+  const SHARE_QUERY = '?simple=1'; // 分享網址：打開就是簡易模式
   const FONTS_KEY = 'mdWebview-user-simplemode-fonts';
 
   // ── 字級 ──
@@ -82,8 +83,8 @@
   }
 
   function create(host) {
-    const { $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, escHtml, getFileFromURL, goHome,
-      homeAllFiles, homeTitleMatches, isPane, libraryTitleOf, listenLoad, offline, openFile, openListenView, pinHomeHits,
+    const { $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, copyShareText, escHtml, getFileFromURL, goHome,
+      homeAllFiles, homeTitleMatches, isPane, isPhoneOrTablet, libraryTitleOf, listenLoad, offline, openFile, openListenView, pinHomeHits,
       restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction } = host;
     const html = document.documentElement;
     const FIND_MAX = 8;
@@ -229,16 +230,33 @@
       setView('home');
     }
 
-    function enter() {
+    /** 簡易首頁的網址：網址列一直是這個，直接複製也能分享。 */
+    const homeUrl = () => location.pathname + SHARE_QUERY;
+
+    /** 記住開關、換成簡易模式的字級；從選單或分享網址進來都走這裡。 */
+    function turnOn() {
       const fonts = storage.getJson(FONTS_KEY) || {};
       fonts.full = state.fontSize;
       storage.setJson(FONTS_KEY, fonts);
       storage.set(STORAGE_KEY, '1');
-      closeMobileSidebars();
-      document.body.classList.remove('focus-mode');
       html.classList.add('simple-mode');
       applyFontSize(fonts.simple || Math.max(SIMPLE_DEFAULT, state.fontSize));
+    }
+
+    function enter() {
+      closeMobileSidebars();
+      document.body.classList.remove('focus-mode');
+      turnOn();
       home();
+    }
+
+    /** 分享簡易模式：手機開系統分享選單，電腦複製網址。 */
+    function share() {
+      const url = location.origin + homeUrl();
+      const copy = () => copyShareText(url, '已複製網址，可以貼給親友');
+      if (isPhoneOrTablet() && navigator.share) {
+        navigator.share({ title: `${state.siteName}（大字簡易版）`, url }).catch(err => { if (!err || err.name !== 'AbortError') copy(); });
+      } else copy();
     }
 
     function leave() {
@@ -249,13 +267,16 @@
       html.classList.remove('simple-mode');
       if (fonts.full) applyFontSize(fonts.full);
       setView('home', { focus: false });
-      goHome();
+      history.replaceState(null, '', location.pathname); // 拿掉 ?simple=1，重新整理才不會又進來
+      goHome(false);
       const menu = $('userMenuBtn');
       if (menu) menu.focus({ preventScroll: true });
     }
 
     function setupSimpleMode() {
       if (isPane()) { html.classList.remove('simple-mode'); return; } // 對讀的內嵌頁不套用
+      if (isOn() && storage.get(STORAGE_KEY) !== '1') turnOn(); // 從分享網址第一次進來
+      if (isOn() && !location.search && !location.hash) history.replaceState(history.state, '', homeUrl());
       const entry = $('simpleModeBtn');
       if (entry) entry.addEventListener('click', userMenuAction(enter));
       const box = $('simpleHome');
@@ -268,6 +289,7 @@
       $('simpleOffline').addEventListener('click', () => setView('offline', { push: true }));
       $('simpleOfflineList').addEventListener('click', (e) => offline().onOfflinePaneClick(e));
       $('simpleLeave').addEventListener('click', leave);
+      $('simpleShare').addEventListener('click', share);
       $('simpleHomeBtn').addEventListener('click', home);
       $('simpleFindInput').addEventListener('input', renderFind);
       $('simpleFindForm').addEventListener('submit', (e) => { e.preventDefault(); renderFind(); $('simpleFindInput').blur(); });
@@ -313,7 +335,7 @@
       sync();
     }
 
-    return { isOn, openView, setupSimpleMode, stepFontSize };
+    return { homeUrl, isOn, openView, setupSimpleMode, stepFontSize };
   }
 
   root.MdwSimpleMode = Object.assign({ create }, api);

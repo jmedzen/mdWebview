@@ -2757,6 +2757,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 
 - **字級**：12–56。32 以前按一次加減 1，之後一次跳一級（40、48、56），`stepFont()`；選單、快捷鍵都走 `app.js` 的 `stepFontSize(±1)`，直接設定用 `applyFontSize()`。32 以上只放大經文：`--ui-font-scale`、`--sidebar-font-size`、`--dict-font-size`、`--rf-fs` 以 32 為上限，`<html class="font-xl">` 讓標題與內文同大、靠左對齊。
 - **入口與儲存**：右上角選單「簡易模式」（專注模式下一項）。開關存 localStorage `mdWebview-user-simplemode`＝`1`，`lib/static-cache.js` 的行內腳本在畫面出現前就加上 `<html class="simple-mode">`。完整版與簡易模式各記自己的字級（`mdWebview-user-simplemode-fonts`）。
+- **分享網址**：`/?simple=1`。行內腳本看到參數就先加類別，`setupSimpleMode()` 再記住開關（之後開站都是簡易模式）；可併用 `&file=`。簡易首頁的網址列一直是它（`homeUrl()`），離開時拿掉。預覽文字由 `server.js` 換成「（大字簡易版）」。首頁「分享給親友」：手機開系統分享，電腦複製網址。
 - **首頁**：`#simpleHome` 放在 `#welcomeScreen` 裡，何時算首頁沿用 `goHome()`。畫面 home／list／find／bookmarks／offline 用 `history.state.simpleView` 記，手機返回鍵可用。開站一律先到這裡，不自動回到上次那篇（按「接著讀」）。
 - **讀經清單**：取自聽經目錄（§25，後台可改），`FEATURED` 六部排前面，其餘在「更多的經」。
 - **書籤、離線朗讀**：只是把 `state.bookmarks` 與 `tts-player.js` 的 `offlineSimpleList()` 畫成大按鈕，動作仍走 `toggleBookmark()`、`onOfflinePaneClick()`（`data-offl`）。簡易模式裡 `openLibrary(tab)` 改開這兩個畫面（下載提示的「查看」）。內容變動靠 `mdw:bookmarks`、`mdw:offline-changed` 事件重畫。
