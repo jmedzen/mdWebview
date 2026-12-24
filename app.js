@@ -96,6 +96,7 @@
    feedback-ui.js      使用者選單「意見回饋」：登入的使用者送建議／問題回報（新功能）
    footnote-peek.js    註腳就地預覽：點註號開卡片／底部面板、滑過預覽、到篇末（原 §20 註腳點擊一段）
    reading-font.js     字型切換：明體、黑體、楷體（右上角選單第一層；罕見字由 mdRare 補字）（新功能）
+   cite-copy.js        選字「複製（附出處）」：引用複製面板，選項與格式同 CBETA 線上閱讀（POST /api/cite）（新功能）
    notes-export.js     筆記篩選與匯出：顏色／有筆記／日期篩選，匯出或列印這一篇、全部，依科判分組（新功能）
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
@@ -11704,6 +11705,13 @@
   }
   function setupFeedback(...args) { return feedbackUiMod().setupFeedback(...args); }
 
+  // 選字「複製（附出處）」的引用複製面板 → cite-copy.js（新功能）
+  let _citeCopyMod = null;
+  function citeCopyMod() {
+    if (!_citeCopyMod) _citeCopyMod = window.MdwCiteCopy.create({ $, showToast, fallbackCopy });
+    return _citeCopyMod;
+  }
+
   // 全站鍵盤快捷鍵 → 已搬到 global-keys.js（2026-12）
   let _globalKeysMod = null;
   function globalKeysMod() {
@@ -12614,21 +12622,6 @@
       else fail();
     }
 
-    // 出處：「經文」——T0235《金剛般若波羅蜜經》第 13 行
-    function citationParts() {
-      let name = (state.currentFile || '').split('/').pop().replace(/\.md$/i, '');
-      const ds = window.mdDisplayScript;
-      if (name && isHansDisplay() && ds && ds.isLoaded()) name = ds.toContent(name);
-      if (name && !/[《〈]/.test(name)) name = `《${name}》`;
-      const quote = `「${(currentDisplayText || '').trim()}」`;
-      const source = `——${name}${currentLineNum ? `第 ${currentLineNum} 行` : ''}`;
-      return { name, quote, source, url: currentShareUrl || '' };
-    }
-    const citationText = () => {
-      const c = citationParts();
-      return [c.quote, c.source, c.url].filter(Boolean).join('\n');
-    };
-
     $('selectionCopyBtn').addEventListener('click', () => {
       if (!currentDisplayText) return;
       const text = currentDisplayText;
@@ -12666,11 +12659,15 @@
       makeQuoteCard(sel);
     });
 
+    // 附出處：打開「引用複製」面板 → cite-copy.js
     $('selectionCiteBtn').addEventListener('click', () => {
-      if (!currentDisplayText) return;
-      const text = citationText();
+      if (!currentDisplayText || !currentRange) return;
+      const ds = window.mdDisplayScript;
+      const hans = isHansDisplay() && ds && ds.isActive();
+      const pre = window.MdwCiteCopy.textBefore(currentRange, $('markdownBody'), r => (hans && ds.originalTextOfRange(r)) || r.toString());
+      const sel = { file: state.currentFile, line: currentLineNum, text: currentDisplayText, original: currentSelectedText, pre, url: currentShareUrl, convert: hans ? t => ds.toContent(t) : null };
       hidePopup();
-      writeClipboard(text, '已複製經文與出處');
+      citeCopyMod().openCite(sel);
     });
 
     // 分享：直接複製帶行號的連結（不叫系統分享面板），並把網址列與畫面定位到那一行

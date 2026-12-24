@@ -64,6 +64,7 @@ const SHELL_ASSETS = [
   '/footnote-peek.js',
   '/reading-font.js',
   '/notes-export.js',
+  '/cite-copy.js',
   '/mobile-tab-bar.js',
   '/title-card.js',
   '/split-view.js',

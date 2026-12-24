@@ -19485,3 +19485,28 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 }
 .srp-hit.holding { background: var(--active-bg); transition: background-color .2s ease .1s; }
 @media (hover: hover) and (pointer: fine) { .srp-peek, .srp-hold-tip { display: none; } }
+
+/* ═══════════════════════════════════════════════════════════
+   引用複製（cite-copy.js：選字「更多 → 複製（附出處）」的面板，2026-12-24）
+   ═══════════════════════════════════════════════════════════ */
+.cite-card { max-width: 680px; width: calc(100vw - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; }
+.cite-preview { flex: 1 1 auto; min-height: 96px; max-height: 38vh; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); font-family: var(--cjk-serif, serif); font-size: calc(17px * var(--ui-font-scale, 1)); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.cite-preview.is-loading { color: var(--text-secondary); }
+.cite-preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cite-status { margin: 6px 0 0; min-height: 1.5em; font-size: calc(14px * var(--ui-font-scale, 1)); line-height: 1.5; color: var(--text-secondary); }
+.cite-options { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 8px 0 14px; }
+.cite-options fieldset { border: 0; margin: 0; padding: 6px 0; min-width: 0; }
+.cite-options legend { padding: 0; font-size: calc(14px * var(--ui-font-scale, 1)); font-weight: 600; color: var(--text-secondary); }
+.cite-row { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.cite-opt { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; font-size: calc(16px * var(--ui-font-scale, 1)); color: var(--text-primary); }
+.cite-opt input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.cite-options [hidden] { display: none; }
+.cite-copy { flex: none; align-self: center; min-height: 44px; min-width: 180px; }
+@media (pointer: coarse) { .cite-opt { min-height: 44px; } }
+@media (max-width: 480px) {
+  .cite-overlay { padding: 12px; align-items: flex-end; }
+  .cite-card { width: 100%; padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .cite-preview { max-height: 32vh; }
+  .cite-row { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+  .cite-copy { align-self: stretch; }
+}
