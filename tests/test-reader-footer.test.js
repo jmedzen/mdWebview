@@ -30,7 +30,7 @@ describe('卷終頁尾：設定與結構', () => {
   test('頁尾字級跟著閱讀字級（--content-font-size），不寫死 px', () => {
     const css = read('style.css');
     const seg = css.slice(css.indexOf('/* ── 卷終頁尾'), css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .rf-next { transition: none; }'));
-    assert.match(seg, /\.reader-footer \{[^}]*--rf-fs: var\(--content-font-size, 16px\)[^}]*font-size: var\(--rf-fs\)/);
+    assert.match(seg, /\.reader-footer \{[^}]*--rf-fs: min\(var\(--content-font-size, 16px\), 32px\)[^}]*font-size: var\(--rf-fs\)/);
     const px = [...seg.matchAll(/font-size:\s*([^;]+);/g)].map(m => m[1]).filter(v => /\d+px/.test(v));
     assert.deepEqual(px, [], `頁尾的 font-size 不可寫死 px：${px.join(', ')}`);
   });

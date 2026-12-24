@@ -82,6 +82,7 @@ const SHELL_ASSETS = [
   '/reading-paths.js',
   '/user-guide.js',
   '/sutra-names.js',
+  '/simple-mode.js',
   '/search-input-clear.js',
   // 後台程式 admin-*.js 不預先快取：讀者用不到（13 支約 76 KB），打開後台時才載入並存起來
   '/share-card.js',

@@ -57,7 +57,7 @@ function makeHost(over = {}) {
     closeAdminModal: () => calls.push('closeAdminModal'), closeUserSettingsModal: () => calls.push('closeUserSettingsModal'),
     openPageSearch: () => calls.push('openPageSearch'), closePageSearch: () => calls.push('closePageSearch'),
     toggleDictSidebar: (v) => calls.push('toggleDictSidebar:' + v), closeMobileSidebars: () => calls.push('closeMobileSidebars'),
-    applyFontSize: (n) => calls.push('font:' + n), saveAdminCurrentPage: () => calls.push('save'),
+    applyFontSize: (n) => calls.push('font:' + n), stepFontSize: (d) => calls.push('step:' + d), saveAdminCurrentPage: () => calls.push('save'),
   };
   return { host, calls };
 }
@@ -122,7 +122,7 @@ describe('Esc 一次只關最上層', () => {
   test('Ctrl/⌘ 0 回到預設字級；Ctrl/⌘ F 大寫鎖定也認', () => {
     assert.deepEqual(run({}, key('0', { ctrlKey: true })), ['font:16']);
     assert.deepEqual(run({ currentFile: 'a.md' }, key('F', { metaKey: true })), ['openPageSearch']);
-    assert.deepEqual(run({}, key('=', { ctrlKey: true })), ['font:19']);
+    assert.deepEqual(run({}, key('=', { ctrlKey: true })), ['step:1']);
   });
 });
 

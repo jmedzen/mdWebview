@@ -20,13 +20,13 @@ test('font-size 不再出現 10、11、11.5、12.5、13、13.5、14.5、15 等�
 });
 
 test('側欄字級：桌機 = 經文 × 0.875，次要文字用 --sidebar-small-font-size', () => {
-  assert.match(css, /--sidebar-font-size: calc\(var\(--content-font-size, 16px\) \* 0\.875\);/);
+  assert.match(css, /--sidebar-font-size: calc\(min\(var\(--content-font-size, 16px\), 32px\) \* 0\.875\);/);
   assert.match(css, /--sidebar-small-font-size: calc\(var\(--sidebar-font-size\) \* 12 \/ 14\);/);
   assert.ok(!/var\(--sidebar-font-size\) \* 1[012] \/ 13/.test(css), '舊的 /13 比例應已換掉');
 });
 
 test('手機：側欄 15、次要 14、輸入框 16、可點按鈕 14', () => {
-  const at = css.indexOf('html {\n    --sidebar-font-size: calc(var(--content-font-size, 16px) * 0.9375);');
+  const at = css.indexOf('html {\n    --sidebar-font-size: calc(min(var(--content-font-size, 16px), 32px) * 0.9375);');
   assert.ok(at > 0, '找不到手機側欄字級');
   const block = css.slice(at - 40, at + 900);
   assert.match(block, /--sidebar-small-font-size: 14px;/);

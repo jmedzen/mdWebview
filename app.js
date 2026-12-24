@@ -82,6 +82,7 @@
    read-map-sync.js    每一篇的進度跟著帳號走（POST /api/me/read-map）
    reading-paths.js    入門次第：站長排的讀經路線，首頁顯示進度與「下一篇」
    sutra-names.js      常用經名找本經（首頁、側欄）與「相關經論」（卷終、經文資訊）（新功能）
+   simple-mode.js      簡易模式（大字、大按鈕首頁與閱讀頁）與字級的級距（新功能）
    user-guide.js       「使用說明」入口：右上角選單與首頁頁尾，經藏最上層有指南檔時才顯示（新功能）
    bone-link.js        通往白骨觀 3D 骨骼頁 /bones 的入口：《禪祕要法經》經名下、選到骨名時（新功能；頁面本身是 bone-view.js 等，不在這裡載入）
    term-card.js        名相小卡：選一個詞時，選字小選單上方的辭典釋義開頭與讀音（/api/term-card）
@@ -956,6 +957,7 @@
     updateWelcomeFooter(appConfig);
     setupEventListeners();
     splitMod().setupSplit();
+    simpleModeMod().setupSimpleMode();
     setupKeyboardAvoidance();
     // 帳號：不等網路，避免拖慢第一次開啟經文。
     initAccounts().catch(err => console.error('Account init failed:', err));
@@ -1006,11 +1008,13 @@
       // query 一併傳入，否則 ?file=...&q=... 的關鍵字會被靜默丟棄
       // （highlightQuery 一直是 openFile 的既有參數，只是沒有來源）。
       await openFile(urlInfo.file, urlInfo.line, urlInfo.query);
+    } else if (simpleModeMod().isOn()) {
+      goHome(false); // 簡易模式一律從大按鈕首頁開始，上次讀的按「接著讀」
     } else {
       restoreReadProgress();
     }
 
-    splitMod().bootSplit(); // 網址帶 ?with=：接著打開其他篇
+    if (!simpleModeMod().isOn()) splitMod().bootSplit(); // 網址帶 ?with=：接著打開其他篇
 
     // Handle browser back / forward
     const handleUrlChange = async () => {
@@ -1871,7 +1875,7 @@
   // §2 SITE NAME & FOOTER (updateSiteNameUI, updateWelcomeFooter)
   // ═══════════════════════════════════════════════════════════
   function updateSiteNameUI() {
-    $$('.logo-text').forEach(el => el.textContent = state.siteName);
+    $$('.logo-text, .simple-site').forEach(el => el.textContent = state.siteName);
     $$('.welcome-title').forEach(el => el.textContent = state.siteName);
 
     if (!state.currentFile) {
@@ -7610,7 +7614,8 @@
   // ═══════════════════════════════════════════════════════════
 
   function applyFontSize(size, saveToLocalStorage = true) {
-    size = Math.max(12, Math.min(32, size));
+    const { FONT_MIN, FONT_MAX } = window.MdwSimpleMode;
+    size = Math.max(FONT_MIN, Math.min(FONT_MAX, size));
     state.fontSize = size;
     if (_htmlPageMod) _htmlPageMod.pushLook();
 
@@ -7622,8 +7627,10 @@
     document.documentElement.style.setProperty('--content-font-size', size + 'px');
 
     // Default base is configured by admin in settings (default 16px)
-    const defaultBase = state.defaultFontSize || 16;
-    const delta = size - defaultBase;
+    // 32 以上只放大經文：選單與按鈕再跟著變大會互相重疊（標題、側欄的上限在 style.css）
+    const defaultBase = Math.min(32, state.defaultFontSize || 16);
+    const delta = Math.min(32, size) - defaultBase;
+    document.documentElement.classList.toggle('font-xl', size > 32);
 
     // UI elements scale by 0.5x ratio relative to defaultBase
     // uiScale = 1 + (delta / (defaultBase * 2))
@@ -8997,9 +9004,9 @@
 
     // ── Font size ──
     const fontDec = $('fontDecrease');
-    if (fontDec) fontDec.addEventListener('click', () => applyFontSize(state.fontSize - 1));
+    if (fontDec) fontDec.addEventListener('click', () => stepFontSize(-1));
     const fontInc = $('fontIncrease');
-    if (fontInc) fontInc.addEventListener('click', () => applyFontSize(state.fontSize + 1));
+    if (fontInc) fontInc.addEventListener('click', () => stepFontSize(1));
 
     // ── Global search (Triggers ONLY on Enter key or Search button click) ──
     const searchInput = $('globalSearchInput');
@@ -11513,7 +11520,7 @@
   // PROVIDER_LABELS 這裡也會用，留在這裡宣告；watchApiUnauthorized 載入時就要包住 fetch，留在這裡。
   let _accountUiMod = null;
   function accountUiMod() {
-    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, applyFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
+    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
     return _accountUiMod;
   }
   function accountApi(...args) { return accountUiMod().accountApi(...args); }
@@ -11689,6 +11696,14 @@
     return _sutraNamesMod;
   }
 
+  // 簡易模式、字級的級距 → simple-mode.js
+  let _simpleModeMod = null;
+  function simpleModeMod() {
+    if (!_simpleModeMod) _simpleModeMod = window.MdwSimpleMode.create({ $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, escHtml, getFileFromURL, goHome, homeAllFiles, homeTitleMatches, isPane: () => splitMod().isPane, listenLoad, openAccountAuth, openFile, openListenView, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a), restoreReadProgress, state, storage, ttsRt, ttsStop, ttsTogglePlay, userMenuAction });
+    return _simpleModeMod;
+  }
+  function stepFontSize(...args) { return simpleModeMod().stepFontSize(...args); }
+
   // 「使用說明」入口 → user-guide.js
   let _userGuideMod = null;
   function userGuideMod() {
@@ -11718,7 +11733,7 @@
     if (!_globalKeysMod) _globalKeysMod = window.MdwGlobalKeys.create({
       $, state, isMobileBrowser, isAdminSearchOpen, openAdminSearch, closeAdminSearch,
       isUserMenuOpen, closeUserMenu, isLibraryOpen, closeLibrary, closeAdminModal, closeUserSettingsModal,
-      openPageSearch, closePageSearch, toggleDictSidebar, closeMobileSidebars, applyFontSize, saveAdminCurrentPage,
+      openPageSearch, closePageSearch, toggleDictSidebar, closeMobileSidebars, applyFontSize, stepFontSize, saveAdminCurrentPage,
       openSidebarTab, goAdjacentDoc,
     });
     return _globalKeysMod;

@@ -62,7 +62,7 @@
       isUserMenuOpen, closeUserMenu, isLibraryOpen, closeLibrary,
       closeAdminModal, closeUserSettingsModal,
       openPageSearch, closePageSearch, toggleDictSidebar, closeMobileSidebars,
-      applyFontSize, saveAdminCurrentPage,
+      applyFontSize, stepFontSize, saveAdminCurrentPage,
       openSidebarTab, goAdjacentDoc,
     } = host;
 
@@ -162,8 +162,8 @@
           return;
         }
         // Ctrl/⌘ ＋／＝ 放大、− 縮小、0 回到預設字級
-        if (e.key === '+' || e.key === '=') { e.preventDefault(); applyFontSize(state.fontSize + 1); return; }
-        if (e.key === '-') { e.preventDefault(); applyFontSize(state.fontSize - 1); return; }
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); stepFontSize(1); return; }
+        if (e.key === '-') { e.preventDefault(); stepFontSize(-1); return; }
         if (e.key === '0' && !e.altKey) { e.preventDefault(); applyFontSize(state.defaultFontSize || 16); return; }
 
         // Ctrl/⌘ S → 後台：儲存目前頁面
