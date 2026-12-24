@@ -4846,7 +4846,7 @@ const server = http.createServer((req, res) => {
           resetTreeWatcher();
         }
         if (defaultFontSize) {
-          config.settings.defaultFontSize = Math.max(12, Math.min(32, parseInt(defaultFontSize)));
+          config.settings.defaultFontSize = Math.max(12, Math.min(56, parseInt(defaultFontSize)));
         }
         if (defaultTheme) {
           config.settings.defaultTheme = defaultTheme;

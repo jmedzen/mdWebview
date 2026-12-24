@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, applyFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
+    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §21.7 使用者帳號（登入、註冊、我的帳號、後台「使用者」與「帳號系統」分頁）
@@ -246,8 +246,8 @@
     });
 
     // 字級：選單保持開著，看得到字變大變小
-    $('userMenuFontDec').addEventListener('click', () => applyFontSize(state.fontSize - 1));
-    $('userMenuFontInc').addEventListener('click', () => applyFontSize(state.fontSize + 1));
+    $('userMenuFontDec').addEventListener('click', () => stepFontSize(-1));
+    $('userMenuFontInc').addEventListener('click', () => stepFontSize(1));
     $('userMenuLibraryBtn').addEventListener('click', userMenuAction(() => openLibrary()));
     setupLibrary();
     setupOfflinePassages();
