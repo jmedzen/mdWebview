@@ -1101,6 +1101,7 @@
    *   ?search=<kw>                  — 直接執行全庫搜尋（可分享／加書籤／設為
    *                                   瀏覽器搜尋引擎）
    *   ?home=1 / ?frontpage=1        — 回首頁
+   *   ?simple=1                     — 打開簡易模式（可和 ?file= 併用；由 simple-mode.js 處理）
    *   #file=... / #home             — 舊版雜湊格式，保留回溯相容
    *
    * ?search= 獨立於 ?file= 之外：它是「搜尋」而非「跳行」，因此即使在沒有
@@ -2300,7 +2301,7 @@
     if (!_homeShareMod) _homeShareMod = window.MdwHomeShare.create({ $, accountApi, downloadBlob, fallbackCopy, openAccountAuth, renderHomeVerse, showToast, state, storage });
     return _homeShareMod;
   }
-  function homeVerseUrl(...args) { return homeShareMod().homeVerseUrl(...args); }
+  function homeVerseUrl(...args) { return simpleModeMod().isOn() ? simpleModeMod().homeUrl() : homeShareMod().homeVerseUrl(...args); }
   function quoteCardLength(...args) { return homeShareMod().quoteCardLength(...args); }
   function makeQuoteCard(...args) { return homeShareMod().makeQuoteCard(...args); }
   function copyShareText(...args) { return homeShareMod().copyShareText(...args); }
@@ -11699,7 +11700,7 @@
   // 簡易模式、字級的級距 → simple-mode.js
   let _simpleModeMod = null;
   function simpleModeMod() {
-    if (!_simpleModeMod) _simpleModeMod = window.MdwSimpleMode.create({ $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, escHtml, getFileFromURL, goHome, homeAllFiles, homeTitleMatches, isPane: () => splitMod().isPane, libraryTitleOf, listenLoad, offline: () => ttsPlayerMod(), openFile, openListenView, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a), restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction });
+    if (!_simpleModeMod) _simpleModeMod = window.MdwSimpleMode.create({ $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, copyShareText, escHtml, getFileFromURL, goHome, homeAllFiles, homeTitleMatches, isPane: () => splitMod().isPane, isPhoneOrTablet, libraryTitleOf, listenLoad, offline: () => ttsPlayerMod(), openFile, openListenView, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a), restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction });
     return _simpleModeMod;
   }
   function stepFontSize(...args) { return simpleModeMod().stepFontSize(...args); }

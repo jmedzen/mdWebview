@@ -4377,6 +4377,11 @@ const server = http.createServer((req, res) => {
     if (query.dir && !query.file && (req.method === 'GET' || req.method === 'HEAD')) {
       return handleDirShareLink(req, res, query);
     }
+    // 簡易模式的分享網址 /?simple=1：預覽寫明是大字簡易版（畫面由 simple-mode.js 切換）
+    if (query.simple === '1' && !query.file && (req.method === 'GET' || req.method === 'HEAD')) {
+      const base = getBaseUrl(req, config.settings.siteUrl);
+      return sendIndexWithShareOg(req, res, { title: `${config.settings.siteName || 'mdWebview'}（大字簡易版）`, desc: '大字、大按鈕：讀經、聽經、找經', img: `${base}/og-preview.png`, url: `${base}/?simple=1` });
+    }
     // 選句分享連結（?file=&line=&quote=）：預覽圖換成那張早安圖，爬蟲也拿這一份
     if (query.quote && query.file && (req.method === 'GET' || req.method === 'HEAD')) {
       return handleQuoteShareLink(req, res, query);

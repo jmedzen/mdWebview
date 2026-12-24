@@ -339,6 +339,7 @@ npm test       # 執行 tests/ 裡的所有測試
 | `?file=路徑&q=關鍵字` | 開啟該篇並在文內標示該關鍵字 |
 | `?search=關鍵字` | 直接執行全庫搜尋，可分享、加書籤，或設為瀏覽器的自訂搜尋引擎 |
 | `?listen` | 打開聽經目錄 |
+| `?simple=1` | 打開大字的簡易模式（可分享給長輩；加上 `&file=` 直接開那部經） |
 | `?frontpage=1` 或 `?home=1` | 直接回到首頁 |
 
 ---
@@ -661,6 +662,7 @@ npm test       # runs every test in tests/
 | `?file=PATH&q=KEYWORD` | Open that text and mark the keyword inside it |
 | `?search=KEYWORD` | Run a whole-library search immediately — shareable, bookmarkable, and usable as a browser custom search engine |
 | `?listen` | Open the listening catalog |
+| `?simple=1` | Open the large-type simple mode (shareable; add `&file=` to open a text directly) |
 | `?frontpage=1` or `?home=1` | Go straight back to the home page |
 
 ---

@@ -234,6 +234,37 @@ describe('真瀏覽器', { skip: playwright ? false : '沒有 playwright' }, () 
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+  test('分享網址：第一次打開就是簡易模式並記住；離開後網址不再帶參數', async () => {
+    const { ctx, page, errors } = await open({ ...PHONE, userAgent: playwright.devices['iPhone 13'].userAgent }, { 'mdWebview-user-fontsize': '18' }, '/?simple=1');
+    await page.waitForSelector('#simpleRead', { state: 'visible' });
+    assert.equal(await font(page), '40');
+    assert.match(await (await page.request.get(base + '/?simple=1')).text(), /og:title" content="測試藏經（大字簡易版）"/);
+    await page.goto(base + '/');
+    await page.waitForSelector('#simpleRead', { state: 'visible' });
+    assert.equal(new URL(page.url()).search, '?simple=1', '網址列可以直接複製');
+    await page.click('#simpleRead');
+    await page.click('#simpleList button:has-text("般若心經")');
+    await page.waitForSelector('#markdownBody p');
+    await page.click('#simpleHomeBtn');
+    assert.equal(new URL(page.url()).search, '?simple=1');
+    await page.evaluate(() => { navigator.share = d => { window.shared = d; return Promise.resolve(); }; });
+    await page.click('#simpleShare');
+    assert.equal(await page.evaluate(() => window.shared.url), base + '/?simple=1');
+    await page.click('#simpleLeave');
+    await page.waitForSelector('#homeSearchInput', { state: 'visible' });
+    assert.equal(new URL(page.url()).search, '');
+    assert.equal(await font(page), '18');
+    await page.reload();
+    await page.waitForSelector('#appHeader', { state: 'visible' }); // 重新整理仍是完整版
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+  test('分享網址加 file：直接用簡易模式開那部經', async () => {
+    const { ctx, page } = await open(PHONE, {}, '/?simple=1&file=' + encodeURIComponent(HEART));
+    await page.waitForSelector('#markdownBody p');
+    assert.equal(await page.locator('#simpleHomeBtn').isVisible(), true);
+    await ctx.close();
+  });
   test('更多的經可以展開', async () => {
     const { ctx, page } = await open(PHONE, { 'mdWebview-user-simplemode': '1' });
     await page.click('#simpleRead');
