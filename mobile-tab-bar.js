@@ -25,7 +25,7 @@
       const narrow = mq ? mq.matches : window.innerWidth <= 768;
       const blocked = document.body.classList.contains('tts-active') || document.documentElement.classList.contains('kb-open')
         || document.body.classList.contains('split-on') || document.body.classList.contains('is-pane')
-        || document.body.classList.contains('focus-mode') || document.body.classList.contains('abide-done-on');
+        || document.body.classList.contains('focus-mode');
       document.body.classList.toggle('tabbar-on', narrow && !blocked && shown);
       syncActive();
     };
