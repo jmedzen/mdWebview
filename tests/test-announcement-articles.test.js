@@ -10,7 +10,6 @@ const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const arts = require('../lib/announcement-articles');
-const adminAnnounce = require('../admin-announce.js');
 const read = (f) => fs.readFileSync(path.join(ROOT_DIR, f), 'utf8');
 
 let tmp;
@@ -67,31 +66,56 @@ describe('存放位置', () => {
   });
 });
 
-describe('讀寫與公告連結', () => {
+describe('讀寫與首頁公告', () => {
+  const clear = () => arts.all().slice().forEach(a => arts.remove(a.id));
+  const put = (id, fm) => fs.writeFileSync(path.join(process.env.ANNOUNCEMENT_ARTICLE_DIR, `${id}.md`), `---\n${fm}\n---\n\n正文\n`);
+
   test('新增 → 存成 <id>.md（frontmatter + 正文），讀得回來', () => {
-    const a = arts.save({ title: '新功能：選段離線朗讀', announcement: '* 新增選段離線朗讀', body: '## 怎麼用\n\n1. 選一段經文' });
+    const a = arts.save({ title: '新功能：選段離線朗讀', body: '## 怎麼用\n\n1. 選一段經文' });
     assert.match(a.id, /^\d{8}-[0-9a-f]{4}$/);
-    const file = path.join(process.env.ANNOUNCEMENT_ARTICLE_DIR, `${a.id}.md`);
-    const raw = fs.readFileSync(file, 'utf8');
-    assert.match(raw, /^---\ntitle: 新功能：選段離線朗讀\nannouncement: 新增選段離線朗讀\ndraft: false\n/);
-    assert.match(raw, /## 怎麼用/);
-    const got = arts.get(a.id);
-    assert.equal(got.announcement, '新增選段離線朗讀', '行首項目符號去掉');
-    assert.equal(got.body.trim(), '## 怎麼用\n\n1. 選一段經文');
+    const raw = fs.readFileSync(path.join(process.env.ANNOUNCEMENT_ARTICLE_DIR, `${a.id}.md`), 'utf8');
+    assert.match(raw, /^---\ntitle: 新功能：選段離線朗讀\ndraft: false\n/, '不再寫 announcement');
+    assert.match(raw, /\npublishedAt: /);
+    assert.equal(arts.get(a.id).body.trim(), '## 怎麼用\n\n1. 選一段經文');
+    clear();
   });
 
-  test('linksFor：公告的每一行對到文章；草稿不算；同一行取最新', async () => {
-    const msg = '- 新增選段離線朗讀\n- 首頁改版\n沒有說明的一則';
-    let links = arts.linksFor(msg);
-    assert.deepEqual(Object.keys(links), ['新增選段離線朗讀']);
-    const d = arts.save({ title: '首頁改版說明', announcement: '首頁改版', body: 'x', draft: true });
-    assert.equal(arts.linksFor(msg)['首頁改版'], undefined, '草稿不連');
-    await new Promise(r => setTimeout(r, 5));
-    arts.save({ id: d.id, title: '首頁改版說明', announcement: '首頁改版', body: 'x', draft: false });
-    links = arts.linksFor(msg);
-    assert.equal(links['首頁改版'].id, d.id);
-    assert.equal(links['首頁改版'].title, '首頁改版說明');
-    assert.equal(arts.publicList().length, 2);
+  test('首頁公告 = 已發布文章的標題，新發布的在上面；草稿不列；改內容不會換順序', async () => {
+    const wait = () => new Promise(r => setTimeout(r, 5));
+    const s = { enableAnnouncement: true, announcementCollapsedCount: 5 };
+    assert.deepEqual(arts.notice(s), { enabled: true, message: '', updatedAt: 0, collapsed: 5, links: {} });
+    const draft = arts.save({ title: '先寫的草稿', body: 'x', draft: true });
+    await wait();
+    const a = arts.save({ title: '甲', body: 'x' });
+    await wait();
+    arts.save({ title: '乙', body: 'x' });
+    assert.equal(arts.notice(s).message, '* 乙\n* 甲');
+    assert.deepEqual(arts.notice(s).links['甲'], { id: a.id, title: '甲' });
+    const at = arts.notice(s).updatedAt;
+    await wait();
+    arts.save({ id: a.id, title: '甲', body: '改過內容' });
+    assert.equal(arts.notice(s).message, '* 乙\n* 甲');
+    assert.equal(arts.notice(s).updatedAt, at, '只改內容，收起公告的讀者不會再看到');
+    await wait();
+    arts.save({ id: draft.id, title: '先寫的草稿', body: 'x', draft: false });
+    assert.equal(arts.notice(s).message, '* 先寫的草稿\n* 乙\n* 甲', '依發布時間，不是建立時間');
+    arts.save({ id: a.id, title: '甲', body: 'x', draft: true });
+    arts.save({ id: a.id, title: '甲（新標題）', body: 'x', draft: false });
+    assert.equal(arts.notice(s).message, '* 先寫的草稿\n* 乙\n* 甲（新標題）', '收回草稿再發布，位置不變');
+    clear();
+  });
+
+  test('改版前的公告：顯示文章標題、沿用原本的順序，新文章排在最上面', () => {
+    put('old-a', 'title: 聽經朗讀：讓經文念給你聽\nannouncement: 聽經朗讀功能\ndraft: false\ncreatedAt: 2026-12-07T08:00:00.000Z');
+    put('old-b', 'title: 註冊帳號\nannouncement: 帳號申請\ndraft: false\ncreatedAt: 2026-12-07T11:40:00.000Z');
+    arts.scan(true);
+    const s = { enableAnnouncement: true, announcementMessage: '* 聽經朗讀功能\n* 帳號申請\n* 沒有文章的一則' };
+    assert.equal(arts.notice(s).message, '* 聽經朗讀：讓經文念給你聽\n* 註冊帳號');
+    arts.save({ title: '新的一篇', body: 'x' });
+    const b = arts.get('old-b');
+    arts.save({ id: 'old-b', title: '註冊帳號（改）', body: b.body });
+    assert.equal(arts.notice(s).message, '* 新的一篇\n* 聽經朗讀：讓經文念給你聽\n* 註冊帳號（改）');
+    clear();
   });
 
   test('修改保留 createdAt；標題必填；代號格式受限', () => {
@@ -113,9 +137,8 @@ describe('讀寫與公告連結', () => {
   });
 
   test('標題開頭結尾是引號也能原樣存回來', () => {
-    const a = arts.save({ title: '「新版」說明', announcement: '"引號"開頭', body: '' });
-    assert.equal(arts.get(a.id).title, '「新版」說明');
-    assert.equal(arts.get(a.id).announcement, '"引號"開頭');
+    const a = arts.save({ title: '"新版"說明', body: '' });
+    assert.equal(arts.get(a.id).title, '"新版"說明');
   });
 });
 
@@ -131,26 +154,18 @@ describe('Markdown 轉 HTML 的安全性', () => {
   });
 });
 
-describe('前後端比對規則一致', () => {
-  test('admin-announce.js 的 normLine 和伺服器相同', () => {
-    for (const s of ['* 甲', '- 乙  丙', '• 丁', '1. 戊', '2、己', '  庚  ', '3) 辛']) {
-      assert.equal(adminAnnounce.normLine(s), arts.normLine(s), s);
-    }
-  });
-});
-
 describe('接線', () => {
   const server = read('server.js');
   const app = readFrontendSrc();
   const html = read('index.html');
-  test('伺服器：讀者 API、後台 API（要管理員＋同源）、首頁公告附上 links', () => {
+  test('伺服器：讀者 API、後台 API（要管理員＋同源）、首頁公告取自文章標題', () => {
     assert.match(server, /pathname === '\/api\/announcement-articles' \|\| pathname\.startsWith\('\/api\/announcement-articles\/'\)/);
     const h = server.slice(server.indexOf('async function handleAdminAnnouncementArticles'));
     assert.ok(h.indexOf('requireAdmin(req, res, sendJSON)') > 0 && h.indexOf('lenientSameOrigin') > 0);
-    assert.match(server, /links: announceArticles\.linksFor\(config\.settings\.announcementMessage\)/);
-    assert.match(read('lib/static-cache.js'), /links: announcementLinks\(config\.settings\.announcementMessage\)/);
+    assert.match(server, /announcement: announceArticles\.notice\(config\.settings\)/);
+    assert.match(read('lib/static-cache.js'), /clientSettings\.announcement = homeNotice\(\);/);
   });
-  test('讀者：有說明的公告變成按鈕、點了打開說明視窗、?news= 分享連結', () => {
+  test('讀者：公告是按鈕、點了打開說明視窗、?news= 分享連結', () => {
     assert.match(app, /btn\.className = 'home-notice-link'/);
     assert.match(app, /openAnnouncementArticle\(b\.dataset\.article\)/);
     assert.match(app, /searchParams\.get\('news'\)/);
@@ -159,9 +174,10 @@ describe('接線', () => {
   });
   test('後台：卡片在「首頁頁尾與公告」頁，欄位不進全頁儲存列', () => {
     assert.match(html, /data-page="homepage"[^>]*data-cards="[^"]*announcearticles/);
-    for (const id of ['annAdminTitle', 'annAdminLink', 'annAdminBody', 'annAdminDraft']) {
+    for (const id of ['annAdminTitle', 'annAdminBody', 'annAdminDraft']) {
       assert.match(html, new RegExp(`id="${id}"[^>]*data-no-dirty`), id);
     }
+    assert.ok(!html.includes('settingsAnnouncementMessage') && !html.includes('annAdminLink'), '公告文字不另外填');
     assert.match(app, /if \(page === 'homepage'\) loadAdminAnnounceArticles\(\);/);
   });
 });

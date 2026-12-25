@@ -1840,11 +1840,7 @@
                     <span class="toggle-switch-title">在首頁顯示公告</span>
                   </div>
                 </div>
-                <div class="form-group">
-                  <label for="settingsAnnouncementMessage">公告內容</label>
-                  <textarea id="settingsAnnouncementMessage" class="announcement-textarea" rows="3" placeholder="請輸入要在首頁顯示的公告…"></textarea>
-                  <span class="field-hint">公告顯示在首頁「繼續閱讀」下方，不再彈窗打斷閱讀。一行一則，行首的「* 」「- 」會自動換成小圓點。讀者按 ✕ 收起後，要等公告內容修改才會再出現。</span>
-                </div>
+                <p class="field-hint">公告顯示在首頁「繼續閱讀」下方，內容就是下面「公告文章」裡已發布文章的標題，一篇一則，新的在上面。讀者按 ✕ 收起後，要等有新文章或標題改了才會再出現。</p>
                 <div class="form-group">
                   <label for="settingsAnnouncementCollapsed">預設顯示則數</label>
                   <select id="settingsAnnouncementCollapsed" class="setting-select">
@@ -1861,19 +1857,15 @@
               </div>
             </div>
 
-            <!-- Card 5: 公告說明文章（admin-announce.js；每篇各自儲存，不走下方的儲存列） -->
+            <!-- Card 5: 公告文章（admin-announce.js；每篇各自儲存，不走下方的儲存列） -->
             <div data-card="announcearticles" class="config-card ann-admin" id="annAdminCard">
               <div class="config-card-header">
                 <span class="config-card-icon">📄</span>
-                <h3 class="config-card-title">公告說明文章</h3>
+                <h3 class="config-card-title">公告文章</h3>
               </div>
               <div class="config-card-body">
-                <p class="field-hint ann-admin-intro">每一則公告可以連到一篇說明文章，讀者在首頁點那一則就會打開，看這次更新的內容與新功能怎麼用。文章按「儲存文章」就生效，不必再按下方的儲存。</p>
+                <p class="field-hint ann-admin-intro">已發布文章的標題就是首頁公告，讀者點了打開文章，看這次更新的內容與新功能怎麼用。不想公開的先存成草稿。文章按「儲存文章」就生效，不必再按下方的儲存。</p>
                 <p class="ann-admin-dir" id="annAdminDir"></p>
-
-                <h4 class="ann-admin-sub">目前的公告</h4>
-                <ul class="ann-admin-lines" id="annAdminLines"></ul>
-                <p class="field-hint ann-admin-unsaved" id="annAdminUnsaved" hidden>公告內容有改動還沒儲存：讀者要等你按下方「儲存」後才看得到新的公告與連結。</p>
 
                 <div class="ann-admin-listhead">
                   <h4 class="ann-admin-sub">全部文章</h4>
@@ -1886,11 +1878,7 @@
                   <div class="form-group">
                     <label for="annAdminTitle">標題</label>
                     <input type="text" id="annAdminTitle" maxlength="120" data-no-dirty placeholder="例：新功能：選一段經文離線朗讀">
-                  </div>
-                  <div class="form-group">
-                    <label for="annAdminLink">說明哪一則公告</label>
-                    <select id="annAdminLink" class="setting-select" data-no-dirty></select>
-                    <span class="field-hint">讀者在首頁點這一則公告就會打開這篇。公告文字改了就要重新選一次。</span>
+                    <span class="field-hint">發布後，這個標題就是首頁公告的文字。</span>
                   </div>
                   <div class="form-group">
                     <div class="ann-admin-tabs" role="tablist" aria-label="正文">
@@ -1908,7 +1896,7 @@
                         <input type="checkbox" id="annAdminDraft" data-no-dirty>
                         <span class="toggle-switch-slider"></span>
                       </label>
-                      <span class="toggle-switch-title">草稿（讀者看不到，公告也不會連過來）</span>
+                      <span class="toggle-switch-title">草稿（讀者看不到，首頁公告也不會列出）</span>
                     </div>
                   </div>
                   <div class="ann-admin-actions">

@@ -1,6 +1,6 @@
 {
   "name": "mdWebview",
-  "version": "5.18.1",
+  "version": "5.19.0",
   "description": "Web-based Obsidian-like Markdown Reader for Buddhist Sutra Commentaries",
   "main": "server.js",
   "scripts": {

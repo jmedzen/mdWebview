@@ -645,7 +645,7 @@ v4.5.0 起首頁不再有「每日訊息」彈窗，公告與推薦都直接放�
 2. **蓮花、站名與每日經文**：經句有兩個來源，`collectDailyVerses()`（server.js）依序合併並以 `home.verseKey()`（去標點空白）去重：① 後台「推薦清單 → 每日經文」文字框（`settings.suggestList.dailyVerses`，一行一句：`經句｜出處｜路徑`；從未設定時用 `lib/home.js` 的 `DEFAULT_DAILY_VERSES`，清空就是沒有）；② 經句資料夾（`lib/sutra-quotes.js`，預設 `config.json` 旁的 `sutra-quote/`，可用環境變數 `SUTRA_QUOTE_DIR` 改），遞迴讀所有 `.md`，含全形「｜」的行才算（`home.parseQuoteMarkdown()`，半形 `|` 是表格不算），每 10 秒最多重掃一次、只重新解析 mtime/大小變了的檔。v4.11.0 起改由伺服器挑句：每 `settings.suggestList.dailyVerseRotateHours`（預設 6，1–168）小時換一句，時段從網站時區（後台時區；「自動」時用報表信時區，預設 Asia/Taipei）午夜起算（`home.verseSlot()`），用與清單長度互質的步長跳著走（`verseIndexForSlot()`），同一時段所有讀者同一句。`/api/suggest-list` 回 `verse`、`verseNextAt`，前端到時重抓（`scheduleHomeVerseRefresh()`）。經句有路徑就開該經，沒有就用經句在全文搜尋。兩個來源都沒有經句就不顯示。後台「每日經文」區塊用 `GET /api/admin/daily-verses` 顯示各來源筆數與狀態燈。
 3. **首頁搜尋（v4.7.0）**：經句下方一個大搜尋框。打字即時比對經名（`homeTitleMatches()`，從 `/api/tree` 攤平，去掉書名號與空白，多詞都要出現，經名開頭相符的排前面），最多六筆；最後一列與 Enter 是全文搜尋（`activateSearchPanel()`）。首頁按「/」直接聚焦。下面一排按鈕（`.home-quick`）依序為：「聽經」（開聽經目錄）、「繼續聽」（接著上次聽到的地方）、「隨手翻一卷」（隨機開一部）、「瀏覽全部經目」（`openHomeBrowse()`：打開最上層的資料夾總覽，§6.1；檔案樹還沒載入時退回打開左側檔案瀏覽器）；前兩顆只在有朗讀時才顯示。順序由 `tests/test-home.test.js` 鎖定（#382）。
 4. **我的書架（v4.7.0）**：`recentFiles` 前八篇（略過辭典條目）立在一塊木板上：書脊直書經名（`bookSlipTitle()` 取書名號內經名），書衣是傳統顏色（磁青、栗殼、黛綠、赭石、墨灰，各混兩成主題色），高矮厚薄依路徑固定（`bookTone()`／`bookSize()`），最後一本斜靠；已讀比例從下往上加深，最近讀的那本插著絲帶。指到（或 Tab 到）哪本就抽出來，右側說明（`renderHomeShelfInfo()`）跟著換；點書脊直接打開。手機上說明在上、書架在下。沒有紀錄時整塊隱藏。
-5. **公告**（v4.8.2 改版）：圓角卡片、左側主題色細邊；標題列「公告」＋更新日期＋✕。公告文字一行一則，行首手打的「* 」「- 」「• 」會去掉，改由樣式畫小圓點；只有一則時當一般段落。預設先列幾則由後台「首頁公告 → 預設顯示則數」決定（`settings.announcementCollapsedCount`，預設 3，0 = 全部顯示；改這個不會更新 `announcementUpdatedAt`，已收起的讀者不會被重新打擾）；超過的項目被標上 `is-extra`，收合時由 CSS 隱藏，並出現「展開全部 N 則」。按 ✕ 收起後，同一則公告不再出現，直到公告文字或更新時間改變。
+5. **公告**（v4.8.2 改版）：圓角卡片、左側主題色細邊；標題列「公告」＋更新日期＋✕。公告一行一則（已發布文章的標題，見「公告說明文章」），行首的「* 」「- 」「• 」會去掉，改由樣式畫小圓點；只有一則時當一般段落。預設先列幾則由後台「首頁公告 → 預設顯示則數」決定（`settings.announcementCollapsedCount`，預設 3，0 = 全部顯示；改這個不會更新 `announcementUpdatedAt`，已收起的讀者不會被重新打擾）；超過的項目被標上 `is-extra`，收合時由 CSS 隱藏，並出現「展開全部 N 則」。按 ✕ 收起後，同一則公告不再出現，直到公告文字或更新時間改變。
 6. **每日一詞**（附釋義摘要，`lib/home.js` `readDictExcerpt()` 依 section index 位元組位置讀前 4KB）與**今日推薦**（站長推薦／本週熱門，附人次）左右兩欄；手機上下排。
 
 ```mermaid
@@ -653,7 +653,7 @@ flowchart TD
     Boot["頁面載入 / 回到首頁\n→ renderHome()"] --> Fetch["fetchSuggestList()\nGET /api/suggest-list"]
     Fetch --> Data["items（推薦、熱門、每日一詞＋excerpt）\nverse／verseNextAt（這個時段的經文）\nannouncement*"]
     Data --> Render["renderHome()"]
-    Render --> Notice{"enableAnnouncement 且有文字，\n且未被收起？"}
+    Render --> Notice{"enableAnnouncement 且有已發布文章，\n且未被收起？"}
     Notice -- "是" --> ShowNotice["顯示公告（預設前三則）"]
     Notice -- "否" --> HideNotice["不顯示"]
 ```
@@ -1309,8 +1309,8 @@ flowchart TD
 | `settings.dictionaryEnabled` | `boolean` | `false` | `DICTIONARY_ENABLED` | 是否啟用辭典側邊欄 |
 | `settings.dictionaryPath` | `string` | `./dicts` | `DICTIONARY_PATH` | 辭典目錄路徑 |
 | `settings.enableAnnouncement` | `boolean` | `false` | `ENABLE_ANNOUNCEMENT` | 是否在首頁顯示公告 |
-| `settings.announcementMessage` | `string` | `''` | `ANNOUNCEMENT_MESSAGE` | 公告文字（空白 = 不顯示公告） |
-| `settings.announcementUpdatedAt` | `number` | `0` | — | 公告最後更新時間戳（ms，改了之後已收起的讀者會再看到） |
+| `settings.announcementMessage` | `string` | `''` | — | 改版前填的公告文字；不再顯示，只用來沿用舊公告的順序 |
+| `settings.announcementUpdatedAt` | `number` | `0` | — | 公告開關最後更新時間戳（ms；實際送出的是它與最新發布時間取大者，改了之後已收起的讀者會再看到） |
 | `settings.timezone` | `string` | `'auto'` | — | Analytics 時區（`'auto'` 或 IANA 時區，如 `'Asia/Taipei'`） |
 | `settings.maxProximityDistance` | `number` | `150` | — | 全文搜尋鄰近詞距上限（字元數） |
 | `settings.defaultSearchMode` | `string` | `'loose'` | `DEFAULT_SEARCH_MODE` | 全站預設全文搜尋模式（`'loose'` 或 `'strict'`），管理員可於後台調整 |
@@ -2766,10 +2766,10 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 
 ## 公告說明文章（2026-12）
 
-首頁公告一行一則，每一則可連到一篇說明文章（讀者點了在 `#annArticleOverlay` 打開，分享網址 `/?news=<代號>`）。
+首頁公告就是已發布文章的標題，一篇一則（2026-12-25 起不再另外填公告文字；讀者點了在 `#annArticleOverlay` 打開，分享網址 `/?news=<代號>`）。
 
-- 伺服器：`lib/announcement-articles.js`；`GET /api/announcement-articles[/<id>]`（草稿只給管理員），後台 `GET/POST /api/admin/announcement-articles`、`…/delete`、`…/preview`（管理員＋同源）。首頁公告（`/api/suggest-list` 與 `__APP_CONFIG__`）附 `announcement.links = { "<這一行>": { id, title } }`。
-- 存放：`ANNOUNCEMENT_ARTICLE_DIR`，預設 config.json 旁的 `articles/`（Docker：`/data/articles` → 主機 `./data/articles`）。**不放在經論資料庫裡**：資料夾落在 mdRoot 或辭典目錄內（或包含它們）一律拒絕讀寫。每篇 `<id>.md`（frontmatter：title、announcement、draft、createdAt、updatedAt），刪除＝改名為 `.deleted-…` 保留。圖片放同資料夾的 `images/`，正文寫 `![說明](images/檔名.jpg)`，輸出時改成 `/api/announcement-articles/images/<檔名>`（只收 png／jpg／webp／gif 與簡單檔名）；讀者點圖用 media-lightbox 放大。
-- 連結方式：文章的 `announcement` 等於公告某一行（去掉行首項目符號、空白合併）就連上；公告文字改了要在後台重新選。
+- 伺服器：`lib/announcement-articles.js`；`GET /api/announcement-articles[/<id>]`（草稿只給管理員），後台 `GET/POST /api/admin/announcement-articles`、`…/delete`、`…/preview`（管理員＋同源）。首頁公告（`/api/suggest-list` 與 `__APP_CONFIG__`）都用 `notice(settings)`：`message` 是標題一行一則，`links = { "<標題>": { id, title } }`。
+- 存放：`ANNOUNCEMENT_ARTICLE_DIR`，預設 config.json 旁的 `articles/`（Docker：`/data/articles` → 主機 `./data/articles`）。**不放在經論資料庫裡**：資料夾落在 mdRoot 或辭典目錄內（或包含它們）一律拒絕讀寫。每篇 `<id>.md`（frontmatter：title、draft、createdAt、publishedAt、updatedAt），刪除＝改名為 `.deleted-…` 保留。圖片放同資料夾的 `images/`，正文寫 `![說明](images/檔名.jpg)`，輸出時改成 `/api/announcement-articles/images/<檔名>`（只收 png／jpg／webp／gif 與簡單檔名）；讀者點圖用 media-lightbox 放大。
+- 順序：第一次發布的時間由新到舊（`publishedAt`，沒有就用 `createdAt`；改內容、收回草稿再發布都不變）。改版前的文章留有 `announcement` 一行，對照 `settings.announcementMessage` 沿用站長原本排的順序，排在新文章後面；兩者都不再顯示。
 - Markdown 由伺服器用 marked 轉 HTML：原始 HTML 一律當文字、`javascript:`／`data:` 網址去掉。
-- 後台：「首頁頁尾與公告」頁的「公告說明文章」卡片（`admin-announce.js`），每篇按「儲存文章」即寫入，不走儲存列（欄位 `data-no-dirty`）。
+- 後台：「首頁頁尾與公告」頁的「公告文章」卡片（`admin-announce.js`），每篇按「儲存文章」即寫入，不走儲存列（欄位 `data-no-dirty`）。
