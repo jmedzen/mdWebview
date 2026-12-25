@@ -11786,7 +11786,7 @@
 
     const MODAL_IDS = ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay', 'shareCardOverlay',
       'installGuideOverlay', 'accountAuthOverlay', 'accountSettingsOverlay', 'reauthOverlay', 'consentOverlay',
-      'mediaLightboxOverlay', 'annArticleOverlay', 'splitPickerOverlay', 'titleCardOverlay', 'abideOverlay', 'abideSit'];
+      'mediaLightboxOverlay', 'annArticleOverlay', 'splitPickerOverlay', 'abideOverlay', 'abideSit', 'titleCardOverlay'];
     const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const stack = []; // { el, opener }，最後打開的在最上面
     let lastFocused = null;
