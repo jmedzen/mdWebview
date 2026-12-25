@@ -47,8 +47,11 @@
   function html(text, cls) {
     const sites = parse(text);
     if (!sites.length) return '';
+    // 四站以內排一排；五站以上分兩排（5→3+2、8→4+4）。手機每排最多三站，四站排 2×2
+    const cols = sites.length <= 4 ? sites.length : Math.ceil(sites.length / 2);
+    const phone = cols === 4 ? 2 : cols;
     return `<nav class="${esc(cls || 'related-sites')}" aria-label="相關網站">`
-      + `<div class="related-sites-title">相關網站</div><ul>`
+      + `<div class="related-sites-title">相關網站</div><ul style="--rs-cols:${cols};--rs-cols-phone:${phone}">`
       + sites.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">`
         + `<b>${esc(s.name)}</b><small>${esc(s.host)}</small></a></li>`).join('')
       + `</ul></nav>`;
