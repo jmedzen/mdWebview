@@ -101,6 +101,7 @@
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
 | `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-scatter.js`、`bone-frame.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前六個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
+| `settings-tabs.js` | 瀏覽器 | 偏好設定視窗的開啟與分頁切換（原 `app.js` §20、§21 各一段，2026-12 拆出，見 §19） |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
 | `highlight-ui.js`、`notes-panel.js`、`tts-player.js`、`account-ui.js` | 瀏覽器 | 劃重點與筆記（劃線、筆記編輯、頁邊記號、我的筆記搜尋）、本篇筆記側欄與書籤／歷程抽屜、朗讀播放器（含離線整篇與段落）、登入與我的帳號（原 `app.js` §17b、§17c、§21.7，2026-12 拆出；風險中，需在手機與 iPad 實測） |
 | `related-sites.js` | 瀏覽器＋Node 測試 | 相關網站：首頁頁尾區塊與卷終最後一行（`window.MdwRelatedSites`；設定 `settings.relatedSites`，後端整理在 `lib/related-sites.js`） |
@@ -1926,6 +1927,15 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 
 原本右上角的「繁／简」、帳號、齒輪三顆按鈕合成一顆 `#userMenuBtn`，右上角只剩搜尋、辭典（有啟用時）與這顆選單。按鈕外觀：已登入顯示名字首字（`.signed-in`），網頁版未登入顯示人形，單機版或帳號系統不可用時顯示齒輪（`.no-accounts`）。點開 `#userMenuPanel`：帳號狀態（未登入有「登入／註冊」，登入後顯示名字、Email 與「管理員」標籤）、繁體／简体、五個主題色塊、偏好設定、我的帳號、後台系統設定（管理員；單機版顯示為「系統設定」）、登出。`updateUserMenu()` 在登入狀態或部署模式改變時更新選單，任何時候呼叫都安全；繁簡與主題分別由 `updateUserMenuScript()`、`updateUserMenuTheme()` 跟 `applyDisplayScript`／`applyTheme` 同步。Esc、點選單外面會關閉，上下鍵在項目間移動。舊的「管理員登入」視窗（`#adminLoginOverlay`）已移除：所有登入都走 `#accountAuthOverlay`；後台逾期或還原資料庫後呼叫 `openLoginOverlay()`，會以 `afterLogin: 'admin'` 開帳號登入，管理員登入後直接回到後台。`/api/admin/login` 仍保留給命令列工具。
 
+### 偏好設定的「我的帳號」「意見回饋」分頁（v5.21.11）
+
+兩者原本是選單裡的獨立項目、各開一個視窗，現在是偏好設定（`#userSettingsOverlay`）的第五、六個分頁：`#pane-account`（`account-ui.js` `showAccountPane()`）、`#pane-feedback`（`feedback-ui.js` `showPane()`）。選單只留「偏好設定」。
+
+- 開啟與切換在 `settings-tabs.js`：`openUserSettingsOverlay(tab)` 可指定分頁，不指定就停在上次那一頁；切到某頁時呼叫 app.js 傳進來的 `onShow[tab]`。
+- 分頁鈕在 `updateUserMenu()` 依有沒有帳號功能顯示（單機模式隱藏）；沒登入時分頁裡是登入鈕，從「意見回饋」登入後會回到該分頁（`afterLogin: 'feedback'`）。
+- 在「意見回饋」分頁時底部的「完成」收起，避免寫完按到它以為已送出；寫到一半換頁或關掉視窗，內容還在。
+- 重新驗證、登入視窗疊在偏好設定上時，Esc 只關最上層（`global-keys.js` `onEscape`）。
+
 ### 書籤與歷程抽屜（v3.12.12）
 
 右上角選單多了字級列（`#userMenuFontDec`／`#userMenuFontSize`／`#userMenuFontInc`，走 `applyFontSize()`，調整時選單不關）與「書籤與歷程」（`#userMenuLibraryBtn`，右側顯示書籤數）。點了打開右側抽屜 `#libraryDrawer`（寬 `min(400px, 100vw)`，≤520px 全寬，z-index 960，遮罩 `#libraryScrim` 955）。抽屜有兩個分頁：
@@ -2799,6 +2809,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，剩下的時間寫在分頁列與右上角按鈕上。
 - **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或白骨 `assets/abide/bones-sit.webp`（只有「一句經文」才放經文；圖由 `/bones` 坐姿正面 2 倍解析度去背截圖而來，模型是 BodyParts3D，CC BY 4.0，出處在 `/bones` 的「說明」）；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
 - **計時**：用結束的時刻 `endAt` 算；有計時的一段存 sessionStorage `mdWebview-abide-run`，重新整理後接續。計時中（含休息）用 Screen Wake Lock 不讓螢幕關掉；iOS 計時中循環播一段聽不見的 `quiet.mp3`，鎖屏後網頁不會被暫停；Android 手動鎖上時仍可能被暫停，木魚與引磬要到打開才響。
-- **休息**：`#abideOverlay` 加 `.is-rest` 成為燈箱，背景半透明，中央是倒數與「暫停／多 5 分」，下面選休息完接著讀經或靜坐（預設同剛才那一段）、要不要「時間到自動開始」（預設不要，存在 PREFS），也可以現在就開始或結束休息。時間到敲一聲引磬，在同一處等使用者按「開始／再休息 5 分／到這裡」；勾了自動開始就直接接下一段，晚了一分鐘以上才回來的不自動開始。點旁邊、Esc 或「收起，繼續倒數」只收起畫面，剩下的時間寫在「安住」按鈕上，時間到改用下方的 `#abideDone`。
+- **管理員測試**：`state.isAdmin` 時「多久」下面多一個「測試 5 秒，休息 5 秒」（pick＝5），用來聽提示音、看時間到的畫面；不滿一分鐘不計入今天的分鐘數。
+- **休息**：`#abideOverlay` 加 `.is-rest` 成為燈箱，背景半透明，中央是倒數與「暫停／多 5 分」，下面選休息完接著讀經或靜坐（預設同剛才那一段）、要不要「時間到自動開始」（預設不要，存在 PREFS），也可以現在就開始或結束休息。時間到敲一聲引磬，在同一處等使用者按「開始／再休息 5 分／到這裡」；勾了自動開始就直接接下一段，晚了一分鐘以上才回來的不自動開始。點旁邊、Esc 或「收起，繼續倒數」只收起畫面，剩下的時間寫在「安住」按鈕上，時間到時燈箱會再打開。讀經、靜坐時間到直接進休息，中間沒有對話框；自己提早結束的不休息，只用 toast 寫讀了幾分鐘。
 - **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、休息結束）、`read-end.mp3`（讀經結束：引磬兩聲隔 1.8 秒，隔 1.3 秒再敲大木魚兩聲，隔 0.7 秒）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.8、1.3、0.7 秒，隔 1.85 秒再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。用 `<audio>` 放，不用 Web Audio：iPhone 靜音鍵會關掉 Web Audio，鎖屏後它會被暫停，那時敲的聲音會留到之後才一起放出來。晚了 8 秒以上才放得出來的就不放。伺服器與 Service Worker 都回 206，iOS 才播得了。
 - **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。

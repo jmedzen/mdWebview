@@ -2,7 +2,7 @@
    mdWebview — 後台「讀者回饋」頁（admin-feedback.js）
 
    資料來源：GET /api/admin/feedback?status=open|handled|all（lib/feedback.js）。
-   登入的讀者從右上角選單「意見回饋」送來的建議與問題回報（feedback-ui.js）。
+   登入的讀者從偏好設定「意見回饋」分頁送來的建議與問題回報（feedback-ui.js）。
    每則可「標記已處理」／「改回未處理」、刪除（按兩下確認）。
 
    拆檔規則見 ARCHITECTURE.md §0.1.1；host 由 app.js 的 adminFeedback() 傳入：

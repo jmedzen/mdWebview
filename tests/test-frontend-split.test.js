@@ -78,6 +78,7 @@ describe('app.js 留下的轉接', () => {
     'ui-icons.js': ['setupEmojiIconSwap'],
     'shortcuts-help.js': ['setupShortcutsHelp'],
     'feedback-ui.js': ['setupFeedback'],
+    'settings-tabs.js': ['setupSettingsTabs', 'openUserSettingsOverlay'],
     'global-keys.js': ['setupGlobalKeys'],
     'footnote-peek.js': ['handleFootnoteClick', 'setupFootnotePeek'],
     'reading-font.js': ['applyReadingFont', 'setupReadingFont'],

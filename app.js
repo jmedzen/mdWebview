@@ -95,7 +95,8 @@
    keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
-   feedback-ui.js      使用者選單「意見回饋」：登入的使用者送建議／問題回報（新功能）
+   feedback-ui.js      偏好設定「意見回饋」分頁：登入的使用者送建議／問題回報（新功能）
+   settings-tabs.js    偏好設定視窗：開啟、分頁切換（原 §20、§21 各一段）
    footnote-peek.js    註腳就地預覽：點註號開卡片／底部面板、滑過預覽、到篇末（原 §20 註腳點擊一段）
    reading-font.js     字型切換：明體、黑體、楷體（右上角選單第一層；罕見字由 mdRare 補字）（新功能）
    cite-copy.js        選字「複製（附出處）」：引用複製面板，選項與格式同 CBETA 線上閱讀（POST /api/cite）（新功能）
@@ -8702,8 +8703,7 @@
   // 捲動監聽、快捷鍵等數十個獨立綁定。與燈箱唯一的關聯只有第一行
   // 的 initMediaLightboxEvents()。
   //
-  // 尾端巢狀宣告了 openUserSettingsOverlay()（§21 的入口），
-  // 因為它與這裡的偏好設定事件綁定共用同一批元素查詢。
+  // 偏好設定視窗的開啟與分頁切換在 settings-tabs.js。
   // ═══════════════════════════════════════════════════════════
 
   function setupEventListeners() {
@@ -9597,21 +9597,8 @@
     setupUserMenu();
     setupReadingFont();
 
-    // ── Setting Menu Tab Navigation ──
-    $$('.settings-tab-btn', $('userSettingsTabsNav')).forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tab = btn.getAttribute('data-tab');
-        $$('.settings-tab-btn', $('userSettingsTabsNav')).forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        btn.scrollIntoView({ behavior: smoothBehavior(), inline: 'center', block: 'nearest' });
-        $$('.settings-tab-pane', $('userSettingsOverlay')).forEach(pane => {
-          pane.style.display = pane.id === `pane-${tab}` ? 'flex' : 'none';
-        });
-        if (tab === 'recommended') {
-          fetchSuggestList();
-        }
-      });
-    });
+    // ── 偏好設定分頁切換 → settings-tabs.js ──
+    setupSettingsTabs();
 
     // ── Setting Menu Controls ──
     // 偏好設定的主題：和使用者選單同一組色點（複製同一份按鈕，兩處長相、選項一致）
@@ -10033,55 +10020,17 @@
     }); // adminDom().onReady
   }
 
-  function openUserSettingsOverlay() {
-    renderMaxWidthControl();
-    fetchSuggestList();
-
-    const s2tChk = $('settingAutoS2TCheck');
-    if (s2tChk) s2tChk.checked = !!state.autoS2T;
-    updateSearchModeUI();
-    updateDisplayScriptUI();
-    const autoProgressChk = $('settingAutoReadProgressCheck');
-    if (autoProgressChk) autoProgressChk.checked = !!state.autoReadProgress;
-
-    const appVer = (window.__APP_CONFIG__ && window.__APP_CONFIG__.appVersion) ? String(window.__APP_CONFIG__.appVersion).trim() : 'unknown';
-    const cleanVer = appVer.startsWith('v') ? appVer : ('v' + appVer);
-    const footerVer = $('userSettingsFooterVersion');
-    const systemVer = $('systemTabVersion');
-    if (footerVer) footerVer.textContent = '版本 ' + cleanVer;
-    if (systemVer) systemVer.textContent = cleanVer;
-
-    const statusText = $('adminStatusText');
-    const loginBtn = $('menuOpenAdminLoginBtn');
-    const vaultBtn = $('menuOpenVaultSettingsBtn');
-
-    if (state.isSingleUser) {
-      // No account exists to log into; the local user is already authorised.
-      if (statusText) statusText.textContent = '單機模式：本機免登入，可直接使用系統維護功能';
-      if (loginBtn) loginBtn.style.display = 'none';
-      // In single-user mode the maintenance panel lives in this very tab, so the
-      // "open admin settings" shortcut is redundant and stays hidden.
-      if (vaultBtn) vaultBtn.style.display = 'none';
-    } else if (state.account.user) {
-      const u = state.account.user;
-      const who = u.displayName || u.email || u.username;
-      if (statusText) statusText.textContent = `目前登入：${who}${state.isAdmin ? '（管理員）' : ''}`;
-      if (loginBtn) loginBtn.style.display = 'none';
-      if (vaultBtn) vaultBtn.style.display = state.isAdmin ? 'inline-block' : 'none';
-    } else if (state.isAdmin) {
-      if (statusText) statusText.textContent = '登入狀態：管理員 ✅';
-      if (loginBtn) loginBtn.style.display = 'none';
-      if (vaultBtn) vaultBtn.style.display = 'inline-block';
-    } else {
-      if (statusText) statusText.textContent = '登入狀態：尚未登入';
-      if (loginBtn) loginBtn.style.display = 'inline-block';
-      if (vaultBtn) vaultBtn.style.display = 'none';
-    }
-
-    cancelLeave($('userSettingsOverlay'));
-    $('userSettingsOverlay').style.display = 'flex';
-    document.body.classList.add('modal-open');
+  // 偏好設定視窗的開啟與分頁切換 → 已搬到 settings-tabs.js（2026-12）
+  let _settingsTabsMod = null;
+  function settingsTabsMod() {
+    if (!_settingsTabsMod) _settingsTabsMod = window.MdwSettingsTabs.create({
+      $, $$, state, cancelLeave, smoothBehavior, renderMaxWidthControl, updateSearchModeUI, updateDisplayScriptUI,
+      onShow: { recommended: () => fetchSuggestList(), account: () => accountUiMod().showAccountPane(), feedback: () => feedbackUiMod().showPane() },
+    });
+    return _settingsTabsMod;
   }
+  function setupSettingsTabs(...args) { return settingsTabsMod().setupSettingsTabs(...args); }
+  function openUserSettingsOverlay(...args) { return settingsTabsMod().openUserSettingsOverlay(...args); }
 
   // ═══════════════════════════════════════════════════════════
   // §21.0 後台程式碼按需載入
@@ -11495,7 +11444,7 @@
   // PROVIDER_LABELS 這裡也會用，留在這裡宣告；watchApiUnauthorized 載入時就要包住 fetch，留在這裡。
   let _accountUiMod = null;
   function accountUiMod() {
-    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
+    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, closeUserSettingsModal, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
     return _accountUiMod;
   }
   function accountApi(...args) { return accountUiMod().accountApi(...args); }
@@ -11687,10 +11636,10 @@
   }
   function setupShortcutsHelp(...args) { return shortcutsHelpMod().setupShortcutsHelp(...args); }
 
-  // 使用者選單「意見回饋」→ feedback-ui.js（新功能）
+  // 偏好設定「意見回饋」分頁 → feedback-ui.js
   let _feedbackUiMod = null;
   function feedbackUiMod() {
-    if (!_feedbackUiMod) _feedbackUiMod = window.MdwFeedbackUi.create({ $, escHtml, showToast, state, userMenuAction, openAccountAuth });
+    if (!_feedbackUiMod) _feedbackUiMod = window.MdwFeedbackUi.create({ $, escHtml, showToast, state, openAccountAuth, openUserSettingsOverlay, closeUserSettingsModal });
     return _feedbackUiMod;
   }
   function setupFeedback(...args) { return feedbackUiMod().setupFeedback(...args); }
@@ -11824,7 +11773,7 @@
     }
 
     const MODAL_IDS = ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay', 'shareCardOverlay',
-      'installGuideOverlay', 'accountAuthOverlay', 'accountSettingsOverlay', 'reauthOverlay', 'consentOverlay',
+      'installGuideOverlay', 'accountAuthOverlay', 'reauthOverlay', 'consentOverlay',
       'mediaLightboxOverlay', 'annArticleOverlay', 'splitPickerOverlay', 'abideOverlay', 'abideSit', 'titleCardOverlay'];
     const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const stack = []; // { el, opener }，最後打開的在最上面

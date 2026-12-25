@@ -59,6 +59,7 @@ const SHELL_ASSETS = [
   '/ui-icons.js',
   '/shortcuts-help.js',
   '/feedback-ui.js',
+  '/settings-tabs.js',
   '/global-keys.js',
   '/a11y-extra.js',
   '/footnote-peek.js',

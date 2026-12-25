@@ -153,6 +153,39 @@ describe('安住一境：瀏覽器實測', () => {
   }
   const inFocus = (page) => page.evaluate(() => document.body.classList.contains('focus-mode'));
 
+  test('管理員才有 5 秒的測試選項，休息也是 5 秒；一般使用者看不到，存過也不會用到', { skip }, async (t) => {
+    const h = await openPage(t); if (!h) return;
+    try {
+      await h.page.click('#abideBtn');
+      assert.equal(await h.page.locator('[data-abide-pick="5"]').count(), 0);
+      await h.page.keyboard.press('Escape');
+      await h.page.route('**/api/admin/status*', async r => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), isSingleUser: false, authMode: 'admin', isSetup: true, isAuthenticated: true } }); });
+      await h.page.reload();
+      await h.page.waitForSelector('#markdownBody p', { state: 'attached' });
+      await h.run(1500);
+      await h.page.click('#abideBtn');
+      await h.page.click('[data-abide-pick="5"]');
+      assert.match(await h.text('.abide-go-read strong'), /^讀經 5 秒$/);
+      await h.page.click('[data-abide="read"]');
+      await h.run(1000);
+      assert.match(await h.text('#abideStat'), /^還有 [45] 秒$/);
+      await h.run(5000);
+      assert.equal(await h.text('#abideTitle'), '休息時刻');
+      assert.equal(await h.page.evaluate(() => window.__rang.at(-1)), 'read-end.mp3');
+      await h.run(6000);
+      assert.equal(await h.text('#abideTitle'), '休息好了');
+      assert.equal(await h.page.evaluate(() => window.__rang.at(-1)), 'bell.mp3');
+      await h.page.unroute('**/api/admin/status*');
+      await h.page.reload();
+      await h.page.waitForSelector('#markdownBody p', { state: 'attached' });
+      await h.run(1500);
+      await h.page.click('#abideBtn');
+      assert.equal(await h.page.locator('[data-abide-pick="5"]').count(), 0);
+      assert.equal(await h.text('.abide-go-read strong'), '讀經 20 分鐘');
+      assert.deepEqual(h.errs, []);
+    } finally { await h.ctx.close(); }
+  });
+
   test('電腦：不計時專注，點「離開」、Esc、Alt Z 都能離開', { skip }, async (t) => {
     const h = await openPage(t); if (!h) return;
     try {
@@ -178,7 +211,7 @@ describe('安住一境：瀏覽器實測', () => {
       assert.ok(box.height >= 44);
       await h.page.click('#abideLeave');
       assert.equal(await inFocus(h.page), false);
-      assert.equal(await h.page.isVisible('#abideDone'), false);
+      assert.equal(await h.page.isVisible('#abideOverlay'), false);
       for (const key of ['Escape', 'Alt+KeyZ']) {
         await h.page.keyboard.press('Alt+KeyZ');
         assert.equal(await inFocus(h.page), true);
@@ -218,7 +251,9 @@ describe('安住一境：瀏覽器實測', () => {
       assert.match(await text('#abideStat'), /^還有 1[78] 分$/);
       await run(18 * 60000);
       assert.equal(await inFocus(page), false);
-      assert.equal(await text('#abideDone strong'), '讀了 20 分鐘');
+      // 時間到直接進休息，中間沒有對話框
+      assert.equal(await text('#abideTitle'), '休息時刻');
+      assert.equal(await page.isVisible('#abideRestClock'), true);
       const rang = () => page.evaluate(() => window.__rang.at(-1));
       assert.equal(await rang(), 'read-end.mp3');
       // iOS 的 <audio> 帶 Range 來要，要回 206 才播得了
@@ -226,18 +261,16 @@ describe('安住一境：瀏覽器實測', () => {
       assert.equal(part.status(), 206);
       assert.match(part.headers()['content-range'], /^bytes 0-1\/\d+$/);
       // 靜坐：倒數一直顯示，按鈕自己隱去
-      await page.click('#abideDone [data-abide="sit"]');
+      await page.click('[data-abide-next="sit"]');
+      await page.click('#abideCard .abide-btn.primary');
       await run(10000);
       assert.match(await text('#abideClock'), /^19:(49|50)$/);
       assert.equal(await page.isVisible('#abideClock'), true);
       assert.equal(await page.$eval('#abideSit', el => el.classList.contains('is-quiet')), true);
       await run(20 * 60000);
       assert.equal(await page.isVisible('#abideSit'), false);
-      assert.equal(await text('#abideDone strong'), '坐了 20 分鐘');
       assert.equal(await rang(), 'sit-end.mp3');
       // 休息：半透明燈箱，倒數在中央
-      await page.click('#abideDone [data-abide="rest"]');
-      await run(1000);
       assert.match(await text('#abideRestClock'), /^4:5\d$/);
       await page.$eval('#abideCard', el => el.getAnimations().forEach(x => x.finish()));
       const card = await (await page.$('#abideCard')).boundingBox();

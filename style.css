@@ -12405,7 +12405,8 @@ html[data-display-script="hans"] {
    使用者帳號：登入／註冊卡片、我的帳號、後台使用者與帳號系統分頁
    ================================================================ */
 .account-card [hidden],
-.account-settings-card [hidden],
+#pane-account [hidden],
+#pane-feedback [hidden],
 #reauthOverlay [hidden],
 #adminPaneUsers [hidden],
 #adminPaneAccountSystem [hidden],
@@ -12415,15 +12416,9 @@ html[data-display-script="hans"] {
   display: none !important;
 }
 
-.account-card,
-.account-settings-card {
+.account-card {
   max-height: 90vh;
   overflow-y: auto;
-}
-.account-settings-card {
-  max-width: 560px;
-  display: flex;
-  flex-direction: column;
 }
 
 /* 寄出信件後的完整說明：取代整張登入／註冊卡片，字級與對比都跟著主題 */
@@ -12543,7 +12538,6 @@ html[data-display-script="hans"] {
   user-select: all;
 }
 .account-settings-body {
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -18544,9 +18538,8 @@ mark.search-keyword-highlight.search-keyword-current {
 .tts-hint button { color: color-mix(in srgb, var(--tts-accent-text) 78%, var(--text-primary)); }
 
 /* ═══════════════════════════════════════════════════════════
-   意見回饋（feedback-ui.js：使用者選單「意見回饋」表單；admin-feedback.js：後台「讀者回饋」頁）
+   意見回饋（feedback-ui.js：偏好設定「意見回饋」分頁；admin-feedback.js：後台「讀者回饋」頁）
    ═══════════════════════════════════════════════════════════ */
-.feedback-card { max-width: 520px; width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto; }
 .feedback-label {
   font-family: 'Inter', sans-serif;
   font-size: calc(14px * var(--ui-font-scale, 1));
@@ -18606,12 +18599,8 @@ mark.search-keyword-highlight.search-keyword-current {
 .feedback-note { margin: -8px 0 0; font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-muted); }
 .feedback-error { margin: 0; font-size: calc(14px * var(--ui-font-scale, 1)); }
 @media (max-width: 480px) {
-  .feedback-overlay { padding: 12px; align-items: flex-end; }
-  .feedback-card { padding: 20px 18px calc(18px + env(safe-area-inset-bottom, 0px)); width: 100%; }
   .feedback-kinds { align-self: stretch; }
   .feedback-kind-btn { flex: 1; }
-  .feedback-card .modal-right-actions { flex: 1; justify-content: flex-end; }
-  .feedback-card .modal-actions .modal-btn { min-height: 44px; }
 }
 
 /* 後台「讀者回饋」 */
@@ -19390,7 +19379,7 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 }
 /* 其他工具全部收起來 */
 .simple-mode :is(.app-header, .sidebar, .sidebar-backdrop, .resize-handle, .mobile-tabbar, .dict-sidebar, .notes-panel, .back-to-top,
-  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .abide-strip, .abide-done,
+  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .abide-strip,
   .rf-row2, .rf-acts, .rf-texts, .rf-related) { display: none !important; }
 .simple-mode .welcome-screen > :not(.simple-home) { display: none !important; }
 .simple-mode .welcome-screen { padding: 0; }
@@ -19581,7 +19570,7 @@ body.focus-mode .abide-strip {
 .home-abide-today { margin: 14px 0 0; font-size: 14px; color: var(--text-muted); }
 
 .abide-overlay { position: fixed; inset: 0; z-index: 980; }
-.abide-overlay[hidden], .abide-done[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden], .abide-verse[hidden] { display: none; }
+.abide-overlay[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden], .abide-verse[hidden] { display: none; }
 .abide-card {
   position: absolute; top: var(--menu-top, calc(50px + env(safe-area-inset-top, 0px))); right: var(--menu-right, calc(8px + env(safe-area-inset-right, 0px)));
   box-sizing: border-box; width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
@@ -19590,8 +19579,8 @@ body.focus-mode .abide-strip {
   box-shadow: var(--elev-3); font-size: 16px; line-height: 1.5; animation: tc-drop 0.18s var(--ease-out);
 }
 .abide-card:focus, .abide-sit:focus { outline: none; }
-.abide-card button, .abide-done button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
-.abide-card button:focus-visible, .abide-done button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.abide-card button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.abide-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .abide-head { display: flex; align-items: center; justify-content: space-between; }
 .abide-head h2 { margin: 0; font-family: var(--cjk-serif), serif; font-size: 23px; line-height: 1.4; letter-spacing: 0.06em; color: var(--heading-color); }
 .abide-close { min-height: 44px; margin-right: -12px; padding: 0 12px; border: 0; border-radius: 10px; background: none; }
@@ -19617,19 +19606,7 @@ body.focus-mode .abide-strip {
 .abide-run b { display: block; font-family: var(--cjk-serif), serif; font-size: 32px; line-height: 1.4; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .abide-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .abide-btn { min-height: 48px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-primary); font-weight: 600; }
-:is(.abide-done, .abide-card) .abide-btn.primary { background: var(--tts-accent); border-color: var(--tts-accent); color: var(--tts-on-accent); }
-
-.abide-done {
-  position: fixed; inset: auto 0 0; z-index: 85; padding: 14px 18px calc(16px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg-secondary); color: var(--text-primary); border-top: 1px solid var(--border); box-shadow: 0 -2px 12px var(--shadow-color); font-size: 16px;
-}
-.abide-done > div { max-width: 560px; margin: auto; }
-.abide-done strong { font-family: var(--cjk-serif), serif; font-size: 20px; }
-.abide-done p { margin: 2px 0 12px; color: var(--text-secondary); }
-body.tts-active .abide-done { bottom: var(--tts-bar-h); padding-bottom: 14px; }
-body.abide-done-on #toastStack { bottom: calc(var(--abide-done-h, 140px) + 12px); }
-body.abide-done-on #markdownBody { padding-bottom: calc(var(--abide-done-h, 140px) + 40px); }
-body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidden; }
+.abide-card .abide-btn.primary { background: var(--tts-accent); border-color: var(--tts-accent); color: var(--tts-on-accent); }
 
 .abide-sit {
   position: fixed; inset: 0; z-index: 10001; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box;
@@ -19678,6 +19655,7 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
 .is-rest h2 { margin: 0; font-family: var(--cjk-serif), serif; font-size: 23px; line-height: 1.4; letter-spacing: 0.06em; color: var(--heading-color); }
 .abide-rest-clock { margin: 6px 0 18px; font-family: var(--cjk-serif), serif; font-size: 68px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .abide-rest-note { margin: 6px 0 18px; color: var(--text-secondary); }
+.abide-seg-1 { grid-template-columns: 1fr; margin-top: 8px; }
 .abide-seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .abide-auto { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; cursor: pointer; }
 .abide-auto input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
@@ -19693,7 +19671,7 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
   .abide-pic .abide-lit { animation: none; opacity: 0.25; }
   .abide-ctl-btns { transition: none; }
 }
-@media print { .abide-strip, .abide-overlay, .abide-done, .abide-sit { display: none !important; } }
+@media print { .abide-strip, .abide-overlay, .abide-sit { display: none !important; } }
 
 /* ================================================================
    對讀第二版（2026-12-25）：「⋯」選單、放大一篇、手機收起整站標題列、
@@ -19787,3 +19765,25 @@ body.is-pane.is-mirrored .sidebar > :not(.sidebar-panel) { display: none !import
 body.split-on .page-search-count { white-space: nowrap; }
 @media (pointer: coarse) { .page-search-both { min-height: 40px; } }
 @media (max-width: 480px) { body.split-on .page-search-inner { flex-wrap: wrap; } body.split-on .page-search-input { flex: 1 0 60%; } }
+
+/* ═══════════════════════════════════════════════════════════
+   偏好設定的「我的帳號」「意見回饋」分頁（settings-tabs.js、account-ui.js、feedback-ui.js，2026-12）
+   ═══════════════════════════════════════════════════════════ */
+.settings-tab-btn[hidden] { display: none; }
+/* 六個分頁：電腦加寬放成一列，放不下就換行；手機三個一列 */
+.user-settings-card { max-width: 720px; }
+.settings-tabs-nav { flex-wrap: wrap; }
+.settings-guest { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 8px 0; }
+.settings-guest p { margin: 0; font-size: calc(16px * var(--ui-font-scale, 1)); line-height: 1.6; color: var(--text-primary); }
+.settings-guest .modal-btn, .feedback-submit { min-height: 44px; min-width: 120px; }
+.feedback-submit { align-self: flex-start; }
+/* 意見回饋：收起底部的「完成」，免得寫完按到它以為已經送出（關閉用右上角 ×、點外面或 Esc） */
+.user-settings-card[data-tab="feedback"] > .user-settings-actions { display: none; }
+.account-pane-actions { display: flex; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 14px; }
+.account-pane-actions .modal-btn { min-height: 44px; }
+@media (max-width: 768px) {
+  .user-settings-card { max-width: 500px; }
+  .settings-tabs-nav:has(#settingsTab-account:not([hidden])) .settings-tab-btn { flex: 1 1 30%; }
+  .settings-guest .modal-btn, .feedback-submit { align-self: stretch; }
+  .account-pane-actions .modal-btn { flex: 1; }
+}
