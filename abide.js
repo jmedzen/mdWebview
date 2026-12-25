@@ -6,7 +6,7 @@
        寫「還有 18 分」或「專注中」，右邊「離開」。可以叫回工具列（tools），計時照走，
        剩下的時間改寫在手機分頁列「安住」與電腦右上角的按鈕上。
      - 靜坐：#abideSit 全螢幕轉暗，看著蓮花／一句經文／白骨；倒數一直顯示，按鈕幾秒後隱去。
-     - 時間到：引磬（Web Audio 合成），下面一條（#abideDone）接著靜坐、讀經或休息。
+     - 時間到：引磬；坐完先敲四聲木魚再一聲引磬（SOUNDS），下面一條（#abideDone）接著靜坐、讀經或休息。
    入口：手機分頁列「安住」、電腦右上角、使用者選單、Alt Z（直接開始不計時的讀經）。
 
    計時用結束的時刻（endAt）算，分頁被系統暫停也不會走慢；重新整理後接得回來（sessionStorage）。
@@ -20,6 +20,8 @@
   const RUN_KEY = 'mdWebview-abide-run';
   const SETS = [[20, 5], [30, 10], [45, 15]]; // [專注, 休息] 分鐘
   const NAMES = { read: '讀經', sit: '靜坐', rest: '休息' };
+  // 音檔由 tools/abide/make-sounds.py 產生：引磬一聲；木魚四聲由慢到快，再輕敲一聲引磬
+  const SOUNDS = { bell: 'assets/abide/bell.mp3', sitEnd: 'assets/abide/sit-end.mp3' };
   const FALLBACK_VERSE = '自淨其意，是諸佛教。';
 
   /**
@@ -77,7 +79,7 @@
     };
     // { kind: read|sit|rest, min, free, endAt, holdLeft（暫停時剩下的毫秒，否則 null）, tools, verse }
     let run = null;
-    let ticker = null, ctlTimer = null, verseTimer = null, lock = null, audio = null;
+    let ticker = null, ctlTimer = null, lock = null, audio = null;
 
     const save = () => storage.setJson(PREFS_KEY, prefs);
     const times = () => (prefs.pick === 4 ? [0, 0] : prefs.pick === 3 ? prefs.own : SETS[prefs.pick]);
@@ -103,28 +105,32 @@
       return parts.length ? `今天${parts.join('，')}` : '';
     }
 
-    // ── 引磬：一個基音加兩個泛音，慢慢散去 ──
+    // ── 木魚與引磬：開始時就先載好，時間到（可能已斷線）才放得出來 ──
+    const sounds = {};
     function unlockAudio() {
       try {
         const Ctx = root.AudioContext || root.webkitAudioContext;
         if (!audio && Ctx) audio = new Ctx();
         if (audio && audio.state !== 'running') audio.resume().catch(() => {});
       } catch (_) { audio = null; }
+      if (audio) for (const name of Object.keys(SOUNDS)) loadSound(name);
     }
-    function bell(times) {
+    function loadSound(name) {
+      if (!sounds[name]) {
+        sounds[name] = fetch(SOUNDS[name]).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => audio.decodeAudioData(b));
+        sounds[name].catch(() => { delete sounds[name]; }); // 下次再試
+      }
+      return sounds[name];
+    }
+    async function ring(name) {
       unlockAudio();
       if (!audio) return;
-      for (let i = 0; i < times; i++) {
-        for (const [freq, vol] of [[1046, 0.22], [2825, 0.07], [4289, 0.03]]) {
-          const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime + 0.02 + i * 2;
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.0001, t);
-          gain.gain.exponentialRampToValueAtTime(vol, t + 0.008);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t + 4.5);
-          osc.connect(gain).connect(audio.destination);
-          osc.start(t); osc.stop(t + 4.6);
-        }
-      }
+      try {
+        const src = audio.createBufferSource();
+        src.buffer = await loadSound(name);
+        src.connect(audio.destination);
+        src.start();
+      } catch (_) { /* 音檔載不到：畫面上仍有時間到的提示 */ }
     }
 
     // ── 計時中不讓螢幕自己關掉（鎖上後網頁會被暫停，引磬不會準時響） ──
@@ -214,7 +220,7 @@
     function runHtml() {
       return `<p class="abide-run">${NAMES[run.kind]}<b id="abideRunLeft"></b></p>
         <div class="abide-acts">${run.free ? '' : `<button type="button" class="abide-btn btn-hover" data-abide="hold">${run.holdLeft !== null ? '繼續' : '暫停'}</button>`}${run.kind === 'read' && state.currentFile ? `<button type="button" class="abide-btn btn-hover" data-abide="tools">${run.tools ? '收起工具列' : '顯示工具列'}</button>` : ''}<button type="button" class="abide-btn btn-hover" data-abide="end">${run.free ? '離開' : '結束'}</button></div>
-        ${run.kind === 'read' ? `<button type="button" class="abide-go abide-go-sit" data-abide="sit">${ico('lotus')}<span><strong>改成靜坐</strong><small>${prefs.see === 'bones' ? '看著白骨' : '帶著剛讀到的一句'}</small></span></button>` : ''}`;
+        ${run.kind === 'read' ? `<button type="button" class="abide-go abide-go-sit" data-abide="sit">${ico('lotus')}<span><strong>改成靜坐</strong><small>${{ flower: '看著蓮花', verse: '帶著剛讀到的一句', bones: '看著白骨' }[prefs.see]}</small></span></button>` : ''}`;
     }
 
     function pickHtml() {
@@ -229,7 +235,7 @@
         <p class="abide-lab" id="abideLabSee">靜坐時看著</p>
         <div class="abide-seg abide-seg-3" role="group" aria-labelledby="abideLabSee">${see('flower', '蓮花')}${see('verse', '一句經文')}${see('bones', '白骨')}</div>
         <button type="button" class="abide-go abide-go-read" data-abide="read">${ico('book')}<span><strong>讀經${min ? ` ${min} 分鐘` : ''}</strong><small>${target ? `${target.sub}《${escHtml(titleOf(target.path))}》` : '先打開一部經'}</small></span></button>
-        <button type="button" class="abide-go abide-go-sit" data-abide="sit">${ico('lotus')}<span><strong>靜坐${min ? ` ${min} 分鐘` : ''}</strong><small>${min ? '畫面轉暗，時間到敲引磬' : '畫面轉暗，沒有倒數'}</small></span></button>
+        <button type="button" class="abide-go abide-go-sit" data-abide="sit">${ico('lotus')}<span><strong>靜坐${min ? ` ${min} 分鐘` : ''}</strong><small>${min ? '畫面轉暗，時間到敲木魚、引磬' : '畫面轉暗，沒有倒數'}</small></span></button>
         ${today ? `<p class="abide-lab">${today}</p>` : ''}`;
     }
 
@@ -263,11 +269,11 @@
       if (kind === 'read' && !target) { showToast('請先打開一部經，再按「安住」', 'info'); close(); return; }
       if (run) log();
       const min = times()[kind === 'rest' ? 1 : 0];
-      const verse = kind === 'sit' ? verseHere() : '';
+      const verse = kind === 'sit' && prefs.see === 'verse' ? verseHere() : '';
       close(); hideDone(); closeMobileSidebars();
       run = { kind, min, free: !min, endAt: Date.now() + min * 60000, holdLeft: null, tools: false, verse };
       unlockAudio();
-      if (min && kind !== 'rest') bell(1);
+      if (min && kind !== 'rest') ring('bell');
       if (kind === 'read' && !state.currentFile) { if (target.resume) resumeRead(); else openFile(target.path); }
       if (kind === 'sit') {
         if (ttsRt.active && ttsRt.playing) ttsTogglePlay(); // 靜坐時朗讀先暫停
@@ -297,7 +303,7 @@
     function stop() {
       run = null;
       clearInterval(ticker); ticker = null;
-      clearTimeout(ctlTimer); clearTimeout(verseTimer);
+      clearTimeout(ctlTimer);
       letSleep();
       persistRun();
       close();
@@ -310,7 +316,7 @@
       const { kind, free } = run, n = log();
       const hadFocus = $('abideStrip').contains(document.activeElement);
       stop();
-      if (!early) bell(kind === 'sit' ? 3 : 1);
+      if (!early) ring(kind === 'sit' ? 'sitEnd' : 'bell');
       if (hadFocus) { const b = $('abideBtn'); if (b && b.getClientRects().length) b.focus({ preventScroll: true }); }
       if (!free && !(early && (n < 1 || kind === 'rest'))) showDone(kind, n);
     }
@@ -343,12 +349,8 @@
       pic.hidden = see === 'verse';
       pic.innerHTML = see === 'bones' ? '<img class="abide-bones" src="assets/abide/bones-sit.webp" alt="盤腿坐的白骨">'
         : see === 'flower' ? `<img class="abide-dim" src="${src}" alt="蓮花"><img class="abide-lit" src="${src}" alt="">` : '';
-      verse.hidden = see === 'bones'; // 白骨：只看白骨，不放經文
-      verse.innerHTML = (run.verse.match(/[^，；、。！？]+[，；、。！？]?/g) || [run.verse]).map(t => `<span>${escHtml(t)}</span>`).join('');
-      verse.classList.toggle('is-main', see === 'verse');
-      verse.classList.remove('is-gone');
-      clearTimeout(verseTimer);
-      if (see !== 'verse') verseTimer = setTimeout(() => verse.classList.add('is-gone'), 8000);
+      verse.hidden = see !== 'verse'; // 看蓮花就只有蓮花，看白骨就只有白骨
+      verse.innerHTML = (run.verse.match(/[^，；、。！？]+[，；、。！？]?/g) || []).map(t => `<span>${escHtml(t)}</span>`).join('');
       $('abideSit').hidden = false;
       showControls();
       setTimeout(() => { if (run && run.kind === 'sit') $('abideSit').focus({ preventScroll: true }); }, 0);
