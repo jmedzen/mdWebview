@@ -140,6 +140,11 @@ describe('安住一境：瀏覽器實測', () => {
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', e => { if (!/sandboxed/.test(e.message)) errs.push(e.message); });
+    await page.addInitScript(() => { // 記下放出來的音檔長度（秒）
+      window.__rang = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...a) { window.__rang.push(this.buffer.duration); return start.apply(this, a); };
+    });
     await page.clock.install();
     await page.goto(`http://127.0.0.1:${port}/${home ? '?home=1' : `?file=${encodeURIComponent(doc)}`}`);
     await page.waitForSelector(home ? '#homeVerseText' : '#markdownBody p', { state: 'attached' });
@@ -213,6 +218,7 @@ describe('安住一境：瀏覽器實測', () => {
       await run(20 * 60000);
       assert.equal(await page.isVisible('#abideSit'), false);
       assert.equal(await text('#abideDone strong'), '坐了 20 分鐘');
+      assert.equal(await page.evaluate(() => window.__rang.at(-1) > 9), true, '坐完放木魚＋引磬（長的那個音檔）');
       await page.click('#abideDone [data-abide="dismiss"]');
       await page.click('#abideTab');
       assert.match(await text('#abideCard'), /今天讀經 20 分鐘，靜坐 20 分鐘/);
@@ -235,10 +241,17 @@ describe('安住一境：瀏覽器實測', () => {
       assert.equal(await page.isVisible('#abideSit'), true);
       assert.equal(await text('#abideClock'), '');
       assert.equal(await page.isVisible('#abideHold'), false);
-      assert.ok((await text('#abideVerse')).length >= 6);
+      assert.equal(await page.isVisible('.abide-lit'), true); // 看蓮花就只有蓮花
+      assert.equal(await page.isVisible('#abideVerse'), false);
       await page.keyboard.press('Escape');
       assert.equal(await page.isVisible('#abideSit'), false);
       // 白骨：圖載得到，不放經文
+      await page.click('#abideBtn');
+      await page.click('[data-abide-see="verse"]');
+      await page.click('[data-abide="sit"]');
+      assert.ok((await text('#abideVerse')).length >= 6);
+      assert.equal(await page.isVisible('#abideVerse'), true);
+      await page.keyboard.press('Escape');
       await page.click('#abideBtn');
       await page.click('[data-abide-see="bones"]');
       await page.click('[data-abide="sit"]');

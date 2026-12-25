@@ -19643,17 +19643,15 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
   padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(150px + env(safe-area-inset-bottom, 0px));
   background: rgb(16 14 11); color: rgb(217 205 184); text-align: center; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
-.abide-pic { position: relative; flex: none; width: min(300px, 70vw, 52dvh); }
+.abide-pic { position: relative; flex: none; width: min(360px, 82vw, 56dvh); }
 .abide-pic img { display: block; width: 100%; height: auto; }
 .abide-pic:has(.abide-bones) { width: auto; max-width: 100%; }
 .abide-pic .abide-bones { width: auto; max-width: min(92vw, 560px); height: auto; max-height: calc(100dvh - 190px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 .abide-dim { opacity: 0.38; }
 .abide-pic .abide-lit { position: absolute; inset: 0; opacity: 0; animation: abide-light 10s ease-in-out infinite; }
 @keyframes abide-light { 50% { opacity: 0.5; } }
-.abide-verse { max-width: 15em; margin: 26px 0 0; font-family: var(--cjk-serif), serif; font-size: 23px; line-height: 1.9; letter-spacing: 0.08em; transition: opacity 2s; }
+.abide-verse { max-width: 15em; margin: 0; font-family: var(--cjk-serif), serif; font-size: 28px; line-height: 1.9; letter-spacing: 0.08em; }
 .abide-verse span { display: inline-block; }
-.abide-verse.is-main { margin: 0; font-size: 28px; }
-.abide-verse.is-gone { opacity: 0; }
 .abide-ctl { position: absolute; left: 0; right: 0; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); }
 .abide-clock { margin: 0 0 12px; min-height: 1.5em; font-family: var(--cjk-serif), serif; font-size: 26px; line-height: 1.5; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; color: rgb(185 173 153); }
 .abide-ctl-btns { transition: opacity 0.4s; }
@@ -19663,10 +19661,10 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
 .abide-sit.is-quiet .abide-ctl-btns { opacity: 0; pointer-events: none; }
 @media (max-height: 480px) { /* 手機橫放 */
   .abide-sit { padding-bottom: 110px; }
-  .abide-pic { width: 34dvh; }
+  .abide-pic { width: 60dvh; }
   .abide-pic:has(.abide-bones) { width: auto; }
   .abide-pic .abide-bones { max-height: calc(100dvh - 130px); }
-  .abide-verse { margin-top: 8px; font-size: 19px; line-height: 1.5; max-width: none; }
+  .abide-verse { font-size: 22px; line-height: 1.5; max-width: none; }
   .abide-ctl { bottom: 8px; }
   .abide-clock { margin: 0 0 4px; font-size: 22px; }
 }
@@ -19680,6 +19678,6 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
 @media (prefers-reduced-motion: reduce) {
   .abide-card { animation: none; }
   .abide-pic .abide-lit { animation: none; opacity: 0.25; }
-  .abide-verse, .abide-ctl-btns { transition: none; }
+  .abide-ctl-btns { transition: none; }
 }
 @media print { .abide-strip, .abide-overlay, .abide-done, .abide-sit { display: none !important; } }
