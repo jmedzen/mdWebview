@@ -37,7 +37,7 @@ def room(x,T=1.7,wet=.16):          # 小佛堂的殘響：越高的聲音散得
         ir+=sosfilt(butter(2,[lo,hi],'band',fs=SR,output='sos'),rng.standard_normal((2,n)))*np.exp(-6.91*t/(T*k))
     ir[:,:int(.012*SR)]=0; ir/=np.sqrt((ir**2).sum(1,keepdims=True))
     return x+wet*np.stack([fftconvolve(x[c],ir[c])[:x.shape[1]] for c in(0,1)])
-HIT=[0.05,1.55,2.35,3.15]; BELL=4.40     # 間隔 1.5、0.8、0.8 秒；最後隔 1.25 秒再敲引磬
+HIT=[0.05,1.85,3.15,3.85]; BELL=5.70     # 間隔 1.8、1.3、0.7 秒；最後隔 1.85 秒再敲引磬
 M={'da':(250,.0022),'zhong':(400,.0014),'xiao':(620,.0009)}
 B={'qing':(1320,8.0,.7,.9,.0001),'run':(820,10.5,.55,.6,.0003),'you':(1040,14.0,.9,.75,.00015)}
 def write(x,name,peak=None):
