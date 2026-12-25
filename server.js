@@ -3427,7 +3427,7 @@ function handleAnnouncementArticles(req, res, pathname) {
   if (!a || (a.draft && !isAuthorizedAdmin(req))) return sendJSON(res, 404, { error: '找不到這篇說明文章', code: 'NOT_FOUND' });
   const others = announceArticles.publicList().filter(o => o.id !== a.id).slice(0, 8).map(({ id: oid, title, updatedAt }) => ({ id: oid, title, updatedAt }));
   sendJSONCached(req, res, {
-    id: a.id, title: a.title, announcement: a.announcement, draft: a.draft,
+    id: a.id, title: a.title, draft: a.draft,
     createdAt: a.createdAt, updatedAt: a.updatedAt,
     html: announceArticles.renderHtml(a.body),
     others
@@ -3460,8 +3460,8 @@ async function handleAdminAnnouncementArticles(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/admin/announcement-articles') {
     announceArticles.scan(true);
     return sendJSON(res, 200, Object.assign(announceArticles.dirInfo(), {
-      articles: announceArticles.all(),
-      lines: announceArticles.splitAnnouncement(config.settings.announcementMessage)
+      // 草稿在前，其餘照首頁公告的順序
+      articles: announceArticles.all().filter(a => a.draft).concat(announceArticles.publishedInOrder())
     }));
   }
   if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Method not allowed' });
@@ -3597,14 +3597,7 @@ async function handleSuggestList(req, res) {
       verseNextAt: dailyVerse.verse ? dailyVerse.nextAt : 0,
       verseRotateHours: dailyVerse.rotateHours,
       verses: dailyVerse.verse ? [withVerseId(dailyVerse.verse)] : [],
-      announcement: {
-        enabled: !!config.settings.enableAnnouncement,
-        message: config.settings.announcementMessage || '',
-        updatedAt: config.settings.announcementUpdatedAt || 0,
-        collapsed: config.settings.announcementCollapsedCount ?? 3,
-        // 每一行公告連到的說明文章 { "<這一行>": { id, title } }
-        links: announceArticles.linksFor(config.settings.announcementMessage)
-      }
+      announcement: announceArticles.notice(config.settings) // 已發布文章的標題，一篇一則
     });
   } catch (err) {
     Logger.error('Suggest', 'Failed to build suggestion list', err, req);
@@ -4771,7 +4764,7 @@ const server = http.createServer((req, res) => {
       const {
         mdRoot, defaultFontSize, defaultTheme, siteName, siteUrl, timezone, createIfNotExists,
         enableVersion, version, enableDownload, downloadUrl, suggestList, maxProximityDistance, defaultSearchMode,
-        dictionaryEnabled, dictionaryPath, enableAnnouncement, announcementMessage, announcementCollapsedCount,
+        dictionaryEnabled, dictionaryPath, enableAnnouncement, announcementCollapsedCount,
         seoSiteDescription, seoKeywords, seoOgImage, seoRobotsIndex, seoBlockAiBots, seoDisallowPaths,
         googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoEnableSearchBox, seoHomepageSummary,
         readerFooterVerse, relatedSites
@@ -4782,7 +4775,7 @@ const server = http.createServer((req, res) => {
       // → "siteName.trim is not a function") used to leave the in-memory config
       // half-updated while the file on disk kept the old values.
       const stringFields = { mdRoot, siteName, siteUrl, timezone, version, downloadUrl, dictionaryPath,
-        announcementMessage, seoSiteDescription, seoKeywords, seoOgImage, seoDisallowPaths,
+        seoSiteDescription, seoKeywords, seoOgImage, seoDisallowPaths,
         googleSiteVerification, bingSiteVerification, baiduSiteVerification, seoHomepageSummary, defaultTheme,
         readerFooterVerse, relatedSites };
       for (const [field, value] of Object.entries(stringFields)) {
@@ -4890,13 +4883,6 @@ const server = http.createServer((req, res) => {
           const nextEnabled = (enableAnnouncement === true || enableAnnouncement === 'true' || enableAnnouncement === 1 || enableAnnouncement === '1' || enableAnnouncement === 'on');
           if (config.settings.enableAnnouncement !== nextEnabled) {
             config.settings.enableAnnouncement = nextEnabled;
-            config.settings.announcementUpdatedAt = Date.now();
-          }
-        }
-        if (announcementMessage !== undefined) {
-          const cleanMsg = String(announcementMessage).trim();
-          if (config.settings.announcementMessage !== cleanMsg) {
-            config.settings.announcementMessage = cleanMsg;
             config.settings.announcementUpdatedAt = Date.now();
           }
         }

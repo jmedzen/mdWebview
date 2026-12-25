@@ -549,8 +549,7 @@
     if (val('settingsEnableDownload') && !val('settingsDownloadUrl')) footerIssues.push('已開啟離線下載但沒有填下載網址');
     if (val('settingsEnableDictionary') && !val('settingsDictionaryPath')) footerIssues.push('已開啟辭典但沒有填辭典路徑');
     L('footer', footerIssues.length ? 'warn' : 'ok', footerIssues.join('；'));
-    L('announce', !val('settingsEnableAnnouncement') ? 'off' : val('settingsAnnouncementMessage') ? 'ok' : 'warn',
-      !val('settingsEnableAnnouncement') ? '' : val('settingsAnnouncementMessage') ? '首頁顯示中' : '已開啟但沒有訊息內容');
+    L('announce', val('settingsEnableAnnouncement') ? 'ok' : 'off', val('settingsEnableAnnouncement') ? '首頁顯示中' : '');
     L('cfgbackup', 'off');
     const robots = val('seoRobotsIndex');
     // 不開放搜尋引擎收錄是站長的選擇（有些站本來就不要被搜尋到），顯示灰燈、不列入待辦。

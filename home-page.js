@@ -151,8 +151,8 @@
   function homeAnnouncement() {
     const ann = (appConfig && appConfig.announcement) || {};
     const enabled = ann.enabled !== undefined ? !!ann.enabled : !!(appConfig && (appConfig.enableAnnouncement === true || appConfig.enableAnnouncement === 'true'));
-    const message = String((ann.message !== undefined ? ann.message : (appConfig && appConfig.announcementMessage)) || '').trim();
-    const updatedAt = Number(ann.updatedAt || (appConfig && appConfig.announcementUpdatedAt) || 0);
+    const message = String(ann.message || '').trim();
+    const updatedAt = Number(ann.updatedAt) || 0;
     const c = parseInt(ann.collapsed, 10);
     const collapsed = Number.isFinite(c) && c >= 0 ? c : HOME_NOTICE_COLLAPSED;
     const links = ann.links && typeof ann.links === 'object' ? ann.links : {};
@@ -555,9 +555,9 @@
     }
     const text = $('homeNoticeText');
     const more = $('homeNoticeMore');
-    // 一行一則；行首的「* 」「- 」「• 」是站長手打的項目符號，改由樣式畫
+    // 一行一則（已發布文章的標題，lib/announcement-articles.js notice()）；行首的「* 」改由樣式畫
     const items = ann.message.split(/\r?\n/).map(l => l.replace(/^\s*(?:[*\-•·]|\d+[.、)])\s+/, '').trim()).filter(Boolean);
-    // 有說明文章的那一則整行可以點，打開文章（後台「公告說明文章」連結；比對規則同 lib/announcement-articles.js normLine）
+    // 整行可以點，打開那篇文章
     const links = ann.links || {};
     text.replaceChildren(...items.map(t => {
       const li = document.createElement('li');
@@ -568,7 +568,7 @@
         btn.type = 'button';
         btn.className = 'home-notice-link';
         btn.dataset.article = link.id;
-        btn.setAttribute('aria-label', `${t}（看說明：${link.title || ''}）`);
+        btn.setAttribute('aria-label', `${t}（看說明）`);
         const label = document.createElement('span');
         label.className = 'home-notice-link-text';
         label.textContent = t;
@@ -672,12 +672,6 @@
     body.querySelectorAll('a[href]').forEach(a => {
       if (!annArticleInternalTarget(a) && /^https?:/i.test(a.getAttribute('href') || '')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
     });
-    if (data.announcement) {
-      const q = document.createElement('p');
-      q.className = 'ann-article-quote';
-      q.textContent = data.announcement;
-      body.prepend(q);
-    }
     const list = Array.isArray(data.others) ? data.others : [];
     if (list.length) {
       const ul = others.querySelector('ul');

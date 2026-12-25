@@ -195,12 +195,8 @@
       dictInput.disabled = !dictToggle.checked;
     }
     const announcementToggle = $('settingsEnableAnnouncement');
-    const announcementInput = $('settingsAnnouncementMessage');
     const announcementCount = $('settingsAnnouncementCollapsed');
-    if (announcementToggle && announcementInput) {
-      announcementInput.disabled = !announcementToggle.checked;
-      if (announcementCount) announcementCount.disabled = !announcementToggle.checked;
-    }
+    if (announcementToggle && announcementCount) announcementCount.disabled = !announcementToggle.checked;
   }
 
     return { notesPanelWidth, setupResizeHandle, setupDictResizeHandle, setupNotesResizeHandle, syncFooterToggleInputs };
