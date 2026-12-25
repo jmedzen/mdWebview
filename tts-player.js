@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, isHtmlPage, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt } = host;
+    const { $, isHtmlPage, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, placeUnder, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17c READ ALOUD（朗讀：TTS 播放器）
@@ -964,10 +964,7 @@
     cancelLeave(menu);
     menu.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
-    const r = btn.getBoundingClientRect();
-    const w = menu.offsetWidth;
-    menu.style.top = `${Math.round(r.bottom + 6)}px`;
-    menu.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)))}px`;
+    placeUnder(btn, menu);
     const items = ttsMenuItems();
     (focusLast ? items[items.length - 1] : items[0]).focus();
   }

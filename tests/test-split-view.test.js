@@ -12,6 +12,9 @@ const os = require('os');
 const path = require('path');
 const V = require('../split-view.js');
 const C = require('../sutra-names.js');
+const M = require('../split-menu.js');
+const F = require('../split-search.js');
+const T = require('../title-card.js');
 const { SECURITY_HEADERS } = require('../lib/constants');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -116,6 +119,21 @@ test('手機最多兩篇：認得手機，也認得自稱 Mac 的 iPad 與要求
   for (const [n, d] of big) assert.equal(V.isPhoneDevice(d), false, n);
 });
 
+test('上次讀到哪裡：幾處紀錄取最新、而且有行號的那一筆', () => {
+  assert.equal(V.lastReadLine([{ line: 10, ts: 5 }, undefined, { line: 40, ts: 9 }]), 40);
+  assert.equal(V.lastReadLine([{ line: 10, ts: 5 }, { line: null, ts: 9 }, { line: 0, ts: 10 }, null]), 10);
+  assert.equal(V.lastReadLine([null, undefined]), null);
+});
+
+test('重開時要接回的對讀：第一篇對得上才算；壞資料、沒有第二篇都不算；最多三篇', () => {
+  const raw = (o) => JSON.stringify({ a: A, files: [B, D], dir: 'tb', room: '000', busy: false, ...o });
+  assert.deepEqual(V.parseLast(raw(), A), { files: [{ file: B, line: null }, { file: D, line: null }], dir: 'tb', room: '000', busy: false });
+  assert.equal(V.parseLast(raw(), B), null);
+  for (const bad of [null, '', '{', 'null', '[]', raw({ files: [] }), raw({ files: 'x' }), raw({ files: [null, 3] })]) assert.equal(V.parseLast(bad, A), null);
+  assert.equal(V.parseLast(raw({ files: [B, D, A] }), A).files.length, 2);
+  assert.equal(V.parseLast(raw({ dir: '斜' }), A).dir, null);
+});
+
 test('只有主頁放的內嵌頁才當對讀的一篇；別的網站內嵌、讀不到上層都不算', () => {
   const parent = { mdwSplit: {} };
   const frame = (c) => ({ classList: { contains: (x) => x === c } });
@@ -141,6 +159,42 @@ test('相關經論：經文有「對讀」鈕，整個資料夾沒有；名稱�
   assert.equal(out.match(/data-rt-split=/g).length, 1);
   assert.ok(out.includes('data-rt-split="a/甲&quot;&lt;"'));
   assert.ok(!C.relatedHtml(rel, esc, '').includes('data-rt-split'));
+});
+
+describe('兩篇的同一品', () => {
+  test('從標題認出品名；一般句子不算', () => {
+    const want = { '佛國品第一': '佛國品', '維摩詰經 問疾品第五（筆錄）': '問疾品', '維摩詰所說經弟子品第三': '弟子品', '持經功德品': '持經功德品', '明此品來意': '', '明此品及下四品來意': '', '卷上': '' };
+    for (const [h, name] of Object.entries(want)) assert.equal(M.pinName(h), name, h);
+  });
+  test('讀到哪一品往回找；另一篇品名不同就沒有', () => {
+    const a = [{ h: '卷上', line: 5 }, { h: '佛國品第一', line: 10 }, { h: '弟子品第三', line: 50 }];
+    assert.equal(M.pinAt(a, 49).name, '佛國品');
+    assert.equal(M.pinAt(a, 50).name, '弟子品');
+    assert.equal(M.pinAt(a, 1).name, '佛國品', '還在開頭：算第一品');
+    assert.equal(M.pinAt([{ h: '序', line: 1 }], 9), null);
+    assert.equal(M.findPin([{ h: '維摩詰經弟子品第三', line: 70 }], '弟子品'), 70);
+    assert.equal(M.findPin([{ h: '善權品第二', line: 30 }], '方便品'), 0);
+  });
+});
+
+test('兩篇一起搜尋：走完一篇走下一篇，最後繞回；數字寫明各有幾處', () => {
+  assert.deepEqual(F.step([2, 3], 0, 1, 1), { at: 1, i: 0, wrapped: false });
+  assert.deepEqual(F.step([2, 0, 1], 0, 1, 1), { at: 2, i: 0, wrapped: false });
+  assert.deepEqual(F.step([2, 3], 1, 2, 1), { at: 0, i: 0, wrapped: true });
+  assert.deepEqual(F.step([2, 3], 0, 0, -1), { at: 1, i: 2, wrapped: false });
+  assert.equal(F.step([0, 0], 0, 0, 1), null);
+  assert.equal(F.label(['左邊', '右邊'], [7, 3], 0, 1), '左邊 2/7・右邊 3');
+  assert.equal(F.label(['左邊'], [7], 0, 1), '2/7');
+  assert.equal(F.label(['左邊'], [0], 0, 0), '0/0');
+});
+
+test('標題列的小字：編號與譯者，同名的經分得出來', () => {
+  const want = { '姚秦天竺三藏鳩摩羅什譯': '鳩摩羅什譯', '元魏天竺三藏菩提流支譯': '菩提流支譯', '吳月氏優婆塞支謙譯': '支謙譯', '後秦釋僧肇撰': '釋僧肇撰', '大唐三藏法師玄奘奉　詔譯': '玄奘譯', '彌勒菩薩說　三藏法師玄奘奉　詔譯': '玄奘譯', '龍樹菩薩造　梵志青目釋　姚秦三藏鳩摩羅什譯': '鳩摩羅什譯' };
+  for (const [l, name] of Object.entries(want)) assert.equal(T.bylineOf(['No. 1', '某經', l, '如是我聞：']), name);
+  assert.equal(T.bylineOf(['某經', '佛告須菩提：如是，如來說。']), '');
+  assert.equal(T.subLabel({ tag: 'T0235', byline: '鳩摩羅什譯' }), 'T0235・鳩摩羅什譯');
+  assert.equal(T.subLabel({ tag: '', byline: '', meta: { author: '玅境長老', form: '筆錄' }, folder: '維摩詰經' }), '講記・玅境長老');
+  assert.equal(T.subLabel({ tag: '', byline: '', meta: {}, folder: '維摩詰經' }), '維摩詰經');
 });
 
 describe('接線', () => {
@@ -270,6 +324,150 @@ describe('瀏覽器實測', () => {
     await p.context().close();
   });
 
+  test('打開對讀的經文，回到上次讀到的地方：選一篇、對讀網址、換第一篇；指定行號或關掉記住進度就不回', async (t) => {
+    if (why) { t.skip(why); return; }
+    // 第 n 段在第 2n+1 行
+    const newCtx = async (extra = {}) => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'zh-TW' });
+      const list = [[A, 61], [B, 81], [D, 41]].map(([f, line]) => ({ filePath: f, fileName: f.split('/').pop(), pct: 50, line, ts: Date.now() - 60000 }));
+      await ctx.addInitScript((items) => {
+        if (localStorage.getItem('seeded')) return;
+        for (const k of Object.keys(items)) localStorage.setItem(k, items[k]);
+      }, { seeded: '1', 'mdWebview-user-recentfiles': JSON.stringify(list), ...extra });
+      return ctx;
+    };
+    // 畫面最上面看得到的是第幾段
+    const topPara = (f) => f.evaluate(() => {
+      const c = document.getElementById('content'), y = c.getBoundingClientRect().top;
+      const p = [...document.querySelectorAll('#markdownBody p')].find(e => e.getBoundingClientRect().top >= y - 2);
+      return Number((/第 (\d+) 段/.exec(p ? p.textContent : '') || [])[1]);
+    });
+    const settle = async (f, want, msg) => {
+      let got;
+      for (let i = 0; i < 40; i++) { got = await topPara(f).catch(() => null); if (got === want) break; await new Promise(r => setTimeout(r, 150)); }
+      await new Promise(r => setTimeout(r, 900)); // 之後補算版面、記進度，都不能再把它帶走
+      assert.equal(await topPara(f), want, msg);
+    };
+    const paneOf = async (p, text) => {
+      await p.frameLocator('.split-frame >> nth=0').locator('#markdownBody', { hasText: text }).waitFor();
+      return p.frames().find(f => f !== p.mainFrame() && f.parentFrame() === p.mainFrame());
+    };
+
+    let ctx = await newCtx();
+    let p = await ctx.newPage();
+    await p.goto(url('lr'));
+    await settle(await paneOf(p, '流支譯'), 40, '對讀網址：第二篇');
+    await settle(p.mainFrame(), 30, '對讀網址：第一篇');
+    // 第二格換一篇
+    const pick = async (slot, name) => {
+      if (slot) await p.frameLocator('.split-frame').locator('.header-right [data-split-act="menu"]').click();
+      else await p.click('#splitBarA [data-split-act="menu"]');
+      await p.click('[data-split-menu="pick"]');
+      await p.locator(`#splitPickerList [data-split-pick="${name}"]`).first().click();
+    };
+    await pick(1, D);
+    await settle(await paneOf(p, '玄奘譯'), 20, '換第二篇');
+    await pick(0, B);
+    await settle(p.mainFrame(), 40, '換第一篇');
+    await p.close();
+
+    // 沒有往下讀，再打開還在同一段，不會一次比一次往後
+    await new Promise(r => setTimeout(r, 1000));
+    p = await ctx.newPage();
+    await p.goto(url('lr'));
+    await settle(await paneOf(p, '流支譯'), 40, '再開一次：第二篇');
+    await settle(p.mainFrame(), 30, '再開一次：第一篇');
+    await ctx.close();
+
+    await new Promise(r => setTimeout(r, 1000));
+    ctx = await newCtx();
+    p = await ctx.newPage();
+    await p.goto(url('lr').replace('&split', '&withline=21&split'));
+    await settle(await paneOf(p, '流支譯'), 10, '指定行號照指定的');
+    await ctx.close();
+
+    await new Promise(r => setTimeout(r, 1000));
+    ctx = await newCtx({ 'mdWebview-user-readprogress': 'false' });
+    p = await ctx.newPage();
+    await p.goto(url('lr'));
+    await settle(await paneOf(p, '流支譯'), 1, '關掉記住進度：第二篇從頭');
+    await settle(p.mainFrame(), 1, '關掉記住進度：第一篇從頭');
+    await ctx.close();
+  });
+
+  test('關掉重開、開新分頁：兩篇、三篇對讀都接回來，各在原來的位置；結束對讀後不再接回；三篇被中斷過先開兩篇', async (t) => {
+    if (why) { t.skip(why); return; }
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    const topPara = (f) => f.evaluate(() => {
+      const c = document.getElementById('content'), y = c.getBoundingClientRect().top;
+      const p = [...document.querySelectorAll('#markdownBody p')].find(e => e.getBoundingClientRect().top >= y - 2);
+      return p ? p.textContent.slice(0, 12).split(' 段')[0] : '';
+    }).catch(() => '');
+    const texts = async (p) => { const out = []; for (const f of [p.mainFrame(), ...p.frames().filter(x => x.parentFrame() === p.mainFrame())]) out.push(await topPara(f)); return out; };
+    const settle = async (p, want, msg) => {
+      for (let i = 0; i < 60 && String(await texts(p)) !== String(want); i++) await wait(150);
+      await wait(900);
+      assert.deepEqual(await texts(p), want, msg);
+    };
+    // 無畫面的瀏覽器換分頁、關掉都不會切到背景，自己補上這個通知
+    const hide = (p) => p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, screen: { width: 390, height: 844 } };
+    const ipad = { viewport: { width: 1180, height: 820 }, hasTouch: true, screen: { width: 1180, height: 820 } };
+    for (const [name, dev, third] of [['手機兩篇', phone, false], ['電腦兩篇', { viewport: { width: 1280, height: 800 } }, false], ['iPad 三篇', ipad, true]]) {
+      const ctx = await browser.newContext({ ...dev, serviceWorkers: 'block', locale: 'zh-TW' });
+      let p = await ctx.newPage();
+      await p.goto(url('lr', third));
+      const names = ['羅什譯', '流支譯', '玄奘譯'].slice(0, third ? 3 : 2);
+      await settle(p, names.map(n => `${n}第 1`), `${name}：第一次`);
+      const frames = [p.mainFrame(), ...p.frames().filter(x => x.parentFrame() === p.mainFrame())];
+      for (const [i, f] of frames.entries()) await f.evaluate((n) => {
+        const c = document.getElementById('content'), el = document.querySelectorAll('#markdownBody p')[n];
+        c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 30;
+      }, 20 + i * 10);
+      await wait(1500);
+      const read = await texts(p);
+      assert.ok(read.every(x => !/第 1$/.test(x)), `${name}：都往下讀了 ${read}`);
+      // 開新分頁（舊的還開著），再全部關掉重開
+      await hide(p);
+      let q = await ctx.newPage();
+      await q.goto(base + '/');
+      await settle(q, read, `${name}：新分頁`);
+      assert.match(q.url(), third ? /&with=.*&with2=.*&split=/ : /&with=.*&split=/);
+      await hide(q);
+      await p.close(); await q.close();
+      await wait(1000);
+      p = await ctx.newPage();
+      p.errors = []; p.on('pageerror', (e) => p.errors.push(String(e)));
+      await p.goto(base + '/');
+      await settle(p, read, `${name}：重開`);
+      assert.deepEqual(p.errors, []);
+      if (third) {
+        // 上次開著三篇時被系統中斷：記號還在，先開兩篇
+        const kept = await p.evaluate(() => localStorage.getItem('mdw-split-last'));
+        assert.equal(JSON.parse(kept).busy, true);
+        await p.close();
+        q = await ctx.newPage();
+        await q.goto(base + '/user-guide.js');
+        await q.evaluate((v) => localStorage.setItem('mdw-split-last', v), kept);
+        await wait(1000);
+        await q.goto(base + '/');
+        await settle(q, read.slice(0, 2), `${name}：中斷過`);
+        p = q;
+      }
+      // 自己結束對讀：之後只開一篇
+      await p.evaluate(() => window.mdwSplit.closeSplit());
+      await wait(800);
+      await p.close();
+      p = await ctx.newPage();
+      await p.goto(base + '/');
+      await p.waitForFunction(() => /羅什譯/.test(document.getElementById('markdownBody').textContent));
+      await wait(500);
+      assert.equal(await p.locator('.split-b').count(), 0, `${name}：結束後不接回`);
+      await ctx.close();
+      await wait(1000);
+    }
+  });
+
   test('側邊欄開著、收起，兩篇、三篇，左右、上下：滑到分隔線上都亮起整條線', async (t) => {
     if (why) { t.skip(why); return; }
     for (const split of ['lr', 'tb']) {
@@ -292,6 +490,92 @@ describe('瀏覽器實測', () => {
       }
       await p.context().close();
     }
+  });
+
+  // 最上面看得到的那一行，和它離頂端多遠
+  const spot = (f) => f.evaluate(() => {
+    const c = document.getElementById('content').getBoundingClientRect();
+    const a = [...document.querySelectorAll('#markdownBody .line-anchor')].find(e => e.getBoundingClientRect().bottom > c.top + 2);
+    return `${document.querySelector('#headerActiveFile .active-file-sub').textContent} ${a.dataset.line}@${Math.round(a.getBoundingClientRect().top - c.top)}`;
+  });
+  const spots = async (p) => { const r = [await spot(p.mainFrame())]; for (const h of await p.$$('.split-frame')) r.push(await spot(await h.contentFrame())); return r; };
+  const until = async (fn, want, msg) => { let got; for (let i = 0; i < 50; i++) { got = await fn().catch((e) => String(e)); if (JSON.stringify(got) === JSON.stringify(want)) break; await new Promise(r => setTimeout(r, 150)); } assert.deepEqual(got, want, msg); };
+
+  test('對調、放大再回來、關閉再復原：每一篇都停在原來那一行', async (t) => {
+    if (why) { t.skip(why); return; }
+    const p = await open('lr', { width: 1280, height: 800 });
+    const pane = await (await p.$('.split-frame')).contentFrame();
+    await p.evaluate(() => { document.getElementById('content').scrollTop = 2030; });
+    await pane.evaluate(() => { document.getElementById('content').scrollTop = 3110; });
+    await p.waitForTimeout(500);
+    const was = await spots(p), other = was.slice().reverse();
+    await p.click('.split-swap');
+    await until(() => spots(p), other, '對調一次');
+    await p.waitForTimeout(1700);
+    assert.deepEqual(await spots(p), other, '之後也沒跑掉');
+    await p.click('.split-swap');
+    await until(() => spots(p), was, '對調兩次');
+    await p.waitForTimeout(1700);
+    await p.click('#splitBarA [data-split-act="menu"]');
+    await p.click('[data-split-menu="zoom"]');
+    assert.equal(await p.locator('.split-b').evaluate(e => getComputedStyle(e).visibility), 'hidden');
+    await p.waitForTimeout(700);
+    await p.click('#splitBarA [data-split-act="unzoom"]');
+    await until(() => spots(p), was, '放大再回來');
+    // 關第一篇：第二篇補上來；復原後兩篇都回來
+    await p.click('#splitBarA [data-split-act="close"]');
+    await until(() => p.evaluate(() => document.body.classList.contains('split-on')), false);
+    await p.click('.toast-action-btn');
+    await until(() => spots(p), was, '復原');
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+  });
+
+  test('電腦：每一格的留白與行寬一樣，內嵌頁沒有自己的 ☰、放大鏡、蓮花；側欄寫明是哪一篇', async (t) => {
+    if (why) { t.skip(why); return; }
+    const p = await open('tb', { width: 1600, height: 900 });
+    const pane = await (await p.$('.split-frame')).contentFrame();
+    const w = (f) => f.evaluate(() => { const r = document.querySelector('#markdownBody p').getBoundingClientRect(); return [Math.round(r.width), Math.round((r.left + r.right) / 2 - document.getElementById('content').clientWidth / 2 - document.getElementById('content').getBoundingClientRect().left)]; });
+    assert.deepEqual(await w(p), await w(pane));
+    assert.equal((await w(p))[0], 680);
+    for (const id of ['sidebarToggle', 'headerPageSearchBtn', 'abideBtn', 'sidebar']) assert.equal(await pane.locator(`#${id}`).isVisible(), false, id);
+    await pane.click('#content', { position: { x: 300, y: 200 } });
+    await until(() => p.textContent('#splitWhichName'), '下面：金剛經・T0237・流支譯');
+    await p.click('#sidebarTab-toc');
+    await until(() => p.locator('#splitMirror .toc-item-row').allInnerTexts().then(x => x.map(s => s.trim())), ['流支譯'], '大綱是正在讀的那一篇');
+    await p.click('#content', { position: { x: 300, y: 200 } });
+    await until(() => p.locator('#panelToc .toc-item-row').allInnerTexts().then(x => x.map(s => s.trim())), ['羅什譯'], '點回第一篇，大綱也回來');
+    // 兩篇一起找
+    await pane.click('#content', { position: { x: 300, y: 200 } });
+    await p.keyboard.press('Control+f');
+    await p.fill('#pageSearchInput', '第 7 段');
+    await until(() => p.textContent('#pageSearchCount'), '1/1');
+    await p.click('#pageSearchBoth');
+    await until(() => p.textContent('#pageSearchCount'), '上面 1/1・下面 1');
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+  });
+
+  test('手機：直拿只有上下排；分隔線只有中間的把手拖得動，貼著它滑經文是捲動', async (t) => {
+    if (why) { t.skip(why); return; }
+    const p = await open('lr', { width: 390, height: 700 }, { hasTouch: true, isMobile: true, screen: { width: 390, height: 700 } });
+    assert.ok(await p.evaluate(() => document.body.classList.contains('split-tb')));
+    const cdp = await p.context().newCDPSession(p);
+    const swipe = async (x, y, dy) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy * i / 8 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await p.waitForTimeout(400);
+    };
+    const st = () => p.evaluate(() => [document.querySelector('.split-divider').getBoundingClientRect().top, document.getElementById('content').scrollTop]);
+    const [y, top] = await st();
+    await swipe(60, y - 12, -150);
+    const [y1, top1] = await st();
+    assert.equal(y1, y, '分隔線沒動');
+    assert.ok(top1 > top + 50, '經文往下捲');
+    await swipe(195, y - 8, -70);
+    assert.ok((await st())[0] < y - 40, '把手拖得動');
+    await p.context().close();
   });
 
   test('手機上下：兩格疊放、沒有東西超出畫面，標題列各有經名', async (t) => {

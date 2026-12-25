@@ -90,9 +90,12 @@
 | `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js`、`admin-announce.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
-| `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
-| `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
+| `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js`、`abide.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
+| `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試；對讀時經名下的編號與譯者由 `bylineOf`／`subLabel` 取出（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
+| `split-menu.js` | 瀏覽器＋Node 測試 | 對讀每一篇標題列的「⋯」選單（`#splitMenuOverlay`；手機從下方滑出）與「同一品」的辨認：純函式 `pinName`／`pinAt`／`findPin`（2026-12-25，§28.5） |
+| `split-search.js` | 瀏覽器＋Node 測試 | 對讀時頁內搜尋找正在讀的那一篇，或「兩篇一起」（`#pageSearchBoth`）；純函式 `step`／`label`（2026-12-25，§28.5） |
+| `split-side.js` | 瀏覽器＋Node 測試 | 對讀時左側欄的大綱／科判跟著正在讀的那一篇（`#splitMirror`）、檔案樹標出每一篇（2026-12-25，§28.5） |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
@@ -1712,6 +1715,7 @@ flowchart TD
 - **觸控 44×44**（`style.css` §T，只在 `@media (pointer: coarse)`）：手機、平板上每個可點目標至少 44×44，桌機滑鼠版面不變。外觀要小的鈕（色點、小圓鈕、科判展開鈕）用透明的 `::after` 擴大點擊區。虛擬捲動的列高要跟著改：`app.js` `TOC_ROW_H`、`kepan-sidebar.js` `ROW_HEIGHT` 在觸控裝置是 44。只有 ≤340px 的極窄手機，朗讀列幾顆鈕維持 40。測試 `tests/test-touch-targets.test.js`。
 - **減少動態**（§RM）：系統開「減少動態」時全站動畫與轉場直接到終點；JS 捲動一律用 `smoothBehavior()`（減少動態時回 `'auto'`）。
 - **緩動曲線**（`:root`）：進場 `--ease-out`、退場 `--ease-in`、狀態切換（hover、顏色）`--ease-std`；退場用 `animateOut()`／`cancelLeave()`（app.js DOM Helpers）。
+- **右上角的選單**（安住一境、朗讀、使用者選單）：一律在自己的按鈕下方 12px、右邊對齊按鈕，放不下才往回推（離畫面邊至少 8px）；寬 360px、圓角 14px，開著時按鈕同一種底色。位置由 `placeUnder(btn, panel)`（app.js DOM Helpers）寫入 `--menu-top`／`--menu-right`。新的右上角選單也照這樣做。
 - **陰影四級**（§2b）：`--elev-1`～`--elev-4`（小元件／卡片與下拉／選單與浮動面板／對話框）。淺色主題多疊一層近距離暗影；深色主題（夜藍、苔夜、Gruvbox）加一圈亮邊，浮層底色稍微提亮。帶顏色的光暈、內陰影、側欄抽屜側影不在四級內。
 - **字級階梯**：介面字級收斂到 12／14／16／18（手機最小字見 §24b），零碎的 13、15 等由測試擋下。
 - **圖示**：帳號選單、偏好設定分頁、辭典面板的表情符號改成同一套線條 SVG（`tests/test-staging-icons.test.js`）；標題列辭典鈕是「辭」字。主題色票下方寫名稱（52×44）。後台與卡片的圖示位置由 `ui-icons.js` 把 emoji 換成線條 SVG：新加的 emoji 要一起補進 `EMOJI_TO_ICON`（`tests/test-ui-icons.test.js` 會檢查；🪷 是品牌標誌，保留）。
@@ -2647,11 +2651,14 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 ### 28.3 操作
 
 - 入口：頁頂的「對讀」鈕、本篇小卡的「對讀」、相關經論每一部旁的「對讀」。前兩個先開「選一篇」視窗（`#splitPickerOverlay`：相關經論、上下篇、最近讀過、書籤、輸入經名）。
-- 每一邊的標題列都有經名（點了開那一篇的小卡）、「換一篇」、「✕」（關掉這一篇、留下其他篇；關第一篇時，下一篇搬進原本的閱讀區）。`#headerActiveFile` 在對讀時搬進 `#splitBarA`，結束後放回。
+- 每一邊的標題列都有經名與一行小字「T0235・鳩摩羅什譯」（點了開那一篇的小卡）、「⋯」、「✕」（關掉這一篇、留下其他篇；關第一篇時，下一篇搬進原本的閱讀區；提示裡可按「復原」，位置一起回來）。「⋯」裡有放大這一篇、另一篇也跳到同一品、在這一篇裡找字、換一篇、對調等。`#headerActiveFile` 在對讀時搬進 `#splitBarA`，結束後放回。
 - 標題列中間：左右／上下、加一篇（`#splitAdd`，開兩篇、又放得下第三篇時才有）、對調（正在讀的那一格和它後面那一格）。方向分寬、窄螢幕（699px）各記一份，預設寬的左右、窄的上下；比例兩種方向各記一份（`mdw-split-v1`），拖分隔線或用方向鍵（Shift 加大、Home／End、Enter 或雙擊回到各半）。
 - 左側欄多一列「經文開在 左邊／（中間）／右邊」，跟著最後碰過的那一邊，也可以自己按。
 - 寬度一變整篇會重排：`captureSpot`／`restoreSpot` 讓最上面那一行留在原位。
+- 打開一篇時回到上次讀到的地方（`openResume`）：歷程、書籤、`MdwReadMap` 三處取時間最新的行號；連結、搜尋結果有指定行號或搜尋詞時照指定的，關掉「記住閱讀進度」時從頭開始。從對讀網址進站時，第一篇也一樣。
+- 關掉 App 重開、開新分頁（網址是 `/`）時接回整組對讀：`remember()` 把開著的幾篇記在 localStorage `mdw-split-last`，開站時 `resumeLast()` 取回，但第一篇要和 `LAST_READ_PROGRESS` 是同一篇。結束對讀就清掉；視窗大小和上次不同時改用這個大小記得的排法。平板上三篇被系統中斷過（`busy`）時先只開兩篇。
 - 手機在對讀時收起底部分頁列，把高度留給兩篇經文。回首頁就結束對讀；資料夾總覽、搜尋結果開在第一篇那一邊，對讀不中斷。
+- 手機直拿只有上下排；整站標題列收起，它的功能在第一篇的「⋯」裡。分隔線用手指只有中間的把手拖得動。
 - 還沒做：同步捲動（譯本的段落不一定對得上，要先有科判或段落的對照）。
 
 ### 28.4 第三篇：哪些裝置、哪些寬度
@@ -2663,7 +2670,15 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **負擔**：內嵌頁一個好了才開下一個（`mountNext`）。模擬量到三篇一秒內最多 17 個 `/api/` 請求，限速是每個 IP 每秒 30 個；同時開會超過。開著三篇時在 sessionStorage 留 `mdw-split-heavy`，正常離開或切到背景就擦掉；下次進站還在，表示上次被瀏覽器中斷，先只開兩篇。
 - 要做第四篇：`MAX_TEXTS`、側欄多一顆按鈕、`lr4`／`tb4` 比例；田字排列要另外寫樣式。
 
-測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面三項）。
+### 28.5 只有一套側欄、筆記與搜尋（2026-12-25）
+
+- **原則**：整頁的工具只有主頁那一套，內容跟著正在讀的那一篇（`rt.active`）。內嵌頁不顯示自己的 ☰、放大鏡、蓮花；快速鍵（Alt B／D／N／Z、`/`、Ctrl F）轉給主頁。主頁對第一篇（`local`）和內嵌頁（`mdwPane`）用同一組函式，`apiOf(slot)` 不必分是哪一篇。
+- **大綱／科判**：`split-side.js` 把那一篇自己的側欄面板照樣畫進 `#splitMirror`（id 改放 `data-mid`），點選、輸入、捲動轉回原本的面板處理。改側欄的樣式若用 `#panelToc`、`#panelKepan` 這類 id，要一併顧到 `[data-mid]`。
+- **本篇筆記**：`notes-panel.js` 的 `notesTarget()` 不是 null 時，劃線清單、所在科名、找不到原處都向那一篇要，不看主頁自己的副本。
+- **位置**：搬動一篇（對調、復原）時帶著 `{ line, top }`；`placeAt` 還原，`holdAt` 在一秒半內再對幾次（科判列、字型會晚一點把經文往下推），讀者一動就停。放大再縮回，中間沒捲動過就直接回到放大前（`zoomSpot`）。
+- **同一品**：兩篇的標題都認得出同一個品名才出現「另一篇也跳到…」，譯名不同（善權品／方便品）不猜。
+
+測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面、對調與復原、側欄與搜尋、手機觸控）。
 
 ## 29. 互動網頁（.page.html，2026-12）
 
@@ -2757,7 +2772,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 ## 31. 簡易模式與大字級（simple-mode.js，2026-12）
 
 - **字級**：12–56。32 以前按一次加減 1，之後一次跳一級（40、48、56），`stepFont()`；選單、快捷鍵都走 `app.js` 的 `stepFontSize(±1)`，直接設定用 `applyFontSize()`。32 以上只放大經文：`--ui-font-scale`、`--sidebar-font-size`、`--dict-font-size`、`--rf-fs` 以 32 為上限，`<html class="font-xl">` 讓標題與內文同大、靠左對齊。
-- **入口與儲存**：右上角選單「簡易模式」（專注模式下一項）。開關存 localStorage `mdWebview-user-simplemode`＝`1`，`lib/static-cache.js` 的行內腳本在畫面出現前就加上 `<html class="simple-mode">`。完整版與簡易模式各記自己的字級（`mdWebview-user-simplemode-fonts`）。
+- **入口與儲存**：右上角選單「簡易模式」（安住一境下一項）。開關存 localStorage `mdWebview-user-simplemode`＝`1`，`lib/static-cache.js` 的行內腳本在畫面出現前就加上 `<html class="simple-mode">`。完整版與簡易模式各記自己的字級（`mdWebview-user-simplemode-fonts`）。
 - **分享網址**：`/?simple=1`。行內腳本看到參數就先加類別，`setupSimpleMode()` 再記住開關（之後開站都是簡易模式）；可併用 `&file=`。簡易首頁的網址列一直是它（`homeUrl()`），離開時拿掉。預覽文字由 `server.js` 換成「（大字簡易版）」。首頁「分享給親友」：手機開系統分享，電腦複製網址。
 - **首頁**：`#simpleHome` 放在 `#welcomeScreen` 裡，何時算首頁沿用 `goHome()`。畫面 home／list／find／bookmarks／offline 用 `history.state.simpleView` 記，手機返回鍵可用。開站一律先到這裡，不自動回到上次那篇（按「接著讀」）。
 - **讀經清單**：取自聽經目錄（§25，後台可改），`FEATURED` 六部排前面，其餘在「更多的經」。
@@ -2775,3 +2790,14 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - 順序：第一次發布的時間由新到舊（`publishedAt`，沒有就用 `createdAt`；改內容、收回草稿再發布都不變）。改版前的文章留有 `announcement` 一行，對照 `settings.announcementMessage` 沿用站長原本排的順序，排在新文章後面；兩者都不再顯示。
 - Markdown 由伺服器用 marked 轉 HTML：原始 HTML 一律當文字、`javascript:`／`data:` 網址去掉。
 - 後台：「首頁頁尾與公告」頁的「公告文章」卡片（`admin-announce.js`），每篇按「儲存文章」即寫入，不走儲存列（欄位 `data-no-dirty`）。
+
+## 32. 安住一境：讀經與靜坐（abide.js，2026-12）
+
+原本的專注模式併進這裡，成為「不計時」的讀經。
+
+- **入口**：手機分頁列「安住」、電腦右上角 `#abideBtn`、使用者選單 `#focusModeBtn`、Alt Z（直接開始不計時的讀經）。首頁蓮花不是入口。簡易模式與對讀的內嵌頁沒有入口。
+- **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，剩下的時間寫在分頁列與右上角按鈕上。
+- **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或白骨 `assets/abide/bones-sit.webp`（只有「一句經文」才放經文；圖由 `/bones` 坐姿正面 2 倍解析度去背截圖而來，模型是 BodyParts3D，CC BY 4.0，出處在 `/bones` 的「說明」）；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
+- **計時**：用結束的時刻 `endAt` 算；有計時的一段存 sessionStorage `mdWebview-abide-run`，重新整理後接續。計時中用 Screen Wake Lock 不讓螢幕關掉；手機手動鎖上時網頁會被系統暫停，木魚與引磬要到打開才響。
+- **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、休息結束）、`read-end.mp3`（讀經結束：引磬兩聲隔 1.8 秒，隔 1.3 秒再敲大木魚兩聲，隔 0.7 秒）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.8、1.3、0.7 秒，隔 1.85 秒再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。
+- **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。

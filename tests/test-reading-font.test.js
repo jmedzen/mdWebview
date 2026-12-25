@@ -27,7 +27,7 @@ describe('選單', () => {
     const panel = html.slice(html.indexOf('id="userMenuPanel"'), html.indexOf('id="userMenuLogoutBtn"'));
     const i = panel.indexOf('id="userMenuReadingFontGroup"');
     assert.ok(i > 0, '選單裡要有字型列');
-    // 第一層：在第一個選單項目（專注模式）之前，和繁簡、主題、字級同一層
+    // 第一層：在第一個選單項目（安住一境）之前，和繁簡、主題、字級同一層
     assert.ok(i < panel.indexOf('id="focusModeBtn"'));
     const group = panel.slice(i, panel.indexOf('</div>', i));
     const values = [...group.matchAll(/data-value="(\w+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2]]);
