@@ -151,6 +151,7 @@ describe('安住一境：瀏覽器實測', () => {
   test('電腦：不計時專注，點「離開」、Esc、Alt Z 都能離開', { skip }, async (t) => {
     const h = await openPage(t); if (!h) return;
     try {
+      assert.equal(await h.page.isVisible('#abideBtnText'), false); // 平常只有圖示
       await h.page.click('#abideBtn');
       await h.page.click('[data-abide-pick="4"]');
       await h.page.click('[data-abide="read"]');
