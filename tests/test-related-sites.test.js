@@ -47,6 +47,8 @@ describe('相關網站：設定解析', () => {
     assert.match(html, /href="https:\/\/e\.example\/\?a=1&amp;b=2"/);
     assert.doesNotMatch(html, /javascript:/);
     assert.equal(F.html('', 'x'), '');
+    const cols = (n) => F.html(Array.from({ length: n }, (_, i) => `站${i} | https://s${i}.example`).join('\n'), 'x').match(/--rs-cols:(\d)/)[1];
+    assert.deepEqual([1, 3, 4, 5, 6, 8].map(cols), ['1', '3', '4', '3', '3', '4'], '四站以內一排，五站以上分兩排');
   });
 });
 
@@ -157,6 +159,51 @@ describe('相關網站：實際畫面', () => {
           await page.waitForTimeout(300);
           await page.screenshot({ path: path.join(SHOT_DIR, `reader-${dev}.png`) });
         }
+      } finally { await ctx.close(); }
+    }
+  });
+
+  test('四站：電腦、平板一排，手機 2×2；大字級也不超出、名稱不斷行', { skip }, async (t) => {
+    if (!browser) return t.skip('chromium 無法啟動');
+    const port = await boot({ relatedSites: '極樂世界 | https://pureland.mahabodhi.co\n' + DEFAULT_RELATED_SITES });
+    for (const [width, height] of [[1280, 800], [820, 1180], [600, 900], [375, 740], [320, 640]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', deviceScaleFactor: SHOT_DIR ? 2 : 1 });
+      const page = await ctx.newPage();
+      const check = async (sel, name) => {
+        const m = await page.$eval(sel, nav => {
+          const box = nav.getBoundingClientRect();
+          return {
+            width: box.width,
+            em: parseFloat(getComputedStyle(nav).fontSize),
+            tops: [...nav.querySelectorAll('li')].map(li => Math.round(li.getBoundingClientRect().top)),
+            over: [...nav.querySelectorAll('li')].some(li => { const r = li.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; }),
+            lines: [...nav.querySelectorAll('b, small')].filter(e => e.offsetHeight).map(e => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].map(r => Math.round(r.top))).size; }),
+            small: getComputedStyle(nav.querySelector('small')).display,
+            font: parseFloat(getComputedStyle(nav.querySelector('b')).fontSize)
+          };
+        });
+        t.diagnostic(`${name} ${width}: ${JSON.stringify(m)}`);
+        assert.equal(m.tops.length, 4);
+        const perRow = Object.values(m.tops.reduce((o, y) => ({ ...o, [y]: (o[y] || 0) + 1 }), {}));
+        assert.deepEqual(perRow, width <= 480 ? [2, 2] : [4], `${name} ${width}px 每排站數：${m.tops}`);
+        assert.equal(m.over, false, `${name} ${width}px 不可超出區塊`);
+        assert.ok(m.lines.every(n => n === 1), `${name} ${width}px 名稱不斷行：${m.lines}`);
+        assert.ok(m.font >= 12, `${name} ${width}px 字太小：${m.font}`);
+        if (SHOT_DIR) {
+          await page.$eval(sel, el => el.scrollIntoView({ block: 'end' }));
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: path.join(SHOT_DIR, `four-${name}-${width}.png`) });
+        }
+      };
+      try {
+        await page.goto(`http://127.0.0.1:${port}/`);
+        await page.waitForSelector('#welcomeRelated:not([hidden]) .related-sites');
+        await check('#welcomeRelated .related-sites', 'home');
+        await page.goto(`http://127.0.0.1:${port}/?file=${encodeURIComponent('10-測試/某經.md')}`);
+        await page.waitForSelector('#readerFooter:not([hidden]) .rf-related');
+        await check('#readerFooter .rf-related', 'reader');
+        await page.$eval('#readerFooter', el => el.style.setProperty('--rf-fs', '56px'));
+        await check('#readerFooter .rf-related', 'reader56');
       } finally { await ctx.close(); }
     }
   });
