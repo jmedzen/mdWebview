@@ -335,7 +335,7 @@
       sync();
     }
 
-    return { homeUrl, isOn, openView, setupSimpleMode, stepFontSize };
+    return { enter, homeUrl, isOn, openView, setupSimpleMode, stepFontSize };
   }
 
   root.MdwSimpleMode = Object.assign({ create }, api);

@@ -95,6 +95,7 @@
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
+| `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
 | `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-scatter.js`、`bone-frame.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前六個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
@@ -2763,6 +2764,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **書籤、離線朗讀**：只是把 `state.bookmarks` 與 `tts-player.js` 的 `offlineSimpleList()` 畫成大按鈕，動作仍走 `toggleBookmark()`、`onOfflinePaneClick()`（`data-offl`）。簡易模式裡 `openLibrary(tab)` 改開這兩個畫面（下載提示的「查看」）。內容變動靠 `mdw:bookmarks`、`mdw:offline-changed` 事件重畫。
 - **閱讀**：`body` 的 `simple-away`（有「回首頁」）、`simple-doc`（開著經文，上面有字小／字大）、`simple-bar-on`（下面加書籤、念給我聽）由 `sync()` 依畫面加減。朗讀中下面換成完整模式的 `#ttsBar`，`#ttsSubtitle` 用 CSS 藏起（經文已標出正在念的句子）。新的浮動工具若不該給老人家看到，加進 `style.css`「簡易模式」的隱藏清單。
 - 對讀的內嵌頁不套用。測試 `tests/test-simple-mode.test.js`。
+- **第一次開站先選版本**（`first-choice.js`，`#firstChoice`，2026-12-25）：公開網站（`web`）的首頁 `/`，這個瀏覽器還沒有任何閱讀設定時，整頁問「大字簡易版」或「完整版」。由 `lib/static-cache.js` 的行內腳本在畫面出現前決定（`<html class="first-choice">`）。網址帶參數（經文連結、`?simple=1`、`?home=1`、`?news=` 等）或 `#` 不問，只有 `utm_*`、`fbclid`、`gclid` 不算；搜尋引擎不問。localStorage `mdWebview-user-firstchoice`：`ask`（問了還沒選，重新整理再問）→ `simple`／`full`。從連結進來的人，開站時已存下主題，之後開首頁也不問。縮圖在 `assets/first-choice/`，首頁大改版時要重拍。測試 `tests/test-first-choice.test.js`。
 
 ## 公告說明文章（2026-12）
 

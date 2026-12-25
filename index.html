@@ -4033,6 +4033,18 @@
   <!-- Toast 堆疊（app.js §16）：一般 toast 在上、需要按的提示（新版本）固定在最下面，
        位置由 layoutToastStack() 避開朗讀列、前後科膠囊、後台儲存列與螢幕鍵盤。 -->
   <!-- 手機底部分頁列（≤768）：經藏／搜尋／聽經／我的。往下捲收起、往上捲出現；朗讀中讓位給播放列。 -->
+  <!-- 第一次開首頁先選版本（first-choice.js）：平常不顯示；<html class="first-choice"> 時蓋住整頁 -->
+  <div class="first-choice-page" id="firstChoice" role="dialog" aria-modal="true" aria-labelledby="firstChoiceTitle">
+    <div class="fc-inner">
+      <div class="fc-site"><img src="/favicon.svg" alt="" width="36" height="36" loading="lazy"><span class="fc-site-name">大覺藏集</span></div>
+      <h2 id="firstChoiceTitle" tabindex="-1">您想用哪一種？</h2>
+      <div class="fc-opts">
+        <button type="button" class="fc-opt" data-first-choice="simple"><span class="fc-text"><strong>大字簡易版</strong><span>字大、按鈕大，<br>讀經、聽經一按就到</span></span><span class="fc-pic fc-pic-simple" aria-hidden="true"></span></button>
+        <button type="button" class="fc-opt" data-first-choice="full"><span class="fc-text"><strong>完整版</strong><span>全文搜尋、辭典、<br>筆記都在</span></span><span class="fc-pic fc-pic-full" aria-hidden="true"></span></button>
+      </div>
+      <p class="fc-later">以後隨時可以換</p>
+    </div>
+  </div>
   <!-- 簡易模式（simple-mode.js）：上面回首頁、字小、字大；下面加書籤、念給我聽（朗讀中換成完整的 #ttsBar） -->
   <div class="simple-top" id="simpleTop"><button type="button" class="simple-btn" id="simpleHomeBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>回首頁</span></button>
     <button type="button" class="simple-btn simple-font" data-simple-font="-1">字小</button>
@@ -4115,6 +4127,7 @@
   <script src="user-guide.js?v=__APP_VERSION__" defer></script>
   <script src="sutra-names.js?v=__APP_VERSION__" defer></script>
   <script src="simple-mode.js?v=__APP_VERSION__" defer></script>
+  <script src="first-choice.js?v=__APP_VERSION__" defer></script>
   <script src="highlight-ui.js?v=__APP_VERSION__" defer></script>
   <script src="notes-panel.js?v=__APP_VERSION__" defer></script>
   <script src="tts-player.js?v=__APP_VERSION__" defer></script>
