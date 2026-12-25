@@ -140,6 +140,8 @@ describe('註冊引導：瀏覽器實測', () => {
       data.registrationMode = regMode;
       await route.fulfill({ response: res, json: data });
     });
+    // 已選過版本的讀者：第一次開站的選擇畫面（first-choice.js）不擋住首頁
+    await ctx.addInitScript(() => localStorage.setItem('mdWebview-user-firstchoice', 'full'));
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}${pathAndQuery}`, { waitUntil: 'networkidle' });
     return { ctx, page };
