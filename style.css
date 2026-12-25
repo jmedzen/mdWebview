@@ -12405,7 +12405,8 @@ html[data-display-script="hans"] {
    使用者帳號：登入／註冊卡片、我的帳號、後台使用者與帳號系統分頁
    ================================================================ */
 .account-card [hidden],
-.account-settings-card [hidden],
+#pane-account [hidden],
+#pane-feedback [hidden],
 #reauthOverlay [hidden],
 #adminPaneUsers [hidden],
 #adminPaneAccountSystem [hidden],
@@ -12415,15 +12416,9 @@ html[data-display-script="hans"] {
   display: none !important;
 }
 
-.account-card,
-.account-settings-card {
+.account-card {
   max-height: 90vh;
   overflow-y: auto;
-}
-.account-settings-card {
-  max-width: 560px;
-  display: flex;
-  flex-direction: column;
 }
 
 /* 寄出信件後的完整說明：取代整張登入／註冊卡片，字級與對比都跟著主題 */
@@ -12543,7 +12538,6 @@ html[data-display-script="hans"] {
   user-select: all;
 }
 .account-settings-body {
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -18544,9 +18538,8 @@ mark.search-keyword-highlight.search-keyword-current {
 .tts-hint button { color: color-mix(in srgb, var(--tts-accent-text) 78%, var(--text-primary)); }
 
 /* ═══════════════════════════════════════════════════════════
-   意見回饋（feedback-ui.js：使用者選單「意見回饋」表單；admin-feedback.js：後台「讀者回饋」頁）
+   意見回饋（feedback-ui.js：偏好設定「意見回饋」分頁；admin-feedback.js：後台「讀者回饋」頁）
    ═══════════════════════════════════════════════════════════ */
-.feedback-card { max-width: 520px; width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto; }
 .feedback-label {
   font-family: 'Inter', sans-serif;
   font-size: calc(14px * var(--ui-font-scale, 1));
@@ -18606,12 +18599,8 @@ mark.search-keyword-highlight.search-keyword-current {
 .feedback-note { margin: -8px 0 0; font-size: calc(14px * var(--ui-font-scale, 1)); color: var(--text-muted); }
 .feedback-error { margin: 0; font-size: calc(14px * var(--ui-font-scale, 1)); }
 @media (max-width: 480px) {
-  .feedback-overlay { padding: 12px; align-items: flex-end; }
-  .feedback-card { padding: 20px 18px calc(18px + env(safe-area-inset-bottom, 0px)); width: 100%; }
   .feedback-kinds { align-self: stretch; }
   .feedback-kind-btn { flex: 1; }
-  .feedback-card .modal-right-actions { flex: 1; justify-content: flex-end; }
-  .feedback-card .modal-actions .modal-btn { min-height: 44px; }
 }
 
 /* 後台「讀者回饋」 */
@@ -19788,3 +19777,25 @@ body.is-pane.is-mirrored .sidebar > :not(.sidebar-panel) { display: none !import
 body.split-on .page-search-count { white-space: nowrap; }
 @media (pointer: coarse) { .page-search-both { min-height: 40px; } }
 @media (max-width: 480px) { body.split-on .page-search-inner { flex-wrap: wrap; } body.split-on .page-search-input { flex: 1 0 60%; } }
+
+/* ═══════════════════════════════════════════════════════════
+   偏好設定的「我的帳號」「意見回饋」分頁（settings-tabs.js、account-ui.js、feedback-ui.js，2026-12）
+   ═══════════════════════════════════════════════════════════ */
+.settings-tab-btn[hidden] { display: none; }
+/* 六個分頁：電腦加寬放成一列，放不下就換行；手機三個一列 */
+.user-settings-card { max-width: 720px; }
+.settings-tabs-nav { flex-wrap: wrap; }
+.settings-guest { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 8px 0; }
+.settings-guest p { margin: 0; font-size: calc(16px * var(--ui-font-scale, 1)); line-height: 1.6; color: var(--text-primary); }
+.settings-guest .modal-btn, .feedback-submit { min-height: 44px; min-width: 120px; }
+.feedback-submit { align-self: flex-start; }
+/* 意見回饋：收起底部的「完成」，免得寫完按到它以為已經送出（關閉用右上角 ×、點外面或 Esc） */
+.user-settings-card[data-tab="feedback"] > .user-settings-actions { display: none; }
+.account-pane-actions { display: flex; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--border-color); padding-top: 14px; }
+.account-pane-actions .modal-btn { min-height: 44px; }
+@media (max-width: 768px) {
+  .user-settings-card { max-width: 500px; }
+  .settings-tabs-nav:has(#settingsTab-account:not([hidden])) .settings-tab-btn { flex: 1 1 30%; }
+  .settings-guest .modal-btn, .feedback-submit { align-self: stretch; }
+  .account-pane-actions .modal-btn { flex: 1; }
+}

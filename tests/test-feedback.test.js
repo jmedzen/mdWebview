@@ -110,13 +110,19 @@ describe('前端純函式', () => {
 
 describe('結構', () => {
   const html = read('index.html');
-  test('選單項目在「我的帳號」之後、預設隱藏，有 aria-haspopup', () => {
-    assert.match(html, /id="userMenuAccountBtn"[\s\S]*?id="userMenuFeedbackBtn" aria-haspopup="dialog" hidden>[\s\S]*?意見回饋[\s\S]*?id="userMenuAdminBtn"/);
+  test('「我的帳號」「意見回饋」是偏好設定的分頁，選單裡沒有獨立項目；分頁鈕預設隱藏', () => {
+    const menu = html.slice(html.indexOf('id="userMenuPanel"'), html.indexOf('</header>'));
+    assert.doesNotMatch(menu, /<span>(我的帳號|意見回饋)<\/span>/);
+    assert.match(menu, /id="userMenuSettingsSub"/);
+    for (const t of ['account', 'feedback']) {
+      assert.match(html, new RegExp(`data-tab="${t}" id="settingsTab-${t}" role="tab" aria-controls="pane-${t}" hidden>`));
+      assert.match(html, new RegExp(`id="pane-${t}" role="tabpanel" aria-labelledby="settingsTab-${t}"`));
+    }
+    assert.doesNotMatch(html, /accountSettingsOverlay/);
   });
-  test('account-ui：有帳號功能才顯示，沒登入註明「登入後使用」；登入後 afterLogin feedback 打開表單', () => {
+  test('account-ui：有帳號功能才顯示分頁，沒登入時分頁裡是登入鈕；登入後 afterLogin feedback 回到分頁', () => {
     const src = read('account-ui.js');
-    assert.match(src, /\$\('userMenuFeedbackBtn'\)\.hidden = !accounts && !user;/);
-    assert.match(src, /user \? '建議、問題回報' : '登入後使用'/);
+    assert.match(src, /\['settingsTab-account', 'settingsTab-feedback'\]\) if \(\$\(id\)\) \$\(id\)\.hidden = !showAccountTabs;/);
     assert.match(src, /authUi\.afterLogin === 'feedback'[\s\S]{0,120}mdw:open-feedback/);
   });
   test('後台：導覽「讀者回饋」、admin-feedback.js 在 ADMIN_SCRIPTS、帳號路由登記', () => {
@@ -232,10 +238,13 @@ describe('伺服器與瀏覽器：意見回饋', () => {
       const page = await ctx.newPage();
       await page.goto(`${base()}/?file=${encodeURIComponent(FILE)}`, { waitUntil: 'networkidle' });
       await page.click('#userMenuBtn');
-      const item = page.locator('#userMenuFeedbackBtn');
-      await item.waitFor({ state: 'visible' });
-      assert.match(await item.innerText(), /登入後使用/);
-      await item.click();
+      await page.click('#userMenuSettingsBtn');
+      await page.click('#settingsTab-feedback');
+      assert.equal(await page.locator('#feedbackForm').count(), 0, '沒登入不畫表單');
+      // 兩個新分頁在 375 寬都整顆看得到、不橫捲
+      const nav = await page.evaluate(() => { const n = document.getElementById('userSettingsTabsNav'); return [n.scrollWidth, n.clientWidth]; });
+      assert.ok(nav[0] <= nav[1] + 1, `分頁列橫捲：${nav}`);
+      await page.click('#feedbackPaneLoginBtn');
       await page.waitForSelector('#accountAuthOverlay', { state: 'visible' });
       assert.match(await page.locator('#accountAuthDesc').innerText(), /意見回饋需要登入/);
       await page.fill('#accountEmail', 'reader@example.org');
@@ -243,9 +252,11 @@ describe('伺服器與瀏覽器：意見回饋', () => {
       await page.locator('#accountPassword').waitFor({ state: 'visible' });
       await page.fill('#accountPassword', 'reader-pass-1');
       await page.click('#accountAuthSubmit');
-      await page.waitForSelector('#feedbackOverlay', { state: 'visible', timeout: 10000 });
+      await page.waitForSelector('#pane-feedback #feedbackForm', { state: 'visible', timeout: 10000 });
       await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'feedbackMessage', null, { timeout: 3000 });
       assert.match(await page.locator('#feedbackPagePreview').innerText(), /測試經/);
+      // 底部「完成」收起，免得寫完按到它以為已經送出
+      assert.ok(!(await page.locator('#userSettingsDoneBtn').isVisible()));
       // 太短：顯示錯誤、不送
       await page.fill('#feedbackMessage', '短');
       await page.click('#feedbackSubmit');
@@ -258,10 +269,28 @@ describe('伺服器與瀏覽器：意見回饋', () => {
       const resp = page.waitForResponse(r => r.url().endsWith('/api/me/feedback'));
       await page.click('#feedbackSubmit');
       assert.equal((await resp).status(), 200);
-      await page.waitForSelector('#feedbackOverlay', { state: 'hidden' });
-      // 選單項目登入後的說明
+      await page.waitForSelector('#userSettingsOverlay', { state: 'hidden' });
+      // 我的帳號分頁：資料與裝置清單；重新驗證疊在上面時 Esc 只關它
       await page.click('#userMenuBtn');
-      assert.match(await page.locator('#userMenuFeedbackBtn').innerText(), /建議、問題回報/);
+      await page.click('#userMenuSettingsBtn');
+      await page.click('#settingsTab-account');
+      await page.waitForSelector('#accountSessionList .account-badge');
+      assert.match(await page.locator('#accountMeEmail').innerText(), /reader@example\.org/);
+      await page.evaluate(() => { document.getElementById('reauthOverlay').style.display = 'flex'; });
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#reauthOverlay', { state: 'hidden' });
+      assert.ok(await page.locator('#pane-account').isVisible(), '底下的偏好設定還開著');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#userSettingsOverlay', { state: 'hidden' });
+      // 再打開仍停在同一頁；登出後視窗收起，分頁變成登入鈕
+      await page.click('#userMenuBtn');
+      await page.click('#userMenuSettingsBtn');
+      await page.click('#accountLogoutBtn');
+      await page.waitForSelector('#userSettingsOverlay', { state: 'hidden' });
+      await page.click('#userMenuBtn');
+      await page.click('#userMenuSettingsBtn');
+      await page.waitForSelector('#accountPaneLoginBtn', { state: 'visible' });
+      assert.ok(!(await page.locator('#accountPaneUser').isVisible()));
       await ctx.close();
 
       const actx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
@@ -278,6 +307,7 @@ describe('伺服器與瀏覽器：意見回饋', () => {
       assert.match(text, /問題回報/);
       assert.match(text, /手機上點下一篇要按兩次/);
       assert.match(text, /reader@example\.org/);
+      await ap2.waitForTimeout(1100); // 後台剛打開時請求很多，避開每秒 30 次的 API 限速
       await ap2.click('#adminFeedbackList [data-fb-act="handle"]');
       await ap2.waitForSelector('#adminFeedbackList .admin-errors-empty');
       assert.match(await ap2.locator('#adminFeedbackList').innerText(), /沒有未處理的回饋/);

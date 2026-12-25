@@ -119,6 +119,8 @@
       if (isAdminSearchOpen()) { closeAdminSearch(); return done(); }
       if (isUserMenuOpen()) { closeUserMenu(true); return done(); }
       if (isLibraryOpen()) { closeLibrary(); return done(); }
+      // 重新驗證、登入、同意條款疊在偏好設定或後台上面：Esc 只關它們（account-ui.js），不關底下的
+      if (['reauthOverlay', 'accountAuthOverlay', 'consentOverlay'].some(id => shown($(id)))) return;
       const adminOverlay = $('adminSettingsOverlay');
       if (shown(adminOverlay)) { closeAdminModal(); return done(); }
       const userOverlay = $('userSettingsOverlay');

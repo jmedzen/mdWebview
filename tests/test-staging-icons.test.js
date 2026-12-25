@@ -33,7 +33,7 @@ test('選單與偏好設定分頁不用表情符號；辭典鈕是「辭」字',
   const menu = html.slice(html.indexOf('id="userMenuPanel"'), html.indexOf('</header>'));
   assert.doesNotMatch(menu, /[🔖⚙👤🛠↪]/u);
   const tabs = html.match(/<button type="button" class="settings-tab-btn[^>]*>[\s\S]*?<\/button>/g) || [];
-  assert.equal(tabs.length, 4);
+  assert.equal(tabs.length, 6);
   for (const t of tabs) assert.doesNotMatch(t, /[🎨🔊🪷💾]/u);
   assert.match(html, /<span class="dict-glyph" aria-hidden="true">辭<\/span>/);
 });

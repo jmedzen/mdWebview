@@ -57,6 +57,7 @@ describe('第一次開站先選版本', { skip: playwright ? false : '沒有 pla
     const errors = [];
     page.on('pageerror', e => errors.push(String(e)));
     const go = async (u) => {
+      await new Promise(r => setTimeout(r, 1100)); // 連續重新整理會撞到每秒 30 次的 API 限速
       await page.goto(base + u);
       await page.waitForFunction(() => document.querySelectorAll('#fileTree .tree-item-row').length > 0);
     };
