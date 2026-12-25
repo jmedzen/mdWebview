@@ -214,7 +214,7 @@
     function runHtml() {
       return `<p class="abide-run">${NAMES[run.kind]}<b id="abideRunLeft"></b></p>
         <div class="abide-acts">${run.free ? '' : `<button type="button" class="abide-btn btn-hover" data-abide="hold">${run.holdLeft !== null ? '繼續' : '暫停'}</button>`}${run.kind === 'read' && state.currentFile ? `<button type="button" class="abide-btn btn-hover" data-abide="tools">${run.tools ? '收起工具列' : '顯示工具列'}</button>` : ''}<button type="button" class="abide-btn btn-hover" data-abide="end">${run.free ? '離開' : '結束'}</button></div>
-        ${run.kind === 'read' ? `<button type="button" class="abide-go abide-go-sit" data-abide="sit">${ico('lotus')}<span><strong>改成靜坐</strong><small>帶著剛讀到的一句</small></span></button>` : ''}`;
+        ${run.kind === 'read' ? `<button type="button" class="abide-go abide-go-sit" data-abide="sit">${ico('lotus')}<span><strong>改成靜坐</strong><small>${prefs.see === 'bones' ? '看著白骨' : '帶著剛讀到的一句'}</small></span></button>` : ''}`;
     }
 
     function pickHtml() {
@@ -341,8 +341,9 @@
       const see = prefs.see, color = (root.HomeLotus ? root.HomeLotus.trioFor(new Date())[0] : 'pink');
       const pic = $('abidePic'), verse = $('abideVerse'), src = `assets/lotus/lotus-${color}.webp`;
       pic.hidden = see === 'verse';
-      pic.innerHTML = see === 'bones' ? '<img class="abide-bones" src="assets/abide/bones.webp" alt="盤腿坐的白骨">'
+      pic.innerHTML = see === 'bones' ? '<img class="abide-bones" src="assets/abide/bones-sit.webp" alt="盤腿坐的白骨">'
         : see === 'flower' ? `<img class="abide-dim" src="${src}" alt="蓮花"><img class="abide-lit" src="${src}" alt="">` : '';
+      verse.hidden = see === 'bones'; // 白骨：只看白骨，不放經文
       verse.innerHTML = (run.verse.match(/[^，；、。！？]+[，；、。！？]?/g) || [run.verse]).map(t => `<span>${escHtml(t)}</span>`).join('');
       verse.classList.toggle('is-main', see === 'verse');
       verse.classList.remove('is-gone');

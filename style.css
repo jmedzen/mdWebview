@@ -19589,7 +19589,7 @@ body.focus-mode .abide-strip {
 .home-abide-today { margin: 14px 0 0; font-size: 14px; color: var(--text-muted); }
 
 .abide-overlay { position: fixed; inset: 0; z-index: 980; }
-.abide-overlay[hidden], .abide-done[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden] { display: none; }
+.abide-overlay[hidden], .abide-done[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden], .abide-verse[hidden] { display: none; }
 .abide-card {
   position: absolute; top: calc(54px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); box-sizing: border-box; width: min(400px, calc(100vw - 24px));
   max-height: calc(100dvh - 70px); overflow: auto; overscroll-behavior: contain; padding: 16px 20px 20px;
@@ -19645,7 +19645,8 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
 }
 .abide-pic { position: relative; flex: none; width: min(300px, 70vw, 52dvh); }
 .abide-pic img { display: block; width: 100%; height: auto; }
-.abide-pic .abide-bones { width: auto; max-width: 100%; height: 40dvh; margin: auto; opacity: 0.8; -webkit-mask-image: radial-gradient(closest-side, black 72%, transparent); mask-image: radial-gradient(closest-side, black 72%, transparent); }
+.abide-pic:has(.abide-bones) { width: auto; max-width: 100%; }
+.abide-pic .abide-bones { width: auto; max-width: min(92vw, 560px); height: auto; max-height: calc(100dvh - 190px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 .abide-dim { opacity: 0.38; }
 .abide-pic .abide-lit { position: absolute; inset: 0; opacity: 0; animation: abide-light 10s ease-in-out infinite; }
 @keyframes abide-light { 50% { opacity: 0.5; } }
@@ -19663,7 +19664,8 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
 @media (max-height: 480px) { /* 手機橫放 */
   .abide-sit { padding-bottom: 110px; }
   .abide-pic { width: 34dvh; }
-  .abide-pic .abide-bones { height: 46dvh; }
+  .abide-pic:has(.abide-bones) { width: auto; }
+  .abide-pic .abide-bones { max-height: calc(100dvh - 130px); }
   .abide-verse { margin-top: 8px; font-size: 19px; line-height: 1.5; max-width: none; }
   .abide-ctl { bottom: 8px; }
   .abide-clock { margin: 0 0 4px; font-size: 22px; }
