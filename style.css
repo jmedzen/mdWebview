@@ -13894,7 +13894,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
    底部有前一科／後一科。可展開的科是帶框按鈕，末端科是書頁圖示。 */
 .sidebar-tab[hidden], .kepan-bar[hidden], .kepan-nav[hidden], .kepan-toast[hidden], .kepan-help[hidden], .kepan-none[hidden] { display: none !important; }
 .kepan-scope { position: relative; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); }
-#panelKepan.is-none .kepan-scope, #panelKepan.is-none .kepan-tree, #panelKepan.is-none .kepan-results, #panelKepan.is-none .kepan-toast { display: none !important; }
+:is(#panelKepan, [data-mid="panelKepan"]).is-none .kepan-scope, :is(#panelKepan, [data-mid="panelKepan"]).is-none .kepan-tree, :is(#panelKepan, [data-mid="panelKepan"]).is-none .kepan-results, :is(#panelKepan, [data-mid="panelKepan"]).is-none .kepan-toast { display: none !important; }
 /* 本篇沒有科判（v4.27.12）：說明並列出本經有科判的講次 */
 .kepan-none { padding: 14px 14px 18px; font-size: var(--sidebar-font-size); color: var(--text-secondary, var(--text-muted)); }
 .kepan-none p { margin: 0 0 8px; line-height: 1.6; }
@@ -19016,8 +19016,8 @@ body.split-on .split-bar { position: relative; display: flex; align-items: cente
 .split-btn { flex: none; gap: 5px; min-width: 40px; height: 40px; }
 .split-btn:focus-visible, .split-target-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) { .split-btn:hover { background: var(--hover-bg); } }
-/* 正在讀的那一邊：標題列上緣一條強調色 */
-.split-a.is-active > .split-bar, body.is-active-pane .app-header { box-shadow: inset 0 2px 0 var(--accent); }
+/* 正在讀的那一邊：標題列換底色（紅線只留給「讀到幾成」） */
+body.split-on .split-a.is-active > .split-bar, body.is-pane.is-active-pane .app-header { background: var(--split-active-bg) !important; } /* 佈景主題會把底色寫在標題列的 style 上 */
 /* 對讀時兩邊的標題列一直看得到經名，才分得出哪一邊是哪一篇（手機平常在頁頂會先隱藏） */
 body.split-on .header-active-file, body.is-pane .header-active-file { opacity: 1; visibility: visible; }
 
@@ -19050,8 +19050,11 @@ body.split-lr .split-divider:focus-visible::after { width: 5px; }
 body.split-tb .split-divider:focus-visible::after { height: 5px; }
 @media (prefers-reduced-motion: reduce) { .split-divider::after { transition: none; } }
 @media (pointer: coarse) {
-  body.split-lr .split-divider::before { inset: 48px -10px 0 -25px; } /* 上面 48px 讓給左邊那一格標題列的 ✕ */
-  body.split-tb .split-divider::before { inset: -33px 0 -2px; } /* 下面只多 2px，不蓋到下一格標題列的按鈕 */
+  /* 只有中間的把手抓得到（88px 長），滑過其他地方是捲動經文 */
+  body.split-lr .split-divider::before { inset: calc(50% - 44px) -10px calc(50% - 44px) -25px; }
+  body.split-tb .split-divider::before { inset: -33px calc(50% - 44px) -2px; } /* 下面只多 2px，不蓋到下一格標題列的按鈕 */
+  body.split-on .split-divider { background-size: 4px 48px; }
+  body.split-tb .split-divider { background-size: 48px 4px; }
   .split-btn { min-width: 44px; height: 44px; }
 }
 body.split-dragging { user-select: none; -webkit-user-select: none; }
@@ -19066,7 +19069,7 @@ body.split-dragging .split-frame { pointer-events: none; }
 body.split-on :is(.tts-bar, .entry-nav, .back-to-top) { margin-bottom: var(--split-a-bottom, 0px); }
 body.split-on .back-to-top { margin-right: var(--split-a-right, 0px); }
 body.split-on .kepan-nav { width: auto; max-width: calc(var(--reading-width, 100vw) - 16px); }
-body.split-on .page-search-bar { top: calc(var(--split-a-top, 48px) + 56px); right: calc(var(--split-a-right, 0px) + 8px); max-width: calc(var(--reading-width, 100vw) - 16px); }
+body.split-on .page-search-bar { top: calc(var(--split-find-top, 48px) + 56px); right: calc(var(--split-find-right, 0px) + 8px); max-width: calc(var(--split-find-width, 100vw) - 16px); }
 body.split-on .page-search-inner { max-width: 100%; box-sizing: border-box; }
 body.split-on .page-search-input { flex: 1 1 auto; min-width: 0; }
 /* 那一格窄的時候，留白跟手機一樣 */
@@ -19112,15 +19115,12 @@ body:is(.split-on, .is-pane) .split-open-btn { display: none; }
 body.is-pane .app { padding-top: 48px; }
 body.is-pane .app-header { height: 48px; min-height: 48px; padding: 0 4px; }
 body.is-pane .header-right { gap: 0; }
-body.is-pane :is(.app-logo, .user-menu, .notes-panel-btn, #dictToggleBtn, #consentOverlay) { display: none !important; }
+body.is-pane :is(.app-logo, .user-menu, .notes-panel-btn, #dictToggleBtn, #consentOverlay, .sidebar-toggle, .sidebar-backdrop, .resize-handle, #headerPageSearchBtn, #ttsStartBtn, #abideBtn) { display: none !important; }
 body.is-pane .header-active-file.is-doc { flex: 1 1 0; justify-content: center; margin: 0 2px; }
 
-/* 手機：標題列只留圖示；左右對讀的每一邊很窄，朗讀與頁內搜尋改由選字小選單與小卡進入 */
+/* 窄一點的視窗：標題列只留圖示 */
 @media (max-width: 760px) { .split-tools .split-label { display: none; } }
 @media (max-width: 900px) { #splitAdd .split-label { display: none; } }
-@media (max-width: 480px) { body.split-on :is(.app-header .app-logo, .split-swap) { display: none; } }
-@media (max-width: 340px) { body.split-on .split-tools { gap: 0; } }
-@media (max-width: 340px) { body.is-pane :is(.sidebar-toggle, #ttsStartBtn, #headerPageSearchBtn) { display: none !important; } }
 
 @media print {
   body.split-on :is(.reader-split, .split-a) { display: contents; }
@@ -19243,10 +19243,11 @@ a.user-menu-item { text-decoration: none; box-sizing: border-box; }
 /* 第 6 項：對讀時每一格的標題列已有經名，頁頂的路徑、按鈕與大標題收起（連結、書籤在點經名打開的小卡）；
    兩格用同樣的邊距，經文從同一條線開始 */
 body:is(.split-on, .is-pane) .content-header { display: none !important; }
-body:is(.split-on, .is-pane) .content-wrapper { padding: 14px clamp(14px, 4vw, 28px) 80px; }
-body:is(.split-on, .is-pane) .content-wrapper > .markdown-body { padding-left: 0; padding-right: 0; }
+body:is(.split-on, .is-pane) .content-wrapper { max-width: 736px; padding: 14px 28px 80px; } /* 每一格都一樣：文字最寬 680px，一行不會太長 */
+body:is(.split-on, .is-pane) .content-wrapper > .markdown-body { max-width: 100%; padding-left: 0; padding-right: 0; }
 body:is(.split-on, .is-pane) .markdown-body h1.is-doc-title { margin-top: 0; }
 body.split-on .split-a.is-narrow .content-wrapper { padding: 14px 14px 80px; }
+@media (max-width: 619px) { body.is-pane .content-wrapper { padding: 14px 14px 80px; } } /* 和 is-narrow 同一個門檻（split-view.js syncBox） */
 /* 欄太窄時兩端對齊會把字距拉開，改靠左 */
 @media (max-width: 420px) { body.is-pane .markdown-body { text-align: start; } }
 @media (max-width: 860px) { body.split-lr .markdown-body { text-align: start; } }
@@ -19673,3 +19674,96 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
   .abide-ctl-btns { transition: none; }
 }
 @media print { .abide-strip, .abide-overlay, .abide-done, .abide-sit { display: none !important; } }
+
+/* ================================================================
+   對讀第二版（2026-12-25）：「⋯」選單、放大一篇、手機收起整站標題列、
+   只有一個左側欄（split-side.js 的分身）、兩篇一起搜尋
+   ================================================================ */
+/* 正在讀的那一篇：淡淡的強調色底，不透明，經文從底下捲過不會透出來 */
+:root { --split-active-bg: color-mix(in srgb, var(--accent) 14%, var(--bg-primary)); }
+body:is(.split-on, .is-pane) .header-active-file.is-doc .active-file-title { color: var(--text-secondary); }
+body.split-on .split-a.is-active .header-active-file.is-doc .active-file-title,
+body.is-active-pane .header-active-file.is-doc .active-file-title { color: var(--text-primary); }
+
+/* 經名一行、「編號・譯者」一行；目錄收在小卡裡 */
+.active-file-sub { display: none; }
+body:is(.split-on, .is-pane) .header-active-file.is-doc :is(.active-file-path, .active-file-two) { display: none; }
+body:is(.split-on, .is-pane) .header-active-file.is-doc .active-file-title { display: flex; font-size: calc(14px * var(--hs)); line-height: 1.35; }
+body:is(.split-on, .is-pane) .active-file-sub {
+  display: block; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap;
+  font-size: calc(12px * var(--hs)); font-weight: 400; line-height: 1.35; color: var(--text-secondary);
+}
+body:is(.split-on, .is-pane) .active-file-sub:empty { display: none; }
+
+/* 「⋯」選單 */
+.split-side-btn { display: none; }
+.split-menu-overlay { position: fixed; inset: 0; z-index: 975; }
+.split-menu-overlay[hidden] { display: none; }
+.split-menu {
+  position: absolute; box-sizing: border-box; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); padding: 6px; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--elev-surface, var(--bg-primary)); color: var(--text-primary); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--elev-3);
+  font-size: calc(16px * var(--ui-font-scale, 1));
+}
+.split-menu-h { margin: 0; padding: 6px 10px 8px; font-size: 0.875em; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
+.split-menu-item { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 40px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.split-menu-item .split-ico { width: 20px; height: 20px; color: var(--text-secondary); }
+.split-menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.split-menu-item:active { background: var(--active-bg); }
+@media (hover: hover) { .split-menu-item:hover { background: var(--hover-bg); } }
+@media (pointer: coarse) { .split-menu-item { min-height: 48px; } }
+.split-menu-overlay.is-sheet { display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.35); }
+.split-menu-overlay.is-sheet[hidden] { display: none; }
+.is-sheet > .split-menu { position: static; width: 100%; max-width: 520px; max-height: 85dvh; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
+
+/* 放大一篇：蓋住別篇，別篇不重新載入、不搬動 */
+body.split-zoom .reader-split { position: relative; }
+body.split-zoom :is(.split-a, .split-b):not(.is-zoomed), body.split-zoom .split-divider { visibility: hidden; }
+body.split-zoom :is(.split-a, .split-b).is-zoomed { position: absolute; inset: 0; z-index: 21; }
+
+/* 手機：整站標題列收起，高度留給兩篇經文；☰ 在第一篇的標題列，其他功能在「⋯」 */
+body.split-on.split-compact .app { padding-top: env(safe-area-inset-top, 0px); }
+body.split-on.split-compact .app-header { height: env(safe-area-inset-top, 0px); min-height: 0; padding: 0; border: 0; } /* 只剩狀態列那一條底色 */
+body.split-on.split-compact .app-header::after { display: none; }
+body.split-on.split-compact :is(.header-left, .split-tools, #userMenuBtn, .header-right > .control-btn) { display: none !important; }
+body.split-on.split-compact .split-side-btn { display: inline-flex; }
+body.split-on.split-compact .user-menu-panel { top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; max-height: calc(100dvh - 16px); }
+body.split-on.split-compact .split-bar { position: sticky; top: 0; padding: 0 2px; } /* sticky：iOS 26 才會拿它的底色填狀態列（見 §5） */
+body:is(.split-on, .is-pane).split-compact .back-to-top { display: none !important; }
+@media (max-width: 768px) {
+  body.split-on.split-compact .sidebar { top: 0; padding-top: env(safe-area-inset-top, 0px); width: 100% !important; max-width: none !important; }
+}
+
+/* 左側欄最上面：現在跟著哪一篇 */
+.split-which, .split-which-close { display: none; }
+body.split-on .split-which { display: flex; align-items: center; flex: none; gap: 8px; min-height: 40px; padding: 4px 12px; box-sizing: border-box; border-bottom: 1px solid var(--border-subtle); background: var(--split-active-bg); font-size: 14px; line-height: 1.4; color: var(--text-primary); }
+.split-which-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+body.split-on.split-compact .split-which-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -8px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); cursor: pointer; }
+.split-which-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (min-width: 769px) { body.split-on.split-compact .split-which-close { display: none; } }
+/* 分身：內嵌頁那一篇的大綱或科判，放在主頁側欄同一格 */
+.split-mirror { display: none; }
+body.side-mirror :is(#panelToc, #panelKepan).active { display: none; }
+body.side-mirror #sidebar:has(> :is(#panelToc, #panelKepan).active) > .split-mirror { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.split-mirror > .sidebar-panel { display: flex; animation: none; }
+.sidebar-tab.mirror-off { display: none; }
+/* 本尊在內嵌頁裡：看不見，但大小和分身一樣，才會畫出同樣的那幾列 */
+body.is-pane .sidebar { display: none; }
+body.is-pane.is-mirrored .sidebar {
+  position: fixed; left: 0; top: 0; bottom: auto; display: flex; width: var(--mirror-w, 300px) !important; max-width: none !important; height: var(--mirror-h, 400px); padding: 0; border: 0;
+  visibility: hidden; pointer-events: none; transform: none; z-index: -1 !important;
+}
+body.is-pane.is-mirrored .sidebar > :not(.sidebar-panel) { display: none !important; }
+/* 檔案樹：開著的每一篇都標出來，寫在哪一邊 */
+.tree-item-row.split-open { background: var(--hover-bg); }
+.tree-item-row[data-split-side]::after { content: attr(data-split-side); flex: none; margin-inline-start: auto; padding: 0 6px; border-radius: 6px; background: var(--split-active-bg); font-size: 12px; line-height: 1.6; color: var(--text-primary); }
+.np-which { padding: 6px 14px 0; font-size: 14px; line-height: 1.45; color: var(--text-primary); overflow-wrap: anywhere; }
+.np-which[hidden] { display: none; }
+
+/* 兩篇一起搜尋 */
+.page-search-both { flex: none; min-height: 28px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--text-secondary); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.page-search-both[hidden] { display: none; }
+.page-search-both[aria-pressed="true"] { border-color: var(--accent); background: var(--split-active-bg); color: var(--text-primary); }
+.page-search-both:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.split-on .page-search-count { white-space: nowrap; }
+@media (pointer: coarse) { .page-search-both { min-height: 40px; } }
+@media (max-width: 480px) { body.split-on .page-search-inner { flex-wrap: wrap; } body.split-on .page-search-input { flex: 1 0 60%; } }

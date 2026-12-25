@@ -264,6 +264,8 @@
 
       <!-- ── §SIDEBAR ─────────────────────────────────────── -->
       <aside class="sidebar" id="sidebar">
+        <!-- 對讀時才出現：側欄現在跟著哪一篇（split-side.js）；手機側欄滿版，右邊有關閉鈕 -->
+        <div class="split-which"><span class="split-which-name" id="splitWhichName"></span><button type="button" class="split-which-close" data-split-act="side-close" aria-label="關閉側邊欄"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <div class="sidebar-tabs" id="sidebarTabs" role="tablist" aria-label="側欄">
           <button class="sidebar-tab active" data-tab="files" id="sidebarTab-files" role="tab" aria-controls="panelFiles" title="檔案瀏覽器">
             <svg class="tab-icon-svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
@@ -783,6 +785,7 @@
               </span>
             </span>
           </div>
+          <div class="np-which" id="notesPanelWhich" hidden></div>
           <div class="np-sub"><small id="notesPanelCount" class="np-count" data-no-t2s></small></div>
           <div class="np-body" id="notesPanelList"></div>
         </div>
@@ -801,6 +804,8 @@
       </svg>
       <input type="text" id="pageSearchInput" placeholder="在本頁搜尋…" class="page-search-input" autocomplete="off">
       <span class="page-search-count" id="pageSearchCount"></span>
+      <!-- 對讀時才出現：每一篇一起找（split-search.js） -->
+      <button type="button" class="page-search-both" id="pageSearchBoth" data-split-act="find-all" aria-pressed="false" title="對讀的每一篇都找" hidden>兩篇一起</button>
       <button class="page-search-nav" id="pageSearchPrev" title="上一個 (Shift+Enter)">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M3.22 9.78a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 0l4.25 4.25a.75.75 0 01-1.06 1.06L8 6.06 4.28 9.78a.75.75 0 01-1.06 0z"/></svg>
       </button>
@@ -4131,6 +4136,9 @@
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
   <script src="abide.js?v=__APP_VERSION__" defer></script>
   <script src="title-card.js?v=__APP_VERSION__" defer></script>
+  <script src="split-menu.js?v=__APP_VERSION__" defer></script>
+  <script src="split-search.js?v=__APP_VERSION__" defer></script>
+  <script src="split-side.js?v=__APP_VERSION__" defer></script>
   <script src="split-view.js?v=__APP_VERSION__" defer></script>
   <script src="html-page.js?v=__APP_VERSION__" defer></script>
   <script src="section-label.js?v=__APP_VERSION__" defer></script>

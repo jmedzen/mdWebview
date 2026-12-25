@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI } = host;
+    const { notesTarget, notesTitle, $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI } = host;
 
   // ── 本篇筆記側欄（第二期，方案 B）：寬螢幕（桌機、iPad 橫向）右側列出本篇所有劃線與筆記 ──
   // 依經文順序；點卡片跳到那處劃線；捲動經文時目前讀到的那一張亮起。手機與直向平板不顯示（用書庫抽屜）。
@@ -19,6 +19,20 @@
   /** 夠寬才有側欄：和筆記小卡同一個判斷（手機、直向平板用下方編輯框）。 */
   function notesPanelAllowed() {
     return !noteUseSheet() && window.innerWidth > 768;
+  }
+
+  // 對讀時列正在讀的那一篇（split-view.js notesTarget）：第一篇、沒在對讀時是 null，照原本的做
+  const targetFile = () => { const t = notesTarget(); return t ? t.file : state.currentFile; };
+  // 劃線向那一篇要，不看這邊的副本：單機模式沒有 storage 同步，剛劃的這邊還不知道
+  const targetList = () => { const t = notesTarget(), f = targetFile(); return t && t.notes ? t.notes.list() : f ? highlightsOf(f) : []; };
+  // 「在哪一科」要從那一篇畫面上的標題找
+  const labels = () => { const t = notesTarget(); return t ? t.notes && t.notes.labels() : window.MdwSectionLabel; };
+  const isLost = (id) => { const t = notesTarget(); return t ? !!(t.notes && t.notes.isLost(id)) : !!hlRt.lost[id]; };
+  /** 正在讀的那一篇換了：重畫列表與數字。 */
+  function refreshTarget() {
+    const el = $('notesPanelWhich'), title = notesTitle();
+    if (el) { el.textContent = title; el.hidden = !title; }
+    if ($('notesPanel')) notesChanged();
   }
 
   /** 筆記或劃線改了：記號、大綱、側欄、心智圖都更新（同一個畫面只做一次）。 */
@@ -41,7 +55,7 @@
     // 書籤與歷程在寬螢幕改由側欄進入，選單不重複列；手機、直向平板仍從選單開抽屜
     const libBtn = $('userMenuLibraryBtn');
     if (libBtn) libBtn.hidden = ok;
-    const n = HL && state.currentFile ? highlightsOf(state.currentFile).filter(hasNote).length : 0;
+    const n = HL ? targetList().filter(hasNote).length : 0;
     if (btn) {
       btn.hidden = !ok;
       btn.classList.toggle('active', ok && notesPanel.open);
@@ -200,7 +214,7 @@
 
   /** 劃線在哪一科或哪個小標題底下（UI/UX 報告第 3 項）；找不到時照舊寫行號。 */
   function npWhere(h) {
-    const SL = window.MdwSectionLabel;
+    const SL = labels();
     const w = SL ? SL.at(h.line) : '';
     return w || `第 ${h.line} 行`;
   }
@@ -220,14 +234,14 @@
   function renderNotesPanel(force) {
     const panel = $('notesPanel');
     if (!panel || (!force && !notesPaneShown())) return;
-    const fp = state.currentFile;
-    const all = fp ? highlightsOf(fp) : [];
+    const fp = targetFile();
+    const all = targetList();
     const q = notesPanel.q.trim().toLowerCase();
     // 篩選（顏色、只看筆記、日期）在 notes-export.js；這裡和文字搜尋並用
     const list = all.filter(h => noteFilterOk(h) && (!q || highlightMatches(h, q)));
-    const SL = window.MdwSectionLabel;
+    const SL = labels();
     if (SL && all.length) SL.rememberAll(all);
-    const key = `${fp}|${q}|${noteFilterKey()}|${SL ? SL.count() : 0}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${hlRt.lost[h.id] ? 1 : 0}`).join(',')}`;
+    const key = `${fp}|${q}|${noteFilterKey()}|${SL ? SL.count() : 0}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${isLost(h.id) ? 1 : 0}`).join(',')}`;
     const noteN = all.filter(hasNote).length;
     const shown = noteFilterActive() && list.length !== all.length ? `顯示 ${list.length}／` : '';
     $('notesPanelCount').textContent = all.length ? `${shown}${all.length} 處劃線・${noteN} 則筆記` : '';
@@ -251,8 +265,8 @@
       box.innerHTML = `<div class="np-empty">${onlyNotes ? '這一篇還沒有筆記。點已劃線處的「筆記」即可寫。' : (noteFilterActive() && !q ? '沒有符合篩選的劃線。' : '沒有符合的劃線或筆記。')}</div>`;
       return;
     }
-    const found = list.filter(h => !hlRt.lost[h.id]);
-    const lost = list.filter(h => hlRt.lost[h.id]);
+    const found = list.filter(h => !isLost(h.id));
+    const lost = list.filter(h => isLost(h.id));
     let html = `<ol class="np-list">${found.map(h => notesPanelCardHtml(h, false)).join('')}</ol>`;
     if (lost.length) html += `<div class="np-lost-head">找不到原處（${lost.length}）</div><ol class="np-list">${lost.map(h => notesPanelCardHtml(h, true)).join('')}</ol>`;
     box.innerHTML = html;
@@ -265,6 +279,13 @@
     if (!notesPanel.open && !notesBodyInDrawer) return;
     const box = $('notesPanelList');
     if (!box) return;
+    const t = notesTarget(), id = t ? t.notes && t.notes.here() : noteHere();
+    if (Date.now() < (notesPanel.pinUntil || 0) && notesPanel.here) { markNotesPanelHere(notesPanel.here); return; }
+    markNotesPanelHere(id || null);
+  }
+
+  /** 目前讀到的那一處劃線。 */
+  function noteHere() {
     const mark = window.innerHeight / 3;
     let here = null, firstBelow = null;
     for (const p of hlRt.painted) {
@@ -273,8 +294,7 @@
       if (r.top <= mark) { if (!here || r.top >= here.top) here = { id: p.id, top: r.top }; }
       else if (!firstBelow || r.top < firstBelow.top) firstBelow = { id: p.id, top: r.top };
     }
-    if (Date.now() < (notesPanel.pinUntil || 0) && notesPanel.here) { markNotesPanelHere(notesPanel.here); return; }
-    markNotesPanelHere((here || firstBelow || {}).id || null);
+    return (here || firstBelow || {}).id || null;
   }
 
   function markNotesPanelHere(id) {
@@ -293,6 +313,13 @@
 
   /** 側欄裡點卡片：跳到劃線並閃一下；edit=true 時接著打開筆記小卡。 */
   function notesPanelGo(id, edit) {
+    const t = notesTarget();
+    if (t) {
+      notesPanel.pinUntil = Date.now() + 1200;
+      markNotesPanelHere(id);
+      if (t.notes) t.notes.go(id, edit);
+      return;
+    }
     const h = findHighlight(id);
     if (!h) return;
     if (hlRt.lost[id]) {
@@ -782,7 +809,7 @@
     updateLibraryCount();
   }
 
-    return { notesPanelAllowed, notesChanged, setTabCount, openSidePanel, toggleNotesPanel, setupNotesPanel, saveLibraryPrefs, isLibraryDrawerOpen, isLibraryOpen, updateLibraryCount, libraryFolderOf, libraryTitleOf, libraryProgressPct, renderLibrary, renderNotesPanel, openLibrary, closeLibrary, setupLibrary };
+    return { syncNotesPanelHere, noteHere, notesPanelGo, refreshTarget, notesPanelAllowed, notesChanged, setTabCount, openSidePanel, toggleNotesPanel, setupNotesPanel, saveLibraryPrefs, isLibraryDrawerOpen, isLibraryOpen, updateLibraryCount, libraryFolderOf, libraryTitleOf, libraryProgressPct, renderLibrary, renderNotesPanel, openLibrary, closeLibrary, setupLibrary };
   }
 
   const api = { create };

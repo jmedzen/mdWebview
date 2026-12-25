@@ -62,7 +62,7 @@
     }
   }
 
-  async function doPageSearch(query) {
+  async function doPageSearch(query, quiet = false) {
     clearPageHighlights();
     state.pageSearchMatches = [];
     state.pageSearchIndex = -1;
@@ -80,7 +80,7 @@
     }
 
     if (isVirtualMode()) {
-      await doPageSearchVirtual(q);
+      await doPageSearchVirtual(q, quiet);
       return;
     }
 
@@ -95,7 +95,7 @@
       state.pageSearchIndex = 0;
       matches[0].classList.add('active');
       safeScrollToElement(matches[0], $('content'), 'center');
-    } else {
+    } else if (!quiet) {
       showToast(`未找到符合「${q}」的內容`, 'warning');
     }
 
@@ -104,7 +104,7 @@
 
   // Server-side in-page search for virtualized files: covers the whole document
   // (not just the ~7 mounted chunks). Returns matches [{ line, entryIndex, headword, snippet }].
-  async function doPageSearchVirtual(query) {
+  async function doPageSearchVirtual(query, quiet) {
     const v = state.virtual;
     if (!v) return;
     state.pageSearchQuery = query;
@@ -131,7 +131,7 @@
         if (signal.aborted) return;
         $('pageSearchCount').textContent = `1/${matches.length}`;
       } else {
-        showToast(`未找到符合「${query}」的內容`, 'warning');
+        if (!quiet) showToast(`未找到符合「${query}」的內容`, 'warning');
         $('pageSearchCount').textContent = '0/0';
       }
     } catch (err) {
@@ -179,6 +179,25 @@
     safeScrollToElement(matches[state.pageSearchIndex], $('content'), 'center');
 
     $('pageSearchCount').textContent = `${state.pageSearchIndex + 1}/${matches.length}`;
+  }
+
+  // ── 對讀用（split-search.js）：找哪幾篇、合計與提示由它管 ──
+  /** 找字並跳到第一處，不出提示；回傳幾處。 */
+  async function findQuiet(q) {
+    await doPageSearch(q, true);
+    return state.pageSearchMatches.length;
+  }
+  /** 跳到第 i 處（0 起算）。 */
+  function goToMatch(i) {
+    const n = state.pageSearchMatches.length;
+    if (i < 0 || i >= n) return;
+    if (!isVirtualMode() && state.pageSearchIndex >= 0) state.pageSearchMatches[state.pageSearchIndex].classList.remove('active');
+    state.pageSearchIndex = i - 1;
+    navigatePageSearch(1);
+  }
+  function clearFind() {
+    if (pageSearchAbortController) { pageSearchAbortController.abort(); pageSearchAbortController = null; }
+    clearPageHighlights();
   }
 
   function highlightTextNodes(root, query, variants) {
@@ -258,7 +277,7 @@
     });
   }
 
-    return { openPageSearch, closePageSearch, dismissHeaderSearchFor, doPageSearch, navigatePageSearch };
+    return { openPageSearch, closePageSearch, dismissHeaderSearchFor, doPageSearch, navigatePageSearch, findQuiet, goToMatch, clearFind };
   }
 
   const api = { create };
