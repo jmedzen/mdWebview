@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
+    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §21.7 使用者帳號（登入、註冊、我的帳號、後台「使用者」與「帳號系統」分頁）
@@ -168,6 +168,7 @@
     updateUserMenuTheme(state.themePref || state.currentTheme || document.documentElement.getAttribute('data-theme'));
     cancelLeave(panel);
     panel.hidden = false;
+    placeUnder($('userMenuBtn'), panel);
     $('userMenuBtn').setAttribute('aria-expanded', 'true');
     const items = userMenuItems();
     const first = items.find(b => b.classList.contains('active')) || items[0];

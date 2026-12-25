@@ -157,7 +157,17 @@ describe('安住一境：瀏覽器實測', () => {
     const h = await openPage(t); if (!h) return;
     try {
       assert.equal(await h.page.isVisible('#abideBtnText'), false); // 平常只有圖示
-      await h.page.click('#abideBtn');
+      // 右上角的選單：都在自己的按鈕下方、右邊對齊按鈕
+      for (const [btn, panel] of [['#userMenuBtn', '#userMenuPanel'], ['#abideBtn', '#abideCard']]) {
+        await h.page.click(btn);
+        await h.run(400);
+        await h.page.$eval(panel, el => el.getAnimations().forEach(x => x.finish())); // 量落定後的位置
+        const b = await (await h.page.$(btn)).boundingBox(), m = await (await h.page.$(panel)).boundingBox();
+        assert.ok(Math.abs((m.x + m.width) - (b.x + b.width)) <= 1, `${panel} 右邊對齊 ${btn}`);
+        assert.ok(Math.abs(m.y - (b.y + b.height) - 12) <= 1, `${panel} 在 ${btn} 下方 12px`);
+        assert.equal(await h.page.getAttribute(btn, 'aria-expanded'), 'true');
+        if (btn === '#userMenuBtn') { await h.page.keyboard.press('Escape'); await h.run(400); }
+      }
       await h.page.click('[data-abide-pick="4"]');
       await h.page.click('[data-abide="read"]');
       await h.run(500);
@@ -209,6 +219,11 @@ describe('安住一境：瀏覽器實測', () => {
       await run(18 * 60000);
       assert.equal(await inFocus(page), false);
       assert.equal(await text('#abideDone strong'), '讀了 20 分鐘');
+      const rang = async () => { // 載入與解碼用真的時間，等它放出來
+        for (let i = 0; i < 40 && !(await page.evaluate(() => window.__rang.length)); i++) await new Promise(r => setTimeout(r, 50));
+        return Math.round(await page.evaluate(() => window.__rang.at(-1)));
+      };
+      assert.equal(await rang(), 10, '讀完放 read-end.mp3（10.4 秒）');
       // 靜坐：倒數一直顯示，按鈕自己隱去
       await page.click('#abideDone [data-abide="sit"]');
       await run(10000);
@@ -218,7 +233,7 @@ describe('安住一境：瀏覽器實測', () => {
       await run(20 * 60000);
       assert.equal(await page.isVisible('#abideSit'), false);
       assert.equal(await text('#abideDone strong'), '坐了 20 分鐘');
-      assert.equal(await page.evaluate(() => window.__rang.at(-1) > 9), true, '坐完放木魚＋引磬（長的那個音檔）');
+      assert.equal(await rang(), 14, '坐完放 sit-end.mp3（14.3 秒）');
       await page.click('#abideDone [data-abide="dismiss"]');
       await page.click('#abideTab');
       assert.match(await text('#abideCard'), /今天讀經 20 分鐘，靜坐 20 分鐘/);

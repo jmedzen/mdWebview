@@ -841,6 +841,22 @@
     el.classList.add('is-leaving');
     setTimeout(() => { if (el._leaveToken !== token) return; el.classList.remove('is-leaving'); hide(); }, LEAVE_MS);
   };
+  /**
+   * 右上角的選單一律開在自己的按鈕正下方、右邊對齊按鈕，放不下才往回推（離畫面邊至少 8px）。
+   * 只寫 --menu-top／--menu-right，位置由 style.css 取用：手機的底部面板可以蓋過去。
+   * 先把選單顯示出來再呼叫（要量寬度）；開著時改變視窗大小會重新對齊。
+   */
+  const MENU_GAP = 12, MENU_EDGE = 8;
+  const menuAnchors = new Map();
+  const placeUnder = (btn, panel) => {
+    menuAnchors.set(panel, btn);
+    if (!btn || !btn.getClientRects().length) { panel.style.removeProperty('--menu-top'); panel.style.removeProperty('--menu-right'); return; }
+    const r = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    const right = Math.max(MENU_EDGE, Math.min(vw - r.right, vw - panel.offsetWidth - MENU_EDGE));
+    panel.style.setProperty('--menu-top', `${Math.round(r.bottom + MENU_GAP)}px`);
+    panel.style.setProperty('--menu-right', `${Math.round(right)}px`);
+  };
+  window.addEventListener('resize', () => { for (const [panel, btn] of menuAnchors) if (panel.getClientRects().length) placeUnder(btn, panel); });
 
   // ═══════════════════════════════════════════════════════════
   // §1 INIT & BOOT HOOKS (loadSettings, initUI, URL params)
@@ -8196,7 +8212,7 @@
   // ttsRt 帳號程式也會用，留在這裡宣告；window.mdwTts（心智圖朗讀用）也留在這裡，載入時就要有。
   let _ttsPlayerMod = null;
   function ttsPlayerMod() {
-    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, isHtmlPage, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
+    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, isHtmlPage, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, placeUnder, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
     return _ttsPlayerMod;
   }
   function ttsPrefs(...args) { return ttsPlayerMod().ttsPrefs(...args); }
@@ -11456,7 +11472,7 @@
   // PROVIDER_LABELS 這裡也會用，留在這裡宣告；watchApiUnauthorized 載入時就要包住 fetch，留在這裡。
   let _accountUiMod = null;
   function accountUiMod() {
-    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
+    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
     return _accountUiMod;
   }
   function accountApi(...args) { return accountUiMod().accountApi(...args); }
@@ -11725,7 +11741,7 @@
   let _abideMod = null;
   function abideMod() {
     if (!_abideMod) _abideMod = window.MdwAbide.create({
-      $, a11yAnnounce, anyDialogOpen, closeMobileSidebars, closeUserMenu, escHtml, isImeKey, openFile, showToast, state, storage, ttsRt, ttsTogglePlay,
+      $, a11yAnnounce, anyDialogOpen, closeMobileSidebars, closeUserMenu, escHtml, isImeKey, openFile, placeUnder, showToast, state, storage, ttsRt, ttsTogglePlay,
       findSutra: () => { const f = pinHomeSutra('般若波羅蜜多心經'); return f ? f.path : ''; },
       isPane: () => splitMod().isPane,
       isTypingTarget: isTtsTypingTarget,

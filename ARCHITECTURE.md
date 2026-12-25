@@ -1712,6 +1712,7 @@ flowchart TD
 - **觸控 44×44**（`style.css` §T，只在 `@media (pointer: coarse)`）：手機、平板上每個可點目標至少 44×44，桌機滑鼠版面不變。外觀要小的鈕（色點、小圓鈕、科判展開鈕）用透明的 `::after` 擴大點擊區。虛擬捲動的列高要跟著改：`app.js` `TOC_ROW_H`、`kepan-sidebar.js` `ROW_HEIGHT` 在觸控裝置是 44。只有 ≤340px 的極窄手機，朗讀列幾顆鈕維持 40。測試 `tests/test-touch-targets.test.js`。
 - **減少動態**（§RM）：系統開「減少動態」時全站動畫與轉場直接到終點；JS 捲動一律用 `smoothBehavior()`（減少動態時回 `'auto'`）。
 - **緩動曲線**（`:root`）：進場 `--ease-out`、退場 `--ease-in`、狀態切換（hover、顏色）`--ease-std`；退場用 `animateOut()`／`cancelLeave()`（app.js DOM Helpers）。
+- **右上角的選單**（安住一境、朗讀、使用者選單）：一律在自己的按鈕下方 12px、右邊對齊按鈕，放不下才往回推（離畫面邊至少 8px）；寬 360px、圓角 14px，開著時按鈕同一種底色。位置由 `placeUnder(btn, panel)`（app.js DOM Helpers）寫入 `--menu-top`／`--menu-right`。新的右上角選單也照這樣做。
 - **陰影四級**（§2b）：`--elev-1`～`--elev-4`（小元件／卡片與下拉／選單與浮動面板／對話框）。淺色主題多疊一層近距離暗影；深色主題（夜藍、苔夜、Gruvbox）加一圈亮邊，浮層底色稍微提亮。帶顏色的光暈、內陰影、側欄抽屜側影不在四級內。
 - **字級階梯**：介面字級收斂到 12／14／16／18（手機最小字見 §24b），零碎的 13、15 等由測試擋下。
 - **圖示**：帳號選單、偏好設定分頁、辭典面板的表情符號改成同一套線條 SVG（`tests/test-staging-icons.test.js`）；標題列辭典鈕是「辭」字。主題色票下方寫名稱（52×44）。後台與卡片的圖示位置由 `ui-icons.js` 把 emoji 換成線條 SVG：新加的 emoji 要一起補進 `EMOJI_TO_ICON`（`tests/test-ui-icons.test.js` 會檢查；🪷 是品牌標誌，保留）。
@@ -2785,5 +2786,5 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，剩下的時間寫在分頁列與右上角按鈕上。
 - **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或白骨 `assets/abide/bones-sit.webp`（只有「一句經文」才放經文；圖由 `/bones` 坐姿正面 2 倍解析度去背截圖而來，模型是 BodyParts3D，CC BY 4.0，出處在 `/bones` 的「說明」）；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
 - **計時**：用結束的時刻 `endAt` 算；有計時的一段存 sessionStorage `mdWebview-abide-run`，重新整理後接續。計時中用 Screen Wake Lock 不讓螢幕關掉；手機手動鎖上時網頁會被系統暫停，木魚與引磬要到打開才響。
-- **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、讀經與休息結束）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.8、1.3、0.7 秒，隔 1.85 秒再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。
+- **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、休息結束）、`read-end.mp3`（讀經結束：引磬兩聲隔 1.8 秒，隔 1.3 秒再敲大木魚兩聲，隔 0.7 秒）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.8、1.3、0.7 秒，隔 1.85 秒再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。
 - **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。
