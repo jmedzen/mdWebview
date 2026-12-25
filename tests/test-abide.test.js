@@ -157,7 +157,17 @@ describe('安住一境：瀏覽器實測', () => {
     const h = await openPage(t); if (!h) return;
     try {
       assert.equal(await h.page.isVisible('#abideBtnText'), false); // 平常只有圖示
-      await h.page.click('#abideBtn');
+      // 右上角的選單：都在自己的按鈕下方、右邊對齊按鈕
+      for (const [btn, panel] of [['#userMenuBtn', '#userMenuPanel'], ['#abideBtn', '#abideCard']]) {
+        await h.page.click(btn);
+        await h.run(400);
+        await h.page.$eval(panel, el => el.getAnimations().forEach(x => x.finish())); // 量落定後的位置
+        const b = await (await h.page.$(btn)).boundingBox(), m = await (await h.page.$(panel)).boundingBox();
+        assert.ok(Math.abs((m.x + m.width) - (b.x + b.width)) <= 1, `${panel} 右邊對齊 ${btn}`);
+        assert.ok(Math.abs(m.y - (b.y + b.height) - 12) <= 1, `${panel} 在 ${btn} 下方 12px`);
+        assert.equal(await h.page.getAttribute(btn, 'aria-expanded'), 'true');
+        if (btn === '#userMenuBtn') { await h.page.keyboard.press('Escape'); await h.run(400); }
+      }
       await h.page.click('[data-abide-pick="4"]');
       await h.page.click('[data-abide="read"]');
       await h.run(500);

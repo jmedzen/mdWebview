@@ -68,7 +68,7 @@
   const ico = (k) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[k]}</svg>`;
 
   function create(host) {
-    const { $, a11yAnnounce, anyDialogOpen, closeMobileSidebars, closeUserMenu, escHtml, findSutra, isImeKey, isPane, isTypingTarget, lastRead, openFile, resumeRead, shortTitle, showToast, state, storage, ttsRt, ttsTogglePlay } = host;
+    const { $, a11yAnnounce, anyDialogOpen, closeMobileSidebars, closeUserMenu, escHtml, findSutra, isImeKey, isPane, isTypingTarget, lastRead, openFile, placeUnder, resumeRead, shortTitle, showToast, state, storage, ttsRt, ttsTogglePlay } = host;
     const saved = storage.getJson(PREFS_KEY) || {};
     // pick：0～2＝SETS、3＝自訂、4＝不計時
     const prefs = {
@@ -259,9 +259,11 @@
       closeMobileSidebars();
       draw();
       $('abideOverlay').hidden = false;
+      placeUnder($('abideStatBtn').getClientRects().length ? $('abideStatBtn') : $('abideBtn'), $('abideCard')); // 專注時標題列收起，改對齊上方的狀態列
+      $('abideBtn').setAttribute('aria-expanded', 'true');
       setTimeout(() => { if (isOpen()) $('abideCard').focus({ preventScroll: true }); }, 0);
     }
-    const close = () => { $('abideOverlay').hidden = true; };
+    const close = () => { $('abideOverlay').hidden = true; $('abideBtn').setAttribute('aria-expanded', 'false'); };
 
     // ── 開始、結束 ──
     function start(kind) {
