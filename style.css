@@ -19390,7 +19390,7 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 }
 /* 其他工具全部收起來 */
 .simple-mode :is(.app-header, .sidebar, .sidebar-backdrop, .resize-handle, .mobile-tabbar, .dict-sidebar, .notes-panel, .back-to-top,
-  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .abide-strip, .abide-done,
+  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .abide-strip,
   .rf-row2, .rf-acts, .rf-texts, .rf-related) { display: none !important; }
 .simple-mode .welcome-screen > :not(.simple-home) { display: none !important; }
 .simple-mode .welcome-screen { padding: 0; }
@@ -19581,7 +19581,7 @@ body.focus-mode .abide-strip {
 .home-abide-today { margin: 14px 0 0; font-size: 14px; color: var(--text-muted); }
 
 .abide-overlay { position: fixed; inset: 0; z-index: 980; }
-.abide-overlay[hidden], .abide-done[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden], .abide-verse[hidden] { display: none; }
+.abide-overlay[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden], .abide-verse[hidden] { display: none; }
 .abide-card {
   position: absolute; top: var(--menu-top, calc(50px + env(safe-area-inset-top, 0px))); right: var(--menu-right, calc(8px + env(safe-area-inset-right, 0px)));
   box-sizing: border-box; width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
@@ -19590,8 +19590,8 @@ body.focus-mode .abide-strip {
   box-shadow: var(--elev-3); font-size: 16px; line-height: 1.5; animation: tc-drop 0.18s var(--ease-out);
 }
 .abide-card:focus, .abide-sit:focus { outline: none; }
-.abide-card button, .abide-done button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
-.abide-card button:focus-visible, .abide-done button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.abide-card button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.abide-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .abide-head { display: flex; align-items: center; justify-content: space-between; }
 .abide-head h2 { margin: 0; font-family: var(--cjk-serif), serif; font-size: 23px; line-height: 1.4; letter-spacing: 0.06em; color: var(--heading-color); }
 .abide-close { min-height: 44px; margin-right: -12px; padding: 0 12px; border: 0; border-radius: 10px; background: none; }
@@ -19617,19 +19617,7 @@ body.focus-mode .abide-strip {
 .abide-run b { display: block; font-family: var(--cjk-serif), serif; font-size: 32px; line-height: 1.4; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .abide-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .abide-btn { min-height: 48px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-primary); font-weight: 600; }
-:is(.abide-done, .abide-card) .abide-btn.primary { background: var(--tts-accent); border-color: var(--tts-accent); color: var(--tts-on-accent); }
-
-.abide-done {
-  position: fixed; inset: auto 0 0; z-index: 85; padding: 14px 18px calc(16px + env(safe-area-inset-bottom, 0px));
-  background: var(--bg-secondary); color: var(--text-primary); border-top: 1px solid var(--border); box-shadow: 0 -2px 12px var(--shadow-color); font-size: 16px;
-}
-.abide-done > div { max-width: 560px; margin: auto; }
-.abide-done strong { font-family: var(--cjk-serif), serif; font-size: 20px; }
-.abide-done p { margin: 2px 0 12px; color: var(--text-secondary); }
-body.tts-active .abide-done { bottom: var(--tts-bar-h); padding-bottom: 14px; }
-body.abide-done-on #toastStack { bottom: calc(var(--abide-done-h, 140px) + 12px); }
-body.abide-done-on #markdownBody { padding-bottom: calc(var(--abide-done-h, 140px) + 40px); }
-body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidden; }
+.abide-card .abide-btn.primary { background: var(--tts-accent); border-color: var(--tts-accent); color: var(--tts-on-accent); }
 
 .abide-sit {
   position: fixed; inset: 0; z-index: 10001; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box;
@@ -19694,7 +19682,7 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
   .abide-pic .abide-lit { animation: none; opacity: 0.25; }
   .abide-ctl-btns { transition: none; }
 }
-@media print { .abide-strip, .abide-overlay, .abide-done, .abide-sit { display: none !important; } }
+@media print { .abide-strip, .abide-overlay, .abide-sit { display: none !important; } }
 
 /* ================================================================
    對讀第二版（2026-12-25）：「⋯」選單、放大一篇、手機收起整站標題列、

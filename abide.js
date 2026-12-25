@@ -6,7 +6,8 @@
        寫「還有 18 分」或「專注中」，右邊「離開」。可以叫回工具列（tools），計時照走，
        剩下的時間改寫在手機分頁列「安住」與電腦右上角的按鈕上。
      - 靜坐：#abideSit 全螢幕轉暗，看著蓮花／一句經文／白骨；倒數一直顯示，按鈕幾秒後隱去。
-     - 時間到：讀完引磬兩聲、木魚兩聲，坐完木魚四聲、引磬一聲，休息完引磬一聲（SOUNDS），下面一條（#abideDone）接著靜坐、讀經或休息。
+     - 時間到：讀完引磬兩聲、木魚兩聲，坐完木魚四聲、引磬一聲，休息完引磬一聲（SOUNDS）。
+     - 休息：讀完、坐完直接進休息的燈箱（#abideOverlay.is-rest），中間不再問；休息完才問接下來做什麼。
    入口：手機分頁列「安住」、電腦右上角、使用者選單、Alt Z（直接開始不計時的讀經）。
 
    計時用結束的時刻（endAt）算，分頁被系統暫停也不會走慢；重新整理後接得回來（sessionStorage）。
@@ -82,7 +83,7 @@
     };
     // { kind: read|sit|rest, min, free, endAt, holdLeft（暫停時剩下的毫秒，否則 null）, tools, verse }
     let run = null;
-    let restDone = false; // 休息結束，燈箱裡問接下來做什麼
+    let restDone = ''; // 休息結束，燈箱裡問接下來做什麼；內容是標題
     let next = 'read'; // 休息完接著做的：預設同剛才那一段
     let ticker = null, ctlTimer = null, lock = null, audio = null;
 
@@ -246,7 +247,7 @@
       const min = times()[0], long = (k) => `${NAMES[k]}${min ? ` ${dur(min)}` : ''}`;
       if (restDone) {
         const other = next === 'read' ? 'sit' : 'read';
-        return `<div><h2 id="abideTitle">休息好了</h2><p class="abide-rest-note">想繼續的時候再按。</p></div>
+        return `<div><h2 id="abideTitle">${restDone}</h2><p class="abide-rest-note">想繼續的時候再按。</p></div>
           <div>${btn(next, `開始${long(next)}`, true)}<div class="abide-acts">${btn(other, NAMES[other])}${btn('more', '再休息 5 分')}${btn('dismiss', '到這裡')}</div></div>`;
       }
       const today = todayText();
@@ -299,10 +300,10 @@
     }
 
     const isOpen = () => !$('abideOverlay').hidden;
-    const isRest = () => restDone || (!!run && run.kind === 'rest');
+    const isRest = () => !!restDone || (!!run && run.kind === 'rest');
     function open() {
       if (isPane() || isSimple()) return;
-      hideDone();
+     
       closeUserMenu();
       closeMobileSidebars();
       draw();
@@ -311,7 +312,7 @@
       $('abideBtn').setAttribute('aria-expanded', 'true');
       setTimeout(() => { if (isOpen()) $('abideCard').focus({ preventScroll: true }); }, 0);
     }
-    const close = () => { $('abideOverlay').hidden = true; restDone = false; $('abideBtn').setAttribute('aria-expanded', 'false'); };
+    const close = () => { $('abideOverlay').hidden = true; restDone = ''; $('abideBtn').setAttribute('aria-expanded', 'false'); };
 
     // ── 開始、結束 ──
     function start(kind, minutes) {
@@ -321,15 +322,13 @@
       const min = minutes || times()[kind === 'rest' ? 1 : 0];
       if (isWork(kind)) next = kind;
       const verse = kind === 'sit' && prefs.see === 'verse' ? verseHere() : '';
-      close(); hideDone(); closeMobileSidebars();
+      close(); closeMobileSidebars();
       run = { kind, min, free: !min, endAt: Date.now() + min * 60000, holdLeft: null, tools: false, verse, next };
       loadSounds();
       if (min && kind !== 'rest') ring('bell'); else stayAlive();
       if (kind === 'read' && !state.currentFile) { if (target.resume) resumeRead(); else openFile(target.path); }
-      if (kind === 'sit') {
-        if (ttsRt.active && ttsRt.playing) ttsTogglePlay(); // 靜坐時朗讀先暫停
-        showSit();
-      }
+      if (kind !== 'read' && ttsRt.active && ttsRt.playing) ttsTogglePlay(); // 靜坐、休息時朗讀先暫停
+      if (kind === 'sit') showSit();
       begin();
       if (kind === 'rest') open();
       a11yAnnounce(min ? `${NAMES[kind]}開始，${dur(min)}` : kind === 'read' ? '專注讀經，按 Esc 離開' : '靜坐開始');
@@ -366,35 +365,24 @@
 
     function finish(early) {
       if (!run) return;
-      const { kind, free, min } = run, n = log(), wasOpen = isOpen(), late = -leftMs();
+      const { kind, free, min } = run, n = log(), late = -leftMs(), rest = times()[1];
       const hadFocus = $('abideStrip').contains(document.activeElement);
       stop();
-      if (kind === 'rest' && !early && prefs.auto && late < 60000 && (next === 'sit' || readTarget())) { start(next); return; } // 開始時就會敲一聲；離開很久才回來的不自動開始
-      if (!early) ring({ sit: 'sitEnd', read: 'readEnd' }[kind] || 'bell');
       if (hadFocus) { const b = $('abideBtn'); if (b && b.getClientRects().length) b.focus({ preventScroll: true }); }
-      if (kind === 'rest' && !early && wasOpen) { restDone = true; open(); a11yAnnounce('休息好了'); return; }
-      if (!free && !(early && (n < 1 || kind === 'rest'))) showDone(kind, n || min); // 測試不到一分鐘，寫實際秒數
-    }
-
-    // ── 時間到 ──
-    function showDone(kind, n) {
-      const rest = times()[1];
-      const btn = (act, label, main) => `<button type="button" class="abide-btn btn-hover${main ? ' primary' : ''}" data-abide="${act}">${label}</button>`;
-      const [title, note, acts] = {
-        read: [`讀了 ${dur(n)}`, '讀到的地方已經記下。', btn('sit', '靜坐', true) + (rest ? btn('rest', `休息 ${rest < 1 ? dur(rest) : `${rest} 分`}`) : btn('read', '再讀'))],
-        sit: [`坐了 ${dur(n)}`, '慢慢動一動，再起身。', btn('read', '接著讀經', true) + (rest ? btn('rest', `休息 ${rest < 1 ? dur(rest) : `${rest} 分`}`) : btn('sit', '再坐'))],
-        rest: ['休息好了', '想繼續的時候再按。', btn('read', '讀經', next === 'read') + btn('sit', '靜坐', next === 'sit')],
-      }[kind];
-      const box = $('abideDone');
-      box.innerHTML = `<div><strong>${title}</strong><p>${note}</p><div class="abide-acts">${acts}${btn('dismiss', '到這裡')}</div></div>`;
-      box.hidden = false;
-      document.body.classList.add('abide-done-on');
-      document.documentElement.style.setProperty('--abide-done-h', `${box.offsetHeight}px`);
-      a11yAnnounce(`${title}。${note}`);
-    }
-    function hideDone() {
-      $('abideDone').hidden = true;
-      document.body.classList.remove('abide-done-on');
+      const did = isWork(kind) ? `${kind === 'read' ? '讀了' : '坐了'} ${dur(n || min)}` : '';
+      if (early) { if (did && !free && n) showToast(did, 'success'); return; }
+      if (kind === 'rest') {
+        // 開始時就會敲一聲；離開很久才回來的不自動開始
+        if (prefs.auto && late < 60000 && (next === 'sit' || readTarget())) { start(next); return; }
+        ring('bell');
+      } else {
+        ring(kind === 'sit' ? 'sitEnd' : 'readEnd');
+        // 讀完、坐完直接進休息；沒有設休息，或回來時休息時間早已過了，就只問接下來做什麼
+        if (rest && late < Math.max(60000, rest * 60000)) { start('rest'); a11yAnnounce(`${did}，休息 ${dur(rest)}`); return; }
+      }
+      restDone = did || '休息好了';
+      open();
+      a11yAnnounce(restDone);
     }
 
     // ── 靜坐 ──
@@ -430,7 +418,7 @@
       else if (name === 'end') finish(true);
       else if (name === 'more' && restDone) start('rest', 5);
       else if (name === 'more') { run.min += 5; if (run.holdLeft !== null) run.holdLeft += 300000; else run.endAt += 300000; persistRun(); sync(); }
-      else if (name === 'dismiss') { hideDone(); close(); }
+      else if (name === 'dismiss') { close(); }
       else if (NAMES[name]) start(name);
     }
 
@@ -497,7 +485,6 @@
         draw();
       });
       overlay.addEventListener('change', (e) => { if (e.target.id === 'abideAuto') { prefs.auto = e.target.checked; save(); } });
-      $('abideDone').addEventListener('click', (e) => { const b = e.target.closest('[data-abide]'); if (b) act(b.dataset.abide); });
       $('abideSit').addEventListener('click', showControls);
       $('abideSit').addEventListener('focusin', showControls);
       $('abideHold').addEventListener('click', () => { setHold(run && run.holdLeft === null); });
