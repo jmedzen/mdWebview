@@ -102,6 +102,7 @@
    notes-export.js     筆記篩選與匯出：顏色／有筆記／日期篩選，匯出或列印這一篇、全部，依科判分組（新功能）
    global-keys.js      全站鍵盤快捷鍵：Esc 逐層關閉、Ctrl/⌘ F、字級、後台 ⌘K／⌘S、Alt D／B／PageUp／PageDown、單鍵總開關（原 §20 一段）
    mobile-tab-bar.js   手機底部分頁列（原 §22 一段）
+   abide.js            安住一境：讀經、靜坐與計時，含原本的專注模式（新功能；專注模式原 §20 一段）
    title-card.js       經名與小卡
    numbered-outline.js 數字科號的大綱：深過六層、寫成粗體的科也列進大綱與心智圖（新功能，伺服器共用）
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
@@ -2591,7 +2592,7 @@
     });
     return _titleCardMod;
   }
-  function updateActiveFileUI(...args) { titleCardMod().updateActiveFileUI(...args); splitMod().onMainFileChange(!!args[0]); }
+  function updateActiveFileUI(...args) { titleCardMod().updateActiveFileUI(...args); splitMod().onMainFileChange(!!args[0]); abideMod().sync(); }
   function setupTitleCard(...args) { return titleCardMod().setupTitleCard(...args); }
 
   // 互動網頁（.page.html，放在隔離的內嵌頁）→ html-page.js（2026-12）
@@ -9187,56 +9188,8 @@
     // 點標題列的經名：打開本篇小卡（title-card.js）
     setupTitleCard();
 
-    // ── 專注模式：隱藏標題列與側邊欄，只留內文；按 Esc 或點右上角 pill 離開 ──
-    const focusModeBtn = $('focusModeBtn');
-    if (focusModeBtn) {
-      // 所有離開專注模式的路徑（Esc、pill、視窗變窄）都走這裡，狀態一致。
-      // restoreFocus：pill 消失後鍵盤焦點會掉到 body，改放回專注模式按鈕。
-      const exitFocusMode = ({ restoreFocus = false } = {}) => {
-        if (!document.body.classList.contains('focus-mode')) return;
-        document.body.classList.remove('focus-mode');
-        // 專注模式鈕在選單裡（收起時看不到），焦點回到選單鈕
-        if (restoreFocus && document.activeElement === $('focusModeExit')) {
-          try { ($('userMenuBtn') || focusModeBtn).focus({ preventScroll: true }); } catch (_) {}
-        }
-      };
-      // 手機寬度隱藏按鈕（見 style.css）。若在桌機進入專注模式後視窗縮到手機寬度
-      // （例如平板轉直），就自動離開，免得沒有 Esc 可按而卡住。
-      const focusModeNarrowMq = window.matchMedia('(max-width: 768px)');
-      const exitFocusModeIfNarrow = () => {
-        if (focusModeNarrowMq.matches) exitFocusMode();
-      };
-      focusModeNarrowMq.addEventListener('change', exitFocusModeIfNarrow);
-      const enterFocusMode = () => {
-        if (focusModeNarrowMq.matches) return;
-        closeUserMenu();
-        document.body.classList.add('focus-mode');
-        focusModeBtn.blur();
-      };
-      focusModeBtn.addEventListener('click', (e) => { e.preventDefault(); enterFocusMode(); });
-      // Alt Z：進入／離開專注模式（輸入框裡不攔）
-      document.addEventListener('keydown', (e) => {
-        if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyZ') return;
-        if (focusModeNarrowMq.matches || isTtsTypingTarget(e.target)) return;
-        if (anyDialogOpen()) return; // 對話框開著時不作用
-        e.preventDefault();
-        if (document.body.classList.contains('focus-mode')) exitFocusMode();
-        else enterFocusMode();
-      });
-      // 右上角的 pill 是真正的 <button>：滑鼠點、觸控點、Enter／空白鍵都能離開
-      const focusModeExit = $('focusModeExit');
-      if (focusModeExit) {
-        focusModeExit.addEventListener('click', () => {
-          exitFocusMode({ restoreFocus: true });
-        });
-      }
-      document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented || isImeKey(e)) return;
-        if (!document.body.classList.contains('focus-mode')) return;
-        exitFocusMode({ restoreFocus: true });
-        e.preventDefault();
-      });
-    }
+    // ── 安住一境（原本的專注模式併在裡面）→ abide.js ──
+    abideMod().setupAbide();
 
     // ── Dictionary Lookup Panel ──
     const dictToggleBtn = $('dictToggleBtn');
@@ -11682,7 +11635,7 @@
   // 簡易模式、字級的級距 → simple-mode.js
   let _simpleModeMod = null;
   function simpleModeMod() {
-    if (!_simpleModeMod) _simpleModeMod = window.MdwSimpleMode.create({ $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, copyShareText, escHtml, getFileFromURL, goHome, homeAllFiles, homeTitleMatches, isPane: () => splitMod().isPane, isPhoneOrTablet, libraryTitleOf, listenLoad, offline: () => ttsPlayerMod(), openFile, openListenView, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a), restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction });
+    if (!_simpleModeMod) _simpleModeMod = window.MdwSimpleMode.create({ $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, copyShareText, endAbide: () => abideMod().stop(), escHtml, getFileFromURL, goHome, homeAllFiles, homeTitleMatches, isPane: () => splitMod().isPane, isPhoneOrTablet, libraryTitleOf, listenLoad, offline: () => ttsPlayerMod(), openFile, openListenView, pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a), restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction });
     return _simpleModeMod;
   }
   function stepFontSize(...args) { return simpleModeMod().stepFontSize(...args); }
@@ -11764,8 +11717,27 @@
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
   let _mobileTabBarMod = null;
   function mobileTabBarMod() {
-    if (!_mobileTabBarMod) _mobileTabBarMod = window.MdwMobileTabBar.create({ $, closeMobileSidebars, openLibrary, openListenView, openSidebarTab, state });
+    if (!_mobileTabBarMod) _mobileTabBarMod = window.MdwMobileTabBar.create({ $, closeMobileSidebars, openAbide: () => abideMod().open(), openLibrary, openListenView, openSidebarTab, state });
     return _mobileTabBarMod;
+  }
+
+  // 安住一境 → abide.js
+  let _abideMod = null;
+  function abideMod() {
+    if (!_abideMod) _abideMod = window.MdwAbide.create({
+      $, a11yAnnounce, anyDialogOpen, closeMobileSidebars, closeUserMenu, escHtml, isImeKey, openFile, showToast, state, storage, ttsRt, ttsTogglePlay,
+      findSutra: () => { const f = pinHomeSutra('般若波羅蜜多心經'); return f ? f.path : ''; },
+      isPane: () => splitMod().isPane,
+      isTypingTarget: isTtsTypingTarget,
+      lastRead: () => simpleModeMod().lastRead(),
+      resumeRead: () => simpleModeMod().resume(),
+      shortTitle: window.MdwSimpleMode.shortTitle,
+    });
+    return _abideMod;
+  }
+  function pinHomeSutra(name) {
+    const files = homeAllFiles();
+    return sutraNamesMod().pinHomeHits(homeTitleMatches(files, name, 1), name, files, 1)[0];
   }
   function setupMobileTabBar(...args) { return mobileTabBarMod().setupMobileTabBar(...args); }
 
@@ -11814,7 +11786,7 @@
 
     const MODAL_IDS = ['userSettingsOverlay', 'adminSettingsOverlay', 'adminSetupOverlay', 'shareCardOverlay',
       'installGuideOverlay', 'accountAuthOverlay', 'accountSettingsOverlay', 'reauthOverlay', 'consentOverlay',
-      'mediaLightboxOverlay', 'annArticleOverlay', 'splitPickerOverlay', 'titleCardOverlay'];
+      'mediaLightboxOverlay', 'annArticleOverlay', 'splitPickerOverlay', 'abideOverlay', 'abideSit', 'titleCardOverlay'];
     const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
     const stack = []; // { el, opener }，最後打開的在最上面
     let lastFocused = null;

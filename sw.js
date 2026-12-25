@@ -66,6 +66,7 @@ const SHELL_ASSETS = [
   '/notes-export.js',
   '/cite-copy.js',
   '/mobile-tab-bar.js',
+  '/abide.js',
   '/title-card.js',
   '/split-view.js',
   '/html-page.js',

@@ -1961,7 +1961,7 @@ body.panel-resizing * {
 @media (max-width: 768px) {
   .mobile-tabbar {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     position: fixed;
     left: 0; right: 0; bottom: 0;
     z-index: 80;
@@ -3189,7 +3189,7 @@ body.panel-resizing * {
   order: -1;
 }
 
-/* ── 專注模式：只留內文，Esc 離開 ── */
+/* ── 專注讀經（安住一境，abide.js）：只留內文，標題列換成 .abide-strip（見檔尾） ── */
 body.focus-mode .app-header,
 body.focus-mode .sidebar,
 body.focus-mode .resize-handle,
@@ -3199,88 +3199,7 @@ body.focus-mode .back-to-top {
 }
 
 body.focus-mode .app {
-  padding-top: 0;
-}
-
-/* 右上角常駐的小 pill：不搶眼，只提醒怎麼離開 */
-.focus-mode-pill {
-  display: none;
-  position: fixed;
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  right: calc(12px + env(safe-area-inset-right, 0px));
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.5;
-  opacity: 0.6;
-  z-index: 10000;
-  cursor: pointer;
-  user-select: none;
-  transition: opacity 0.15s var(--ease-std), color 0.15s var(--ease-std), border-color 0.15s var(--ease-std);
-}
-
-/* 點擊區至少 44px 高（pill 本身維持小巧，用透明的 ::before 擴大可點範圍） */
-.focus-mode-pill::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: -6px;
-  right: -6px;
-  height: 44px;
-  transform: translateY(-50%);
-}
-
-/* 滑鼠移過、鍵盤聚焦或按下時變明顯，提示可以點 */
-.focus-mode-pill:focus-visible {
-  opacity: 1;
-  color: var(--text-primary);
-  border-color: var(--accent);
-}
-
-.focus-mode-pill:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.focus-mode-pill:active {
-  opacity: 1;
-  background: var(--bg-tertiary);
-}
-
-body.focus-mode .focus-mode-pill {
-  display: block;
-}
-
-.focus-mode-pill-touch {
-  display: none;
-}
-
-/* iPhone / iPad 沒有 Esc：pill 變成可點的離開按鈕 */
-@media (hover: none), (pointer: coarse) {
-  .focus-mode-pill {
-    padding: 6px 14px;
-    font-size: 14px;
-    opacity: 0.85;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .focus-mode-pill-key {
-    display: none;
-  }
-  .focus-mode-pill-touch {
-    display: inline;
-  }
-}
-
-/* 手機沒有 Esc 可離開，所以不提供專注模式（按鈕在使用者選單裡，要壓過 .user-menu-item 的 display） */
-@media (max-width: 768px) {
-  .focus-mode-btn,
-  .user-menu-item.focus-mode-btn {
-    display: none;
-  }
+  padding-top: calc(44px + env(safe-area-inset-top, 0px));
 }
 
 .home-notice {
@@ -17054,7 +16973,6 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
   .home-chip,
   .home-notice-close,
   .home-scroll-cue,
-  .focus-mode-pill,
   .install-card-btn,
   .rf-next,
   .rf-btn,
@@ -17170,7 +17088,6 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
   .home-chip,
   .home-notice-close,
   .home-scroll-cue,
-  .focus-mode-pill,
   .install-card-btn,
   .rf-next,
   .rf-btn,
@@ -17298,7 +17215,6 @@ body.tts-enabled .tts-offline-tab { display: inline-block; }
   .home-chip,
   .home-notice-close,
   .home-scroll-cue,
-  .focus-mode-pill,
   .install-card-btn,
   .rf-next,
   .rf-btn,
@@ -19482,7 +19398,7 @@ html.boot-doc #headerActiveFile { visibility: hidden; } /* 還寫著「首頁」
 }
 /* 其他工具全部收起來 */
 .simple-mode :is(.app-header, .sidebar, .sidebar-backdrop, .resize-handle, .mobile-tabbar, .dict-sidebar, .notes-panel, .back-to-top,
-  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .focus-mode-pill,
+  .tts-subtitle, #ttsMarkBtn, .tts-head-btn, .kepan-bar, .entry-nav, .selection-share-popup, .file-path-row, .hl-note-marks, .abide-strip, .abide-done,
   .rf-row2, .rf-acts, .rf-texts, .rf-related) { display: none !important; }
 .simple-mode .welcome-screen > :not(.simple-home) { display: none !important; }
 .simple-mode .welcome-screen { padding: 0; }
@@ -19647,3 +19563,121 @@ body:not(.tts-enabled) :is(#simplePlay, #simpleListen, #simpleOffline) { display
   .fc-pic-simple { background-image: url('/assets/first-choice/phone-simple.webp'); }
   .fc-pic-full { background-image: url('/assets/first-choice/phone-full.webp'); }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   安住一境：讀經與靜坐（abide.js，2026-12）
+   專注讀經的細列、選時間的面板、時間到的一條、靜坐畫面。讀經的顏色跟著主題，靜坐一律深色。
+   ═══════════════════════════════════════════════════════════ */
+.abide-strip { display: none; }
+body.focus-mode .abide-strip {
+  position: fixed; inset: 0 0 auto; z-index: 90; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box;
+  height: calc(44px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(6px + env(safe-area-inset-right, 0px)) 0 calc(6px + env(safe-area-inset-left, 0px));
+  background: var(--bg-primary); color: var(--text-muted);
+}
+.abide-strip-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: none; color: inherit; font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.abide-strip-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.abide-btn-top { gap: 5px; white-space: nowrap; }
+.abide-btn-top svg { flex: none; }
+.abide-btn-top.is-on, .mobile-tab.is-on { color: var(--accent); background: var(--bg-tertiary); font-variant-numeric: tabular-nums; }
+@media (max-width: 768px) { .abide-btn-top { display: none; } }
+@media (min-width: 769px) and (max-width: 1100px) { .abide-btn-top:not(.is-on) #abideBtnText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.mobile-tab span { white-space: nowrap; }
+.home-abide-today { margin: 14px 0 0; font-size: 14px; color: var(--text-muted); }
+
+.abide-overlay { position: fixed; inset: 0; z-index: 980; }
+.abide-overlay[hidden], .abide-done[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden] { display: none; }
+.abide-card {
+  position: absolute; top: calc(54px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); box-sizing: border-box; width: min(400px, calc(100vw - 24px));
+  max-height: calc(100dvh - 70px); overflow: auto; overscroll-behavior: contain; padding: 16px 20px 20px;
+  background: var(--elev-surface, var(--bg-primary)); color: var(--text-primary); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--elev-3); font-size: 16px; line-height: 1.5; animation: tc-drop 0.18s var(--ease-out);
+}
+.abide-card:focus, .abide-sit:focus { outline: none; }
+.abide-card button, .abide-done button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.abide-card button:focus-visible, .abide-done button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.abide-head { display: flex; align-items: center; justify-content: space-between; }
+.abide-head h2 { margin: 0; font-family: var(--cjk-serif), serif; font-size: 23px; line-height: 1.4; letter-spacing: 0.06em; color: var(--heading-color); }
+.abide-close { min-height: 44px; margin-right: -12px; padding: 0 12px; border: 0; border-radius: 10px; background: none; }
+.abide-lab { margin: 12px 0 6px; font-size: 14px; color: var(--text-secondary); }
+.abide-seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 4px; border-radius: 12px; background: var(--bg-tertiary); }
+.abide-seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.abide-seg button { min-height: 48px; padding: 4px 2px; border: 0; border-radius: 9px; background: none; line-height: 1.3; white-space: nowrap; }
+.abide-seg small { display: block; font-size: 14px; font-weight: 400; color: var(--text-secondary); }
+.abide-seg [aria-pressed="true"] { background: var(--bg-primary); font-weight: 700; box-shadow: 0 0 0 1px var(--border), 0 1px 3px var(--shadow-color); }
+.abide-step { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
+.abide-step div { display: flex; align-items: center; }
+.abide-step b { width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+.abide-step button { width: 44px; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: none; font-size: 20px; }
+.abide-card .abide-go { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 10px; padding: 12px 18px; border: 1px solid transparent; border-radius: 14px; text-align: start; line-height: 1.4; }
+.abide-seg + .abide-go { margin-top: 18px; }
+.abide-go svg { flex: none; }
+.abide-go strong { display: block; font-family: var(--cjk-serif), serif; font-size: 20px; letter-spacing: 0.05em; }
+.abide-go small { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.abide-card .abide-go-read { background: var(--tts-accent); color: var(--tts-on-accent); }
+.abide-card .abide-go-sit { background: rgb(29 26 22); color: rgb(243 236 223); border-color: var(--border); }
+@media (hover: hover) { .abide-go:hover { filter: brightness(1.12); } }
+.abide-run { margin: 6px 0 14px; text-align: center; color: var(--text-secondary); }
+.abide-run b { display: block; font-family: var(--cjk-serif), serif; font-size: 32px; line-height: 1.4; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.abide-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.abide-btn { min-height: 48px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-primary); font-weight: 600; }
+.abide-done .abide-btn.primary { background: var(--tts-accent); border-color: var(--tts-accent); color: var(--tts-on-accent); }
+
+.abide-done {
+  position: fixed; inset: auto 0 0; z-index: 85; padding: 14px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg-secondary); color: var(--text-primary); border-top: 1px solid var(--border); box-shadow: 0 -2px 12px var(--shadow-color); font-size: 16px;
+}
+.abide-done > div { max-width: 560px; margin: auto; }
+.abide-done strong { font-family: var(--cjk-serif), serif; font-size: 20px; }
+.abide-done p { margin: 2px 0 12px; color: var(--text-secondary); }
+body.tts-active .abide-done { bottom: var(--tts-bar-h); padding-bottom: 14px; }
+body.abide-done-on #toastStack { bottom: calc(var(--abide-done-h, 140px) + 12px); }
+body.abide-done-on #markdownBody { padding-bottom: calc(var(--abide-done-h, 140px) + 40px); }
+body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidden; }
+
+.abide-sit {
+  position: fixed; inset: 0; z-index: 10001; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(150px + env(safe-area-inset-bottom, 0px));
+  background: rgb(16 14 11); color: rgb(217 205 184); text-align: center; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.abide-pic { position: relative; flex: none; width: min(300px, 70vw, 52dvh); }
+.abide-pic img { display: block; width: 100%; height: auto; }
+.abide-pic .abide-bones { width: auto; max-width: 100%; height: 40dvh; margin: auto; opacity: 0.8; -webkit-mask-image: radial-gradient(closest-side, black 72%, transparent); mask-image: radial-gradient(closest-side, black 72%, transparent); }
+.abide-dim { opacity: 0.38; }
+.abide-pic .abide-lit { position: absolute; inset: 0; opacity: 0; animation: abide-light 10s ease-in-out infinite; }
+@keyframes abide-light { 50% { opacity: 0.5; } }
+.abide-verse { max-width: 15em; margin: 26px 0 0; font-family: var(--cjk-serif), serif; font-size: 23px; line-height: 1.9; letter-spacing: 0.08em; transition: opacity 2s; }
+.abide-verse span { display: inline-block; }
+.abide-verse.is-main { margin: 0; font-size: 28px; }
+.abide-verse.is-gone { opacity: 0; }
+.abide-ctl { position: absolute; left: 0; right: 0; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); }
+.abide-clock { margin: 0 0 12px; min-height: 1.5em; font-family: var(--cjk-serif), serif; font-size: 26px; line-height: 1.5; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; color: rgb(185 173 153); }
+.abide-ctl-btns { transition: opacity 0.4s; }
+.abide-ctl button { min-height: 44px; margin: 0 5px; padding: 0 22px; border: 1px solid rgb(217 205 184 / 0.4); border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 17px; cursor: pointer; }
+.abide-ctl button:focus-visible { outline: 2px solid rgb(217 205 184); outline-offset: 2px; }
+.abide-sit.is-quiet { cursor: none; }
+.abide-sit.is-quiet .abide-ctl-btns { opacity: 0; pointer-events: none; }
+@media (max-height: 480px) { /* 手機橫放 */
+  .abide-sit { padding-bottom: 110px; }
+  .abide-pic { width: 34dvh; }
+  .abide-pic .abide-bones { height: 46dvh; }
+  .abide-verse { margin-top: 8px; font-size: 19px; line-height: 1.5; max-width: none; }
+  .abide-ctl { bottom: 8px; }
+  .abide-clock { margin: 0 0 4px; font-size: 22px; }
+}
+@media (max-width: 600px) {
+  .abide-overlay { background: rgba(0, 0, 0, 0.45); }
+  .abide-card {
+    inset: auto 0 0; width: 100%; max-height: calc(94dvh - env(safe-area-inset-top, 0px)); border-width: 1px 0 0; border-radius: 16px 16px 0 0;
+    padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)); animation: tc-rise 0.24s var(--ease-out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .abide-card { animation: none; }
+  .abide-pic .abide-lit { animation: none; opacity: 0.25; }
+  .abide-verse, .abide-ctl-btns { transition: none; }
+}
+@media print { .abide-strip, .abide-overlay, .abide-done, .abide-sit { display: none !important; } }

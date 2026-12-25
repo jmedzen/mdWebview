@@ -83,7 +83,7 @@
   }
 
   function create(host) {
-    const { $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, copyShareText, escHtml, getFileFromURL, goHome,
+    const { $, STORAGE_KEYS, a11yAnnounce, applyFontSize, closeMobileSidebars, copyShareText, endAbide, escHtml, getFileFromURL, goHome,
       homeAllFiles, homeTitleMatches, isPane, isPhoneOrTablet, libraryTitleOf, listenLoad, offline, openFile, openListenView, pinHomeHits,
       restoreReadProgress, state, storage, toggleBookmark, ttsRt, ttsStop, ttsTogglePlay, userMenuAction } = host;
     const html = document.documentElement;
@@ -245,7 +245,7 @@
 
     function enter() {
       closeMobileSidebars();
-      document.body.classList.remove('focus-mode');
+      endAbide();
       turnOn();
       home();
     }
@@ -335,7 +335,7 @@
       sync();
     }
 
-    return { enter, homeUrl, isOn, openView, setupSimpleMode, stepFontSize };
+    return { lastRead, resume, enter, homeUrl, isOn, openView, setupSimpleMode, stepFontSize };
   }
 
   root.MdwSimpleMode = Object.assign({ create }, api);

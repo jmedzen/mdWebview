@@ -23,11 +23,11 @@ const HTML = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
 const APP_JS = require('./helpers/frontend-src').readFrontendSrc();
 
 describe('右上角整合：靜態檢查', () => {
-  test('右上角不再有專注模式鈕；專注模式在使用者選單裡', () => {
+  test('使用者選單裡有「安住一境」（原本的專注模式）', () => {
     const right = HTML.slice(HTML.indexOf('<div class="header-right">'), HTML.indexOf('<div class="user-menu" id="userMenu">'));
     assert.doesNotMatch(right, /id="focusModeBtn"/);
     const panel = HTML.slice(HTML.indexOf('id="userMenuPanel"'), HTML.indexOf('</header>'));
-    assert.match(panel, /class="user-menu-item focus-mode-btn" id="focusModeBtn"/);
+    assert.match(panel, /class="user-menu-item" id="focusModeBtn"/);
   });
 
   test('側欄有四個分頁（本篇筆記、書籤、歷程、離線），沒有辭典分頁', () => {
@@ -52,7 +52,7 @@ describe('右上角整合：靜態檢查', () => {
 
   test('Alt N 開關側欄、Alt Z 專注模式，輸入框裡不攔', () => {
     assert.match(APP_JS, /e\.code !== 'KeyN'\) return;\s*\n\s*if \(btn\.hidden \|\| isTtsTypingTarget\(e\.target\)\) return;/);
-    assert.match(APP_JS, /e\.code !== 'KeyZ'\) return;\s*\n\s*if \(focusModeNarrowMq\.matches \|\| isTtsTypingTarget\(e\.target\)\) return;/);
+    assert.match(APP_JS, /e\.code !== 'KeyZ'\) return;\s*\n\s*if \(isTypingTarget\(e\.target\)/);
   });
 });
 
@@ -172,12 +172,12 @@ describe('右上角整合：瀏覽器實測', () => {
       await page.evaluate(() => document.activeElement && document.activeElement.blur());
       await page.keyboard.press('Alt+KeyN');
       assert.equal(await collapsed(page), true);
-      // 寬螢幕選單：有專注模式、沒有「書籤與歷程」
+      // 寬螢幕選單：有安住一境、沒有「書籤與歷程」
       await page.click('#userMenuBtn');
       assert.equal(await page.isVisible('#focusModeBtn'), true);
       assert.equal(await page.isVisible('#userMenuLibraryBtn'), false);
       await page.click('#focusModeBtn');
-      assert.equal(await page.evaluate(() => document.body.classList.contains('focus-mode')), true);
+      assert.equal(await page.isVisible('#abideCard'), true);
       assert.equal(await page.$eval('#userMenuPanel', el => el.hidden || el.classList.contains('is-leaving')), true);
       await page.keyboard.press('Escape');
       await page.keyboard.press('Alt+KeyZ');
@@ -209,7 +209,7 @@ describe('右上角整合：瀏覽器實測', () => {
       await page.waitForTimeout(300);
       assert.equal(await page.isVisible('#notesPanelBtn'), false);
       await page.tap('#userMenuBtn');
-      assert.equal(await page.isVisible('#focusModeBtn'), false);
+      assert.equal(await page.isVisible('#focusModeBtn'), true);
       assert.equal(await page.isVisible('#userMenuLibraryBtn'), true);
       await page.keyboard.press('Escape');
       await openDrawer();

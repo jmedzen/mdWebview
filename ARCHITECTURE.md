@@ -90,7 +90,7 @@
 | `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js`、`admin-announce.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
-| `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
+| `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js`、`abide.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
 | `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
@@ -2757,7 +2757,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 ## 31. 簡易模式與大字級（simple-mode.js，2026-12）
 
 - **字級**：12–56。32 以前按一次加減 1，之後一次跳一級（40、48、56），`stepFont()`；選單、快捷鍵都走 `app.js` 的 `stepFontSize(±1)`，直接設定用 `applyFontSize()`。32 以上只放大經文：`--ui-font-scale`、`--sidebar-font-size`、`--dict-font-size`、`--rf-fs` 以 32 為上限，`<html class="font-xl">` 讓標題與內文同大、靠左對齊。
-- **入口與儲存**：右上角選單「簡易模式」（專注模式下一項）。開關存 localStorage `mdWebview-user-simplemode`＝`1`，`lib/static-cache.js` 的行內腳本在畫面出現前就加上 `<html class="simple-mode">`。完整版與簡易模式各記自己的字級（`mdWebview-user-simplemode-fonts`）。
+- **入口與儲存**：右上角選單「簡易模式」（安住一境下一項）。開關存 localStorage `mdWebview-user-simplemode`＝`1`，`lib/static-cache.js` 的行內腳本在畫面出現前就加上 `<html class="simple-mode">`。完整版與簡易模式各記自己的字級（`mdWebview-user-simplemode-fonts`）。
 - **分享網址**：`/?simple=1`。行內腳本看到參數就先加類別，`setupSimpleMode()` 再記住開關（之後開站都是簡易模式）；可併用 `&file=`。簡易首頁的網址列一直是它（`homeUrl()`），離開時拿掉。預覽文字由 `server.js` 換成「（大字簡易版）」。首頁「分享給親友」：手機開系統分享，電腦複製網址。
 - **首頁**：`#simpleHome` 放在 `#welcomeScreen` 裡，何時算首頁沿用 `goHome()`。畫面 home／list／find／bookmarks／offline 用 `history.state.simpleView` 記，手機返回鍵可用。開站一律先到這裡，不自動回到上次那篇（按「接著讀」）。
 - **讀經清單**：取自聽經目錄（§25，後台可改），`FEATURED` 六部排前面，其餘在「更多的經」。
@@ -2775,3 +2775,14 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - 順序：第一次發布的時間由新到舊（`publishedAt`，沒有就用 `createdAt`；改內容、收回草稿再發布都不變）。改版前的文章留有 `announcement` 一行，對照 `settings.announcementMessage` 沿用站長原本排的順序，排在新文章後面；兩者都不再顯示。
 - Markdown 由伺服器用 marked 轉 HTML：原始 HTML 一律當文字、`javascript:`／`data:` 網址去掉。
 - 後台：「首頁頁尾與公告」頁的「公告文章」卡片（`admin-announce.js`），每篇按「儲存文章」即寫入，不走儲存列（欄位 `data-no-dirty`）。
+
+## 32. 安住一境：讀經與靜坐（abide.js，2026-12）
+
+原本的專注模式併進這裡，成為「不計時」的讀經。
+
+- **入口**：手機分頁列「安住」、電腦右上角 `#abideBtn`、使用者選單 `#focusModeBtn`、Alt Z（直接開始不計時的讀經）。首頁蓮花不是入口。簡易模式與對讀的內嵌頁沒有入口。
+- **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，剩下的時間寫在分頁列與右上角按鈕上。
+- **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或 `assets/abide/bones.webp`；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
+- **計時**：用結束的時刻 `endAt` 算；有計時的一段存 sessionStorage `mdWebview-abide-run`，重新整理後接續。計時中用 Screen Wake Lock 不讓螢幕關掉；手機手動鎖上時網頁會被系統暫停，引磬要到打開才響。
+- **引磬**：Web Audio 合成，沒有音檔；讀經、休息 1 聲，靜坐 3 聲。
+- **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。
