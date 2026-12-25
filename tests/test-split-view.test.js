@@ -125,6 +125,15 @@ test('上次讀到哪裡：幾處紀錄取最新、而且有行號的那一筆',
   assert.equal(V.lastReadLine([null, undefined]), null);
 });
 
+test('重開時要接回的對讀：第一篇對得上才算；壞資料、沒有第二篇都不算；最多三篇', () => {
+  const raw = (o) => JSON.stringify({ a: A, files: [B, D], dir: 'tb', room: '000', busy: false, ...o });
+  assert.deepEqual(V.parseLast(raw(), A), { files: [{ file: B, line: null }, { file: D, line: null }], dir: 'tb', room: '000', busy: false });
+  assert.equal(V.parseLast(raw(), B), null);
+  for (const bad of [null, '', '{', 'null', '[]', raw({ files: [] }), raw({ files: 'x' }), raw({ files: [null, 3] })]) assert.equal(V.parseLast(bad, A), null);
+  assert.equal(V.parseLast(raw({ files: [B, D, A] }), A).files.length, 2);
+  assert.equal(V.parseLast(raw({ dir: '斜' }), A).dir, null);
+});
+
 test('只有主頁放的內嵌頁才當對讀的一篇；別的網站內嵌、讀不到上層都不算', () => {
   const parent = { mdwSplit: {} };
   const frame = (c) => ({ classList: { contains: (x) => x === c } });
@@ -384,6 +393,79 @@ describe('瀏覽器實測', () => {
     await settle(await paneOf(p, '流支譯'), 1, '關掉記住進度：第二篇從頭');
     await settle(p.mainFrame(), 1, '關掉記住進度：第一篇從頭');
     await ctx.close();
+  });
+
+  test('關掉重開、開新分頁：兩篇、三篇對讀都接回來，各在原來的位置；結束對讀後不再接回；三篇被中斷過先開兩篇', async (t) => {
+    if (why) { t.skip(why); return; }
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    const topPara = (f) => f.evaluate(() => {
+      const c = document.getElementById('content'), y = c.getBoundingClientRect().top;
+      const p = [...document.querySelectorAll('#markdownBody p')].find(e => e.getBoundingClientRect().top >= y - 2);
+      return p ? p.textContent.slice(0, 12).split(' 段')[0] : '';
+    }).catch(() => '');
+    const texts = async (p) => { const out = []; for (const f of [p.mainFrame(), ...p.frames().filter(x => x.parentFrame() === p.mainFrame())]) out.push(await topPara(f)); return out; };
+    const settle = async (p, want, msg) => {
+      for (let i = 0; i < 60 && String(await texts(p)) !== String(want); i++) await wait(150);
+      await wait(900);
+      assert.deepEqual(await texts(p), want, msg);
+    };
+    // 無畫面的瀏覽器換分頁、關掉都不會切到背景，自己補上這個通知
+    const hide = (p) => p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, screen: { width: 390, height: 844 } };
+    const ipad = { viewport: { width: 1180, height: 820 }, hasTouch: true, screen: { width: 1180, height: 820 } };
+    for (const [name, dev, third] of [['手機兩篇', phone, false], ['電腦兩篇', { viewport: { width: 1280, height: 800 } }, false], ['iPad 三篇', ipad, true]]) {
+      const ctx = await browser.newContext({ ...dev, serviceWorkers: 'block', locale: 'zh-TW' });
+      let p = await ctx.newPage();
+      await p.goto(url('lr', third));
+      const names = ['羅什譯', '流支譯', '玄奘譯'].slice(0, third ? 3 : 2);
+      await settle(p, names.map(n => `${n}第 1`), `${name}：第一次`);
+      const frames = [p.mainFrame(), ...p.frames().filter(x => x.parentFrame() === p.mainFrame())];
+      for (const [i, f] of frames.entries()) await f.evaluate((n) => {
+        const c = document.getElementById('content'), el = document.querySelectorAll('#markdownBody p')[n];
+        c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 30;
+      }, 20 + i * 10);
+      await wait(1500);
+      const read = await texts(p);
+      assert.ok(read.every(x => !/第 1$/.test(x)), `${name}：都往下讀了 ${read}`);
+      // 開新分頁（舊的還開著），再全部關掉重開
+      await hide(p);
+      let q = await ctx.newPage();
+      await q.goto(base + '/');
+      await settle(q, read, `${name}：新分頁`);
+      assert.match(q.url(), third ? /&with=.*&with2=.*&split=/ : /&with=.*&split=/);
+      await hide(q);
+      await p.close(); await q.close();
+      await wait(1000);
+      p = await ctx.newPage();
+      p.errors = []; p.on('pageerror', (e) => p.errors.push(String(e)));
+      await p.goto(base + '/');
+      await settle(p, read, `${name}：重開`);
+      assert.deepEqual(p.errors, []);
+      if (third) {
+        // 上次開著三篇時被系統中斷：記號還在，先開兩篇
+        const kept = await p.evaluate(() => localStorage.getItem('mdw-split-last'));
+        assert.equal(JSON.parse(kept).busy, true);
+        await p.close();
+        q = await ctx.newPage();
+        await q.goto(base + '/user-guide.js');
+        await q.evaluate((v) => localStorage.setItem('mdw-split-last', v), kept);
+        await wait(1000);
+        await q.goto(base + '/');
+        await settle(q, read.slice(0, 2), `${name}：中斷過`);
+        p = q;
+      }
+      // 自己結束對讀：之後只開一篇
+      await p.evaluate(() => window.mdwSplit.closeSplit());
+      await wait(800);
+      await p.close();
+      p = await ctx.newPage();
+      await p.goto(base + '/');
+      await p.waitForFunction(() => /羅什譯/.test(document.getElementById('markdownBody').textContent));
+      await wait(500);
+      assert.equal(await p.locator('.split-b').count(), 0, `${name}：結束後不接回`);
+      await ctx.close();
+      await wait(1000);
+    }
   });
 
   test('側邊欄開著、收起，兩篇、三篇，左右、上下：滑到分隔線上都亮起整條線', async (t) => {

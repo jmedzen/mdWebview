@@ -1033,7 +1033,9 @@
     } else if (simpleModeMod().isOn()) {
       goHome(false); // 簡易模式一律從大按鈕首頁開始，上次讀的按「接著讀」
     } else {
-      restoreReadProgress();
+      // 上次離開時開著對讀：先開第一篇，其他篇由下面的 bootSplit 接著開
+      const first = splitMod().resumeLast();
+      if (first) await openFile(first); else restoreReadProgress();
     }
 
     if (!simpleModeMod().isOn()) splitMod().bootSplit(); // 網址帶 ?with=：接著打開其他篇
@@ -2645,6 +2647,7 @@
     if (!_splitMod) {
       _splitMod = window.MdwSplitView.create({
         $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, findTreeRow, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openAccountAuth, openFile, recalibrateVirtualGeometry, resolveBookmarkLine, scrollToLineVirtual, showToast, state, topVisibleLine,
+        lastReadFile: () => (storage.getJson(STORAGE_KEYS.LAST_READ_PROGRESS) || {}).filePath || null,
         pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a),
         readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
         related: (...a) => sutraNamesMod().related(...a),
