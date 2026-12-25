@@ -17816,14 +17816,19 @@ mark.search-keyword-highlight.search-keyword-current {
 /* ═══════════════════════════════════════════════════════════════
    相關網站（related-sites.js）
    首頁頁尾 .related-sites 與經文卷終最後一行 .rf-related 共用同一個樣式：
-   細線標題「相關網站」＋網站名稱並排，桌機名稱下附小字網域，手機只留名稱（三個排一行）。
+   細線標題「相關網站」＋網站名稱並排。四站以內排成一排，五站以上分兩排；
+   手機四站排 2×2（每排站數 --rs-cols／手機 --rs-cols-phone 由 related-sites.js 依站數填）。
+   名稱下附小字網域；區塊寬度放不下網域時只留名稱，再窄（大字）名稱自動縮小。
    後台「頁尾與功能開關」的相關網站輸入框 .footer-setting-wide。
    ═══════════════════════════════════════════════════════════════ */
+.welcome-related { width: 100%; }
 .welcome-related[hidden] { display: none; }
 .related-sites,
 .rf-related {
+  container-type: inline-size;
+  width: 100%;
   margin: 28px auto 0;
-  max-width: 560px;
+  max-width: 48em;
   text-align: center;
   font-size: calc(14px * var(--ui-font-scale, 1));
   color: var(--text-muted);
@@ -17855,10 +17860,11 @@ mark.search-keyword-highlight.search-keyword-current {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
+  --rs-n: var(--rs-cols, 4);
+  display: grid;
+  grid-template-columns: repeat(var(--rs-n), auto);
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px 24px;
+  gap: 4px 16px;
 }
 .related-sites a,
 .rf-related a {
@@ -17876,7 +17882,9 @@ mark.search-keyword-highlight.search-keyword-current {
 .related-sites a b,
 .rf-related a b {
   font-weight: 500;
-  font-size: 1.07em;
+  /* 一排放不下時縮小：扣掉左右內距與間隔後，每個名稱以四個字計 */
+  font-size: min(1.07em, calc((100cqi - var(--rs-n) * 32px) / (var(--rs-n) * 4.1)));
+  text-wrap: balance;
   color: var(--accent);
   transition: color 0.15s var(--ease-std);
 }
@@ -17895,11 +17903,16 @@ mark.search-keyword-highlight.search-keyword-current {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* em 以區塊自己的字級計，所以會跟著介面字級、閱讀字級一起變 */
+@container (max-width: 42em) {
+  .related-sites a small,
+  .rf-related a small { display: none; }
+}
 @media (max-width: 480px) {
   .related-sites a small,
   .rf-related a small { display: none; }
   .related-sites ul,
-  .rf-related ul { gap: 0 14px; }
+  .rf-related ul { --rs-n: var(--rs-cols-phone, 2); gap: 0 14px; }
 }
 .footer-setting-item.footer-setting-wide {
   flex-direction: column;
