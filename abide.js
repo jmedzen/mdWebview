@@ -174,7 +174,12 @@
       const set = (id, text) => { const el = $(id); if (el && el.textContent !== text) el.textContent = text; };
       set('abideStat', status);
       set('abideTabText', short || '安住');
-      set('abideBtnText', short || '安住一境');
+      set('abideBtnText', short);
+      const btn = $('abideBtn');
+      if (btn) { // 平常只有圖示，和右上角其他圖示一樣；計時中才寫剩幾分
+        $('abideBtnText').hidden = !short;
+        btn.setAttribute('aria-label', short ? `安住一境：${short}` : '安住一境：讀經、靜坐');
+      }
       for (const id of ['abideTab', 'abideBtn']) { const el = $(id); if (el) el.classList.toggle('is-on', on); }
       document.body.classList.toggle('focus-mode', isCalm());
       set('abideRunLeft', run && run.free ? '不計時' : `還有 ${left} 分鐘`);
