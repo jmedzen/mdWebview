@@ -341,7 +341,7 @@ describe('Toast 訊息/型別一致性 (app.js 來源契約)', () => {
   test('T7：頁面搜尋無結果訊息統一，且不手寫 🔍', () => {
     const src = toastCallSites();
     const matches = src.match(/showToast\(`未找到符合「\$\{(?:q|query)\}」的內容`, 'warning'\)/g) || [];
-    assert.equal(matches.length, 2, '兩處頁面搜尋無結果應統一');
+    assert.equal(matches.length, 3, '頁面搜尋兩處、對讀兩篇一起搜尋一處，無結果應統一');
     assert.doesNotMatch(src, /🔍 未找到符合/);
   });
 

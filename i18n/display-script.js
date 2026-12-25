@@ -41,7 +41,7 @@
   // 內文區：經論內文、經名、科名、辭典條目，以及顯示這些文字的清單。
   // 這些區域只做逐字轉換（使用者規定：詞彙轉換只限介面用語，經論內文一律逐字）。
   const CONTENT_IDS = new Set([
-    'markdownBody', 'headerActiveFile', 'fileTree',
+    'markdownBody', 'headerActiveFile', 'fileTree', 'splitMenu', 'splitWhichName', 'notesPanelWhich',
     'searchResults', 'tocList', 'dictResults', 'dictFileList',
     'recentFilesList', 'bookmarksList',
     // 整頁心智圖（kepan-mindmap.js）：科名、經文、經名、聚焦路徑、選取科名、列表檢視

@@ -12,6 +12,9 @@ const os = require('os');
 const path = require('path');
 const V = require('../split-view.js');
 const C = require('../sutra-names.js');
+const M = require('../split-menu.js');
+const F = require('../split-search.js');
+const T = require('../title-card.js');
 const { SECURITY_HEADERS } = require('../lib/constants');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -147,6 +150,42 @@ test('相關經論：經文有「對讀」鈕，整個資料夾沒有；名稱�
   assert.equal(out.match(/data-rt-split=/g).length, 1);
   assert.ok(out.includes('data-rt-split="a/甲&quot;&lt;"'));
   assert.ok(!C.relatedHtml(rel, esc, '').includes('data-rt-split'));
+});
+
+describe('兩篇的同一品', () => {
+  test('從標題認出品名；一般句子不算', () => {
+    const want = { '佛國品第一': '佛國品', '維摩詰經 問疾品第五（筆錄）': '問疾品', '維摩詰所說經弟子品第三': '弟子品', '持經功德品': '持經功德品', '明此品來意': '', '明此品及下四品來意': '', '卷上': '' };
+    for (const [h, name] of Object.entries(want)) assert.equal(M.pinName(h), name, h);
+  });
+  test('讀到哪一品往回找；另一篇品名不同就沒有', () => {
+    const a = [{ h: '卷上', line: 5 }, { h: '佛國品第一', line: 10 }, { h: '弟子品第三', line: 50 }];
+    assert.equal(M.pinAt(a, 49).name, '佛國品');
+    assert.equal(M.pinAt(a, 50).name, '弟子品');
+    assert.equal(M.pinAt(a, 1).name, '佛國品', '還在開頭：算第一品');
+    assert.equal(M.pinAt([{ h: '序', line: 1 }], 9), null);
+    assert.equal(M.findPin([{ h: '維摩詰經弟子品第三', line: 70 }], '弟子品'), 70);
+    assert.equal(M.findPin([{ h: '善權品第二', line: 30 }], '方便品'), 0);
+  });
+});
+
+test('兩篇一起搜尋：走完一篇走下一篇，最後繞回；數字寫明各有幾處', () => {
+  assert.deepEqual(F.step([2, 3], 0, 1, 1), { at: 1, i: 0, wrapped: false });
+  assert.deepEqual(F.step([2, 0, 1], 0, 1, 1), { at: 2, i: 0, wrapped: false });
+  assert.deepEqual(F.step([2, 3], 1, 2, 1), { at: 0, i: 0, wrapped: true });
+  assert.deepEqual(F.step([2, 3], 0, 0, -1), { at: 1, i: 2, wrapped: false });
+  assert.equal(F.step([0, 0], 0, 0, 1), null);
+  assert.equal(F.label(['左邊', '右邊'], [7, 3], 0, 1), '左邊 2/7・右邊 3');
+  assert.equal(F.label(['左邊'], [7], 0, 1), '2/7');
+  assert.equal(F.label(['左邊'], [0], 0, 0), '0/0');
+});
+
+test('標題列的小字：編號與譯者，同名的經分得出來', () => {
+  const want = { '姚秦天竺三藏鳩摩羅什譯': '鳩摩羅什譯', '元魏天竺三藏菩提流支譯': '菩提流支譯', '吳月氏優婆塞支謙譯': '支謙譯', '後秦釋僧肇撰': '釋僧肇撰', '大唐三藏法師玄奘奉　詔譯': '玄奘譯', '彌勒菩薩說　三藏法師玄奘奉　詔譯': '玄奘譯', '龍樹菩薩造　梵志青目釋　姚秦三藏鳩摩羅什譯': '鳩摩羅什譯' };
+  for (const [l, name] of Object.entries(want)) assert.equal(T.bylineOf(['No. 1', '某經', l, '如是我聞：']), name);
+  assert.equal(T.bylineOf(['某經', '佛告須菩提：如是，如來說。']), '');
+  assert.equal(T.subLabel({ tag: 'T0235', byline: '鳩摩羅什譯' }), 'T0235・鳩摩羅什譯');
+  assert.equal(T.subLabel({ tag: '', byline: '', meta: { author: '玅境長老', form: '筆錄' }, folder: '維摩詰經' }), '講記・玅境長老');
+  assert.equal(T.subLabel({ tag: '', byline: '', meta: {}, folder: '維摩詰經' }), '維摩詰經');
 });
 
 describe('接線', () => {
@@ -312,8 +351,9 @@ describe('瀏覽器實測', () => {
     await settle(p.mainFrame(), 30, '對讀網址：第一篇');
     // 第二格換一篇
     const pick = async (slot, name) => {
-      if (slot) await p.frameLocator('.split-frame').locator('.header-right [data-split-act="pick"]').click();
-      else await p.click('#splitBarA [data-split-act="pick"]');
+      if (slot) await p.frameLocator('.split-frame').locator('.header-right [data-split-act="menu"]').click();
+      else await p.click('#splitBarA [data-split-act="menu"]');
+      await p.click('[data-split-menu="pick"]');
       await p.locator(`#splitPickerList [data-split-pick="${name}"]`).first().click();
     };
     await pick(1, D);
@@ -368,6 +408,92 @@ describe('瀏覽器實測', () => {
       }
       await p.context().close();
     }
+  });
+
+  // 最上面看得到的那一行，和它離頂端多遠
+  const spot = (f) => f.evaluate(() => {
+    const c = document.getElementById('content').getBoundingClientRect();
+    const a = [...document.querySelectorAll('#markdownBody .line-anchor')].find(e => e.getBoundingClientRect().bottom > c.top + 2);
+    return `${document.querySelector('#headerActiveFile .active-file-sub').textContent} ${a.dataset.line}@${Math.round(a.getBoundingClientRect().top - c.top)}`;
+  });
+  const spots = async (p) => { const r = [await spot(p.mainFrame())]; for (const h of await p.$$('.split-frame')) r.push(await spot(await h.contentFrame())); return r; };
+  const until = async (fn, want, msg) => { let got; for (let i = 0; i < 50; i++) { got = await fn().catch((e) => String(e)); if (JSON.stringify(got) === JSON.stringify(want)) break; await new Promise(r => setTimeout(r, 150)); } assert.deepEqual(got, want, msg); };
+
+  test('對調、放大再回來、關閉再復原：每一篇都停在原來那一行', async (t) => {
+    if (why) { t.skip(why); return; }
+    const p = await open('lr', { width: 1280, height: 800 });
+    const pane = await (await p.$('.split-frame')).contentFrame();
+    await p.evaluate(() => { document.getElementById('content').scrollTop = 2030; });
+    await pane.evaluate(() => { document.getElementById('content').scrollTop = 3110; });
+    await p.waitForTimeout(500);
+    const was = await spots(p), other = was.slice().reverse();
+    await p.click('.split-swap');
+    await until(() => spots(p), other, '對調一次');
+    await p.waitForTimeout(1700);
+    assert.deepEqual(await spots(p), other, '之後也沒跑掉');
+    await p.click('.split-swap');
+    await until(() => spots(p), was, '對調兩次');
+    await p.waitForTimeout(1700);
+    await p.click('#splitBarA [data-split-act="menu"]');
+    await p.click('[data-split-menu="zoom"]');
+    assert.equal(await p.locator('.split-b').evaluate(e => getComputedStyle(e).visibility), 'hidden');
+    await p.waitForTimeout(700);
+    await p.click('#splitBarA [data-split-act="unzoom"]');
+    await until(() => spots(p), was, '放大再回來');
+    // 關第一篇：第二篇補上來；復原後兩篇都回來
+    await p.click('#splitBarA [data-split-act="close"]');
+    await until(() => p.evaluate(() => document.body.classList.contains('split-on')), false);
+    await p.click('.toast-action-btn');
+    await until(() => spots(p), was, '復原');
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+  });
+
+  test('電腦：每一格的留白與行寬一樣，內嵌頁沒有自己的 ☰、放大鏡、蓮花；側欄寫明是哪一篇', async (t) => {
+    if (why) { t.skip(why); return; }
+    const p = await open('tb', { width: 1600, height: 900 });
+    const pane = await (await p.$('.split-frame')).contentFrame();
+    const w = (f) => f.evaluate(() => { const r = document.querySelector('#markdownBody p').getBoundingClientRect(); return [Math.round(r.width), Math.round((r.left + r.right) / 2 - document.getElementById('content').clientWidth / 2 - document.getElementById('content').getBoundingClientRect().left)]; });
+    assert.deepEqual(await w(p), await w(pane));
+    assert.equal((await w(p))[0], 680);
+    for (const id of ['sidebarToggle', 'headerPageSearchBtn', 'abideBtn', 'sidebar']) assert.equal(await pane.locator(`#${id}`).isVisible(), false, id);
+    await pane.click('#content', { position: { x: 300, y: 200 } });
+    await until(() => p.textContent('#splitWhichName'), '下面：金剛經・T0237・流支譯');
+    await p.click('#sidebarTab-toc');
+    await until(() => p.locator('#splitMirror .toc-item-row').allInnerTexts().then(x => x.map(s => s.trim())), ['流支譯'], '大綱是正在讀的那一篇');
+    await p.click('#content', { position: { x: 300, y: 200 } });
+    await until(() => p.locator('#panelToc .toc-item-row').allInnerTexts().then(x => x.map(s => s.trim())), ['羅什譯'], '點回第一篇，大綱也回來');
+    // 兩篇一起找
+    await pane.click('#content', { position: { x: 300, y: 200 } });
+    await p.keyboard.press('Control+f');
+    await p.fill('#pageSearchInput', '第 7 段');
+    await until(() => p.textContent('#pageSearchCount'), '1/1');
+    await p.click('#pageSearchBoth');
+    await until(() => p.textContent('#pageSearchCount'), '上面 1/1・下面 1');
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+  });
+
+  test('手機：直拿只有上下排；分隔線只有中間的把手拖得動，貼著它滑經文是捲動', async (t) => {
+    if (why) { t.skip(why); return; }
+    const p = await open('lr', { width: 390, height: 700 }, { hasTouch: true, isMobile: true, screen: { width: 390, height: 700 } });
+    assert.ok(await p.evaluate(() => document.body.classList.contains('split-tb')));
+    const cdp = await p.context().newCDPSession(p);
+    const swipe = async (x, y, dy) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy * i / 8 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await p.waitForTimeout(400);
+    };
+    const st = () => p.evaluate(() => [document.querySelector('.split-divider').getBoundingClientRect().top, document.getElementById('content').scrollTop]);
+    const [y, top] = await st();
+    await swipe(60, y - 12, -150);
+    const [y1, top1] = await st();
+    assert.equal(y1, y, '分隔線沒動');
+    assert.ok(top1 > top + 50, '經文往下捲');
+    await swipe(195, y - 8, -70);
+    assert.ok((await st())[0] < y - 40, '把手拖得動');
+    await p.context().close();
   });
 
   test('手機上下：兩格疊放、沒有東西超出畫面，標題列各有經名', async (t) => {

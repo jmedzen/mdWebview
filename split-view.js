@@ -19,6 +19,8 @@
 
    網址：?file=<第一篇>&with=<第二篇>&with2=<第三篇>&split=lr|tb（可帶 withline=、with2line=）。
    只有主頁寫網址與上一頁紀錄。
+   同一個功能的其他檔案（2026-12-25）：split-menu.js 每一篇的「⋯」選單、split-search.js 頁內搜尋、
+   split-side.js 左側欄跟著正在讀的那一篇；都只在主頁建立。
    拆檔規則見 ARCHITECTURE.md §0.1.1；說明見 §28。純函式供 Node 測試。
    ================================================================ */
 (function (root) {
@@ -36,6 +38,7 @@
   const PHONE_SCREEN = 600;
   const READY_MS = 20000;
   const PICK_MAX = 40;
+  const GRIP_TOUCH = 44;                     // 觸控時，把手中心兩旁各幾 px 可以拖（和 style.css 的 .split-divider::before 一致）
 
   // 第 i 篇內嵌頁（0 起算）在網址上的參數名：with、with2、with3…
   const paramOf = (i) => (i ? 'with' + (i + 1) : 'with');
@@ -129,7 +132,10 @@
     swap: '<path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
     add: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 8.5v7M8.5 12h7"/>',
     pick: '<path d="M4 19V6a2 2 0 0 1 2-2h12v16H6a2 2 0 0 1-2-2zM9 9h5M9 13h5"/>',
-    close: '<path d="M6 6l12 12M18 6L6 18"/>'
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    menu: '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
+    side: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    unzoom: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
   };
   const ico = (k) => `<svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[k]}</svg>`;
 
@@ -146,7 +152,7 @@
   }
 
   function create(host) {
-    const { $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openFile, pinHomeHits, readerFooterModel, recalibrateVirtualGeometry, related, resolveBookmarkLine, scrollToLineVirtual, showToast, state, topVisibleLine } = host;
+    const { $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openFile, pinHomeHits, readerFooterModel, recalibrateVirtualGeometry, related, resolveBookmarkLine, scrollToLineVirtual, showToast, state, titleInfo, topVisibleLine } = host;
 
     const isPane = detectPane(root);
     const parentApi = isPane ? root.parent.mdwSplit : null;
@@ -159,13 +165,19 @@
     const phone = isPhoneDevice({ ua: nav.userAgent, touch: nav.maxTouchPoints, screenMin: root.screen ? Math.min(root.screen.width, root.screen.height) : 0 });
     /** 現在最多能同時開幾篇：手機兩篇；iPad、電腦在視窗夠寬時三篇。 */
     const maxTexts = () => (phone || isNarrow() ? 2 : MAX_TEXTS);
+    // 直拿的手機左右並排，一行只剩八、九個字：只給上下排，橫放才能左右
+    const portraitMq = root.matchMedia ? root.matchMedia('(orientation: portrait)') : null;
+    const onlyTb = () => phone && !!portraitMq && portraitMq.matches;
+    const okDir = (d) => (onlyTb() ? 'tb' : d);
+    /** 手機、很窄的視窗：整站標題列收起，功能移到每一篇的「⋯」，高度留給經文。 */
+    const isCompact = () => phone || isNarrow();
     const baseName = (p) => String(p || '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
 
     // panes：第二篇起，每一篇 { file, line, want, api, frame, timer, el, div }
     // parked：視窗變窄放不下、先收起來的 [{ file, line, spot }]，變寬就放回來
     const rt = {
       on: false, dir: 'lr', panes: [], parked: [], active: 0, dirKey: '', dir2: null, uid: 0,
-      keepOnce: false, spot: null, pillHome: null, pickSlot: 'new', pickFrom: null, user: undefined, boot: null, bootSpot: null
+      keepOnce: false, zoom: null, was: -1, undo: null, spot: null, pillHome: null, pickSlot: 'new', pickFrom: null, user: undefined, boot: null, bootSpot: null
     };
     const count = () => rt.panes.length + 1;
     const side = (slot) => sideName(slot, count(), rt.dir);
@@ -183,7 +195,7 @@
 
     const dirKeyFor = (n) => (n > 2 ? (isMid() ? 'mid3' : 'wide3') : (isNarrow() ? 'narrow' : 'wide'));
     /** 這個寬度、這個篇數記得的方向。三篇沒選過：直放的 iPad 上下排，更寬就和兩篇一樣。 */
-    const prefDir = (n) => { const p = loadPrefs(); return p[dirKeyFor(n)] || (isMid() ? 'tb' : p.wide); };
+    const prefDir = (n) => { const p = loadPrefs(); return okDir(p[dirKeyFor(n)] || (isMid() ? 'tb' : p.wide)); };
     function sizes() {
       const p = loadPrefs();
       return count() > 2 ? normalizeSizes(p[rt.dir + '3'], count()) : [p[rt.dir], 100 - p[rt.dir]];
@@ -235,20 +247,54 @@
       }).observe(c);
     }
 
-    /** 這一邊正在讀的位置（對調、留下另一篇、重新整理後接回）。 */
-    function info() {
-      const c = $('content');
-      return { file: state.currentFile, line: c && state.currentFile ? topVisibleLine(c) : null, scrollTop: c ? c.scrollTop : 0 };
+    /** 最上面那一行和它離頂端多遠：{ line, top }。換一格、換寬度重開時，靠它回到同一個地方。 */
+    function topAt() {
+      const s = captureSpot();
+      if (!s || s.top0) return null;
+      if (s.virtual) return s.virtual;
+      const line = s.el && Number(s.el.dataset.line);
+      return line ? { line, top: s.top } : null;
     }
 
-    /** 捲到某個位置，不閃示那一行：剛開到頂端的不用捲，大檔用行號，其餘找那一行的錨點。 */
-    function goSpot(spot) {
+    /** 這一邊正在讀的位置（對調、留下另一篇、復原、重新整理後接回）。 */
+    function info() {
+      const c = $('content');
+      return { file: state.currentFile, line: c && state.currentFile ? topVisibleLine(c) : null, scrollTop: c ? c.scrollTop : 0, at: c && state.currentFile ? topAt() : null };
+    }
+
+    /**
+     * 捲到某個位置，不閃示那一行：剛開到頂端的不用捲，大檔用行號，其餘找那一行的錨點。
+     * 有 at（剛才那一行離頂端多遠）就照樣還原，來回搬幾次都停在同一行。
+     */
+    async function goSpot(spot) {
       const c = $('content');
       if (!c || !spot || spot.file !== state.currentFile || spot.scrollTop < 4 || !spot.line) return;
-      if (isVirtualMode()) { scrollToLineVirtual(spot.line); return; }
-      const el = document.querySelector(`#markdownBody .line-anchor[data-line="${Number(spot.line)}"]`);
-      // 要比 topVisibleLine 的 20px 門檻低一點，否則存進度時會算成下一段，每開一次就往後跑一段
-      if (el) c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 22;
+      // 沒有 at 時，要比 topVisibleLine 的 20px 門檻低一點，否則存進度時會算成下一段，每開一次就往後跑一段
+      const at = spot.at && spot.at.line ? spot.at : { line: spot.line, top: 22 };
+      if (isVirtualMode()) await scrollToLineVirtual(at.line);
+      placeAt(spot.file, at);
+      holdAt(spot.file, at);
+    }
+    function placeAt(file, at) {
+      const c = $('content');
+      if (state.currentFile !== file) return;
+      if (isVirtualMode()) recalibrateVirtualGeometry(at);
+      else {
+        const el = document.querySelector(`#markdownBody .line-anchor[data-line="${Number(at.line)}"]`);
+        const d = el ? el.getBoundingClientRect().top - c.getBoundingClientRect().top - at.top : 0;
+        if (Math.abs(d) > 1) c.scrollTop += d;
+      }
+      rt.spot = captureSpot();
+    }
+    /** 開檔後科判列、標題、字型還會陸續出現，把經文往下推：一秒半內再對幾次，讀者自己動了就停。 */
+    let stopHold = null;
+    function holdAt(file, at) {
+      if (stopHold) stopHold();
+      const c = $('content'), evs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+      const timers = [200, 500, 900, 1500].map(ms => setTimeout(() => { placeAt(file, at); if (ms === 1500) stop(); }, ms));
+      const stop = () => { timers.forEach(clearTimeout); for (const t of evs) (t === 'keydown' ? document : c).removeEventListener(t, stop, true); stopHold = null; };
+      for (const t of evs) (t === 'keydown' ? document : c).addEventListener(t, stop, { capture: true, passive: true });
+      stopHold = stop;
     }
 
     /** 這一篇上次讀到的位置；沒讀過，或關掉「記住閱讀進度」時回 null。 */
@@ -265,8 +311,9 @@
      */
     async function openResume({ file, line, query, mode, spot }) {
       const at = spot || (line || query ? null : savedSpot(file));
+      if (stopHold) stopHold();
       await openFile(file, line, query, mode);
-      goSpot(at && !spot && state.currentFile === file ? { file, line: resolveBookmarkLine(file, at.line) } : at);
+      await goSpot(at && !spot && state.currentFile === file ? { file, line: resolveBookmarkLine(file, at.line) } : at);
     }
 
     // ── 網址與上一頁：對讀開著時，主頁寫的每個網址都帶著其他篇 ──────────
@@ -290,9 +337,10 @@
 
     // ── 畫面 ──────────────────────────────────────────────────
 
+    /** 每一篇的標題列都一樣：「⋯」選單、關閉；放大時關閉換成「回到對讀」，免得按錯。 */
     function barButtonsHtml() {
-      return `<button type="button" class="control-btn split-btn" data-split-act="pick" title="換一篇" aria-label="換一篇">${ico('pick')}</button>`
-        + `<button type="button" class="control-btn split-btn" data-split-act="close" title="關閉這一篇" aria-label="關閉這一篇">${ico('close')}</button>`;
+      const btn = (act, icon, label, more = '') => `<button type="button" class="control-btn split-btn" data-split-act="${act}" title="${label}" aria-label="${label}"${more}>${ico(icon)}</button>`;
+      return btn('menu', 'menu', '這一篇的選單', ' aria-haspopup="menu"') + btn('unzoom', 'unzoom', '回到對讀', ' hidden') + btn('close', 'close', '關閉這一篇');
     }
 
     const ORDINAL = ['一', '二', '三', '四'];
@@ -303,10 +351,13 @@
       body.classList.toggle('split-lr', rt.on && rt.dir === 'lr');
       body.classList.toggle('split-tb', rt.on && rt.dir === 'tb');
       body.classList.toggle('split-many', rt.on && n > 2);
+      body.classList.toggle('split-compact', rt.on && isCompact());
+      if (rt.zoom !== null && (!rt.on || rt.zoom >= n)) rt.zoom = null;
+      syncZoom();
       for (const id of ['splitBarA', 'splitTools', 'splitTarget']) { const el = $(id); if (el) el.hidden = !rt.on; }
       markHeavy();
-      if (!rt.on) return;
-      rt.dirKey = dirKeyFor(n);
+      if (!rt.on) { rt.was = -1; textChanged(); return; }
+      rt.dirKey = roomKey();
       applySizes(sizes());
       for (const b of document.querySelectorAll('[data-split-dir]')) b.setAttribute('aria-pressed', b.dataset.splitDir === rt.dir ? 'true' : 'false');
       const add = $('splitAdd');
@@ -322,8 +373,180 @@
         const btns = box.querySelectorAll('[data-split-target]');
         btns.forEach((b, i) => { b.hidden = i >= n; if (i < n) b.textContent = side(i); });
       }
+      rt.was = -1;
       setActive(Math.min(rt.active, n - 1));
       syncBox();
+      if (search.isOpen()) { search.syncButton(); search.refresh(); }
+    }
+    const roomKey = () => dirKeyFor(count()) + (onlyTb() ? '!' : '') + (isCompact() ? 'c' : '');
+
+    // ── 每一篇標題列的「⋯」、放大一篇、頁內搜尋、側欄（只有主頁）────────────
+
+    const elOf = (slot) => (slot ? rt.panes[slot - 1] && rt.panes[slot - 1].el : $('splitA'));
+    const apiOf = (slot) => (slot ? rt.panes[slot - 1] && rt.panes[slot - 1].api : local);
+    const others = (slot) => Array.from({ length: count() }, (_, i) => i).filter(i => i !== slot);
+    /** 經名：對讀時同名的經很多，另有一行編號、譯者（title-card.js）。 */
+    function titleOf(slot) {
+      const a = apiOf(slot), p = slot ? rt.panes[slot - 1] : null, t = a && a.title();
+      return (t && t.title) || (p && (p.title || baseName(p.file))) || '';
+    }
+    const fullTitle = (slot) => { const a = apiOf(slot), t = a && a.title(); return titleOf(slot) + (t && t.sub ? '・' + t.sub : ''); };
+
+    /** 這一篇的標題與行號：大檔用章節索引，其餘看畫面上的標題。 */
+    function heads() {
+      if (!state.currentFile) return [];
+      if (isVirtualMode()) return host.virtualHeads();
+      return [...document.querySelectorAll('#markdownBody :is(h1, h2, h3, h4, h5, h6)')]
+        .map(h => { const a = h.querySelector('.line-anchor'); return { h: h.textContent, line: a ? Number(a.dataset.line) : 0 }; }).filter(x => x.line);
+    }
+
+    /** 內嵌頁給主頁用的，第一篇也有同一套，主頁不必分是哪一篇。 */
+    const local = {
+      info, heads, title: () => titleInfo(),
+      zoomSpot,
+      goLine: (line) => {
+        const bar = $('kepanBar'); // 科判列貼在頂端，跳過去要停在它下面
+        return goSpot({ file: state.currentFile, line, at: { line, top: 22 + (bar && !bar.hidden ? bar.offsetHeight : 0) } });
+      },
+      find: host.find,
+      notes: host.notes,
+      canSpeak: () => !!(root.mdwTts && root.mdwTts.enabled() && state.currentFile),
+      isSpeaking: () => !!(root.mdwTts && root.mdwTts.isPlaying()),
+      speak: () => root.mdwTts.toggle(),
+      menuRect: () => { const b = document.querySelector(isPane ? '.app-header [data-split-act="menu"]' : '#splitBarA [data-split-act="menu"]'); return b ? b.getBoundingClientRect() : null; },
+      focusMenu: () => { const b = document.querySelector(isPane ? '.app-header [data-split-act="menu"]' : '#splitBarA [data-split-act="menu"]'); if (b) b.focus({ preventScroll: true }); }
+    };
+
+    /** 這一篇正在讀的品，其他篇哪幾篇也有。兩邊品名一樣才算，不猜。 */
+    function samePin(slot) {
+      const a = apiOf(slot), d = a && a.info();
+      if (!d || !d.file) return null;
+      const at = d.at, line = !at ? 1 : at.top > 120 ? at.line - 1 : at.line;
+      const pin = root.MdwSplitMenu.pinAt(a.heads(), line);
+      if (!pin) return null;
+      const sv = root.mdSearchVariants, fold = (t) => (sv ? sv.fold(t) : t);
+      const to = others(slot).map(i => ({ slot: i, line: apiOf(i) ? root.MdwSplitMenu.findPin(apiOf(i).heads(), pin.name, fold) : 0 })).filter(x => x.line);
+      return to.length ? { name: pin.name, to } : null;
+    }
+
+    function menuItems(slot) {
+      const a = apiOf(slot), n = count(), list = [], pin = rt.zoom === null ? samePin(slot) : null;
+      list.push(rt.zoom === null ? { act: 'zoom', icon: 'zoom', label: '放大這一篇' } : { act: 'unzoom', icon: 'unzoom', label: '回到對讀' });
+      if (pin) list.push({ act: 'jump', icon: 'jump', label: `${n > 2 ? pin.to.map(x => side(x.slot)).join('、') : '另一篇'}也跳到「${pin.name}」` });
+      list.push({ act: 'find', icon: 'find', label: '在這一篇裡找字' });
+      if (a && a.canSpeak()) list.push({ act: 'speak', icon: 'tts', label: a.isSpeaking() ? '暫停朗讀' : '朗讀這一篇' });
+      list.push({ act: 'pick', icon: 'pick', label: '換一篇' });
+      const [i, j] = swapPair(slot);
+      list.push({ act: 'swap', icon: 'swap', label: n > 2 ? `${side(i)}和${side(j)}對調` : '兩篇對調' });
+      if (isCompact()) {
+        if (!onlyTb()) list.push(rt.dir === 'lr' ? { act: 'tb', icon: 'tb', label: '改成上下排' } : { act: 'lr', icon: 'lr', label: '改成左右排' });
+        list.push({ act: 'more', icon: 'more', label: '設定、帳號與其他功能' });
+      }
+      return list;
+    }
+
+    function runMenu(slot, act) {
+      setActive(slot);
+      if (act === 'zoom') setZoom(slot);
+      else if (act === 'unzoom') setZoom(null);
+      else if (act === 'jump') jumpSame(slot);
+      else if (act === 'find') openFind(slot);
+      else if (act === 'speak') { const a = apiOf(slot); if (a) a.speak(); }
+      else if (act === 'pick') openPicker(slot, infoOf(slot).file);
+      else if (act === 'swap') swap(slot);
+      else if (act === 'lr' || act === 'tb') setDir(act);
+      else if (act === 'more') { const b = $('userMenuBtn'); if (b) setTimeout(() => b.click(), 0); }
+    }
+
+    function jumpSame(slot) {
+      const pin = samePin(slot);
+      if (!pin) return;
+      for (const x of pin.to) apiOf(x.slot).goLine(x.line);
+      showToast(`${pin.to.map(x => side(x.slot)).join('、')}已跳到「${pin.name}」`, 'info');
+    }
+
+    /** 暫時放大一篇：另一篇只是被蓋住，不重新載入，回來時兩邊都在原位。 */
+    function setZoom(slot) {
+      if (!rt.on || rt.zoom === slot) return;
+      const was = rt.zoom === null ? null : apiOf(rt.zoom), next = slot === null ? null : apiOf(slot);
+      const back = was && was.zoomSpot(false);
+      if (next) next.zoomSpot(true);
+      rt.spot = captureSpot();
+      rt.zoom = slot;
+      if (slot !== null) setActive(slot);
+      syncZoom();
+      syncBox();
+      if (back) back();
+      a11yAnnounce(slot === null ? '已回到對讀' : `已放大《${titleOf(slot)}》`);
+    }
+    /**
+     * 放大前記住這一格停在哪裡。放大後段落變寬、行數變少，照畫面最上面那一行換算回來會差一兩行；
+     * 所以放大期間沒有捲動過，縮回來就直接回到放大前的位置。
+     */
+    let zoomKeep = null;
+    function zoomSpot(on) {
+      if (on) {
+        const k = zoomKeep = { file: state.currentFile, at: topAt(), settled: null };
+        setTimeout(() => { if (zoomKeep === k) k.settled = topAt(); }, 400);
+        return null;
+      }
+      const k = zoomKeep, now = topAt();
+      zoomKeep = null;
+      if (!k || !k.at || k.file !== state.currentFile) return null;
+      const still = !k.settled || (now && now.line === k.settled.line && Math.abs(now.top - k.settled.top) < 3);
+      return still ? () => { placeAt(k.file, k.at); holdAt(k.file, k.at); } : null;
+    }
+    function syncZoom() {
+      const on = rt.zoom !== null;
+      document.body.classList.toggle('split-zoom', on);
+      for (let i = 0; i < count(); i++) {
+        const el = elOf(i), hide = on && rt.zoom !== i;
+        if (!el) continue;
+        el.classList.toggle('is-zoomed', rt.zoom === i);
+        if (hide) el.inert = true; else if (el.dataset.zoomInert) el.inert = false;
+        if (hide) el.dataset.zoomInert = '1'; else delete el.dataset.zoomInert;
+      }
+      setMode({ compact: rt.on && isCompact(), zoom: rt.zoom === 0 });
+      rt.panes.forEach((p, i) => { if (p.api) p.api.setMode({ compact: isCompact(), zoom: rt.zoom === i + 1 }); });
+    }
+    /** 自己這一格的標題列：放大時「關閉」換成「回到對讀」。 */
+    function setMode({ compact, zoom }) {
+      if (isPane) document.body.classList.toggle('split-compact', compact);
+      for (const b of document.querySelectorAll('[data-split-act="unzoom"]')) b.hidden = !zoom;
+      for (const b of document.querySelectorAll('.app-header [data-split-act="close"], #splitBarA [data-split-act="close"]')) b.hidden = zoom;
+    }
+
+    const menu = isPane ? null : root.MdwSplitMenu.create({
+      escHtml, items: menuItems, titleOf: fullTitle, isSheet: isCompact, run: runMenu,
+      anchor: (slot) => {
+        const a = apiOf(slot), r = a && a.menuRect(), f = slot ? rt.panes[slot - 1].frame.getBoundingClientRect() : { left: 0, top: 0 };
+        return r ? { right: r.right + f.left, bottom: r.bottom + f.top } : { right: root.innerWidth - 8, bottom: 56 };
+      },
+      focusBack: (slot) => { if (slot > 0 && rt.panes[slot - 1] && rt.panes[slot - 1].frame) rt.panes[slot - 1].frame.focus(); const a = apiOf(slot); if (a) a.focusMenu(); }
+    });
+    const search = isPane ? null : root.MdwSplitSearch.create({
+      $, isOn: () => rt.on, active: () => rt.active, count, side, setActive: (s) => setActive(s), showToast,
+      port: (s) => { const a = apiOf(s); return a ? a.find : null; }
+    });
+    const sideBar = isPane ? null : root.MdwSplitSide.create({
+      $, isOn: () => rt.on, active: () => rt.active, count, side, titleOf: fullTitle, closeMobileSidebars, state, findTreeRow: host.findTreeRow,
+      fileOf: (s) => (s ? rt.panes[s - 1] && rt.panes[s - 1].file : state.currentFile),
+      paneWin: (s) => { const p = rt.panes[s - 1]; return p && p.api && p.frame ? p.frame.contentWindow : null; }
+    });
+
+    /** 頁內搜尋：對讀時只有主頁這一條，貼著要找的那一格。 */
+    function openFind(slot) {
+      if (isPane) { parentApi.openFindFor(root.frameElement); return; }
+      search.open(slot);
+      host.openFindBar();
+      syncBox();
+    }
+
+    /** 正在讀的那一篇換了，或某一篇開好了：側欄、右側筆記跟上。 */
+    function textChanged() {
+      if (isPane) return;
+      sideBar.sync();
+      host.refreshNotes();
     }
 
     function nameFrame(p, title) {
@@ -353,10 +576,15 @@
       html.style.setProperty('--split-a-bottom', Math.max(0, Math.round(root.innerHeight - r.bottom)) + 'px');
       html.style.setProperty('--split-a-top', Math.max(0, Math.round(r.top)) + 'px');
       a.classList.toggle('is-narrow', r.width < 620);
+      const f = elOf(Math.min(search.slot(), count() - 1)), q = f && f.getBoundingClientRect();
+      if (!q) return;
+      html.style.setProperty('--split-find-top', Math.max(0, Math.round(q.top)) + 'px');
+      html.style.setProperty('--split-find-right', Math.max(0, Math.round(root.innerWidth - q.right)) + 'px');
+      html.style.setProperty('--split-find-width', Math.round(q.width) + 'px');
     }
 
     /** 對調哪兩格：正在讀的那一格和它後面那一格；已經是最後一格就和前面那一格。 */
-    const swapPair = () => { const i = rt.active; return i + 1 < count() ? [i, i + 1] : [i - 1, i]; };
+    const swapPair = (slot = rt.active) => { const i = slot; return i + 1 < count() ? [i, i + 1] : [i - 1, i]; };
 
     /** 正在讀的那一格：標題列加重，左側欄點選的經文開在這一格。 */
     function setActive(slot) {
@@ -367,6 +595,7 @@
         p.el.classList.toggle('is-active', rt.active === i + 1);
         if (p.api) p.api.setActive(rt.active === i + 1);
       });
+      if (rt.on && rt.was !== rt.active) { rt.was = rt.active; textChanged(); }
       if (box) for (const x of box.querySelectorAll('[data-split-target]')) x.setAttribute('aria-pressed', Number(x.dataset.splitTarget) === rt.active ? 'true' : 'false');
       if (swapBtn && rt.on) {
         const [i, j] = swapPair(), label = count() > 2 ? `${side(i)}和${side(j)}對調` : '兩篇對調';
@@ -381,7 +610,7 @@
       if (!pill || !bar) return;
       if (toBar) {
         if (!rt.pillHome) rt.pillHome = { parent: pill.parentNode, next: pill.nextSibling };
-        bar.insertBefore(pill, bar.firstChild);
+        bar.insertBefore(pill, bar.querySelector('.split-bar-btns'));
       } else if (rt.pillHome) {
         rt.pillHome.parent.insertBefore(pill, rt.pillHome.next);
         rt.pillHome = null;
@@ -475,6 +704,8 @@
       if (o.focus) frame.focus();
       api.open(o);
       api.setActive(rt.panes[rt.active - 1] === p);
+      syncZoom();
+      textChanged();
       mountNext();
     }
 
@@ -483,9 +714,12 @@
       const p = rt.panes.find(x => x.frame === frame);
       if (!rt.on || !p || !d || !d.file) return;
       nameFrame(p, d.title || baseName(d.file));
-      if (p.file === d.file) return;
-      p.file = d.file; p.line = null;
-      writeUrl('pushState');
+      if (p.file !== d.file) {
+        p.file = d.file; p.line = null;
+        writeUrl('pushState');
+        search.refresh();
+      }
+      textChanged();
     }
 
     /** 在第 slot 格（1 起算）打開一篇。 */
@@ -537,10 +771,11 @@
       rt.on = true;
       rt.active = 0;
       rt.dir2 = null;
-      rt.dir = o.dir || prefDir(show.length + 1);
+      rt.dir = okDir(o.dir || prefDir(show.length + 1));
       rt.parked = rest;
       patchHistory(true);
       movePill(true);
+      host.refreshSub();
       for (const f of show) addPane(f);
       syncUi();
       if (url) writeUrl(url);
@@ -555,6 +790,7 @@
       if (!rt.on) return;
       if (count() >= maxTexts()) { showToast(`這個視窗一次最多對讀${maxTexts() === 2 ? '兩' : '三'}篇`, 'info'); return; }
       const n = count() + 1, was = rt.dir;
+      setZoom(null);
       const next = loadPrefs()[dirKeyFor(n)] || (isMid() && was === 'lr' ? 'tb' : was);
       rt.spot = captureSpot();
       rt.dir = next;
@@ -582,6 +818,8 @@
       rt.spot = captureSpot();
       rt.keepOnce = true;
       rt.on = false;
+      if (search.isOpen()) host.closeFindBar();
+      rt.zoom = null;
       for (const p of rt.panes.splice(0)) { unmountFrame(p); p.div.remove(); p.el.remove(); }
       rt.parked = [];
       patchHistory(false);
@@ -589,13 +827,14 @@
       syncUi();
       if (url) nativeHistory(url, splitUrl(here(), null, ''));
       a11yAnnounce('已結束對讀');
-      if (target) { await openFile(target.file); goSpot(target); }
+      if (target) { await openFile(target.file); await goSpot(target); }
       const pill = $('headerActiveFile');
       if (focusLost && pill && pill.tabIndex === 0) pill.focus({ preventScroll: true });
     }
 
     function setDir(dir, { save = true, url = 'replaceState' } = {}) {
-      if (!rt.on || (dir !== 'lr' && dir !== 'tb')) return;
+      if (!rt.on || (dir !== 'lr' && dir !== 'tb') || dir !== okDir(dir)) return;
+      setZoom(null);
       if (save) { savePrefs({ [dirKeyFor(count())]: dir }); rt.dir2 = null; }
       if (dir === rt.dir) return;
       rt.spot = captureSpot();
@@ -608,9 +847,10 @@
     /** 換到主頁的閱讀區：開那一篇、捲到剛才的位置。 */
     const openMainAt = (d) => Promise.resolve(openFile(d.file)).then(() => goSpot(d));
 
-    function swap() {
+    function swap(slot) {
       if (!rt.on) return;
-      const [i, j] = swapPair(), a = infoOf(i), b = infoOf(j);
+      setZoom(null);
+      const [i, j] = swapPair(slot), a = infoOf(i), b = infoOf(j);
       if (!a || !b || !a.file || !b.file || !rt.panes[j - 1].api || (i && !rt.panes[i - 1].api)) { showToast('兩邊都打開經文後才能對調', 'info'); return; }
       showIn(j, { file: a.file, spot: a }, { url: '' });
       if (i) { showIn(i, { file: b.file, spot: b }, { url: '' }); writeUrl('pushState'); }
@@ -618,10 +858,37 @@
       a11yAnnounce(`${side(i)}和${side(j)}已對調`);
     }
 
+    /** 現在開著哪幾篇、各讀到哪裡；關掉一篇之後「復原」用。 */
+    const snapshot = () => ({ dir: rt.dir, active: rt.active, files: Array.from({ length: count() }, (_, i) => infoOf(i)), parked: rt.parked.slice() });
+
+    async function restore(s) {
+      const [first, ...rest] = s.files, again = (d) => ({ file: d.file, spot: d });
+      if (!first || !first.file) return;
+      if (state.currentFile !== first.file) await openMainAt(first);
+      if (!rt.on) openSplit({ files: rest.map(again), dir: s.dir }, { url: 'replaceState' });
+      else {
+        rest.slice(0, maxTexts() - 1).forEach((d, i) => {
+          if (!rt.panes[i]) addPane(again(d));
+          else if (rt.panes[i].file !== d.file) showIn(i + 1, again(d), { url: '' });
+        });
+        rt.parked = s.parked;
+        rt.dir = okDir(s.dir);
+        syncUi();
+        writeUrl('replaceState');
+      }
+      setActive(s.active);
+    }
+
     /** 關掉其中一格，留下其他篇；收起來的那一篇會補上。只剩一篇就結束對讀。 */
     function closeSlot(slot) {
       if (!rt.on || slot < 0 || slot >= count()) return;
-      if (count() === 2 && !rt.parked.length) { closeSplit({ keep: slot ? 0 : 1 }); return; }
+      const undo = snapshot(), title = titleOf(slot) || '這一篇';
+      const offer = () => {
+        if (rt.undo) rt.undo.dismiss(); // 只留最近一次的復原
+        rt.undo = showToast(`已關閉《${title}》`, 'info', 8000, { action: { label: '復原', onClick: () => restore(undo) } });
+      };
+      setZoom(null);
+      if (count() === 2 && !rt.parked.length) { closeSplit({ keep: slot ? 0 : 1 }).then(offer); return; }
       const name = side(slot), first = slot ? null : infoOf(1);
       const active = rt.active > slot ? rt.active - 1 : rt.active === slot ? 0 : rt.active;
       rt.spot = captureSpot();
@@ -638,6 +905,7 @@
       if (first) openMainAt(first);
       else writeUrl('replaceState');
       a11yAnnounce(`已關閉${name}那一篇`);
+      offer();
       const pill = $('headerActiveFile');
       if (document.activeElement === document.body && pill && pill.tabIndex === 0) pill.focus({ preventScroll: true });
     }
@@ -665,8 +933,7 @@
         }
         changed = true;
       }
-      const key = dirKeyFor(count());
-      if (key !== rt.dirKey) {
+      if (roomKey() !== rt.dirKey) {
         const dir = prefDir(count());
         if (dir !== rt.dir) {
           if (!changed) rt.spot = captureSpot();
@@ -692,7 +959,7 @@
         if (!rt.panes[i]) addPane(f);
         else if (rt.panes[i].file !== f.file) showIn(i + 1, f, { url: '' });
       });
-      if (want.dir) rt.dir = want.dir;
+      if (want.dir) rt.dir = okDir(want.dir);
       syncUi();
     }
 
@@ -719,6 +986,7 @@
         if (hasFile) parentApi.paneChanged(root.frameElement, { file: state.currentFile, title: baseName(state.currentFile) });
         return;
       }
+      if (rt.on) textChanged();
       if (hasFile || !rt.on) return;
       // 資料夾總覽、聽經、搜尋結果也會先經過回首頁；等它們畫好，真的停在首頁才結束對讀
       setTimeout(() => {
@@ -747,6 +1015,10 @@
       };
       div.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.pointerType === 'touch') { // 手指只認中間的把手，滑過整條線不會誤拖
+          const r = div.getBoundingClientRect();
+          if (Math.abs(rt.dir === 'lr' ? e.clientY - r.top - r.height / 2 : e.clientX - r.left - r.width / 2) > GRIP_TOUCH) return;
+        }
         drag = { arr: null, from: sizes() };
         try { div.setPointerCapture(e.pointerId); } catch (_) {}
         // 內嵌頁會吃掉指標事件：拖拉時先讓它不接
@@ -837,6 +1109,7 @@
     function choosePicked(path) {
       const slot = rt.pickSlot;
       closePicker();
+      if (slot !== rt.zoom) setZoom(null);
       if (!rt.on) openSplit({ files: [{ file: path, focus: true }] });
       else if (slot === 'new') addText({ file: path, focus: true });
       else if (slot) showIn(slot, { file: path, focus: true });
@@ -908,6 +1181,11 @@
       if (dir) setDir(dir);
       else if (target) setActive(Number(target));
       else if (act === 'open' || act === 'add') openPicker('new');
+      else if (act === 'menu') { if (isPane) parentApi.openMenuFor(root.frameElement); else { setActive(0); menu.open(0); } }
+      else if (act === 'unzoom') { if (isPane) parentApi.unzoom(); else setZoom(null); }
+      else if (act === 'side') { const b = $('sidebarToggle'); if (b) b.click(); }
+      else if (act === 'side-close') closeMobileSidebars();
+      else if (act === 'find-all') search.toggleAll();
       else if (act === 'pick') openPicker(slot);
       else if (act === 'swap') swap();
       else if (act === 'retry' && slot) { const p = rt.panes[slot - 1]; remount(p, p.want || { file: p.file, line: p.line }); }
@@ -934,6 +1212,24 @@
       if (right) right.insertAdjacentHTML('beforeend', barButtonsHtml());
       document.addEventListener('pointerdown', (e) => { if (e.isTrusted) parentApi.paneTouched(root.frameElement); }, true);
       document.addEventListener('focusin', () => parentApi.paneFocused(root.frameElement));
+      // 左側欄、右側欄、辭典、專注都只有主頁有：在這一篇按快捷鍵，交給主頁
+      const bar = $('sidebar');
+      if (bar) bar.classList.add('collapsed');
+      document.addEventListener('mdw:notes-changed', () => parentApi.paneTitled());
+      let quiet = 0;
+      const c = $('content');
+      if (c) c.addEventListener('scroll', () => { if (!quiet) quiet = setTimeout(() => { quiet = 0; parentApi.paneScrolled(root.frameElement); }, 150); }, { passive: true });
+      document.addEventListener('keydown', (e) => {
+        const t = e.target;
+        if (e.defaultPrevented || isImeKey(e) || (t && (t.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')))) return;
+        const alt = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Key[BDNZ]$/.test(e.code || '');
+        const find = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^f$/i.test(e.key) && !(root.MdwHtmlPage && root.MdwHtmlPage.isPage(state.currentFile));
+        const slash = e.key === '/' && !e.altKey && !e.ctrlKey && !e.metaKey;
+        if (!alt && !find && !slash) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (find) openFind(); else parentApi.paneKey({ key: e.key, code: e.code, altKey: e.altKey });
+      }, true);
     }
 
     function setupMain() {
@@ -944,12 +1240,23 @@
         // 第一篇上次讀到的位置要現在取：等其他篇要開時，進度已經被剛打開的頁首蓋掉
         const q = new URLSearchParams(root.location.search);
         if (!q.get('line') && !q.get('q') && !q.get('query')) rt.bootSpot = savedSpot(q.get('file'));
-        rt.dir = want.dir || prefDir(fit(want.files).show.length + 1);
+        rt.dir = okDir(want.dir || prefDir(fit(want.files).show.length + 1));
         patchHistory(true);
         nativeHistory('replaceState', splitUrl(here(), want.files, rt.dir), root.history.state);
       }
       const bar = $('splitBarA');
-      if (bar) bar.insertAdjacentHTML('beforeend', `<div class="split-bar-btns">${barButtonsHtml()}</div>`);
+      if (bar) {
+        bar.insertAdjacentHTML('afterbegin', `<button type="button" class="control-btn split-btn split-side-btn" data-split-act="side" title="側邊欄：檔案、搜尋、大綱" aria-label="打開側邊欄" aria-controls="sidebar">${ico('side')}</button>`);
+        bar.insertAdjacentHTML('beforeend', `<div class="split-bar-btns">${barButtonsHtml()}</div>`);
+      }
+      sideBar.setup();
+      // 標題列的朗讀鈕：正在讀的是別篇，就讀那一篇
+      document.addEventListener('click', (e) => {
+        const a = rt.on && rt.active && e.target.closest && e.target.closest('#ttsStartBtn') ? apiOf(rt.active) : null;
+        if (!a || !a.canSpeak()) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        a.speak();
+      }, true);
       const a = $('splitA');
       const touched = (e) => { if (rt.on && e.isTrusted) setActive(0); };
       if (a) for (const t of ['pointerdown', 'focusin']) a.addEventListener(t, touched, true);
@@ -959,7 +1266,7 @@
       if (a && typeof root.ResizeObserver === 'function') new root.ResizeObserver(syncBox).observe($('content') || a);
       // 轉向、拖拉視窗：等停下來再決定
       let room = 0;
-      for (const mq of [narrowMq, midMq]) if (mq && mq.addEventListener) mq.addEventListener('change', () => { clearTimeout(room); room = setTimeout(onRoomChange, 200); });
+      for (const mq of [narrowMq, midMq, portraitMq]) if (mq && mq.addEventListener) mq.addEventListener('change', () => { clearTimeout(room); room = setTimeout(onRoomChange, 200); });
       root.addEventListener('popstate', onPop);
       document.addEventListener('visibilitychange', markHeavy);
       // 重新整理後接回每一篇讀到的位置（只在這個分頁）
@@ -989,7 +1296,7 @@
             if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
           });
         },
-        info, closeMenus, pauseTts,
+        ...local, closeMenus, pauseTts, setMode,
         setActive: (on) => document.body.classList.toggle('is-active-pane', on)
       };
       parentApi.paneReady(root.frameElement, root.mdwPane);
@@ -1033,8 +1340,25 @@
     return {
       isPane, setupSplit, paneBoot, bootSplit, openSplit, addText, openPicker, openBeside, openFromSidebar, onMainFileChange, onAccountChange, onRoomChange, onTtsPlay, closeSplit, closeSlot, closeSelf, pageTouched, setDir, setActive, swap,
       isOn: () => rt.on, maxTexts,
+      search, openFind, infoOf, setZoom,
+      /** 右側「本篇筆記」要列哪一篇：第一篇（或沒在對讀）回 null，照原本的做。 */
+      notesTarget: () => {
+        const p = !isPane && rt.on && rt.active ? rt.panes[rt.active - 1] : null;
+        return p ? { file: p.file, notes: p.api && p.api.notes } : null;
+      },
+      /** 右側「本篇筆記」最上面寫是哪一篇；沒在對讀是空的。 */
+      notesTitle: () => (!isPane && rt.on ? `${side(rt.active)}：${fullTitle(rt.active)}` : ''),
+      titleChanged: () => { if (isPane) parentApi.paneTitled(); else if (rt.on) textChanged(); },
       // 給內嵌頁呼叫的
       paneReady, paneChanged, pauseOthers,
+      paneTitled: () => { if (rt.on) textChanged(); },
+      unzoom: () => setZoom(null),
+      paneScrolled: (frame) => { if (rt.on && slotOfFrame(frame) === rt.active) host.syncNotesHere(); },
+      openMenuFor: (frame) => { const i = slotOfFrame(frame); if (i) { setActive(i); menu.open(i); } },
+      openFindFor: (frame) => { const i = slotOfFrame(frame); if (i) openFind(i); },
+      openSide: (name) => host.openSidebarTab(name),
+      revealTree: (path, opt) => host.revealInFileTree(path, opt),
+      paneKey: (init) => { root.focus(); document.body.dispatchEvent(new root.KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })); },
       paneFocused: (frame) => { const i = slotOfFrame(frame); if (i) setActive(i); },
       paneTouched: (frame) => {
         const i = slotOfFrame(frame);

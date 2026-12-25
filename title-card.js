@@ -50,6 +50,28 @@
     return h.slice(0, lo).join('') + '…' + tail;
   }
 
+  const BYLINE_RE = /^[\u3400-\u9fff\s　（）()・、]{2,40}(?:譯|撰|述|造|集|著|註|疏|編|說)$/;
+  const DYNASTY_RE = /^(?:大唐|大宋|大秦|後漢|東漢|曹魏|姚秦|後秦|前秦|苻秦|西秦|乞伏秦|北涼|元魏|北魏|後魏|西晉|東晉|劉宋|蕭齊|北齊|北周|高齊|宇文周|吳|晉|宋|齊|梁|陳|隋|唐|元|明|清|秦|魏)(?=[\u3400-\u9fff]{3,})/;
+  /**
+   * 經文開頭幾行裡的譯者、作者，縮成標題列放得下的長度：
+   * 「姚秦天竺三藏鳩摩羅什譯」→「鳩摩羅什譯」「後秦釋僧肇撰」→「釋僧肇撰」。找不到回空字串。
+   */
+  function bylineOf(lines) {
+    const line = (lines || []).slice(0, 14).map(s => String(s).trim()).find(s => BYLINE_RE.test(s) && !/[。，「」]/.test(s));
+    if (!line) return '';
+    let s = line.replace(/奉[\s　]*[詔制敕勅][\s　]*/, '').split(/[\s　]+/).reduceRight((acc, p) => (acc.length > 1 ? acc : p + acc), '');
+    s = s.replace(/^.*(?:三藏法師|三藏|法師|沙門|優婆塞|居士|比丘)(?=.{2,})/, '').replace(DYNASTY_RE, '');
+    return Array.from(s).length > 1 && Array.from(s).length <= 14 ? s : '';
+  }
+
+  /** 標題列的小字：同名的經靠它分辨。「T0235・鳩摩羅什譯」「講記・玅境長老」；都沒有就用所在目錄。 */
+  function subLabel({ tag, byline, meta, folder }) {
+    const author = meta && meta.author ? String(meta.author).trim() : '';
+    if (tag || byline) return [tag, byline || author].filter(Boolean).join('・');
+    if (author) return (meta.form || meta.series ? '講記・' : '') + author;
+    return folder || '';
+  }
+
   const ICON = {
     down: '<path d="M6 9l6 6 6-6"/>',
     right: '<path d="M9 6l6 6-6 6"/>',
@@ -64,9 +86,10 @@
   const ico = (k, cls) => `<svg class="tc-ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[k]}</svg>`;
 
   function create(host) {
-    const { $, docTitleParts, escHtml, htmlPagePct, isHtmlPage, isNarrowView, isPhoneOrTablet, onActiveFileChange, openFile, openFolderView, openSidebarTab, openSplitPicker, readerFooterModel, readerFooterShare, revealInFileTree, splitOn, state, toggleBookmark } = host;
+    const { $, docTitleParts, escHtml, hideSelectionPopup, htmlPagePct, isHtmlPage, isNarrowView, isPhoneOrTablet, onActiveFileChange, onSubChange, openFile, openFolderView, openSidebarTab, openSplitPicker, readerFooterModel, readerFooterShare, revealInFileTree, splitOn, state, toggleBookmark } = host;
 
-    const rt = { path: '', title: '', tag: '', bmTitle: '', open: false, raf: 0 };
+    const rt = { path: '', title: '', tag: '', bmTitle: '', open: false, raf: 0, meta: null, sub: '', stale: null, subMo: null, subTimer: 0 };
+    const bylines = new Map(); // 檔案 → 譯者那一行（找過沒有的是空字串）
     const baseName = (p) => String(p || '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const phoneMq = root.matchMedia ? root.matchMedia('(max-width: 600px)') : null;
     const isPhoneLayout = () => (phoneMq ? phoneMq.matches : root.innerWidth <= 600);
@@ -94,7 +117,7 @@
       if (rt.open && filePath !== rt.path) closeTitleCard({ restoreFocus: false });
 
       if (!filePath) {
-        rt.path = '';
+        rt.path = rt.sub = '';
         indicator.innerHTML = '<span class="active-file-icon">🏠</span><span class="active-file-title">首頁</span>';
         indicator.title = `首頁 (${state.siteName || 'mdWebview'})`;
       } else {
@@ -102,14 +125,15 @@
         const isDict = filePath.startsWith('dict:');
         const displayPath = isDict ? filePath.slice(5) : filePath;
         const t = docTitleParts(meta && meta.title, baseName(displayPath));
-        Object.assign(rt, { path: filePath, title: t.title, tag: t.tag, bmTitle: (meta && meta.title) || '' });
+        if (filePath !== rt.path) { rt.sub = ''; rt.stale = $('markdownBody') && $('markdownBody').firstElementChild; } // 上一篇的內文還在畫面上，別認成這一篇的
+        Object.assign(rt, { path: filePath, title: t.title, tag: t.tag, bmTitle: (meta && meta.title) || '', meta: meta || null });
         const { head, tail } = splitTitle(t.title);
         const dirs = folderLevels(filePath).map(d => d.name);
         if (isDict && !dirs.length) dirs.push('辭典');
         indicator.innerHTML = '<span class="active-file-lines">'
           + (dirs.length ? `<span class="active-file-path">${dirs.map(n => `<span>${escHtml(n)}</span>`).join('<i>›</i>')}</span>` : '')
           + `<span class="active-file-title"><span class="aft-head">${escHtml(head)}</span>${tail ? `<span class="aft-tail">${escHtml(tail)}</span>` : ''}</span>`
-          + `<span class="active-file-two">${escHtml(t.title)}</span></span>`
+          + `<span class="active-file-two">${escHtml(t.title)}</span><span class="active-file-sub">${escHtml(rt.sub)}</span></span>`
           + ico('down', 'active-file-more');
         indicator.title = `當前${isDict ? '辭典' : '經論'}: ${displayPath}`;
       }
@@ -117,6 +141,65 @@
       fitPhoneTitle();
       scheduleProgress();
       onActiveFileChange(!!filePath);
+      refreshSub();
+    }
+
+    // ── 對讀時的小字：編號・譯者 ──────────────────────────────
+
+    /** 經文開頭幾段的文字，一行一筆；還沒畫出來、或大檔沒載入開頭時回 null。 */
+    function openingLines(box) {
+      const first = box && (box.querySelector('section.chunk') ? box.querySelector('section.chunk[data-from="0"]') : box);
+      if (!first || !first.textContent.trim()) return null;
+      const out = [];
+      for (const el of first.querySelectorAll('p, h1, h2, h3')) {
+        if (el.closest('.doc-meta')) continue;
+        const copy = el.cloneNode(true);
+        for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
+        out.push(...copy.textContent.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//')));
+        if (out.length > 14) break;
+      }
+      return out;
+    }
+
+    function setSub() {
+      const folder = folderLevels(rt.path).map(d => d.name).pop() || '';
+      const sub = rt.path ? subLabel({ tag: rt.tag, byline: bylines.get(rt.path) || '', meta: rt.meta, folder }) : '';
+      const el = document.querySelector('#headerActiveFile .active-file-sub');
+      if (el) el.textContent = sub;
+      if (sub === rt.sub) return;
+      rt.sub = sub;
+      onSubChange();
+    }
+
+    /** 只在對讀時做：先寫編號，經文畫出來後補上譯者。 */
+    function refreshSub() {
+      if (rt.subMo) { rt.subMo.disconnect(); rt.subMo = null; }
+      clearTimeout(rt.subTimer);
+      if (!splitOn() || !rt.path) return;
+      setSub();
+      const path = rt.path;
+      if (bylines.has(path) || path.startsWith('dict:') || isHtmlPage(path)) return;
+      const body = $('markdownBody');
+      const take = (lines) => {
+        if (rt.subMo) { rt.subMo.disconnect(); rt.subMo = null; }
+        clearTimeout(rt.subTimer);
+        bylines.set(path, bylineOf(lines));
+        if (rt.path === path) setSub();
+      };
+      const look = () => { const l = state.currentFile === path && rt.meta && body.firstElementChild !== rt.stale ? openingLines(body) : null; if (l) take(l); return !!l; };
+      if (!body || look()) return;
+      rt.subMo = new root.MutationObserver(look);
+      rt.subMo.observe(body, { childList: true, subtree: true });
+      // 大檔從中間打開時沒有載入開頭：另外要第一段
+      rt.subTimer = setTimeout(async () => {
+        if (rt.path !== path || !body.querySelector('section.chunk')) return;
+        try {
+          const res = await root.fetch(`/api/render-chunk?path=${encodeURIComponent(path)}&from=0&to=0`);
+          if (!res.ok) return;
+          const doc = new root.DOMParser().parseFromString(await res.text(), 'text/html');
+          if (rt.path === path && !bylines.has(path)) take(openingLines(doc.body) || []);
+        } catch (_) { /* 斷線就只顯示編號 */ }
+      }, 2500);
     }
 
     /** 手機兩行經名：放不下就省略中間，卷次留著。CSS 只會從尾巴截，所以要量。 */
@@ -200,6 +283,10 @@
     function openTitleCard() {
       const overlay = $('titleCardOverlay'), card = $('titleCard'), pill = $('headerActiveFile');
       if (!overlay || !card || !rt.path || !state.currentFile) return;
+      // 選字小選單會蓋在小卡上面：先取消選取，再收起它
+      const sel = root.getSelection && root.getSelection();
+      if (sel) sel.removeAllRanges();
+      hideSelectionPopup();
       card.innerHTML = cardHtml();
       rt.open = true;
       overlay.hidden = false;
@@ -285,10 +372,13 @@
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitPhoneTitle);
     }
 
-    return { updateActiveFileUI, syncActivePillRole, openTitleCard, closeTitleCard, setupTitleCard, refreshProgress: scheduleProgress };
+    /** 對讀的選單、側欄要寫的經名與小字。 */
+    const info = () => ({ title: rt.path ? rt.title : '', sub: rt.sub });
+
+    return { info, refreshSub, updateActiveFileUI, syncActivePillRole, openTitleCard, closeTitleCard, setupTitleCard, refreshProgress: scheduleProgress };
   }
 
-  const api = { create, splitTitle, folderLevels, fitMiddle };
+  const api = { create, splitTitle, folderLevels, fitMiddle, bylineOf, subLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MdwTitleCard = api;
 })(typeof window !== 'undefined' ? window : globalThis);

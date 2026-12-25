@@ -91,8 +91,11 @@
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
 | `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js`、`abide.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
-| `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試（2026-12-22，原 `app.js` `updateActiveFileUI`） |
+| `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試；對讀時經名下的編號與譯者由 `bylineOf`／`subLabel` 取出（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
+| `split-menu.js` | 瀏覽器＋Node 測試 | 對讀每一篇標題列的「⋯」選單（`#splitMenuOverlay`；手機從下方滑出）與「同一品」的辨認：純函式 `pinName`／`pinAt`／`findPin`（2026-12-25，§28.5） |
+| `split-search.js` | 瀏覽器＋Node 測試 | 對讀時頁內搜尋找正在讀的那一篇，或「兩篇一起」（`#pageSearchBoth`）；純函式 `step`／`label`（2026-12-25，§28.5） |
+| `split-side.js` | 瀏覽器＋Node 測試 | 對讀時左側欄的大綱／科判跟著正在讀的那一篇（`#splitMirror`）、檔案樹標出每一篇（2026-12-25，§28.5） |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
@@ -2648,12 +2651,13 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 ### 28.3 操作
 
 - 入口：頁頂的「對讀」鈕、本篇小卡的「對讀」、相關經論每一部旁的「對讀」。前兩個先開「選一篇」視窗（`#splitPickerOverlay`：相關經論、上下篇、最近讀過、書籤、輸入經名）。
-- 每一邊的標題列都有經名（點了開那一篇的小卡）、「換一篇」、「✕」（關掉這一篇、留下其他篇；關第一篇時，下一篇搬進原本的閱讀區）。`#headerActiveFile` 在對讀時搬進 `#splitBarA`，結束後放回。
+- 每一邊的標題列都有經名與一行小字「T0235・鳩摩羅什譯」（點了開那一篇的小卡）、「⋯」、「✕」（關掉這一篇、留下其他篇；關第一篇時，下一篇搬進原本的閱讀區；提示裡可按「復原」，位置一起回來）。「⋯」裡有放大這一篇、另一篇也跳到同一品、在這一篇裡找字、換一篇、對調等。`#headerActiveFile` 在對讀時搬進 `#splitBarA`，結束後放回。
 - 標題列中間：左右／上下、加一篇（`#splitAdd`，開兩篇、又放得下第三篇時才有）、對調（正在讀的那一格和它後面那一格）。方向分寬、窄螢幕（699px）各記一份，預設寬的左右、窄的上下；比例兩種方向各記一份（`mdw-split-v1`），拖分隔線或用方向鍵（Shift 加大、Home／End、Enter 或雙擊回到各半）。
 - 左側欄多一列「經文開在 左邊／（中間）／右邊」，跟著最後碰過的那一邊，也可以自己按。
 - 寬度一變整篇會重排：`captureSpot`／`restoreSpot` 讓最上面那一行留在原位。
 - 打開一篇時回到上次讀到的地方（`openResume`）：歷程、書籤、`MdwReadMap` 三處取時間最新的行號；連結、搜尋結果有指定行號或搜尋詞時照指定的，關掉「記住閱讀進度」時從頭開始。從對讀網址進站時，第一篇也一樣。
 - 手機在對讀時收起底部分頁列，把高度留給兩篇經文。回首頁就結束對讀；資料夾總覽、搜尋結果開在第一篇那一邊，對讀不中斷。
+- 手機直拿只有上下排；整站標題列收起，它的功能在第一篇的「⋯」裡。分隔線用手指只有中間的把手拖得動。
 - 還沒做：同步捲動（譯本的段落不一定對得上，要先有科判或段落的對照）。
 
 ### 28.4 第三篇：哪些裝置、哪些寬度
@@ -2665,7 +2669,15 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **負擔**：內嵌頁一個好了才開下一個（`mountNext`）。模擬量到三篇一秒內最多 17 個 `/api/` 請求，限速是每個 IP 每秒 30 個；同時開會超過。開著三篇時在 sessionStorage 留 `mdw-split-heavy`，正常離開或切到背景就擦掉；下次進站還在，表示上次被瀏覽器中斷，先只開兩篇。
 - 要做第四篇：`MAX_TEXTS`、側欄多一顆按鈕、`lr4`／`tb4` 比例；田字排列要另外寫樣式。
 
-測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面三項）。
+### 28.5 只有一套側欄、筆記與搜尋（2026-12-25）
+
+- **原則**：整頁的工具只有主頁那一套，內容跟著正在讀的那一篇（`rt.active`）。內嵌頁不顯示自己的 ☰、放大鏡、蓮花；快速鍵（Alt B／D／N／Z、`/`、Ctrl F）轉給主頁。主頁對第一篇（`local`）和內嵌頁（`mdwPane`）用同一組函式，`apiOf(slot)` 不必分是哪一篇。
+- **大綱／科判**：`split-side.js` 把那一篇自己的側欄面板照樣畫進 `#splitMirror`（id 改放 `data-mid`），點選、輸入、捲動轉回原本的面板處理。改側欄的樣式若用 `#panelToc`、`#panelKepan` 這類 id，要一併顧到 `[data-mid]`。
+- **本篇筆記**：`notes-panel.js` 的 `notesTarget()` 不是 null 時，劃線清單、所在科名、找不到原處都向那一篇要，不看主頁自己的副本。
+- **位置**：搬動一篇（對調、復原）時帶著 `{ line, top }`；`placeAt` 還原，`holdAt` 在一秒半內再對幾次（科判列、字型會晚一點把經文往下推），讀者一動就停。放大再縮回，中間沒捲動過就直接回到放大前（`zoomSpot`）。
+- **同一品**：兩篇的標題都認得出同一個品名才出現「另一篇也跳到…」，譯名不同（善權品／方便品）不猜。
+
+測試：`tests/test-split-view.test.js`（有瀏覽器的機器會多跑版面、對調與復原、側欄與搜尋、手機觸控）。
 
 ## 29. 互動網頁（.page.html，2026-12）
 

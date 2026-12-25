@@ -106,6 +106,9 @@
    title-card.js       經名與小卡
    numbered-outline.js 數字科號的大綱：深過六層、寫成粗體的科也列進大綱與心智圖（新功能，伺服器共用）
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
+   split-menu.js       對讀：每一篇的「⋯」選單、兩篇同一品的比對（新功能）
+   split-search.js     對讀：頁內搜尋找一篇或兩篇一起找（新功能）
+   split-side.js       對讀：左側欄（大綱、科判、檔案樹）跟著正在讀的那一篇（新功能）
    html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    highlight-ui.js     劃重點與筆記：劃線、筆記編輯、頁邊記號、我的筆記搜尋（原 §17b）
@@ -2603,6 +2606,8 @@
       htmlPagePct: () => htmlPageMod().pct(),
       openSplitPicker: () => splitMod().openPicker(splitMod().isOn() ? 0 : 'new'),
       splitOn: () => splitMod().isOn() || splitMod().isPane,
+      onSubChange: () => splitMod().titleChanged(),
+      hideSelectionPopup: () => hideSelectionPopup(),
       readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
       readerFooterShare: (...a) => readerFooterMod().readerFooterShare(...a),
     });
@@ -2639,10 +2644,20 @@
   function splitMod() {
     if (!_splitMod) {
       _splitMod = window.MdwSplitView.create({
-        $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openAccountAuth, openFile, recalibrateVirtualGeometry, resolveBookmarkLine, scrollToLineVirtual, showToast, state, topVisibleLine,
+        $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, findTreeRow, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openAccountAuth, openFile, recalibrateVirtualGeometry, resolveBookmarkLine, scrollToLineVirtual, showToast, state, topVisibleLine,
         pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a),
         readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
         related: (...a) => sutraNamesMod().related(...a),
+        openSidebarTab, revealInFileTree,
+        titleInfo: () => titleCardMod().info(),
+        refreshSub: () => titleCardMod().refreshSub(),
+        virtualHeads: () => { const v = state.virtual; return v ? (v._tocNodes || (v._tocNodes = buildVirtualTocNodes(v))).map(n => ({ h: n.h, line: n.ls })) : []; },
+        openFindBar: () => pageSearch().openPageSearch(),
+        closeFindBar: () => closePageSearch(),
+        find: { run: (q) => pageSearch().findQuiet(q), go: (i) => pageSearch().goToMatch(i), clear: () => pageSearch().clearFind() },
+        notes: { labels: () => window.MdwSectionLabel, list: () => (state.currentFile ? highlightsOf(state.currentFile) : []), here: () => notesPanelMod().noteHere(), go: (id, edit) => notesPanelMod().notesPanelGo(id, edit), isLost: (id) => !!hlRt.lost[id] },
+        refreshNotes: () => notesPanelMod().refreshTarget(),
+        syncNotesHere: () => notesPanelMod().syncNotesPanelHere(),
       });
       window.mdwSplit = _splitMod;
     }
@@ -2713,6 +2728,7 @@
    */
   function revealInFileTree(treePath, opts) {
     if (!treePath) return;
+    if (splitMod().isPane) { window.parent.mdwSplit.revealTree(treePath, opts); return; } // 對讀時只有主頁有側欄
     const openSidebar = !opts || opts.openSidebar !== false;
     const sidebar = $('sidebar');
     if (openSidebar && sidebar && sidebar.classList.contains('collapsed')) {
@@ -6151,6 +6167,9 @@
 
   /** 打開側欄（手機為抽屜）並切到指定分頁：files／search／toc… */
   function openSidebarTab(name) {
+    if (splitMod().isPane) { window.parent.mdwSplit.openSide(name); return; } // 對讀時只有主頁有側欄
+    if (splitMod().isOn() && name === 'kepan' && $('sidebarTab-kepan').hidden) name = 'toc'; // 分身：科判借用大綱那一格
+    else if (splitMod().isOn() && name === 'toc' && $('sidebarTab-toc').hidden) name = 'kepan';
     const sidebar = $('sidebar');
     if (sidebar && sidebar.classList.contains('collapsed')) {
       sidebar.classList.remove('collapsed');
@@ -7474,11 +7493,12 @@
     if (!_pageSearch) _pageSearch = window.MdwPageSearch.create({ isNarrowView, isVirtualMode, occurrenceInLine, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, setJumpOccurrence, showToast, state, updateSidebarBackdrop, variantsParam });
     return _pageSearch;
   }
-  function openPageSearch(...args) { return pageSearch().openPageSearch(...args); }
-  function closePageSearch(...args) { return pageSearch().closePageSearch(...args); }
+  // 對讀時搜尋列只有主頁一條，找哪一篇由 split-search.js 分派
+  function openPageSearch(...args) { return splitMod().isOn() || splitMod().isPane ? splitMod().openFind() : pageSearch().openPageSearch(...args); }
+  function closePageSearch(...args) { pageSearch().closePageSearch(...args); if (splitMod().isOn()) splitMod().search.clear(); }
   function dismissHeaderSearchFor(...args) { return pageSearch().dismissHeaderSearchFor(...args); }
-  function doPageSearch(...args) { return pageSearch().doPageSearch(...args); }
-  function navigatePageSearch(...args) { return pageSearch().navigatePageSearch(...args); }
+  function doPageSearch(...args) { return splitMod().isOn() ? splitMod().search.run(...args) : pageSearch().doPageSearch(...args); }
+  function navigatePageSearch(...args) { return splitMod().isOn() ? splitMod().search.go(...args) : pageSearch().navigatePageSearch(...args); }
 
 
   // ═══════════════════════════════════════════════════════════
@@ -8180,7 +8200,7 @@
   // notesPanel、SIDE_TABS、libraryUi 其他地方也會用，留在這裡宣告（含啟動時讀回上次的分頁），傳進去。
   let _notesPanelMod = null;
   function notesPanelMod() {
-    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI });
+    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ notesTarget: () => splitMod().notesTarget(), notesTitle: () => splitMod().notesTitle(), $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI });
     return _notesPanelMod;
   }
   function notesPanelAllowed(...args) { return notesPanelMod().notesPanelAllowed(...args); }
@@ -12162,6 +12182,9 @@
     }
   }
 
+  /** 收起選字小選單（打開本篇小卡前用）；setupSelectionPopup() 建好後換成真的。 */
+  let hideSelectionPopup = () => {};
+
   function setupSelectionPopup() {
     let popup = $('selectionSharePopup');
     if (!popup) {
@@ -12287,6 +12310,7 @@
       setMoreOpen(false);
       if (window.MdwTermCard) window.MdwTermCard.clear(popup);
     };
+    hideSelectionPopup = hidePopup;
 
     // 彈窗放在 range 旁：觸控放下方（避開系統選單），滑鼠放上方
     function placePopupNear(range) {
