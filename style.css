@@ -19678,6 +19678,7 @@ body.abide-done-on :is(.kepan-nav, .back-to-top, .entry-nav) { visibility: hidde
 .is-rest h2 { margin: 0; font-family: var(--cjk-serif), serif; font-size: 23px; line-height: 1.4; letter-spacing: 0.06em; color: var(--heading-color); }
 .abide-rest-clock { margin: 6px 0 18px; font-family: var(--cjk-serif), serif; font-size: 68px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .abide-rest-note { margin: 6px 0 18px; color: var(--text-secondary); }
+.abide-seg-1 { grid-template-columns: 1fr; margin-top: 8px; }
 .abide-seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .abide-auto { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; cursor: pointer; }
 .abide-auto input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }

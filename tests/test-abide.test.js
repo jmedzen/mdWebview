@@ -153,6 +153,40 @@ describe('安住一境：瀏覽器實測', () => {
   }
   const inFocus = (page) => page.evaluate(() => document.body.classList.contains('focus-mode'));
 
+  test('管理員才有 5 秒的測試選項，休息也是 5 秒；一般使用者看不到，存過也不會用到', { skip }, async (t) => {
+    const h = await openPage(t); if (!h) return;
+    try {
+      await h.page.click('#abideBtn');
+      assert.equal(await h.page.locator('[data-abide-pick="5"]').count(), 0);
+      await h.page.keyboard.press('Escape');
+      await h.page.route('**/api/admin/status*', async r => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), isSingleUser: false, authMode: 'admin', isSetup: true, isAuthenticated: true } }); });
+      await h.page.reload();
+      await h.page.waitForSelector('#markdownBody p', { state: 'attached' });
+      await h.run(1500);
+      await h.page.click('#abideBtn');
+      await h.page.click('[data-abide-pick="5"]');
+      assert.match(await h.text('.abide-go-read strong'), /^讀經 5 秒$/);
+      await h.page.click('[data-abide="read"]');
+      await h.run(1000);
+      assert.match(await h.text('#abideStat'), /^還有 [45] 秒$/);
+      await h.run(5000);
+      assert.equal(await h.text('#abideDone strong'), '讀了 5 秒');
+      assert.equal(await h.page.evaluate(() => window.__rang.at(-1)), 'read-end.mp3');
+      await h.page.click('#abideDone [data-abide="rest"]');
+      await h.run(6000);
+      assert.equal(await h.text('#abideTitle'), '休息好了');
+      assert.equal(await h.page.evaluate(() => window.__rang.at(-1)), 'bell.mp3');
+      await h.page.unroute('**/api/admin/status*');
+      await h.page.reload();
+      await h.page.waitForSelector('#markdownBody p', { state: 'attached' });
+      await h.run(1500);
+      await h.page.click('#abideBtn');
+      assert.equal(await h.page.locator('[data-abide-pick="5"]').count(), 0);
+      assert.equal(await h.text('.abide-go-read strong'), '讀經 20 分鐘');
+      assert.deepEqual(h.errs, []);
+    } finally { await h.ctx.close(); }
+  });
+
   test('電腦：不計時專注，點「離開」、Esc、Alt Z 都能離開', { skip }, async (t) => {
     const h = await openPage(t); if (!h) return;
     try {
