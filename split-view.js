@@ -31,6 +31,7 @@
   const STORE_KEY = 'mdw-split-v1';
   const SPOT_KEY = 'mdw-split-spot';
   const HEAVY_KEY = 'mdw-split-heavy';
+  const LAST_KEY = 'mdw-split-last';
   const MAX_TEXTS = 3;                       // 連第一篇在內
   const MIN_PCT = 20;                        // 一格最小佔幾 %
   const NARROW_MQ = '(max-width: 699px)';    // 放不下三篇；兩篇時預設上下
@@ -146,6 +147,15 @@
     return best ? best.line : null;
   }
 
+  /** 上次離開時對讀開著的幾篇；第一篇要正是「上次讀到」的那一篇才算數，否則回 null。 */
+  function parseLast(raw, file) {
+    let o = null;
+    try { o = JSON.parse(raw || 'null'); } catch (_) { return null; }
+    if (!o || !file || o.a !== file || !Array.isArray(o.files)) return null;
+    const files = o.files.filter(f => f && typeof f === 'string').slice(0, MAX_TEXTS - 1).map(f => ({ file: f, line: null }));
+    return files.length ? { files, dir: o.dir === 'lr' || o.dir === 'tb' ? o.dir : null, room: String(o.room || ''), busy: o.busy === true } : null;
+  }
+
   /** 自己是不是對讀的內嵌頁：是主頁放的內嵌頁、而且上層真的是開著對讀功能的同一個網站。 */
   function detectPane(win) {
     try { return win.parent !== win && !!win.frameElement && win.frameElement.classList.contains(FRAME_CLASS) && !!win.parent.mdwSplit; } catch (_) { return false; }
@@ -177,7 +187,7 @@
     // parked：視窗變窄放不下、先收起來的 [{ file, line, spot }]，變寬就放回來
     const rt = {
       on: false, dir: 'lr', panes: [], parked: [], active: 0, dirKey: '', dir2: null, uid: 0,
-      keepOnce: false, zoom: null, was: -1, undo: null, spot: null, pillHome: null, pickSlot: 'new', pickFrom: null, user: undefined, boot: null, bootSpot: null
+      keepOnce: false, zoom: null, was: -1, undo: null, spot: null, pillHome: null, pickSlot: 'new', pickFrom: null, user: undefined, boot: null, bootSpot: null, bootBroken: false
     };
     const count = () => rt.panes.length + 1;
     const side = (slot) => sideName(slot, count(), rt.dir);
@@ -330,6 +340,7 @@
           // 同一個網址不重複記一筆，免得按上一頁沒有反應
           if (kind === 'pushState' && sameUrl(new URL(next, root.location.href).href, root.location.href)) return;
           nativeHistory(kind, next, st);
+          remember();
         };
       }
     }
@@ -749,6 +760,39 @@
         if (rt.on && count() > 2 && document.visibilityState !== 'hidden') root.sessionStorage.setItem(HEAVY_KEY, '1');
         else root.sessionStorage.removeItem(HEAVY_KEY);
       } catch (_) { /* 無痕模式存不了就算了 */ }
+      remember();
+    }
+
+    /**
+     * 記住對讀開著哪幾篇（localStorage）：關掉 App 重開、開新分頁時，網址上沒有 ?with=，要靠這一份接回。
+     * 各篇的位置不用記，打開時本來就會回到上次讀到的地方。結束對讀時在 closeSplit 清掉。
+     * busy：平板、手機上三篇正開在畫面上；重開時還是 true，表示上次被系統中斷了。
+     */
+    const roomNow = () => [isNarrow(), isMid(), isCompact()].map(Number).join('');
+    function remember(leaving = false) {
+      if (isPane || !rt.on || !state.currentFile) return;
+      const busy = !leaving && nav.maxTouchPoints > 0 && count() > 2 && document.visibilityState !== 'hidden';
+      try { root.localStorage.setItem(LAST_KEY, JSON.stringify({ a: state.currentFile, files: listAll().map(o => o.file), dir: rt.dir, room: roomNow(), busy })); } catch (_) { /* 無痕模式存不了就算了 */ }
+    }
+
+    /**
+     * 開站時網址沒有指定內容、上次離開時開著對讀：回傳第一篇的路徑，其他篇由 bootSplit 接著開。
+     * 沒有對讀要接回、或關掉「記住閱讀進度」時回 null。
+     */
+    function resumeLast() {
+      if (isPane || rt.on || !state.autoReadProgress) return null;
+      const file = host.lastReadFile();
+      let last = null;
+      try { last = parseLast(root.localStorage.getItem(LAST_KEY), file); } catch (_) { /* 讀不到就當沒有 */ }
+      if (!last) return null;
+      const { show } = fit(last.files);
+      // 視窗大小或方向和上次不同，就用這個大小記得的排法
+      rt.boot = { files: last.files, dir: last.room === roomNow() ? last.dir : null };
+      rt.bootBroken = last.busy;
+      rt.bootSpot = savedSpot(file);
+      rt.dir = okDir(rt.boot.dir || prefDir(show.length + 1));
+      patchHistory(true);
+      return file;
     }
 
     // ── 開、關、換方向、對調 ──────────────────────────────────
@@ -822,6 +866,7 @@
       rt.zoom = null;
       for (const p of rt.panes.splice(0)) { unmountFrame(p); p.div.remove(); p.el.remove(); }
       rt.parked = [];
+      try { root.localStorage.removeItem(LAST_KEY); } catch (_) {}
       patchHistory(false);
       movePill(false);
       syncUi();
@@ -1272,6 +1317,7 @@
       // 重新整理後接回每一篇讀到的位置（只在這個分頁）
       root.addEventListener('pagehide', () => {
         try { root.sessionStorage.removeItem(HEAVY_KEY); } catch (_) {}
+        remember(true);
         if (!rt.on) return;
         const panes = [...rt.panes.map((_, i) => infoOf(i + 1)), ...rt.parked.map(o => o.spot).filter(Boolean)];
         try { root.sessionStorage.setItem(SPOT_KEY, JSON.stringify({ a: info(), panes })); } catch (_) {}
@@ -1306,10 +1352,11 @@
     function bootSplit() {
       const want = rt.boot, last = rt.bootSpot;
       rt.boot = rt.bootSpot = null;
-      let spot = null, broken = false;
+      let spot = null, broken = rt.bootBroken;
+      rt.bootBroken = false;
       try {
         spot = JSON.parse(root.sessionStorage.getItem(SPOT_KEY) || 'null');
-        broken = !!root.sessionStorage.getItem(HEAVY_KEY);
+        broken = broken || !!root.sessionStorage.getItem(HEAVY_KEY);
         root.sessionStorage.removeItem(SPOT_KEY);
       } catch (_) {}
       if (!want) return;
@@ -1338,7 +1385,7 @@
     }
 
     return {
-      isPane, setupSplit, paneBoot, bootSplit, openSplit, addText, openPicker, openBeside, openFromSidebar, onMainFileChange, onAccountChange, onRoomChange, onTtsPlay, closeSplit, closeSlot, closeSelf, pageTouched, setDir, setActive, swap,
+      isPane, setupSplit, paneBoot, bootSplit, resumeLast, openSplit, addText, openPicker, openBeside, openFromSidebar, onMainFileChange, onAccountChange, onRoomChange, onTtsPlay, closeSplit, closeSlot, closeSelf, pageTouched, setDir, setActive, swap,
       isOn: () => rt.on, maxTexts,
       search, openFind, infoOf, setZoom,
       /** 右側「本篇筆記」要列哪一篇：第一篇（或沒在對讀）回 null，照原本的做。 */
@@ -1374,7 +1421,7 @@
     };
   }
 
-  const api = { create, parseSplit, splitUrl, sameUrl, normalizePrefs, normalizeSizes, evenSizes, moveDivider, clampPct, sideName, isPhoneDevice, lastReadLine, detectPane };
+  const api = { create, parseSplit, splitUrl, sameUrl, normalizePrefs, normalizeSizes, evenSizes, moveDivider, clampPct, sideName, isPhoneDevice, lastReadLine, parseLast, detectPane };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MdwSplitView = api;
 })(typeof window !== 'undefined' ? window : globalThis);
