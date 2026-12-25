@@ -133,13 +133,20 @@
   };
   const ico = (k) => `<svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[k]}</svg>`;
 
+  /** 幾筆進度紀錄（歷程、書籤、每篇進度）裡最新的那一筆記的行號；都沒有行號回 null。 */
+  function lastReadLine(entries) {
+    let best = null;
+    for (const e of entries || []) if (e && e.line > 0 && (!best || (e.ts || 0) > (best.ts || 0))) best = e;
+    return best ? best.line : null;
+  }
+
   /** 自己是不是對讀的內嵌頁：是主頁放的內嵌頁、而且上層真的是開著對讀功能的同一個網站。 */
   function detectPane(win) {
     try { return win.parent !== win && !!win.frameElement && win.frameElement.classList.contains(FRAME_CLASS) && !!win.parent.mdwSplit; } catch (_) { return false; }
   }
 
   function create(host) {
-    const { $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openFile, pinHomeHits, readerFooterModel, recalibrateVirtualGeometry, related, scrollToLineVirtual, showToast, state, topVisibleLine } = host;
+    const { $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openFile, pinHomeHits, readerFooterModel, recalibrateVirtualGeometry, related, resolveBookmarkLine, scrollToLineVirtual, showToast, state, topVisibleLine } = host;
 
     const isPane = detectPane(root);
     const parentApi = isPane ? root.parent.mdwSplit : null;
@@ -158,7 +165,7 @@
     // parked：視窗變窄放不下、先收起來的 [{ file, line, spot }]，變寬就放回來
     const rt = {
       on: false, dir: 'lr', panes: [], parked: [], active: 0, dirKey: '', dir2: null, uid: 0,
-      keepOnce: false, spot: null, pillHome: null, pickSlot: 'new', pickFrom: null, user: undefined, boot: null
+      keepOnce: false, spot: null, pillHome: null, pickSlot: 'new', pickFrom: null, user: undefined, boot: null, bootSpot: null
     };
     const count = () => rt.panes.length + 1;
     const side = (slot) => sideName(slot, count(), rt.dir);
@@ -240,7 +247,26 @@
       if (!c || !spot || spot.file !== state.currentFile || spot.scrollTop < 4 || !spot.line) return;
       if (isVirtualMode()) { scrollToLineVirtual(spot.line); return; }
       const el = document.querySelector(`#markdownBody .line-anchor[data-line="${Number(spot.line)}"]`);
-      if (el) c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 12;
+      // 要比 topVisibleLine 的 20px 門檻低一點，否則存進度時會算成下一段，每開一次就往後跑一段
+      if (el) c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 22;
+    }
+
+    /** 這一篇上次讀到的位置；沒讀過，或關掉「記住閱讀進度」時回 null。 */
+    function savedSpot(file) {
+      if (!file || !state.autoReadProgress) return null;
+      const mine = (x) => x && x.filePath === file;
+      const line = lastReadLine([(state.recentFiles || []).find(mine), (state.bookmarks || []).find(mine), root.MdwReadMap && root.MdwReadMap.get(file)]);
+      return line ? { file, line } : null;
+    }
+
+    /**
+     * 對讀時打開一篇：有指定位置（spot）、行號或搜尋詞就照指定的，都沒有就回到上次讀到的地方。
+     * 上次的位置要在開檔之前取：開檔後不久就會把頁首記成新的進度。
+     */
+    async function openResume({ file, line, query, mode, spot }) {
+      const at = spot || (line || query ? null : savedSpot(file));
+      await openFile(file, line, query, mode);
+      goSpot(at && !spot && state.currentFile === file ? { file, line: resolveBookmarkLine(file, at.line) } : at);
     }
 
     // ── 網址與上一頁：對讀開著時，主頁寫的每個網址都帶著其他篇 ──────────
@@ -680,7 +706,8 @@
 
     /** 左側欄（檔案樹、本經、搜尋結果）點選的經文：對讀時開在選定的那一格。 */
     function openFromSidebar(file, line, query, mode) {
-      if (!rt.on || !rt.active) return openFile(file, line, query, mode);
+      if (!rt.on) return openFile(file, line, query, mode);
+      if (!rt.active) return openResume({ file, line, query, mode });
       closeMobileSidebars();
       showIn(rt.active, { file, line, query, mode, focus: true });
       return Promise.resolve();
@@ -813,7 +840,7 @@
       if (!rt.on) openSplit({ files: [{ file: path, focus: true }] });
       else if (slot === 'new') addText({ file: path, focus: true });
       else if (slot) showIn(slot, { file: path, focus: true });
-      else openFile(path);
+      else openResume({ file: path });
     }
 
     function setupPicker() {
@@ -914,6 +941,9 @@
       const want = parseSplit(root.location.search);
       if (want) {
         rt.boot = want;
+        // 第一篇上次讀到的位置要現在取：等其他篇要開時，進度已經被剛打開的頁首蓋掉
+        const q = new URLSearchParams(root.location.search);
+        if (!q.get('line') && !q.get('q') && !q.get('query')) rt.bootSpot = savedSpot(q.get('file'));
         rt.dir = want.dir || prefDir(fit(want.files).show.length + 1);
         patchHistory(true);
         nativeHistory('replaceState', splitUrl(here(), want.files, rt.dir), root.history.state);
@@ -953,8 +983,7 @@
     function paneBoot() {
       root.mdwPane = {
         open: (o) => {
-          Promise.resolve(openFile(o.file, o.line, o.query, o.mode)).then(() => {
-            goSpot(o.spot);
+          openResume(o).then(() => {
             // 使用者自己選來開的：焦點跟到經名，螢幕閱讀器念得出開了什麼（和單篇開經一樣）
             const h = o.focus && o.file === state.currentFile && document.querySelector('#content h1:not([hidden])');
             if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -968,8 +997,8 @@
 
     /** 主頁：網址帶 ?with= 就接著打開其他篇。重新整理的話，回到每一篇剛才讀的位置。 */
     function bootSplit() {
-      const want = rt.boot;
-      rt.boot = null;
+      const want = rt.boot, last = rt.bootSpot;
+      rt.boot = rt.bootSpot = null;
       let spot = null, broken = false;
       try {
         spot = JSON.parse(root.sessionStorage.getItem(SPOT_KEY) || 'null');
@@ -989,7 +1018,16 @@
       openSplit({ files: retreat ? files.slice(0, 1) : files, dir: want.dir }, { url: '' });
       if (retreat || phone) writeUrl('replaceState');
       if (retreat) showToast('上次開三篇時頁面中斷了，這次先開兩篇', 'info', 6000);
-      if (spot && spot.a) requestAnimationFrame(() => goSpot(spot.a));
+      // 重新整理：回到剛才的位置。其他情形：回到上次讀到的地方，讀者已經捲動過就不動
+      const at = spot && spot.a;
+      if (!at && !last) return;
+      requestAnimationFrame(() => {
+        const c = $('content');
+        if (at) goSpot(at);
+        else if (c && c.scrollTop < 4 && last.file === state.currentFile) goSpot({ file: last.file, line: resolveBookmarkLine(last.file, last.line) });
+        // 開始對讀時記的位置是頁首；不更新的話，寬度變化的補正會把它捲回去
+        rt.spot = captureSpot();
+      });
     }
 
     return {
@@ -1007,12 +1045,12 @@
       },
       closeFrame: (frame) => { const i = slotOfFrame(frame); if (i) closeSlot(i); },
       openPickerFor: (frame, from) => { const i = slotOfFrame(frame); if (i) openPicker(i, from); },
-      openMain: (file) => { setActive(0); openFile(file); },
+      openMain: (file) => { setActive(0); openResume({ file }); },
       login: host.openAccountAuth
     };
   }
 
-  const api = { create, parseSplit, splitUrl, sameUrl, normalizePrefs, normalizeSizes, evenSizes, moveDivider, clampPct, sideName, isPhoneDevice, detectPane };
+  const api = { create, parseSplit, splitUrl, sameUrl, normalizePrefs, normalizeSizes, evenSizes, moveDivider, clampPct, sideName, isPhoneDevice, lastReadLine, detectPane };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MdwSplitView = api;
 })(typeof window !== 'undefined' ? window : globalThis);

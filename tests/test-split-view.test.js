@@ -116,6 +116,12 @@ test('手機最多兩篇：認得手機，也認得自稱 Mac 的 iPad 與要求
   for (const [n, d] of big) assert.equal(V.isPhoneDevice(d), false, n);
 });
 
+test('上次讀到哪裡：幾處紀錄取最新、而且有行號的那一筆', () => {
+  assert.equal(V.lastReadLine([{ line: 10, ts: 5 }, undefined, { line: 40, ts: 9 }]), 40);
+  assert.equal(V.lastReadLine([{ line: 10, ts: 5 }, { line: null, ts: 9 }, { line: 0, ts: 10 }, null]), 10);
+  assert.equal(V.lastReadLine([null, undefined]), null);
+});
+
 test('只有主頁放的內嵌頁才當對讀的一篇；別的網站內嵌、讀不到上層都不算', () => {
   const parent = { mdwSplit: {} };
   const frame = (c) => ({ classList: { contains: (x) => x === c } });
@@ -268,6 +274,76 @@ describe('瀏覽器實測', () => {
     assert.ok(a2.w > a.w + 120, '第一篇變寬');
     assert.deepEqual(p.errors, []);
     await p.context().close();
+  });
+
+  test('打開對讀的經文，回到上次讀到的地方：選一篇、對讀網址、換第一篇；指定行號或關掉記住進度就不回', async (t) => {
+    if (why) { t.skip(why); return; }
+    // 第 n 段在第 2n+1 行
+    const newCtx = async (extra = {}) => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'zh-TW' });
+      const list = [[A, 61], [B, 81], [D, 41]].map(([f, line]) => ({ filePath: f, fileName: f.split('/').pop(), pct: 50, line, ts: Date.now() - 60000 }));
+      await ctx.addInitScript((items) => {
+        if (localStorage.getItem('seeded')) return;
+        for (const k of Object.keys(items)) localStorage.setItem(k, items[k]);
+      }, { seeded: '1', 'mdWebview-user-recentfiles': JSON.stringify(list), ...extra });
+      return ctx;
+    };
+    // 畫面最上面看得到的是第幾段
+    const topPara = (f) => f.evaluate(() => {
+      const c = document.getElementById('content'), y = c.getBoundingClientRect().top;
+      const p = [...document.querySelectorAll('#markdownBody p')].find(e => e.getBoundingClientRect().top >= y - 2);
+      return Number((/第 (\d+) 段/.exec(p ? p.textContent : '') || [])[1]);
+    });
+    const settle = async (f, want, msg) => {
+      let got;
+      for (let i = 0; i < 40; i++) { got = await topPara(f).catch(() => null); if (got === want) break; await new Promise(r => setTimeout(r, 150)); }
+      await new Promise(r => setTimeout(r, 900)); // 之後補算版面、記進度，都不能再把它帶走
+      assert.equal(await topPara(f), want, msg);
+    };
+    const paneOf = async (p, text) => {
+      await p.frameLocator('.split-frame >> nth=0').locator('#markdownBody', { hasText: text }).waitFor();
+      return p.frames().find(f => f !== p.mainFrame() && f.parentFrame() === p.mainFrame());
+    };
+
+    let ctx = await newCtx();
+    let p = await ctx.newPage();
+    await p.goto(url('lr'));
+    await settle(await paneOf(p, '流支譯'), 40, '對讀網址：第二篇');
+    await settle(p.mainFrame(), 30, '對讀網址：第一篇');
+    // 第二格換一篇
+    const pick = async (slot, name) => {
+      if (slot) await p.frameLocator('.split-frame').locator('.header-right [data-split-act="pick"]').click();
+      else await p.click('#splitBarA [data-split-act="pick"]');
+      await p.locator(`#splitPickerList [data-split-pick="${name}"]`).first().click();
+    };
+    await pick(1, D);
+    await settle(await paneOf(p, '玄奘譯'), 20, '換第二篇');
+    await pick(0, B);
+    await settle(p.mainFrame(), 40, '換第一篇');
+    await p.close();
+
+    // 沒有往下讀，再打開還在同一段，不會一次比一次往後
+    await new Promise(r => setTimeout(r, 1000));
+    p = await ctx.newPage();
+    await p.goto(url('lr'));
+    await settle(await paneOf(p, '流支譯'), 40, '再開一次：第二篇');
+    await settle(p.mainFrame(), 30, '再開一次：第一篇');
+    await ctx.close();
+
+    await new Promise(r => setTimeout(r, 1000));
+    ctx = await newCtx();
+    p = await ctx.newPage();
+    await p.goto(url('lr').replace('&split', '&withline=21&split'));
+    await settle(await paneOf(p, '流支譯'), 10, '指定行號照指定的');
+    await ctx.close();
+
+    await new Promise(r => setTimeout(r, 1000));
+    ctx = await newCtx({ 'mdWebview-user-readprogress': 'false' });
+    p = await ctx.newPage();
+    await p.goto(url('lr'));
+    await settle(await paneOf(p, '流支譯'), 1, '關掉記住進度：第二篇從頭');
+    await settle(p.mainFrame(), 1, '關掉記住進度：第一篇從頭');
+    await ctx.close();
   });
 
   test('側邊欄開著、收起，兩篇、三篇，左右、上下：滑到分隔線上都亮起整條線', async (t) => {
