@@ -2784,5 +2784,5 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，剩下的時間寫在分頁列與右上角按鈕上。
 - **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或白骨 `assets/abide/bones-sit.webp`（只有「一句經文」才放經文；圖由 `/bones` 坐姿正面 2 倍解析度去背截圖而來，模型是 BodyParts3D，CC BY 4.0，出處在 `/bones` 的「說明」）；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
 - **計時**：用結束的時刻 `endAt` 算；有計時的一段存 sessionStorage `mdWebview-abide-run`，重新整理後接續。計時中用 Screen Wake Lock 不讓螢幕關掉；手機手動鎖上時網頁會被系統暫停，木魚與引磬要到打開才響。
-- **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、讀經與休息結束）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.5、1、1 秒，再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。
+- **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、讀經與休息結束）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.5、0.8、0.8 秒，再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。
 - **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。
