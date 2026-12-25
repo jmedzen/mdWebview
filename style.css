@@ -491,7 +491,7 @@ html {
   --elev-4: 0 16px 48px var(--shadow-color), 0 0 0 1px rgba(255, 255, 255, 0.08);
   --elev-surface: color-mix(in srgb, var(--bg-secondary) 94%, #fff);
 }
-:is([data-theme="obsidian-dark"], [data-theme="solarized"], [data-theme="gruvbox"]) :is(.user-menu-panel, .tts-menu, .modal-card) {
+:is([data-theme="obsidian-dark"], [data-theme="solarized"], [data-theme="gruvbox"]) :is(.user-menu-panel, .tts-menu, .abide-card, .modal-card) {
   background: var(--elev-surface);
 }
 
@@ -11703,10 +11703,6 @@ html[data-display-script="hans"] {
   width: 32px;
   padding: 0;
 }
-.user-menu-btn[aria-expanded="true"] {
-  background: var(--hover-bg);
-  color: var(--text-primary);
-}
 .user-menu-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -11746,9 +11742,9 @@ html[data-display-script="hans"] {
 }
 
 .user-menu-panel {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: -6px;
+  position: fixed;
+  top: var(--menu-top, calc(50px + env(safe-area-inset-top, 0px)));
+  right: var(--menu-right, calc(8px + env(safe-area-inset-right, 0px)));
   z-index: 950;
   width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
   max-height: calc(100vh - 70px);
@@ -11759,7 +11755,7 @@ html[data-display-script="hans"] {
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: var(--elev-3);
   font-size: calc(16px * var(--ui-font-scale, 1));
   user-select: none;
@@ -11997,13 +11993,6 @@ html[data-display-script="hans"] {
 .user-menu-theme:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 0;
-}
-@media (max-width: 520px) {
-  .user-menu-panel {
-    position: fixed;
-    top: calc(52px + env(safe-area-inset-top, 0px));
-    right: 8px;
-  }
 }
 
 /* 選單：字級列與「書籤與歷程」 */
@@ -14725,11 +14714,12 @@ body.tts-chant-open { overflow: hidden; }
 
 /* §27c 朗讀選單（右上角喇叭）：浮在按鈕下方的紙卡；每項 ≥ 44px，標題＋副標 */
 .tts-menu {
-  position: fixed; z-index: 1100; width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
+  position: fixed; top: var(--menu-top, calc(50px + env(safe-area-inset-top, 0px))); right: var(--menu-right, calc(8px + env(safe-area-inset-right, 0px)));
+  z-index: 1100; width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
   max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain;
   padding: 6px; border-radius: 14px;
   background: var(--bg-secondary); color: var(--text-primary);
-  border: 1px solid var(--border); box-shadow: 0 12px 32px var(--shadow-color), 0 2px 6px var(--shadow-color);
+  border: 1px solid var(--border); box-shadow: var(--elev-3);
   font-size: calc(17px * var(--ui-font-scale, 1));
 }
 .tts-menu[hidden] { display: none; }
@@ -14767,7 +14757,8 @@ body.tts-chant-open { overflow: hidden; }
   font-size: 0.9em; text-align: center; font-variant-numeric: tabular-nums;
 }
 .tts-menu-chip[aria-checked="true"] { border-color: var(--tts-accent); background: var(--tts-accent-bg); color: var(--tts-accent-text); font-weight: 600; }
-#ttsStartBtn[aria-expanded="true"] { color: var(--tts-accent-text); background: var(--tts-accent-bg); }
+/* 右上角：選單開著時，按鈕保持同一種底色 */
+:is(#abideBtn, #ttsStartBtn, #userMenuBtn)[aria-expanded="true"] { color: var(--tts-accent-text); background: var(--tts-accent-bg); }
 @media (prefers-reduced-motion: reduce) { .tts-menu-tick, .tts-menu-tick::after { transition: none; } }
 @media (forced-colors: active) { .tts-menu { border: 1px solid CanvasText; } .tts-menu-chip[aria-checked="true"] { border: 2px solid Highlight; } }
 @media print { .tts-menu { display: none !important; } }
@@ -19591,9 +19582,10 @@ body.focus-mode .abide-strip {
 .abide-overlay { position: fixed; inset: 0; z-index: 980; }
 .abide-overlay[hidden], .abide-done[hidden], .abide-sit[hidden], .abide-pic[hidden], .abide-ctl [hidden], .abide-verse[hidden] { display: none; }
 .abide-card {
-  position: absolute; top: calc(54px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); box-sizing: border-box; width: min(400px, calc(100vw - 24px));
-  max-height: calc(100dvh - 70px); overflow: auto; overscroll-behavior: contain; padding: 16px 20px 20px;
-  background: var(--elev-surface, var(--bg-primary)); color: var(--text-primary); border: 1px solid var(--border); border-radius: 14px;
+  position: absolute; top: var(--menu-top, calc(50px + env(safe-area-inset-top, 0px))); right: var(--menu-right, calc(8px + env(safe-area-inset-right, 0px)));
+  box-sizing: border-box; width: min(calc(360px * var(--ui-font-scale, 1)), calc(100vw - 16px));
+  max-height: calc(100dvh - 70px); overflow: auto; overscroll-behavior: contain; padding: 14px 16px 16px;
+  background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border); border-radius: 14px;
   box-shadow: var(--elev-3); font-size: 16px; line-height: 1.5; animation: tc-drop 0.18s var(--ease-out);
 }
 .abide-card:focus, .abide-sit:focus { outline: none; }
