@@ -238,6 +238,13 @@ describe('安住一境：瀏覽器實測', () => {
       assert.ok((await text('#abideVerse')).length >= 6);
       await page.keyboard.press('Escape');
       assert.equal(await page.isVisible('#abideSit'), false);
+      // 白骨：圖載得到，不放經文
+      await page.click('#abideBtn');
+      await page.click('[data-abide-see="bones"]');
+      await page.click('[data-abide="sit"]');
+      await page.waitForFunction(() => { const i = document.querySelector('.abide-bones'); return i && i.naturalWidth > 1000; });
+      assert.equal(await page.isVisible('#abideVerse'), false);
+      await page.keyboard.press('Escape');
       assert.deepEqual(h.errs, []);
     } finally { await h.ctx.close(); }
   });

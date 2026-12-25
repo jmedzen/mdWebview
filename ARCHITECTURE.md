@@ -2782,7 +2782,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 
 - **入口**：手機分頁列「安住」、電腦右上角 `#abideBtn`、使用者選單 `#focusModeBtn`、Alt Z（直接開始不計時的讀經）。首頁蓮花不是入口。簡易模式與對讀的內嵌頁沒有入口。
 - **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，剩下的時間寫在分頁列與右上角按鈕上。
-- **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或 `assets/abide/bones.webp`；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
+- **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或白骨 `assets/abide/bones-sit.webp`（白骨時不放經文；圖由 `/bones` 坐姿正面 2 倍解析度去背截圖而來，模型是 BodyParts3D，CC BY 4.0，出處在 `/bones` 的「說明」）；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
 - **計時**：用結束的時刻 `endAt` 算；有計時的一段存 sessionStorage `mdWebview-abide-run`，重新整理後接續。計時中用 Screen Wake Lock 不讓螢幕關掉；手機手動鎖上時網頁會被系統暫停，引磬要到打開才響。
 - **引磬**：Web Audio 合成，沒有音檔；讀經、休息 1 聲，靜坐 3 聲。
 - **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。
