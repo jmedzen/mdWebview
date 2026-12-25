@@ -6,7 +6,7 @@
        寫「還有 18 分」或「專注中」，右邊「離開」。可以叫回工具列（tools），計時照走，
        剩下的時間改寫在手機分頁列「安住」與電腦右上角的按鈕上。
      - 靜坐：#abideSit 全螢幕轉暗，看著蓮花／一句經文／白骨；倒數一直顯示，按鈕幾秒後隱去。
-     - 時間到：引磬；坐完先敲四聲木魚再一聲引磬（SOUNDS），下面一條（#abideDone）接著靜坐、讀經或休息。
+     - 時間到：讀完引磬兩聲、木魚兩聲，坐完木魚四聲、引磬一聲，休息完引磬一聲（SOUNDS），下面一條（#abideDone）接著靜坐、讀經或休息。
    入口：手機分頁列「安住」、電腦右上角、使用者選單、Alt Z（直接開始不計時的讀經）。
 
    計時用結束的時刻（endAt）算，分頁被系統暫停也不會走慢；重新整理後接得回來（sessionStorage）。
@@ -20,8 +20,8 @@
   const RUN_KEY = 'mdWebview-abide-run';
   const SETS = [[20, 5], [30, 10], [45, 15]]; // [專注, 休息] 分鐘
   const NAMES = { read: '讀經', sit: '靜坐', rest: '休息' };
-  // 音檔由 tools/abide/make-sounds.py 產生：引磬一聲；木魚四聲由慢到快，再輕敲一聲引磬
-  const SOUNDS = { bell: 'assets/abide/bell.mp3', sitEnd: 'assets/abide/sit-end.mp3' };
+  // 音檔由 tools/abide/make-sounds.py 產生：引磬一聲；引磬兩聲接大木魚兩聲；木魚四聲由慢到快接引磬一聲
+  const SOUNDS = { bell: 'assets/abide/bell.mp3', readEnd: 'assets/abide/read-end.mp3', sitEnd: 'assets/abide/sit-end.mp3' };
   const FALLBACK_VERSE = '自淨其意，是諸佛教。';
 
   /**
@@ -318,7 +318,7 @@
       const { kind, free } = run, n = log();
       const hadFocus = $('abideStrip').contains(document.activeElement);
       stop();
-      if (!early) ring(kind === 'sit' ? 'sitEnd' : 'bell');
+      if (!early) ring({ sit: 'sitEnd', read: 'readEnd' }[kind] || 'bell');
       if (hadFocus) { const b = $('abideBtn'); if (b && b.getClientRects().length) b.focus({ preventScroll: true }); }
       if (!free && !(early && (n < 1 || kind === 'rest'))) showDone(kind, n);
     }
@@ -410,6 +410,9 @@
       if (leftMs() <= 0) { finish(false); return; }
       if (run.kind === 'sit') showSit();
       begin();
+      // 重新整理後還沒碰過畫面，瀏覽器不准出聲：先載好音檔，下一次碰觸或按鍵時啟用
+      unlockAudio();
+      for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unlockAudio, { once: true, capture: true });
     }
 
     function setupAbide() {

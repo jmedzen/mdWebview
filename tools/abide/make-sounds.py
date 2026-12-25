@@ -1,10 +1,9 @@
 """安住一境的聲音（abide.js 用）：物理模態合成，不用任何錄音，沒有授權問題。
 
-    python3 tools/abide/make-sounds.py [木魚 da|zhong|xiao] [引磬 qing|run|you]     （要 numpy、scipy、ffmpeg）
+    python3 tools/abide/make-sounds.py     （要 numpy、scipy、ffmpeg）
 
-寫出 assets/abide/sit-end.mp3（木魚四聲由慢到快，再輕敲一聲引磬）與 bell.mp3（引磬一聲）。
+寫出 assets/abide/ 的音檔；音色與每一聲的時間在 SETS。
 """
-import sys
 from pathlib import Path
 import numpy as np, subprocess
 from scipy.signal import fftconvolve, butter, sosfilt
@@ -37,18 +36,21 @@ def room(x,T=1.7,wet=.16):          # 小佛堂的殘響：越高的聲音散得
         ir+=sosfilt(butter(2,[lo,hi],'band',fs=SR,output='sos'),rng.standard_normal((2,n)))*np.exp(-6.91*t/(T*k))
     ir[:,:int(.012*SR)]=0; ir/=np.sqrt((ir**2).sum(1,keepdims=True))
     return x+wet*np.stack([fftconvolve(x[c],ir[c])[:x.shape[1]] for c in(0,1)])
-HIT=[0.05,1.85,3.15,3.85]; BELL=5.70     # 間隔 1.8、1.3、0.7 秒；最後隔 1.85 秒再敲引磬
 M={'da':(250,.0022),'zhong':(400,.0014),'xiao':(620,.0009)}
 B={'qing':(1320,8.0,.7,.9,.0001),'run':(820,10.5,.55,.6,.0003),'you':(1040,14.0,.9,.75,.00015)}
 def write(x,name,peak=None):
     n=int(1.5*SR); x[:,-n:]*=np.cos(np.linspace(0,np.pi/2,n))**2; x*=(peak or .7)/np.abs(x).max()
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','2','-i','-','-b:a','96k',name],input=(x.T*32767).astype('<i2').tobytes(),check=True)
+# 每個音檔：木魚大小、木魚時間、引磬時間（秒）、音量上限（None＝0.7）。引磬都用清亮（qing）
+SETS={
+ 'sit-end.mp3': ('zhong',[0.05,1.85,3.15,3.85],[5.70],None),   # 靜坐結束：木魚間隔 1.8、1.3、0.7 秒，隔 1.85 秒敲引磬
+ 'read-end.mp3':('da',[3.15,3.85],[0.05,1.85],None),           # 讀經結束：引磬兩聲隔 1.8 秒，隔 1.3 秒敲大木魚兩聲，隔 0.7 秒
+ 'bell.mp3':    ('zhong',[],[0.02],.27),                       # 引磬一聲：開始、休息結束
+}
 if __name__=='__main__':
-    m=sys.argv[1] if len(sys.argv)>1 else 'zhong'; b=sys.argv[2] if len(sys.argv)>2 else 'qing'
-    out=Path(__file__).resolve().parents[2]/'assets'/'abide'; (f,p),(bf,T,bt,br,pl)=M[m],B[b]
-    for name,at0 in (('sit-end.mp3',BELL),('bell.mp3',.02)):
-        rng=np.random.default_rng(7); x=np.zeros((2,int((at0+T+.6)*SR)))
-        if at0==BELL:
-            for at,v in zip(HIT,(.8,.84,.9,.95)): add(x,muyu(f,p,v),at,.8)
-        add(x,bell(bf,T,bt,br,pl),at0,.27); x=room(x)
-        write(x,str(out/name),None if at0==BELL else .27)
+    out=Path(__file__).resolve().parents[2]/'assets'/'abide'; bf,T,bt,br,pl=B['qing']
+    for name,(m,wood,bells,peak) in SETS.items():
+        rng=np.random.default_rng(7); f,p=M[m]; x=np.zeros((2,int((max(bells)+T+.6)*SR)))
+        for at,v in zip(wood,(.8,.84,.9,.95)[-len(wood):] if wood else ()): add(x,muyu(f,p,v),at,.8)
+        for at in bells: add(x,bell(bf,T,bt,br,pl),at,.27)
+        write(room(x),str(out/name),peak)
