@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
+    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, closeUserSettingsModal, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §21.7 使用者帳號（登入、註冊、我的帳號、後台「使用者」與「帳號系統」分頁）
@@ -76,7 +76,7 @@
     el.style.display = text ? 'block' : 'none';
   }
 
-  // ── 右上角整合選單：帳號狀態、繁簡、主題、偏好設定、我的帳號、後台、登出 ──
+  // ── 右上角整合選單：帳號狀態、繁簡、主題、偏好設定、後台、登出 ──
   function accountsEnabled() {
     return !state.isSingleUser && !!(state.account.config && state.account.config.accountsEnabled);
   }
@@ -121,10 +121,12 @@
     if ($('userMenuAuthRow')) $('userMenuAuthRow').hidden = !!user;
     if ($('userMenuAuthHint')) $('userMenuAuthHint').hidden = !canCreateAccount();
 
-    if ($('userMenuAccountBtn')) $('userMenuAccountBtn').hidden = !user;
-    // 意見回饋：有帳號功能就顯示；沒登入時註明要登入（按了先開登入卡片，見 feedback-ui.js）
-    if ($('userMenuFeedbackBtn')) $('userMenuFeedbackBtn').hidden = !accounts && !user;
-    if ($('userMenuFeedbackSub')) $('userMenuFeedbackSub').textContent = user ? '建議、問題回報' : '登入後使用';
+    // 我的帳號、意見回饋是偏好設定裡的分頁：有帳號功能就顯示，沒登入時分頁裡是登入鈕
+    const showAccountTabs = accounts || !!user;
+    if ($('userMenuSettingsSub')) $('userMenuSettingsSub').textContent = showAccountTabs ? '排版、帳號、回饋' : '排版、紀錄、備份';
+    for (const id of ['settingsTab-account', 'settingsTab-feedback']) if ($(id)) $(id).hidden = !showAccountTabs;
+    for (const id of ['accountPaneGuest', 'feedbackPaneGuest']) if ($(id)) $(id).hidden = !!user;
+    for (const id of ['accountPaneUser', 'feedbackPaneUser']) if ($(id)) $(id).hidden = !user;
     const showAdmin = state.isSingleUser || state.isAdmin;
     if ($('userMenuAdminBtn')) $('userMenuAdminBtn').hidden = !showAdmin;
     if ($('userMenuAdminLabel')) $('userMenuAdminLabel').textContent = state.isSingleUser ? '系統設定' : '後台系統設定';
@@ -255,7 +257,6 @@
 
     $('userMenuLoginBtn').addEventListener('click', userMenuAction(() => openAccountAuth('login')));
     $('userMenuSettingsBtn').addEventListener('click', userMenuAction(() => openUserSettingsOverlay()));
-    $('userMenuAccountBtn').addEventListener('click', userMenuAction(() => openAccountSettings()));
     $('userMenuAdminBtn').addEventListener('click', userMenuAction(() => openSettingsOverlay()));
     $('userMenuLogoutBtn').addEventListener('click', userMenuAction(() => accountLogout()));
 
@@ -403,7 +404,7 @@
     IDENTITY_MISMATCH: '這不是你綁定的帳號',
     IDENTITY_IN_USE: '這個第三方帳號已經綁定在別的帳號上',
     ALREADY_LINKED: '你已經綁定了這家的另一個帳號',
-    EMAIL_IN_USE: '這個 Email 已有帳號。請先用密碼登入，再到「我的帳號」綁定',
+    EMAIL_IN_USE: '這個 Email 已有帳號。請先用密碼登入，再到「偏好設定」的「我的帳號」綁定',
     REGISTRATION_CLOSED: '目前暫停開放註冊',
     INVITE_REQUIRED: '目前採邀請制，請用邀請碼以 Email 註冊',
     INVALID_INVITE: '邀請碼無效或已用完',
@@ -978,18 +979,27 @@
     }
   }
 
-  // ── 我的帳號 ──
+  // ── 我的帳號（偏好設定的分頁）──
+  /** 打開偏好設定並停在「我的帳號」；沒登入就先開登入卡片。 */
   async function openAccountSettings() {
-    const user = await refreshAccountMe();
-    if (!user) {
+    if (!state.account.user && !(await refreshAccountMe())) {
       openAccountAuth('login');
       return;
     }
+    openUserSettingsOverlay('account');
+  }
+
+  /** 切到「我的帳號」分頁時（settings-tabs.js 呼叫）：先畫手上的資料，再向伺服器確認。 */
+  async function showAccountPane() {
+    if (!state.account.user) return; // 分頁裡是登入鈕
     showBox($('accountSettingsMsg'), '');
     showBox($('accountSettingsError'), '');
-    renderAccountSettings(user);
-    openOverlay('accountSettingsOverlay');
+    const shown = JSON.stringify(state.account.user);
+    renderAccountSettings(state.account.user);
     loadMySessions();
+    const user = await refreshAccountMe();
+    // 沒有變就不重畫，免得清掉剛開始填的欄位
+    if (user && JSON.stringify(user) !== shown) renderAccountSettings(user);
   }
 
   function renderAccountSettings(user) {
@@ -1092,10 +1102,10 @@
     const cleared = await finishLibrarySyncBeforeLogout();
     const hadLocal = (state.bookmarks || []).length || (state.recentFiles || []).length;
     const out = await accountApi('/api/auth/logout', { method: 'POST', body: {} });
+    closeOverlay('userSettingsOverlay'); // 先收起，免得「我的帳號」分頁閃成登入鈕
     setAccountUser(null);
     const offlineCleared = ask ? await ttsClearAllOffline() !== false : true;
     if (!cleared && hadLocal) showToast('目前無法同步，書籤與歷程先保留在這台裝置，下次登入時會同步', 'info', 4500);
-    closeOverlay('accountSettingsOverlay');
     closeOverlay('consentOverlay');
     // 伺服器沒收到登出：登入 cookie 還在，重新整理會變回登入。共用裝置上一定要讓人知道
     if (!out.ok && out.status !== 401) showToast('伺服器沒有收到登出，重新整理後可能仍是登入狀態。請連上網路再登出一次', 'warning', 8000);
@@ -1153,10 +1163,10 @@
     $('accountAuthDoneLogin').addEventListener('click', () => setAuthView('login'));
     $('accountAuthDoneResend').addEventListener('click', () => setAuthView('resend'));
 
-    $('accountSettingsCloseBtn').addEventListener('click', () => closeOverlay('accountSettingsOverlay'));
+    $('accountPaneLoginBtn').addEventListener('click', () => { closeUserSettingsModal(); openAccountAuth('login'); });
     $('accountLogoutBtn').addEventListener('click', accountLogout);
     $('accountAdminBtn').addEventListener('click', async () => {
-      closeOverlay('accountSettingsOverlay');
+      closeUserSettingsModal();
       state.isAdmin = true;
       await openSettingsOverlay();
     });
@@ -1224,10 +1234,10 @@
     });
     $('consentLogoutBtn').addEventListener('click', accountLogout);
 
-    // Esc 關閉：登入／註冊、我的帳號直接關；重新驗證等同按「取消」。
+    // Esc 關閉：登入／註冊直接關；重新驗證等同按「取消」。
     // 同意條款（consentOverlay）刻意不給 Esc：只能「同意」或「登出」，不能略過。
-    // 由上而下：重新驗證可能疊在「我的帳號」上面，先關它
-    const escClose = [['reauthOverlay', () => finishReauth(false)], ['accountAuthOverlay', () => closeOverlay('accountAuthOverlay')], ['accountSettingsOverlay', () => closeOverlay('accountSettingsOverlay')]];
+    // 由上而下：重新驗證可能疊在偏好設定「我的帳號」分頁上面，先關它（偏好設定由 global-keys.js 關）
+    const escClose = [['reauthOverlay', () => finishReauth(false)], ['accountAuthOverlay', () => closeOverlay('accountAuthOverlay')]];
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
       const hit = escClose.find(([id]) => { const ov = $(id); return ov && ov.style.display === 'flex'; });
@@ -1237,7 +1247,7 @@
     });
   }
 
-    return { accountApi, withReauth, fmtDateTime, showBox, accountsEnabled, updateUserMenu, updateUserMenuScript, updateUserMenuTheme, isUserMenuOpen, closeUserMenu, userMenuAction, setupUserMenu, initAccounts, updateLegalLinks, onApiUnauthorized, refreshAccountMe, setAccountUser, openAccountAuth, loadTurnstile, openAccountSettings };
+    return { accountApi, withReauth, fmtDateTime, showBox, accountsEnabled, updateUserMenu, updateUserMenuScript, updateUserMenuTheme, isUserMenuOpen, closeUserMenu, userMenuAction, setupUserMenu, initAccounts, updateLegalLinks, onApiUnauthorized, refreshAccountMe, setAccountUser, openAccountAuth, loadTurnstile, openAccountSettings, showAccountPane };
   }
 
   const api = { create };

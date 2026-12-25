@@ -3,7 +3,7 @@
  * 鍵盤快捷鍵審計（2026-12）後的修正：
  *   - Esc 一次只關最上層（global-keys.js 關了一層就 preventDefault，其他處理看 defaultPrevented）
  *   - 中文輸入法選字中的 Enter／Esc 不觸發（isImeKey：isComposing 或 Safari 的 keyCode 229）
- *   - 登入／我的帳號／重新驗證視窗按 Esc 可關
+ *   - 登入／重新驗證視窗按 Esc 可關
  *   - 全站單鍵在對話框開著時不作用；心智圖的 [ ] 不再傳到閱讀區；燈箱的按鍵只給燈箱
  *   - Ctrl/⌘ 0 回到預設字級、Ctrl/⌘ F 大寫鎖定也認
  *   - 快捷鍵一覽列出實際有的鍵
@@ -139,12 +139,12 @@ describe('各處的修正', () => {
     assert.match(app, /\$\('pageSearchInput'\)\.addEventListener\('keydown', \(e\) => \{\s*if \(isImeKey\(e\)\) return;/);
   });
 
-  test('登入／我的帳號／重新驗證按 Esc 可關；同意條款不行', () => {
+  test('登入／重新驗證按 Esc 可關；同意條款不行', () => {
     const acc = read('account-ui.js');
     const i = acc.indexOf('const escClose = [');
     assert.ok(i > 0);
     const block = acc.slice(i, acc.indexOf('});', i));
-    for (const id of ['reauthOverlay', 'accountAuthOverlay', 'accountSettingsOverlay']) assert.ok(block.includes(`'${id}'`), id);
+    for (const id of ['reauthOverlay', 'accountAuthOverlay']) assert.ok(block.includes(`'${id}'`), id);
     assert.ok(!block.includes('consentOverlay'));
     assert.ok(block.includes("finishReauth(false)"), '重新驗證按 Esc 等同取消');
   });

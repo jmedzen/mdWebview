@@ -571,7 +571,7 @@
     }
     const o = ov.data;
     const notes = [];
-    if (o.adminNeedsEmail) notes.push('你的管理員帳號還沒有 Email，忘記密碼時無法自行重設。請到右上角「我的帳號」補上。');
+    if (o.adminNeedsEmail) notes.push('你的管理員帳號還沒有 Email，忘記密碼時無法自行重設。請到右上角選單的「偏好設定 → 我的帳號」補上。');
     adminNotice('adminAccountSysNotice', notes.join(' '));
     $('adminPublicBaseUrl').textContent = o.publicBaseUrl ? `${o.publicBaseUrl}${o.publicBaseUrlSource === 'env' ? '（環境變數）' : '（網站網址）'}` : '未設定';
     renderAdminDbStatus(o.database);

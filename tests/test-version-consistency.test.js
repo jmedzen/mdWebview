@@ -60,7 +60,7 @@ describe('版本號單一來源 (package.json)', () => {
   });
 
   test('app.js 的 appVersion fallback 不寫死版本', () => {
-    const lines = read('app.js').split('\n').filter(l => l.includes('__APP_CONFIG__') && l.includes('.appVersion'));
+    const lines = require('./helpers/frontend-src').readFrontendSrc().split('\n').filter(l => l.includes('__APP_CONFIG__') && l.includes('.appVersion'));
     assert.ok(lines.length >= 3);
     for (const l of lines) assert.ok(!/'\d+\.\d+\.\d+'/.test(l), `不應有寫死的版本字面值: ${l.trim()}`);
   });
