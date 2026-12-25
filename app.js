@@ -2623,7 +2623,7 @@
   function splitMod() {
     if (!_splitMod) {
       _splitMod = window.MdwSplitView.create({
-        $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openAccountAuth, openFile, recalibrateVirtualGeometry, scrollToLineVirtual, showToast, state, topVisibleLine,
+        $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openAccountAuth, openFile, recalibrateVirtualGeometry, resolveBookmarkLine, scrollToLineVirtual, showToast, state, topVisibleLine,
         pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a),
         readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
         related: (...a) => sutraNamesMod().related(...a),
