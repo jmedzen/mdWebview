@@ -219,6 +219,11 @@ describe('安住一境：瀏覽器實測', () => {
       await run(18 * 60000);
       assert.equal(await inFocus(page), false);
       assert.equal(await text('#abideDone strong'), '讀了 20 分鐘');
+      const rang = async () => { // 載入與解碼用真的時間，等它放出來
+        for (let i = 0; i < 40 && !(await page.evaluate(() => window.__rang.length)); i++) await new Promise(r => setTimeout(r, 50));
+        return Math.round(await page.evaluate(() => window.__rang.at(-1)));
+      };
+      assert.equal(await rang(), 10, '讀完放 read-end.mp3（10.4 秒）');
       // 靜坐：倒數一直顯示，按鈕自己隱去
       await page.click('#abideDone [data-abide="sit"]');
       await run(10000);
@@ -228,7 +233,7 @@ describe('安住一境：瀏覽器實測', () => {
       await run(20 * 60000);
       assert.equal(await page.isVisible('#abideSit'), false);
       assert.equal(await text('#abideDone strong'), '坐了 20 分鐘');
-      assert.equal(await page.evaluate(() => window.__rang.at(-1) > 9), true, '坐完放木魚＋引磬（長的那個音檔）');
+      assert.equal(await rang(), 14, '坐完放 sit-end.mp3（14.3 秒）');
       await page.click('#abideDone [data-abide="dismiss"]');
       await page.click('#abideTab');
       assert.match(await text('#abideCard'), /今天讀經 20 分鐘，靜坐 20 分鐘/);
