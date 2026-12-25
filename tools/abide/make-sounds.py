@@ -54,3 +54,5 @@ if __name__=='__main__':
         for at,v in zip(wood,(.8,.84,.9,.95)[-len(wood):] if wood else ()): add(x,muyu(f,p,v),at,.8)
         for at in bells: add(x,bell(bf,T,bt,br,pl),at,.27)
         write(room(x),str(out/name),peak)
+    # 10 秒聽不見的雜訊（約 -84 dB）：iOS 計時中循環播放，鎖屏後網頁才不會被暫停（abide.js stayAlive）
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','lavfi','-i','anoisesrc=d=10:c=white:a=0.00006:r=44100:s=1','-ac','1','-b:a','32k',str(out/'quiet.mp3')],check=True)

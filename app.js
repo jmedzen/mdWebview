@@ -11764,7 +11764,7 @@
   let _abideMod = null;
   function abideMod() {
     if (!_abideMod) _abideMod = window.MdwAbide.create({
-      $, a11yAnnounce, anyDialogOpen, closeMobileSidebars, closeUserMenu, escHtml, isImeKey, openFile, placeUnder, showToast, state, storage, ttsRt, ttsTogglePlay,
+      $, a11yAnnounce, anyDialogOpen, closeMobileSidebars, closeUserMenu, escHtml, isIOSDevice, isImeKey, openFile, placeUnder, showToast, state, storage, ttsRt, ttsTogglePlay,
       findSutra: () => { const f = pinHomeSutra('般若波羅蜜多心經'); return f ? f.path : ''; },
       isPane: () => splitMod().isPane,
       isTypingTarget: isTtsTypingTarget,
