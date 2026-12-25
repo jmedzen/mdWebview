@@ -320,7 +320,7 @@ npm test       # 執行 tests/ 裡的所有測試
 | <kbd>Alt</kbd> + <kbd>N</kbd> | 打開右側欄（本篇筆記・書籤・歷程） |
 | <kbd>Alt</kbd> + <kbd>D</kbd> | 辭典面板開／關 |
 | <kbd>Alt</kbd> + <kbd>PageUp</kbd> / <kbd>PageDown</kbd> | 上一篇／下一篇（同一資料夾，和卷終頁尾的按鈕相同） |
-| <kbd>Alt</kbd> + <kbd>Z</kbd> | 專注模式（<kbd>Esc</kbd> 離開） |
+| <kbd>Alt</kbd> + <kbd>Z</kbd> | 安住一境：專注讀經，不計時（<kbd>Esc</kbd> 離開） |
 | <kbd>Alt</kbd> + <kbd>M</kbd> 或選單鍵 | 選取文字後，把焦點移進選字小選單（給鍵盤與螢幕閱讀器） |
 | <kbd>Ctrl</kbd> + <kbd>Enter</kbd>（Mac 為 <kbd>Cmd</kbd>） | 筆記框：存好並關閉 |
 | <kbd>Alt</kbd> + <kbd>R</kbd> | 朗讀：播放／暫停 |

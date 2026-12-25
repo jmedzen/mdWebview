@@ -92,7 +92,8 @@
   <!-- 跳轉連結放在最前面：Tab 第一下、VoiceOver 第一個項目就是（a11y-extra.js；朗讀中才出現跳到播放器） -->
   <a class="skip-link" id="skipToContent" href="#content">跳到內文</a>
   <a class="tts-skip-link" id="ttsSkipLink" href="#ttsBar" hidden>跳到朗讀播放器</a>
-  <button type="button" class="focus-mode-pill" id="focusModeExit" aria-label="離開專注模式" title="點選或按 Esc 離開專注模式"><span class="focus-mode-pill-key">Esc 離開專注模式</span><span class="focus-mode-pill-touch">點此離開專注模式</span></button>
+  <!-- 安住一境（abide.js）：專注讀經時取代標題列的一條細列；左邊剩幾分（點開面板），右邊離開 -->
+  <div class="abide-strip" id="abideStrip"><button type="button" class="abide-strip-btn btn-hover" id="abideStatBtn" aria-haspopup="dialog" aria-controls="abideCard"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5c2.6 2.6 3.8 5.2 3.8 7.6 0 2.6-1.4 4.9-3.8 6.4-2.4-1.5-3.8-3.8-3.8-6.4C8.2 10.2 9.4 7.6 12 5z"/><path d="M8.3 11C6.6 9.9 4.9 9.4 3 9.500c.1 5.200 3.400 9.300 9 9.500 5.600-.2 8.900-4.300 9-9.500-1.900-.1-3.600.4-5.300 1.500"/></svg><span id="abideStat"></span></button><button type="button" class="abide-strip-btn btn-hover" id="abideLeave" title="離開（Esc）">離開</button></div>
   <div class="app">
     <!-- ── §HEADER ──────────────────────────────────────── -->
     <header class="app-header" id="appHeader">
@@ -121,6 +122,8 @@
         <button type="button" class="control-btn split-btn split-swap" data-split-act="swap" title="兩篇對調" aria-label="兩篇對調"><svg class="split-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></svg><span class="split-label">對調</span></button>
       </div>
       <div class="header-right">
+        <!-- 安住一境：讀經、靜坐與計時（abide.js）；計時中寫剩幾分。手機在底部分頁列 -->
+        <button id="abideBtn" class="control-btn abide-btn-top" type="button" title="安住一境：讀經、靜坐（Alt Z 直接專注讀經）" aria-haspopup="dialog" aria-controls="abideCard"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5c2.6 2.6 3.8 5.2 3.8 7.6 0 2.6-1.4 4.9-3.8 6.4-2.4-1.5-3.8-3.8-3.8-6.4C8.2 10.2 9.4 7.6 12 5z"/><path d="M8.3 11C6.6 9.9 4.9 9.4 3 9.500c.1 5.200 3.400 9.300 9 9.500 5.600-.2 8.900-4.300 9-9.500-1.900-.1-3.600.4-5.300 1.500"/></svg><span id="abideBtnText">安住一境</span></button>
         <!-- 朗讀選單：喇叭一按就開選單（第一項＝從這裡讀／暫停／繼續）；網站啟用朗讀且開著經文時才顯示。選單本體 #ttsStartMenu 在 body 末端 -->
         <button id="ttsStartBtn" class="control-btn tts-start-btn" type="button" title="朗讀" aria-label="朗讀選單" aria-haspopup="menu" aria-expanded="false" aria-controls="ttsStartMenu">
           <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -210,11 +213,11 @@
               </div>
             </div>
             <div class="user-menu-sep"></div>
-            <!-- 專注模式：原本在右上角，移進選單（手機寬度不提供，見 style.css）。Alt Z 也能進入，Esc 離開 -->
-            <button type="button" class="user-menu-item focus-mode-btn" id="focusModeBtn" title="專注模式（Alt Z 進入，Esc 離開）">
-              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></span><span>專注模式</span><small>Esc 離開</small>
+            <!-- 安住一境（abide.js）：讀經、靜坐；原本的專注模式併在裡面（不計時）。Alt Z 直接開始，Esc 離開 -->
+            <button type="button" class="user-menu-item" id="focusModeBtn" aria-haspopup="dialog" title="安住一境：讀經、靜坐（Alt Z 直接專注讀經）">
+              <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5c2.6 2.6 3.8 5.2 3.8 7.6 0 2.6-1.4 4.9-3.8 6.4-2.4-1.5-3.8-3.8-3.8-6.4C8.2 10.2 9.4 7.6 12 5z"/><path d="M8.3 11C6.6 9.9 4.9 9.4 3 9.500c.1 5.200 3.400 9.300 9 9.500 5.600-.2 8.900-4.300 9-9.500-1.900-.1-3.600.4-5.300 1.500"/></svg></span><span>安住一境</span>
             </button>
-            <!-- 簡易模式（simple-mode.js）：大字、大按鈕；手機沒有專注模式，這一項就排第一 -->
+            <!-- 簡易模式（simple-mode.js）：大字、大按鈕 -->
             <button type="button" class="user-menu-item" id="simpleModeBtn">
               <span class="user-menu-item-icon" aria-hidden="true"><svg class="user-menu-svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="4.5" rx="1.2"/><rect x="2" y="9" width="12" height="4.5" rx="1.2"/></svg></span><span>簡易模式</span><small>大字、大按鈕</small>
             </button>
@@ -566,6 +569,7 @@
           <section class="home-shelf" id="homeContinue" hidden aria-labelledby="homeShelfLabel">
             <h2 class="home-sec-title" id="homeShelfLabel">我的書架<small>從上次停下的地方接著讀</small></h2>
             <div class="home-shelf-row" id="homeShelf"></div>
+            <p class="home-abide-today" id="homeAbideToday" hidden></p>
           </section>
 
           <!-- 今日複習：每天從自己劃過的句子挑幾則，想一想再看全句（review-cards.js 畫內容） -->
@@ -4020,6 +4024,15 @@
     <div class="title-card" id="titleCard" role="dialog" aria-modal="true" aria-labelledby="titleCardName" tabindex="-1"></div>
   </div>
 
+  <!-- 安住一境（abide.js）：面板、時間到的一條、靜坐畫面 -->
+  <div class="abide-overlay" id="abideOverlay" hidden><div class="abide-card" id="abideCard" role="dialog" aria-modal="true" aria-labelledby="abideTitle" tabindex="-1"></div></div>
+  <section class="abide-done" id="abideDone" aria-label="安住一境" hidden></section>
+  <div class="abide-sit is-quiet" id="abideSit" role="dialog" aria-modal="true" aria-label="靜坐" tabindex="-1" hidden>
+    <div class="abide-pic" id="abidePic"></div>
+    <p class="abide-verse" id="abideVerse"></p>
+    <div class="abide-ctl" id="abideCtl"><p class="abide-clock" id="abideClock" role="timer"></p><div class="abide-ctl-btns"><button type="button" id="abideHold">暫停</button><button type="button" id="abideStop">結束</button></div></div>
+  </div>
+
   <!-- 對讀：選一篇（split-view.js）；清單由 JS 畫 -->
   <div class="split-picker-overlay" id="splitPickerOverlay" hidden>
     <div class="split-picker" role="dialog" aria-modal="true" aria-labelledby="splitPickerTitle">
@@ -4032,7 +4045,7 @@
   <span id="a11yLive" class="tts-sr-only" role="status" aria-live="polite"></span>
   <!-- Toast 堆疊（app.js §16）：一般 toast 在上、需要按的提示（新版本）固定在最下面，
        位置由 layoutToastStack() 避開朗讀列、前後科膠囊、後台儲存列與螢幕鍵盤。 -->
-  <!-- 手機底部分頁列（≤768）：經藏／搜尋／聽經／我的。往下捲收起、往上捲出現；朗讀中讓位給播放列。 -->
+  <!-- 手機底部分頁列（≤768）：經藏／搜尋／安住／聽經／我的。往下捲收起、往上捲出現；朗讀中讓位給播放列。 -->
   <!-- 第一次開首頁先選版本（first-choice.js）：平常不顯示；<html class="first-choice"> 時蓋住整頁 -->
   <div class="first-choice-page" id="firstChoice" role="dialog" aria-modal="true" aria-labelledby="firstChoiceTitle">
     <div class="fc-inner">
@@ -4057,6 +4070,7 @@
   <nav class="mobile-tabbar" id="mobileTabBar" aria-label="主要分頁" hidden>
     <button type="button" class="mobile-tab" data-mtab="files" aria-label="經藏：經論目錄"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>經藏</span></button>
     <button type="button" class="mobile-tab" data-mtab="search" aria-label="搜尋：全文搜尋"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>搜尋</span></button>
+    <button type="button" class="mobile-tab" id="abideTab" data-mtab="abide" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5c2.6 2.6 3.8 5.2 3.8 7.6 0 2.6-1.4 4.9-3.8 6.4-2.4-1.5-3.8-3.8-3.8-6.4C8.2 10.2 9.4 7.6 12 5z"/><path d="M8.3 11C6.6 9.9 4.9 9.4 3 9.500c.1 5.200 3.400 9.300 9 9.500 5.600-.2 8.900-4.300 9-9.500-1.900-.1-3.600.4-5.300 1.500"/></svg><span id="abideTabText">安住</span></button>
     <button type="button" class="mobile-tab" data-mtab="listen" aria-label="聽經：聽經目錄"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></svg><span>聽經</span></button>
     <button type="button" class="mobile-tab" data-mtab="library" aria-label="我的：書籤、筆記與歷程"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 21l-6-4.5L6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></svg><span>我的</span></button>
   </nav>
@@ -4115,6 +4129,7 @@
   <script src="notes-export.js?v=__APP_VERSION__" defer></script>
   <script src="cite-copy.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
+  <script src="abide.js?v=__APP_VERSION__" defer></script>
   <script src="title-card.js?v=__APP_VERSION__" defer></script>
   <script src="split-view.js?v=__APP_VERSION__" defer></script>
   <script src="html-page.js?v=__APP_VERSION__" defer></script>
