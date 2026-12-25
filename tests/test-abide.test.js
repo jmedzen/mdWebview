@@ -140,10 +140,10 @@ describe('安住一境：瀏覽器實測', () => {
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', e => { if (!/sandboxed/.test(e.message)) errs.push(e.message); });
-    await page.addInitScript(() => { // 記下放出來的音檔長度（秒）
+    await page.addInitScript(() => { // 記下放了哪些聲音
       window.__rang = [];
-      const start = AudioBufferSourceNode.prototype.start;
-      AudioBufferSourceNode.prototype.start = function (...a) { window.__rang.push(this.buffer.duration); return start.apply(this, a); };
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () { window.__rang.push(this.src.split('/').pop()); return play.call(this); };
     });
     await page.clock.install();
     await page.goto(`http://127.0.0.1:${port}/${home ? '?home=1' : `?file=${encodeURIComponent(doc)}`}`);
@@ -219,11 +219,12 @@ describe('安住一境：瀏覽器實測', () => {
       await run(18 * 60000);
       assert.equal(await inFocus(page), false);
       assert.equal(await text('#abideDone strong'), '讀了 20 分鐘');
-      const rang = async () => { // 載入與解碼用真的時間，等它放出來
-        for (let i = 0; i < 40 && !(await page.evaluate(() => window.__rang.length)); i++) await new Promise(r => setTimeout(r, 50));
-        return Math.round(await page.evaluate(() => window.__rang.at(-1)));
-      };
-      assert.equal(await rang(), 10, '讀完放 read-end.mp3（10.4 秒）');
+      const rang = () => page.evaluate(() => window.__rang.at(-1));
+      assert.equal(await rang(), 'read-end.mp3');
+      // iOS 的 <audio> 帶 Range 來要，要回 206 才播得了
+      const part = await page.request.get(new URL('/assets/abide/read-end.mp3', page.url()).href, { headers: { Range: 'bytes=0-1' } });
+      assert.equal(part.status(), 206);
+      assert.match(part.headers()['content-range'], /^bytes 0-1\/\d+$/);
       // 靜坐：倒數一直顯示，按鈕自己隱去
       await page.click('#abideDone [data-abide="sit"]');
       await run(10000);
@@ -233,8 +234,43 @@ describe('安住一境：瀏覽器實測', () => {
       await run(20 * 60000);
       assert.equal(await page.isVisible('#abideSit'), false);
       assert.equal(await text('#abideDone strong'), '坐了 20 分鐘');
-      assert.equal(await rang(), 14, '坐完放 sit-end.mp3（14.3 秒）');
-      await page.click('#abideDone [data-abide="dismiss"]');
+      assert.equal(await rang(), 'sit-end.mp3');
+      // 休息：半透明燈箱，倒數在中央
+      await page.click('#abideDone [data-abide="rest"]');
+      await run(1000);
+      assert.match(await text('#abideRestClock'), /^4:5\d$/);
+      await page.$eval('#abideCard', el => el.getAnimations().forEach(x => x.finish()));
+      const card = await (await page.$('#abideCard')).boundingBox();
+      assert.ok(Math.abs(card.x + card.width / 2 - 195) <= 1 && Math.abs(card.y + card.height / 2 - 390) <= 1, '在畫面正中央');
+      assert.match(await page.$eval('#abideOverlay', el => getComputedStyle(el).backgroundColor), /^rgba\(0, 0, 0, 0\.6\)$/);
+      await page.click('#abideCard [data-abide="more"]');
+      assert.match(await text('#abideRestClock'), /^9:5\d$/);
+      await page.click('#abideCard [data-abide="hold"]');
+      const held = await text('#abideRestClock');
+      await run(60000);
+      assert.equal(await text('#abideRestClock'), held);
+      await page.click('#abideCard [data-abide="hold"]');
+      // 收起後照樣倒數，按「安住」再打開
+      await page.click('#abideCard [data-abide="close"]');
+      assert.equal(await page.isVisible('#abideOverlay'), false);
+      assert.match(await text('#abideTabText'), /^休息 \d+ 分$/);
+      await page.click('#abideTab');
+      await run(10 * 60000);
+      assert.equal(await text('#abideTitle'), '休息好了');
+      assert.equal(await rang(), 'bell.mp3');
+      // 再休息 5 分；選靜坐、勾自動開始，時間到直接接著坐
+      await page.click('#abideCard [data-abide="more"]');
+      await run(1000);
+      assert.match(await text('#abideRestClock'), /^4:5\d$/);
+      await page.click('[data-abide-next="sit"]');
+      assert.equal(await text('#abideCard .abide-btn.primary'), '現在就開始靜坐');
+      await page.check('#abideAuto');
+      await run(5 * 60000);
+      assert.equal(await page.isVisible('#abideSit'), true);
+      assert.equal(await page.isVisible('#abideOverlay'), false);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mdWebview-user-abide')).auto), true);
+      await page.evaluate(() => { document.getElementById('abideStop').click(); });
+      assert.equal(await page.isVisible('#abideSit'), false);
       await page.click('#abideTab');
       assert.match(await text('#abideCard'), /今天讀經 20 分鐘，靜坐 20 分鐘/);
       assert.deepEqual(h.errs, []);

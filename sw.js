@@ -149,6 +149,7 @@ function networkFirstWithGrace(networkPromise, cachedPromise, graceMs = NETWORK_
 // 不放進 CONTENT_CACHE（那裡只留 150 筆）。播放過與預取的句子都會留在這裡，離線也能重聽。
 const TTS_CACHE = 'mdwebview-tts-v1';
 const TTS_AUDIO_PREFIX = '/api/tts/audio/';
+const ABIDE_SOUND_RE = /^\/assets\/abide\/[a-z-]+\.mp3$/;
 const TTS_OFFLINE_CACHE = 'mdwebview-tts-offline-v1'; // 使用者按「下載整篇」存的，不自動清理
 const MAX_TTS_CACHE_ITEMS = 6000; // 每句約 40 KB（AAC 64k），約 240 MB
 
@@ -330,6 +331,12 @@ self.addEventListener('fetch', event => {
   //    <audio> 的 Range 請求由這裡切出 206（iOS Safari 沒有 206 會無法播放或拖曳）。
   if (url.pathname.startsWith(TTS_AUDIO_PREFIX)) {
     event.respondWith(handleTtsAudio(event, req, url));
+    return;
+  }
+
+  // 0b. 安住一境的木魚與引磬 -> Cache-First，一樣由這裡切出 206；跟著版本換新
+  if (ABIDE_SOUND_RE.test(url.pathname)) {
+    event.respondWith(handleAbideSound(event, req, url));
     return;
   }
 
@@ -554,6 +561,21 @@ async function ttsRangeResponse(cached, rangeHeader) {
       'Content-Range': `bytes ${range.start}-${range.end}/${buf.byteLength}`, 'Accept-Ranges': 'bytes'
     }
   });
+}
+
+async function handleAbideSound(event, req, url) {
+  const rangeHeader = req.headers.get('range');
+  const cache = await caches.open(SHELL_CACHE).catch(() => null);
+  const cached = cache && await cache.match(url.pathname).catch(() => null);
+  if (cached) return ttsRangeResponse(cached, rangeHeader);
+  try {
+    const full = await fetch(url.pathname, { cache: 'no-cache' }); // 不帶 Range：要存整份
+    if (full.status !== 200) return full;
+    if (cache) event.waitUntil(cache.put(url.pathname, full.clone()).catch(() => {}));
+    return ttsRangeResponse(full, rangeHeader);
+  } catch (_) {
+    return new Response('', { status: 504, statusText: 'Offline' });
+  }
 }
 
 async function handleTtsAudio(event, req, url) {
