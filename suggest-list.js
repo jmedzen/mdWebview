@@ -32,8 +32,6 @@
       if (data.announcement) {
         appConfig.announcement = data.announcement;
         appConfig.enableAnnouncement = !!data.announcement.enabled;
-        appConfig.announcementMessage = data.announcement.message || '';
-        appConfig.announcementUpdatedAt = data.announcement.updatedAt || 0;
       }
       renderSuggestList(items, data.enabled !== false);
       renderHome();

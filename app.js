@@ -1848,16 +1848,6 @@
           if (!appConfig.announcement) appConfig.announcement = {};
           appConfig.announcement.enabled = !!data.settings.enableAnnouncement;
         }
-        if (data.settings.announcementMessage !== undefined) {
-          appConfig.announcementMessage = data.settings.announcementMessage;
-          if (!appConfig.announcement) appConfig.announcement = {};
-          appConfig.announcement.message = data.settings.announcementMessage;
-        }
-        if (data.settings.announcementUpdatedAt !== undefined) {
-          appConfig.announcementUpdatedAt = data.settings.announcementUpdatedAt;
-          if (!appConfig.announcement) appConfig.announcement = {};
-          appConfig.announcement.updatedAt = data.settings.announcementUpdatedAt;
-        }
 
         if (data.settings.readerFooterVerse !== undefined) { appConfig.readerFooterVerse = data.settings.readerFooterVerse; refreshReaderFooter(); }
         if (data.settings.relatedSites !== undefined) { appConfig.relatedSites = data.settings.relatedSites; refreshReaderFooter(); }
@@ -9908,7 +9898,6 @@
       const dictionaryEnabled = ($('settingsEnableDictionary') || {}).checked;
       const dictionaryPath = ($('settingsDictionaryPath') || {}).value;
       const enableAnnouncement = ($('settingsEnableAnnouncement') || {}).checked;
-      const announcementMessage = ($('settingsAnnouncementMessage') || {}).value;
       const announcementCollapsedCount = parseInt(($('settingsAnnouncementCollapsed') || {}).value, 10);
       const maxProximityDistance = parseInt(($('settingsMaxProximityDistance') || {}).value) || 150;
       const defaultSearchMode = ($('settingsDefaultSearchMode') || {}).value || 'loose';
@@ -9929,7 +9918,7 @@
             settings: {
               siteName, siteUrl, mdRoot, defaultFontSize, defaultTheme, createIfNotExists,
               enableVersion, version, enableDownload, downloadUrl, dictionaryEnabled, dictionaryPath, maxProximityDistance, defaultSearchMode, timezone,
-              enableAnnouncement, announcementMessage, readerFooterVerse, relatedSites,
+              enableAnnouncement, readerFooterVerse, relatedSites,
               announcementCollapsedCount: Number.isFinite(announcementCollapsedCount) ? announcementCollapsedCount : undefined
             }
           }
@@ -9950,7 +9939,7 @@
 
         if (data.settings) {
           _lastAdminSettings = data.settings;
-          renderAdminAnnounceArticles(); // 公告存好後「目前的公告」的已連結狀態跟著更新
+          renderAdminAnnounceArticles(); // 「首頁顯示中」的標示跟著公告開關更新
           if (data.settings.defaultFontSize) {
             state.defaultFontSize = parseInt(data.settings.defaultFontSize);
             const userSavedFont = storage.get(STORAGE_KEYS.FONT_SIZE);
@@ -9977,16 +9966,9 @@
           if (data.settings.enableAnnouncement !== undefined) {
             appConfig.enableAnnouncement = data.settings.enableAnnouncement;
           }
-          if (data.settings.announcementMessage !== undefined) {
-            appConfig.announcementMessage = data.settings.announcementMessage;
-          }
-          if (data.settings.announcementUpdatedAt !== undefined) {
-            appConfig.announcementUpdatedAt = data.settings.announcementUpdatedAt;
-          }
           if (!appConfig.announcement) appConfig.announcement = {};
           appConfig.announcement.enabled = !!data.settings.enableAnnouncement;
-          appConfig.announcement.message = data.settings.announcementMessage || '';
-          appConfig.announcement.updatedAt = data.settings.announcementUpdatedAt || 0;
+          if (Number.isFinite(data.settings.announcementCollapsedCount)) appConfig.announcement.collapsed = data.settings.announcementCollapsedCount;
           if (data.settings.readerFooterVerse !== undefined) { appConfig.readerFooterVerse = data.settings.readerFooterVerse; refreshReaderFooter(); }
           if (data.settings.relatedSites !== undefined) { appConfig.relatedSites = data.settings.relatedSites; refreshReaderFooter(); }
           updateWelcomeFooter(data.settings);
@@ -10911,8 +10893,6 @@
       if (tzEl) tzEl.value = data.settings.timezone || storage.get(STORAGE_KEYS.ADMIN_TZ) || 'auto';
       const announceToggleEl = $('settingsEnableAnnouncement');
       if (announceToggleEl) announceToggleEl.checked = !!data.settings.enableAnnouncement;
-      const announceMsgEl = $('settingsAnnouncementMessage');
-      if (announceMsgEl) announceMsgEl.value = data.settings.announcementMessage || '';
       const announceCountEl = $('settingsAnnouncementCollapsed');
       if (announceCountEl) {
         const n = data.settings.announcementCollapsedCount;
@@ -11456,7 +11436,7 @@
   // ═══════════════════════════════════════════════════════════
   let _adminAnnounce = null;
   function adminAnnounce() {
-    if (!_adminAnnounce) _adminAnnounce = window.MdwAdminAnnounce.create({ a11yAnnounce, escHtml, getLastAdminSettings, openAnnouncementArticle, showToast, smoothBehavior });
+    if (!_adminAnnounce) _adminAnnounce = window.MdwAdminAnnounce.create({ a11yAnnounce, escHtml, fetchSuggestList, getLastAdminSettings, openAnnouncementArticle, showToast, smoothBehavior });
     return _adminAnnounce;
   }
   function loadAdminAnnounceArticles() { if (window.MdwAdminAnnounce) adminAnnounce().load(); }

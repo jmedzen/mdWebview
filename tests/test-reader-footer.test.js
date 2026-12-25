@@ -25,7 +25,7 @@ describe('卷終頁尾：設定與結構', () => {
     const server = read('server.js');
     assert.ok(require('../lib/public-settings').PUBLIC_SETTINGS.includes('readerFooterVerse'));
     assert.match(server, /config\.settings\.readerFooterVerse = /);
-    assert.match(readFrontendSrc(), /announcementMessage, readerFooterVerse,/);
+    assert.match(readFrontendSrc(), /enableAnnouncement, readerFooterVerse,/);
   });
   test('頁尾字級跟著閱讀字級（--content-font-size），不寫死 px', () => {
     const css = read('style.css');

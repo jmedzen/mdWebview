@@ -1,8 +1,8 @@
 /* ================================================================
-   mdWebview — 後台：公告說明文章（admin-announce.js）
+   mdWebview — 後台：公告文章（admin-announce.js）
 
-   後台「首頁頁尾與公告」頁的「公告說明文章」卡片：撰寫、修改、刪除說明文章，
-   並把文章連到某一則公告（讀者在首頁點那一則就打開文章）。
+   後台「首頁頁尾與公告」頁的「公告文章」卡片：撰寫、修改、刪除文章。
+   已發布文章的標題就是首頁公告，一篇一則，讀者點了打開文章。
    伺服器端在 lib/announcement-articles.js；文章存在經論資料庫以外的資料夾
    （預設 config.json 旁的 articles/，可用 ANNOUNCEMENT_ARTICLE_DIR 改）。
    每篇文章各自按「儲存文章」就寫入，不走後台下方的儲存列（欄位都標 data-no-dirty）。
@@ -11,32 +11,12 @@
 (function (root) {
   'use strict';
 
-  /** 公告的一行 → 比對用文字（同 lib/announcement-articles.js normLine）。 */
-  function normLine(line) {
-    return String(line || '').replace(/^\s*(?:[*\-•·]|\d+[.、)])\s+/, '').replace(/\s+/g, ' ').trim();
-  }
-  function splitLines(message) {
-    return String(message || '').split(/\r?\n/).map(normLine).filter(Boolean);
-  }
-
   function create(host) {
-    const { a11yAnnounce, escHtml, getLastAdminSettings, openAnnouncementArticle, showToast, smoothBehavior } = host;
+    const { a11yAnnounce, escHtml, fetchSuggestList, getLastAdminSettings, openAnnouncementArticle, showToast, smoothBehavior } = host;
     const $ = (id) => document.getElementById(id);
 
     const st = { articles: [], dir: null, editing: null, loaded: false, wired: false, busy: false, saved: '' };
 
-    function currentLines() {
-      const ta = $('settingsAnnouncementMessage');
-      return splitLines(ta ? ta.value : '');
-    }
-    function savedLines() {
-      const s = getLastAdminSettings && getLastAdminSettings();
-      return splitLines(s ? s.announcementMessage : '');
-    }
-    function articleFor(line) {
-      // 已依修改時間新→舊排好，草稿不算（和伺服器 linksFor 相同）
-      return st.articles.find(a => !a.draft && a.announcement === line) || null;
-    }
     function fmtDate(ms) {
       const d = ms ? new Date(ms) : null;
       return d && !isNaN(d) ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` : '';
@@ -62,7 +42,7 @@
         st.dir = data;
         st.loaded = true;
       } catch (err) {
-        list.innerHTML = `<li class="ann-admin-empty is-error">讀不到說明文章：${escHtml(err.message)}　<button type="button" class="home-link" id="annAdminRetry">再試一次</button></li>`;
+        list.innerHTML = `<li class="ann-admin-empty is-error">讀不到公告文章：${escHtml(err.message)}　<button type="button" class="home-link" id="annAdminRetry">再試一次</button></li>`;
         const retry = $('annAdminRetry');
         if (retry) retry.addEventListener('click', load);
         return;
@@ -83,46 +63,19 @@
       el.innerHTML = `存放位置：<code>${escHtml(d.dir)}</code>${d.exists ? '' : '（第一次儲存時建立）'}<br><span class="field-hint">和經論資料庫分開，不會出現在檔案樹、搜尋與索引裡。要換位置請設環境變數 <code>${escHtml(d.envVar)}</code>。</span>`;
     }
 
-    function renderLines() {
-      const ul = $('annAdminLines');
-      if (!ul) return;
-      const lines = currentLines();
-      const saved = savedLines();
-      const unsaved = $('annAdminUnsaved');
-      if (unsaved) unsaved.hidden = lines.join('\n') === saved.join('\n');
-      if (!lines.length) {
-        ul.innerHTML = '<li class="ann-admin-empty">上方「公告內容」還沒有公告。</li>';
-        return;
-      }
-      ul.innerHTML = lines.map((line, i) => {
-        const a = articleFor(line);
-        const draft = !a && st.articles.find(x => x.draft && x.announcement === line);
-        const status = a
-          ? `<span class="ann-admin-badge is-linked">已連到</span><span class="ann-admin-linked">${escHtml(a.title)}</span>`
-          : draft ? `<span class="ann-admin-badge is-draft">草稿</span><span class="ann-admin-linked">${escHtml(draft.title)}</span>`
-          : '<span class="ann-admin-badge">沒有說明</span>';
-        const btn = a || draft
-          ? `<button type="button" class="home-link" data-ann-edit="${escHtml((a || draft).id)}">編輯</button>`
-          : `<button type="button" class="home-link" data-ann-write="${i}">＋ 寫說明</button>`;
-        return `<li class="ann-admin-line"><div class="ann-admin-line-text">${escHtml(line)}</div><div class="ann-admin-line-status">${status}${btn}</div></li>`;
-      }).join('');
-    }
-
     function renderList() {
       const ul = $('annAdminList');
       if (!ul) return;
       if (!st.articles.length) {
-        ul.innerHTML = '<li class="ann-admin-empty">還沒有說明文章。按「＋ 新增文章」或在上面某一則公告旁按「＋ 寫說明」。</li>';
+        ul.innerHTML = '<li class="ann-admin-empty">還沒有文章。按「＋ 新增文章」寫第一篇，發布後標題就是首頁公告。</li>';
         return;
       }
-      const lines = new Set(currentLines());
+      const s = getLastAdminSettings && getLastAdminSettings();
+      const on = !s || !!s.enableAnnouncement;
       ul.innerHTML = st.articles.map(a => {
-        let tag;
-        if (a.draft) tag = '<span class="ann-admin-badge is-draft">草稿</span>';
-        else if (a.announcement && lines.has(a.announcement) && articleFor(a.announcement) === a) tag = '<span class="ann-admin-badge is-linked">已連到公告</span>';
-        else if (a.announcement && lines.has(a.announcement)) tag = '<span class="ann-admin-badge">同一則有較新的文章</span>';
-        else if (a.announcement) tag = '<span class="ann-admin-badge is-warn">公告已改，沒有連上</span>';
-        else tag = '<span class="ann-admin-badge">沒有連到公告</span>';
+        const tag = a.draft ? '<span class="ann-admin-badge is-draft">草稿</span>'
+          : on ? '<span class="ann-admin-badge is-linked">首頁顯示中</span>'
+          : '<span class="ann-admin-badge">已發布，首頁公告未開啟</span>';
         return `<li class="ann-admin-item${st.editing && st.editing.id === a.id ? ' is-editing' : ''}">
           <div class="ann-admin-item-main"><div class="ann-admin-item-title">${escHtml(a.title)}</div>
           <div class="ann-admin-item-meta">${tag}<span>${escHtml(fmtDate(a.updatedAt))} 更新</span><span class="ann-admin-id">${escHtml(a.id)}</span></div></div>
@@ -136,20 +89,7 @@
 
     function render() {
       renderDir();
-      renderLines();
       renderList();
-    }
-
-    function fillLinkSelect(selected) {
-      const sel = $('annAdminLink');
-      const lines = currentLines();
-      const opts = ['<option value="">（不連到公告）</option>'];
-      for (const l of lines) opts.push(`<option value="${escHtml(l)}">${escHtml(l)}</option>`);
-      if (selected && !lines.includes(selected)) {
-        opts.push(`<option value="${escHtml(selected)}">（原本的公告，現在已改掉）${escHtml(selected)}</option>`);
-      }
-      sel.innerHTML = opts.join('');
-      sel.value = selected || '';
     }
 
     function setTab(preview) {
@@ -176,16 +116,15 @@
     }
 
     function editorSnapshot() {
-      return JSON.stringify([$('annAdminTitle').value, $('annAdminLink').value, $('annAdminBody').value, $('annAdminDraft').checked]);
+      return JSON.stringify([$('annAdminTitle').value, $('annAdminBody').value, $('annAdminDraft').checked]);
     }
 
-    function openEditor(article, presetLine) {
+    function openEditor(article) {
       if (st.editing && editorSnapshot() !== st.saved && !confirm('目前編輯中的文章還沒儲存，要放棄嗎？')) return;
-      const a = article || { id: '', title: '', announcement: presetLine || '', body: '', draft: false };
+      const a = article || { id: '', title: '', body: '', draft: false };
       st.editing = a;
       $('annAdminEditorTitle').textContent = a.id ? `編輯：${a.title}` : '新增文章';
       $('annAdminTitle').value = a.title || '';
-      fillLinkSelect(a.announcement || '');
       $('annAdminBody').value = a.body || '';
       $('annAdminDraft').checked = !!a.draft;
       $('annAdminView').hidden = !a.id;
@@ -217,21 +156,17 @@
         const d = await api('/api/admin/announcement-articles', {
           id: st.editing.id || undefined,
           title,
-          announcement: $('annAdminLink').value,
           body: $('annAdminBody').value,
           draft: $('annAdminDraft').checked
         });
         const a = d.article;
-        st.articles = [a].concat(st.articles.filter(x => x.id !== a.id));
         st.editing = a;
         $('annAdminEditorTitle').textContent = `編輯：${a.title}`;
         $('annAdminView').hidden = false;
         st.saved = editorSnapshot();
-        render();
-        const linkedLive = !a.draft && a.announcement && savedLines().includes(a.announcement);
-        const msg = a.draft ? '已存成草稿（讀者看不到）'
-          : linkedLive ? '✅ 已儲存，首頁那一則公告現在可以點開這篇'
-          : a.announcement ? '✅ 已儲存；公告內容按下方「儲存」後，首頁就會連過來' : '✅ 已儲存（還沒連到公告）';
+        await load(); // 順序由伺服器決定
+        fetchSuggestList(); // 首頁公告跟著更新
+        const msg = a.draft ? '已存成草稿（讀者看不到）' : '✅ 已儲存，標題會顯示在首頁公告';
         showToast(msg, 'success');
         a11yAnnounce(msg);
       } catch (err) {
@@ -246,13 +181,14 @@
     async function remove(id) {
       const a = st.articles.find(x => x.id === id);
       if (!a) return;
-      if (!confirm(`刪除說明文章「${a.title}」？\n首頁公告不會被刪，只是那一則不能再點開。\n（檔案會改名保留在資料夾裡，需要時可以救回）`)) return;
+      if (!confirm(`刪除文章「${a.title}」？\n首頁公告的這一則也會一起拿掉。\n（檔案會改名保留在資料夾裡，需要時可以救回）`)) return;
       try {
         await api('/api/admin/announcement-articles/delete', { id });
         st.articles = st.articles.filter(x => x.id !== id);
         if (st.editing && st.editing.id === id) closeEditor(true);
         render();
-        showToast('已刪除說明文章', 'success');
+        fetchSuggestList();
+        showToast('已刪除文章', 'success');
       } catch (err) {
         showToast(`❌ 刪除失敗：${err.message}`, 'error');
       }
@@ -267,7 +203,6 @@
         const t = e.target.closest('button');
         if (!t) return;
         if (t.dataset.annEdit) openEditor(st.articles.find(a => a.id === t.dataset.annEdit));
-        else if (t.dataset.annWrite !== undefined) openEditor(null, currentLines()[Number(t.dataset.annWrite)] || '');
         else if (t.dataset.annDel) remove(t.dataset.annDel);
         else if (t.dataset.annView) openAnnouncementArticle(t.dataset.annView);
       });
@@ -280,19 +215,12 @@
       $('annAdminBody').addEventListener('keydown', (e) => {
         if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); save(); }
       });
-      // 公告內容邊打邊更新「目前的公告」與下拉選單
-      const ta = $('settingsAnnouncementMessage');
-      if (ta) ta.addEventListener('input', () => {
-        renderLines();
-        renderList();
-        if (st.editing) fillLinkSelect($('annAdminLink').value);
-      });
     }
 
-    return { load, render, normLine, splitLines };
+    return { load, render };
   }
 
-  const api = { create, normLine, splitLines };
+  const api = { create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MdwAdminAnnounce = api;
 })(typeof window !== 'undefined' ? window : globalThis);
