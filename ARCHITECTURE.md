@@ -84,6 +84,7 @@
 | `style.css` | 瀏覽器 | 全站樣式、八種配色、後台外觀（§31a–§31b 外框與總覽，§31e–§31f 為 v4.31.0 改版） |
 | `md-worker.js` | 瀏覽器 Web Worker | 前端備援的 Markdown 解析 |
 | `error-report.js` | 瀏覽器 | 讀者端錯誤回報：`<head>` 最先載入，未接住的錯誤與 Promise 失敗送到 `POST /api/client-error`（見 §0.1.2） |
+| `boot-guard.js` | 瀏覽器＋Node 測試 | 開機檢查：`<head>` 載入，有 defer 程式沒載到、或拿到沒有 `window.__mdwAppLoaded` 的舊版 `app.js` 時，先攔下開機、確認網站連得上再重新載入（同一分頁最多兩次）；救不回來就照常開機並提示（見 §0.1.2） |
 | `audio-join.js` | 瀏覽器＋Node 測試 | 多句朗讀音檔接成一個檔（m4a 重包裝不重編碼；後備 WAV）；`window.AudioJoin`，離線段落「下載音檔」用 |
 | `media-lightbox.js` | 瀏覽器 | 圖片燈箱（原 `app.js` §6.5，2026-12 拆出；`window.openMediaLightbox`） |
 | `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
@@ -137,6 +138,7 @@
 
 - 伺服器：`lib/logger.js` 的 `Logger.error` 透過 `setErrorSink` 交給 `lib/error-store.js`；同類錯誤（來源＋標籤＋訊息，數字視為相同＋位置）合併成一組，最多 200 組、2,000 次事件，存 `LOG_DIR/errors.json`（5 秒去抖，關機時寫入）。
 - 讀者端：`error-report.js` 收 `error` 與 `unhandledrejection`，每頁同類只送一次、最多 5 筆，離線不送；不送資源載入失敗、擴充套件、`Script error.`、`AbortError`。`POST /api/client-error` 只收同源、每 IP 每小時 30 筆、爬蟲不收；頁面只留路徑（與 `?file=`），UA 只留「瀏覽器・系統」。
+- 程式沒載到（2026-12-27）：`boot-guard.js` 自動重新載入時，連帶的錯誤不送；試過兩次仍失敗才回報一筆「程式載入失敗：檔名」。`sw.js` 的 `otherVersionOrFail()` 在有網路時不拿舊版程式充數（回 504），交給 `boot-guard.js` 處理。
 - 後台：「系統 › 近期錯誤」（`GET /api/admin/errors`、`POST /api/admin/errors/clear`），導覽燈號近 24 小時有錯誤就黃燈；每日／每週報表信加「🚨 錯誤」段落（次數與最常發生的 5 種）。
 
 唯一的 npm 依賴是 `marked`（伺服器端渲染）與 `@napi-rs/canvas`（伺服器畫早安圖，載入失敗時改由瀏覽器畫）；HTTP、SQLite（`node:sqlite`）、Worker 都用 Node 內建模組，需 Node 24 以上。

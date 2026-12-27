@@ -65,6 +65,7 @@
    admin-sutra-names.js 後台「經名對照」頁：常用經名對照表（app.js 用 adminSutraNames() 建立）（新功能）
    admin-feedback.js   後台「讀者回饋」頁：建議／問題回報清單、標記已處理（app.js 用 adminFeedback() 建立）（新功能）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
+   boot-guard.js       開機檢查：有程式沒載到、或拿到舊版 app.js 時自動重新載入（<head> 載入）
    pwa-install.js      PWA 安裝引導（原 §16.5）
    home-page.js        首頁（原 §4）
    home-lotus.js       首頁封面：站名大字與每日三色蓮花（新功能）
@@ -127,6 +128,7 @@
 
 (function () {
   'use strict';
+  window.__mdwAppLoaded = true; // boot-guard.js 用：沒有這一行的就是舊版 app.js
 
   // ── Per-document scan gates (O(n²) defense) ──────────────────────────────
   // Mirrors render-worker.js / md-worker.js: marked calls each extension's

@@ -24,6 +24,7 @@ const SHELL_ASSETS = [
   '/style.css',
   '/app.js',
   '/error-report.js',
+  '/boot-guard.js',
   '/boot-doc.js',
   '/lazy-scripts.js',
   '/library-sync.js',
@@ -458,9 +459,7 @@ self.addEventListener('fetch', event => {
           }
           return networkRes;
         })
-        .catch(() => caches.match(req, { ignoreSearch: true }).then(
-          cached => cached || new Response('', { status: 504, statusText: 'Gateway Timeout' })
-        ))
+        .catch(() => caches.match(req).then(cached => cached || otherVersionOrFail(req)))
     );
     return;
   }
@@ -489,12 +488,22 @@ self.addEventListener('fetch', event => {
         })
         .catch(() => null);
 
-      return cached || fetchPromise.then(res => res || caches.match(req, { ignoreSearch: true }).then(
-        stale => stale || new Response('', { status: 504, statusText: 'Gateway Timeout' })
-      ));
+      return cached || fetchPromise.then(res => res || otherVersionOrFail(req));
     })
   );
 });
+
+/**
+ * 靜態檔抓不到、快取也沒有這一版：斷網時退回同路徑的任何一版。
+ * 但有網路時（只是這一次下載失敗、或網站正在重啟）不拿舊版程式充數：舊 app.js 配新 index.html 會出錯，
+ * 整頁沒反應（2026-12-26 後台回報：v3.10 的 app.js 找不到 #adminSettingsBtn）。
+ * 讓它明白地失敗，頁面的 boot-guard.js 會重新載入。
+ */
+async function otherVersionOrFail(req) {
+  const online = !self.navigator || self.navigator.onLine !== false;
+  const stale = online && req.destination === 'script' ? null : await caches.match(req, { ignoreSearch: true });
+  return stale || new Response('', { status: 504, statusText: 'Gateway Timeout' });
+}
 
 async function handleStatePath(event, req, url) {
   const key = offlineKey(req.url);

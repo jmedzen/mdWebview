@@ -30,6 +30,8 @@
 
   function send(payload) {
     if (sent >= MAX_PER_PAGE) return;
+    // 有程式沒載到、boot-guard.js 正要重新載入：這時的錯誤是連帶的，不送（救不回來時它會自己回報一筆）
+    if (window.MdwBootGuard && window.MdwBootGuard.isBroken()) return;
     if (navigator.onLine === false) return;
     var key = payload.kind + '|' + payload.message + '|' + payload.source + ':' + payload.line;
     if (seen[key]) return;
