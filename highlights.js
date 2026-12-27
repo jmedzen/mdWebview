@@ -17,9 +17,9 @@
  *   rv?, rvAt?：今日複習的排程與修改時間，規則同筆記（見 cleanReview／mergeReview）。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.MdwHighlights = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./block-ids.js'));
+  else root.MdwHighlights = factory(root.MdwBlockIds);
+})(typeof self !== 'undefined' ? self : this, function (blockIds) {
   'use strict';
 
   const LIMITS = {
@@ -465,7 +465,7 @@
 
   /** 一行 Markdown 去掉標記，只留讀者看得到的字（近似畫面上的內文）。 */
   function plainLine(line) {
-    let s = String(line || '');
+    let s = blockIds.stripLine(line);
     s = s.replace(/^\s*>+\s?/, '');
     s = s.replace(/^\s*#{1,6}\s+/, '');
     s = s.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '');

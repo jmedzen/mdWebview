@@ -17,6 +17,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { createRequire } = require('module');
+const workerRequire = createRequire(path.join(__dirname, '..', 'render-worker.js')); // render-worker 裡的相對路徑照它自己的位置找
 
 const ROOT = path.join(__dirname, '..');
 
@@ -24,7 +26,7 @@ function loadRenderWorker() {
   let code = fs.readFileSync(path.join(ROOT, 'render-worker.js'), 'utf8');
   code = code.replace("const { parentPort } = require('worker_threads');", 'const parentPort = { on: () => {}, postMessage: () => {} };');
   code += '\n;global.renderMarkdownSSR = renderMarkdownSSR;';
-  const sb = { global: {}, require, console };
+  const sb = { global: {}, require: workerRequire, console };
   vm.createContext(sb);
   vm.runInContext(code, sb);
   return sb.global.renderMarkdownSSR;

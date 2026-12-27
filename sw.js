@@ -28,6 +28,8 @@ const SHELL_ASSETS = [
   '/boot-doc.js',
   '/lazy-scripts.js',
   '/library-sync.js',
+  '/block-ids.js',
+  '/para-no.js',
   '/highlights.js',
   '/kepan-sidebar.js',
   '/kepan-mindmap.js',

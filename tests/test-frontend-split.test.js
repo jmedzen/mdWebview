@@ -82,6 +82,7 @@ describe('app.js 留下的轉接', () => {
     'global-keys.js': ['setupGlobalKeys'],
     'footnote-peek.js': ['handleFootnoteClick', 'setupFootnotePeek'],
     'reading-font.js': ['applyReadingFont', 'setupReadingFont'],
+    'para-no.js': ['setupParaNo'],
     'notes-export.js': ['noteFilterOk', 'setupNotesExport'],
     'mobile-tab-bar.js': ['setupMobileTabBar'],
     'title-card.js': ['updateActiveFileUI', 'setupTitleCard'],

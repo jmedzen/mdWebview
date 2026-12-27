@@ -3,13 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { createRequire } = require('module');
+const workerRequire = createRequire(path.join(__dirname, '..', 'render-worker.js')); // render-worker 裡的相對路徑照它自己的位置找
 
 // Load renderMarkdownSSR from render-worker.js in sandbox
 let workerCode = fs.readFileSync(path.join(__dirname, '../render-worker.js'), 'utf8');
 workerCode = workerCode.replace("const { parentPort } = require('worker_threads');", "const parentPort = { on: () => {}, postMessage: () => {} };");
 workerCode += '\n;global.renderMarkdownSSR = renderMarkdownSSR;';
 
-const sandbox = { global: {}, require, escapeHtml: s => s, escapeAttr: s => s, console };
+const sandbox = { global: {}, require: workerRequire, escapeHtml: s => s, escapeAttr: s => s, console };
 vm.createContext(sandbox);
 vm.runInContext(workerCode, sandbox);
 const renderMarkdownSSR = sandbox.global.renderMarkdownSSR;
@@ -211,7 +213,7 @@ describe('SSR 掃描閘門 (Per-document Scan Gates)', () => {
       '應找到三個受閘門控制的 start() 掃描點；找不到表示 render-worker.js 結構已變更，此守門測試必須同步更新');
 
     instrumented += '\n;global.renderMarkdownSSR = renderMarkdownSSR;';
-    const probe = { global: {}, require, escapeHtml: (s) => s, escapeAttr: (s) => s, console };
+    const probe = { global: {}, require: workerRequire, escapeHtml: (s) => s, escapeAttr: (s) => s, console };
     vm.createContext(probe);
     vm.runInContext('global.__scanCount = 0;', probe);
     vm.runInContext(instrumented, probe);

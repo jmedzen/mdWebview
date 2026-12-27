@@ -19806,3 +19806,21 @@ body.split-on .page-search-count { white-space: nowrap; }
   .settings-guest .modal-btn, .feedback-submit { align-self: stretch; }
   .account-pane-actions .modal-btn { flex: 1; }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   段號（block-ids.js 標出、para-no.js 開關，2026-12）
+   號碼畫在空標記的 ::before，不是內文的字：選取、複製、劃線、搜尋都不會帶到
+   ═══════════════════════════════════════════════════════════ */
+.para-no::before {
+  content: attr(data-no);
+  content: attr(data-no) / "";
+  margin-right: 0.8em;
+  font: 400 max(12px, 0.68em)/1 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--text-muted);
+  -webkit-user-select: none;
+  user-select: none;
+}
+html[data-para-no="off"] .para-no { display: none; }

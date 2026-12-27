@@ -5,6 +5,7 @@
 
 const { parentPort } = require('worker_threads');
 const { marked } = require('marked');
+const blockIds = require('./block-ids.js');
 
 // ── Per-document scan gates (O(n²) defense) ──────────────────────────────────
 // marked calls every extension's start(src) on *each* tokenization step, and it
@@ -254,7 +255,7 @@ function anchorFootnoteLines(fn, lineOffset) {
 function renderMarkdownSSR(body, filePath, lineOffset) {
   lineOffset = lineOffset || 0;
   if (!body) return '';
-  body = preprocessObsidianFormatting(body);
+  body = preprocessObsidianFormatting(blockIds.mark(body)); // 段落記號 ^36-091：段首顯示小字段號
   body = convertObsidianImages(body, filePath);
 
   // 1. Extract footnote definitions (O(N) single pass)

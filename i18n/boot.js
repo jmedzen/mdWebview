@@ -34,6 +34,11 @@
   try { document.documentElement.setAttribute('data-reading-font', v); } catch (_) { /* 非瀏覽器環境 */ }
 })();
 
+// 段號小字（para-no.js）關掉時，開機前先掛上，避免先閃一下號碼
+(function () {
+  try { if (localStorage.getItem('mdWebview-para-no') === 'off') document.documentElement.setAttribute('data-para-no', 'off'); } catch (_) { /* 無痕模式等 */ }
+})();
+
 (function () {
   'use strict';
   var KEY = 'mdWebview-display-script';
