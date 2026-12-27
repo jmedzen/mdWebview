@@ -82,6 +82,8 @@
   <link rel="stylesheet" href="style.css?v=__APP_VERSION__">
   <!-- 讀者端錯誤回報：最先載入（不 defer），之後所有腳本的錯誤都收得到；送到後台「近期錯誤」 -->
   <script src="error-report.js?v=__APP_VERSION__"></script>
+  <!-- 開機檢查：有程式沒載到或 app.js 是舊版時自動重新載入；要比所有 defer 腳本早 -->
+  <script src="boot-guard.js?v=__APP_VERSION__"></script>
   <!-- 從連結開經時經文先行：要在 i18n/boot.js（字型）之前 -->
   <script src="boot-doc.js?v=__APP_VERSION__"></script>
   <!-- 繁簡顯示開機前置：須同步執行，於 body 解析前決定是否先隱藏畫面並預載 OpenCC -->

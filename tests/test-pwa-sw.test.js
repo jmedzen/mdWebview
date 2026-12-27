@@ -128,7 +128,16 @@ describe('PWA 與 Service Worker (sw.js) 離線快取測試', () => {
     // 2026-12-20 iOS Safari：新 index.html（後台 HTML 已抽掉）配上舊 app.js → $('adminSettingsForm') 是 null
     const tail = swContent.slice(swContent.lastIndexOf('event.respondWith('));
     assert.match(tail, /^event\.respondWith\(\s*caches\.match\(req\)\.then\(cached =>/);
-    assert.match(tail, /fetchPromise\.then\(res => res \|\| caches\.match\(req, \{ ignoreSearch: true \}\)/);
+    assert.match(tail, /fetchPromise\.then\(res => res \|\| otherVersionOrFail\(req\)\)/);
+  });
+
+  test('otherVersionOrFail：有網路時舊版程式不充數（回 504），斷網或非程式才退回舊版', async () => {
+    const src = swContent.match(/async function otherVersionOrFail\(req\) \{[\s\S]*?\n\}/)[0];
+    const run = (onLine, destination) => new Function('self', 'caches', 'Response', `${src}; return otherVersionOrFail;`)(
+      { navigator: { onLine } }, { match: async () => 'old' }, class { constructor(_, o) { this.status = o.status; } })({ destination });
+    assert.equal((await run(true, 'script')).status, 504);
+    assert.equal(await run(false, 'script'), 'old');
+    assert.equal(await run(true, 'style'), 'old');
   });
 
   test('manifest.json 格式正確且所引用的圖示檔案皆存在', () => {
