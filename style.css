@@ -19574,12 +19574,18 @@ body.focus-mode .abide-strip {
   background: none; color: inherit; font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .abide-strip-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.abide-btn-top { gap: 5px; white-space: nowrap; }
-.abide-btn-top svg { flex: none; }
-.abide-btn-top.is-on, .mobile-tab.is-on { color: var(--accent); font-variant-numeric: tabular-nums; }
+/* 開著工具列、或休息畫面收起時：排在標題列正下方，內文往下讓 */
+body.abide-bar .abide-strip {
+  position: fixed; inset: calc(48px + env(safe-area-inset-top, 0px)) 0 auto; z-index: 90; display: flex; align-items: center; justify-content: space-between;
+  box-sizing: border-box; height: 44px; padding: 0 calc(6px + env(safe-area-inset-right, 0px)) 0 calc(6px + env(safe-area-inset-left, 0px));
+  background: var(--tts-accent-bg); color: var(--tts-accent-text); border-bottom: 1px solid var(--border-subtle);
+}
+body.abide-bar .app { padding-top: calc(92px + env(safe-area-inset-top, 0px)); }
+@media (max-width: 768px) { body.abide-bar :is(.sidebar, .sidebar-backdrop) { top: calc(92px + env(safe-area-inset-top, 0px)); } }
+body.abide-bar :is(#abideKind, #abideStat) { font-weight: 600; }
+.abide-btn-top.is-on, .mobile-tab.is-on { color: var(--accent); }
 .mobile-tab.is-on { background: var(--bg-tertiary); }
 @media (max-width: 768px) { .abide-btn-top { display: none; } }
-.mobile-tab span { white-space: nowrap; }
 .home-abide-today { margin: 14px 0 0; font-size: 14px; color: var(--text-muted); }
 
 .abide-overlay { position: fixed; inset: 0; z-index: 980; }
