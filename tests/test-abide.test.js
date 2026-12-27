@@ -189,7 +189,7 @@ describe('安住一境：瀏覽器實測', () => {
   test('電腦：不計時專注，點「離開」、Esc、Alt Z 都能離開', { skip }, async (t) => {
     const h = await openPage(t); if (!h) return;
     try {
-      assert.equal(await h.page.isVisible('#abideBtnText'), false); // 平常只有圖示
+      assert.equal((await h.text('#abideBtn')).trim(), ''); // 只有圖示
       // 右上角的選單：都在自己的按鈕下方、右邊對齊按鈕
       for (const [btn, panel] of [['#userMenuBtn', '#userMenuPanel'], ['#abideBtn', '#abideCard']]) {
         await h.page.click(btn);
@@ -236,8 +236,15 @@ describe('安住一境：瀏覽器實測', () => {
       await page.click('#abideStatBtn');
       await page.click('[data-abide="tools"]');
       await run(500);
-      assert.equal(await page.isVisible('#abideStrip'), false);
-      assert.equal(await text('#abideTabText'), '讀經 18 分');
+      const strip = await (await page.$('#abideStrip')).boundingBox(), head = await (await page.$('#appHeader')).boundingBox(), main = await (await page.$('#content')).boundingBox();
+      assert.ok(Math.abs(strip.y - head.y - head.height) <= 1 && main.y >= strip.y + strip.height - 1, '倒數在標題列正下方，不蓋住內文');
+      assert.equal(await text('#abideKind') + await text('#abideStat'), '讀經還有 18 分');
+      assert.equal(await text('#abideLeave'), '收起工具列');
+      assert.equal(await text('#abideTab'), '安住');
+      await page.click('#abideLeave');
+      assert.equal(await inFocus(page), true);
+      await page.click('#abideStatBtn');
+      await page.click('[data-abide="tools"]');
       // 暫停時不走
       await page.click('#abideTab');
       await page.click('[data-abide="hold"]');
@@ -286,7 +293,9 @@ describe('安住一境：瀏覽器實測', () => {
       // 收起後照樣倒數，按「安住」再打開
       await page.click('#abideCard [data-abide="close"]');
       assert.equal(await page.isVisible('#abideOverlay'), false);
-      assert.match(await text('#abideTabText'), /^休息 \d+ 分$/);
+      assert.equal(await text('#abideKind'), '休息');
+      assert.match(await text('#abideStat'), /^還有 \d+ 分$/);
+      assert.equal(await text('#abideLeave'), '結束休息');
       await page.click('#abideTab');
       await run(10 * 60000);
       assert.equal(await text('#abideTitle'), '休息好了');

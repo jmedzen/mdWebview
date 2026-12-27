@@ -84,6 +84,7 @@
 | `style.css` | 瀏覽器 | 全站樣式、八種配色、後台外觀（§31a–§31b 外框與總覽，§31e–§31f 為 v4.31.0 改版） |
 | `md-worker.js` | 瀏覽器 Web Worker | 前端備援的 Markdown 解析 |
 | `error-report.js` | 瀏覽器 | 讀者端錯誤回報：`<head>` 最先載入，未接住的錯誤與 Promise 失敗送到 `POST /api/client-error`（見 §0.1.2） |
+| `boot-guard.js` | 瀏覽器＋Node 測試 | 開機檢查：`<head>` 載入，有 defer 程式沒載到、或拿到沒有 `window.__mdwAppLoaded` 的舊版 `app.js` 時，先攔下開機、確認網站連得上再重新載入（同一分頁最多兩次）；救不回來就照常開機並提示（見 §0.1.2） |
 | `audio-join.js` | 瀏覽器＋Node 測試 | 多句朗讀音檔接成一個檔（m4a 重包裝不重編碼；後備 WAV）；`window.AudioJoin`，離線段落「下載音檔」用 |
 | `media-lightbox.js` | 瀏覽器 | 圖片燈箱（原 `app.js` §6.5，2026-12 拆出；`window.openMediaLightbox`） |
 | `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
@@ -92,6 +93,7 @@
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
 | `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js`、`abide.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
 | `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試；對讀時經名下的編號與譯者由 `bylineOf`／`subLabel` 取出（2026-12-22，原 `app.js` `updateActiveFileUI`） |
+| `reading-spot.js` | 瀏覽器＋Node 測試 | 讀到哪一行（2026-12-27）：存進度時記畫面最上面那一行所在段落的行號，與段內捲過的比例 `off`（只存本機 `mdw-reading-spot`，最多 100 篇）；對讀還原時 `topFor` 反算回同一行。純函式 `lastAbove`／`offsetIn`／`offOf`／`put` |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
 | `split-menu.js` | 瀏覽器＋Node 測試 | 對讀每一篇標題列的「⋯」選單（`#splitMenuOverlay`；手機從下方滑出）與「同一品」的辨認：純函式 `pinName`／`pinAt`／`findPin`（2026-12-25，§28.5） |
 | `split-search.js` | 瀏覽器＋Node 測試 | 對讀時頁內搜尋找正在讀的那一篇，或「兩篇一起」（`#pageSearchBoth`）；純函式 `step`／`label`（2026-12-25，§28.5） |
@@ -137,6 +139,7 @@
 
 - 伺服器：`lib/logger.js` 的 `Logger.error` 透過 `setErrorSink` 交給 `lib/error-store.js`；同類錯誤（來源＋標籤＋訊息，數字視為相同＋位置）合併成一組，最多 200 組、2,000 次事件，存 `LOG_DIR/errors.json`（5 秒去抖，關機時寫入）。
 - 讀者端：`error-report.js` 收 `error` 與 `unhandledrejection`，每頁同類只送一次、最多 5 筆，離線不送；不送資源載入失敗、擴充套件、`Script error.`、`AbortError`。`POST /api/client-error` 只收同源、每 IP 每小時 30 筆、爬蟲不收；頁面只留路徑（與 `?file=`），UA 只留「瀏覽器・系統」。
+- 程式沒載到（2026-12-27）：`boot-guard.js` 自動重新載入時，連帶的錯誤不送；試過兩次仍失敗才回報一筆「程式載入失敗：檔名」。`sw.js` 的 `otherVersionOrFail()` 在有網路時不拿舊版程式充數（回 504），交給 `boot-guard.js` 處理。
 - 後台：「系統 › 近期錯誤」（`GET /api/admin/errors`、`POST /api/admin/errors/clear`），導覽燈號近 24 小時有錯誤就黃燈；每日／每週報表信加「🚨 錯誤」段落（次數與最常發生的 5 種）。
 
 唯一的 npm 依賴是 `marked`（伺服器端渲染）與 `@napi-rs/canvas`（伺服器畫早安圖，載入失敗時改由瀏覽器畫）；HTTP、SQLite（`node:sqlite`）、Worker 都用 Node 內建模組，需 Node 24 以上。
@@ -2806,10 +2809,10 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 原本的專注模式併進這裡，成為「不計時」的讀經。
 
 - **入口**：手機分頁列「安住」、電腦右上角 `#abideBtn`、使用者選單 `#focusModeBtn`、Alt Z（直接開始不計時的讀經）。首頁蓮花不是入口。簡易模式與對讀的內嵌頁沒有入口。
-- **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，剩下的時間寫在分頁列與右上角按鈕上。
+- **讀經**：`body.focus-mode` 收起標題列、側欄、分頁列，上方換成 `#abideStrip`。`run.tools` 為真時工具列回來、計時照走，`body.abide-bar` 把 `#abideStrip` 排在標題列正下方，寫「讀經 還有 18 分」，右邊「收起工具列」；休息畫面收起後也用這一條。右上角與分頁列的按鈕只換顏色，不寫字（觸控時按鈕固定 44px 寬，字會壓到旁邊的圖示）。
 - **靜坐**：`#abideSit` 全螢幕深色，看著當日蓮花、一句經文或白骨 `assets/abide/bones-sit.webp`（只有「一句經文」才放經文；圖由 `/bones` 坐姿正面 2 倍解析度去背截圖而來，模型是 BodyParts3D，CC BY 4.0，出處在 `/bones` 的「說明」）；倒數一直顯示，按鈕 4 秒後隱去。經文由 `pickVerse` 從畫面上讀到的段落挑，近代講記（10-～12-）只取引用的經文，挑不到就用首頁每日經句。
 - **計時**：用結束的時刻 `endAt` 算；有計時的一段存 sessionStorage `mdWebview-abide-run`，重新整理後接續。計時中（含休息）用 Screen Wake Lock 不讓螢幕關掉；iOS 計時中循環播一段聽不見的 `quiet.mp3`，鎖屏後網頁不會被暫停；Android 手動鎖上時仍可能被暫停，木魚與引磬要到打開才響。
 - **管理員測試**：`state.isAdmin` 時「多久」下面多一個「測試 5 秒，休息 5 秒」（pick＝5），用來聽提示音、看時間到的畫面；不滿一分鐘不計入今天的分鐘數。
-- **休息**：`#abideOverlay` 加 `.is-rest` 成為燈箱，背景半透明，中央是倒數與「暫停／多 5 分」，下面選休息完接著讀經或靜坐（預設同剛才那一段）、要不要「時間到自動開始」（預設不要，存在 PREFS），也可以現在就開始或結束休息。時間到敲一聲引磬，在同一處等使用者按「開始／再休息 5 分／到這裡」；勾了自動開始就直接接下一段，晚了一分鐘以上才回來的不自動開始。點旁邊、Esc 或「收起，繼續倒數」只收起畫面，剩下的時間寫在「安住」按鈕上，時間到時燈箱會再打開。讀經、靜坐時間到直接進休息，中間沒有對話框；自己提早結束的不休息，只用 toast 寫讀了幾分鐘。
+- **休息**：`#abideOverlay` 加 `.is-rest` 成為燈箱，背景半透明，中央是倒數與「暫停／多 5 分」，下面選休息完接著讀經或靜坐（預設同剛才那一段）、要不要「時間到自動開始」（預設不要，存在 PREFS），也可以現在就開始或結束休息。時間到敲一聲引磬，在同一處等使用者按「開始／再休息 5 分／到這裡」；勾了自動開始就直接接下一段，晚了一分鐘以上才回來的不自動開始。點旁邊、Esc 或「收起，繼續倒數」只收起畫面，剩下的時間寫在標題列下方那一條，時間到時燈箱會再打開。讀經、靜坐時間到直接進休息，中間沒有對話框；自己提早結束的不休息，只用 toast 寫讀了幾分鐘。
 - **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、休息結束）、`read-end.mp3`（讀經結束：引磬兩聲隔 1.8 秒，隔 1.3 秒再敲大木魚兩聲，隔 0.7 秒）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.8、1.3、0.7 秒，隔 1.85 秒再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。用 `<audio>` 放，不用 Web Audio：iPhone 靜音鍵會關掉 Web Audio，鎖屏後它會被暫停，那時敲的聲音會留到之後才一起放出來。晚了 8 秒以上才放得出來的就不放。伺服器與 Service Worker 都回 206，iOS 才播得了。
 - **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。

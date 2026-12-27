@@ -65,6 +65,7 @@
    admin-sutra-names.js 後台「經名對照」頁：常用經名對照表（app.js 用 adminSutraNames() 建立）（新功能）
    admin-feedback.js   後台「讀者回饋」頁：建議／問題回報清單、標記已處理（app.js 用 adminFeedback() 建立）（新功能）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
+   boot-guard.js       開機檢查：有程式沒載到、或拿到舊版 app.js 時自動重新載入（<head> 載入）
    pwa-install.js      PWA 安裝引導（原 §16.5）
    home-page.js        首頁（原 §4）
    home-lotus.js       首頁封面：站名大字與每日三色蓮花（新功能）
@@ -106,6 +107,7 @@
    abide.js            安住一境：讀經、靜坐與計時，含原本的專注模式（新功能；專注模式原 §20 一段）
    title-card.js       經名與小卡
    numbered-outline.js 數字科號的大綱：深過六層、寫成粗體的科也列進大綱與心智圖（新功能，伺服器共用）
+   reading-spot.js     讀到哪一行：存進度時記最上面那一行與段內位置，對讀重開時照樣還原（原 §18 一段）
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
    split-menu.js       對讀：每一篇的「⋯」選單、兩篇同一品的比對（新功能）
    split-search.js     對讀：頁內搜尋找一篇或兩篇一起找（新功能）
@@ -127,6 +129,7 @@
 
 (function () {
   'use strict';
+  window.__mdwAppLoaded = true; // boot-guard.js 用：沒有這一行的就是舊版 app.js
 
   // ── Per-document scan gates (O(n²) defense) ──────────────────────────────
   // Mirrors render-worker.js / md-worker.js: marked calls each extension's
@@ -2648,6 +2651,7 @@
     if (!_splitMod) {
       _splitMod = window.MdwSplitView.create({
         $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, findTreeRow, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openAccountAuth, openFile, recalibrateVirtualGeometry, resolveBookmarkLine, scrollToLineVirtual, showToast, state, topVisibleLine,
+        readingSpot: readingSpot(),
         lastReadFile: () => (storage.getJson(STORAGE_KEYS.LAST_READ_PROGRESS) || {}).filePath || null,
         pinHomeHits: (...a) => sutraNamesMod().pinHomeHits(...a),
         readerFooterModel: (...a) => readerFooterMod().readerFooterModel(...a),
@@ -8096,7 +8100,7 @@
   // librarySnap 最近閱讀清單也會改，留在這裡宣告、傳進去。
   let _librarySyncClientMod = null;
   function librarySyncClientMod() {
-    if (!_librarySyncClientMod) _librarySyncClientMod = window.MdwLibrarySyncClient.create({ $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, showToast, state, storage, updateBookmarkButtonUI });
+    if (!_librarySyncClientMod) _librarySyncClientMod = window.MdwLibrarySyncClient.create({ clearReadingSpots: () => readingSpot().clear(), $, HL, STORAGE_KEYS, accountApi, activeLocale, ensureBookmarksForHighlights, highlightFromWire, librarySnap, log, renderBookmarksList, renderRecentFilesList, safeJsonParse, scheduleHighlightPaint, showToast, state, storage, updateBookmarkButtonUI });
     return _librarySyncClientMod;
   }
   function syncMeta(...args) { return librarySyncClientMod().syncMeta(...args); }
@@ -8446,38 +8450,13 @@
    * @param {HTMLElement} content - #content 捲動容器
    * @returns {number|null}
    */
-  function topVisibleLine(content) {
-    // Find top visible line anchor without layout thrashing
-    let currentLine = null;
-    if (state.virtual && typeof estimateLineFromScrollTop === 'function') {
-      currentLine = estimateLineFromScrollTop();
-    } else {
-      const anchors = (cachedLineAnchors && cachedLineAnchors.length > 0)
-        ? cachedLineAnchors
-        : Array.from($$('.line-anchor[data-line]', $('markdownBody')));
-      if (anchors.length > 0) {
-        const targetTop = content.getBoundingClientRect().top + 20;
-        let low = 0, high = anchors.length - 1;
-        let bestIdx = -1;
-        while (low <= high) {
-          const mid = (low + high) >> 1;
-          const top = anchors[mid].getBoundingClientRect().top;
-          if (top >= targetTop) {
-            bestIdx = mid;
-            high = mid - 1;
-          } else {
-            low = mid + 1;
-          }
-        }
-        if (bestIdx !== -1) {
-          currentLine = parseInt(anchors[bestIdx].getAttribute('data-line'), 10) || null;
-        } else {
-          currentLine = parseInt(anchors[anchors.length - 1].getAttribute('data-line'), 10) || null;
-        }
-      }
-    }
-    return currentLine;
+  // 讀到哪一行：頂端那一行所在的段落與段內位置 → reading-spot.js（2026-12）
+  let _readingSpotMod = null;
+  function readingSpot() {
+    if (!_readingSpotMod) _readingSpotMod = window.MdwReadingSpot.create({ $, estimateLineFromScrollTop, isVirtualMode, stickyTopInset });
+    return _readingSpotMod;
   }
+  function topVisibleLine(content) { return readingSpot().topVisibleLine(content); }
 
   let _saveProgressTimer = null;
   function saveReadProgress(filePath) {
@@ -8487,7 +8466,9 @@
       const content = $('content');
       if (!content || filePath === state.loadError) return;
 
-      const currentLine = topVisibleLine(content);
+      const at = readingSpot().here(content);
+      const currentLine = at.line;
+      readingSpot().save(filePath, at);
 
       const progress = {
         filePath,
