@@ -121,6 +121,7 @@ announceArticles.init(() => config.settings);
 const shareCardServer = require('./lib/share-card-server');
 const ShareCard = require('./share-card.js');
 const shareQuotes = require('./lib/share-quotes');
+const blockIds = require('./block-ids.js');
 const shareQr = require('./lib/share-qr');
 const shareLink = require('./lib/share-link');
 const folderOverview = require('./lib/folder-overview');
@@ -772,7 +773,7 @@ function extractMarkdownMetadata(rawMarkdown, fallbackName) {
     if (trimmed.startsWith('![')) continue; // skip images
     if (trimmed.startsWith('```')) continue; // skip code blocks
 
-    const cleanLine = trimmed
+    const cleanLine = blockIds.stripLine(trimmed)
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // link text
       .replace(/[*_~`]/g, '')
       .replace(/^>\s*/, '');

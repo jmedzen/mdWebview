@@ -13,9 +13,9 @@
  * 詳見 ARCHITECTURE.md「朗讀（TTS）」。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.MdwTtsSegment = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./block-ids.js'));
+  else root.MdwTtsSegment = factory(root.MdwBlockIds);
+})(typeof self !== 'undefined' ? self : this, function (blockIds) {
   'use strict';
 
   /** 規則版本：只供除錯與後台顯示，不進快取鍵（規則改了只有切法變動的句子重生）。 */
@@ -75,6 +75,7 @@
    * 連續空白（含全形空格）收成一個。回傳 { t, map }，map[i] 是清理後第 i 個字在原行的位移。
    */
   function normalizeLine(raw, isTable) {
+    raw = blockIds.stripLine(raw); // 行末段落記號 ^36-091 不念；只刪行尾，前面的位移不變
     const keep = [];
     let pos = 0;
     const lead = LEAD.exec(raw);
