@@ -162,7 +162,7 @@
   }
 
   function create(host) {
-    const { $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openFile, pinHomeHits, readerFooterModel, recalibrateVirtualGeometry, related, resolveBookmarkLine, scrollToLineVirtual, showToast, state, titleInfo, topVisibleLine } = host;
+    const { $, a11yAnnounce, applyStoredPref, captureTopAnchor, closeMobileSidebars, escHtml, homeAllFiles, homeTitleMatches, isImeKey, isVirtualMode, openFile, pinHomeHits, readerFooterModel, recalibrateVirtualGeometry, related, resolveBookmarkLine, scrollToLineVirtual, showToast, state, titleInfo, topVisibleLine, readingSpot } = host;
 
     const isPane = detectPane(root);
     const parentApi = isPane ? root.parent.mdwSplit : null;
@@ -279,8 +279,8 @@
     async function goSpot(spot) {
       const c = $('content');
       if (!c || !spot || spot.file !== state.currentFile || spot.scrollTop < 4 || !spot.line) return;
-      // 沒有 at 時，要比 topVisibleLine 的 20px 門檻低一點，否則存進度時會算成下一段，每開一次就往後跑一段
-      const at = spot.at && spot.at.line ? spot.at : { line: spot.line, top: 22 };
+      // 沒有 at 時照存下的段內位置（off）還原；和存進度時的算法互為反運算（reading-spot.js），重開幾次都停在同一行
+      const at = spot.at && spot.at.line ? spot.at : { line: spot.line, off: spot.off || 0 };
       if (isVirtualMode()) await scrollToLineVirtual(at.line);
       placeAt(spot.file, at);
       holdAt(spot.file, at);
@@ -288,10 +288,12 @@
     function placeAt(file, at) {
       const c = $('content');
       if (state.currentFile !== file) return;
-      if (isVirtualMode()) recalibrateVirtualGeometry(at);
+      // 用 off 記的，段落多高要等排好版才知道，每次重算
+      const top = at.off === undefined ? at.top : readingSpot.topFor(Number(at.line), at.off);
+      if (isVirtualMode()) recalibrateVirtualGeometry({ line: at.line, top });
       else {
         const el = document.querySelector(`#markdownBody .line-anchor[data-line="${Number(at.line)}"]`);
-        const d = el ? el.getBoundingClientRect().top - c.getBoundingClientRect().top - at.top : 0;
+        const d = el ? el.getBoundingClientRect().top - c.getBoundingClientRect().top - top : 0;
         if (Math.abs(d) > 1) c.scrollTop += d;
       }
       rt.spot = captureSpot();
@@ -312,7 +314,7 @@
       if (!file || !state.autoReadProgress) return null;
       const mine = (x) => x && x.filePath === file;
       const line = lastReadLine([(state.recentFiles || []).find(mine), (state.bookmarks || []).find(mine), root.MdwReadMap && root.MdwReadMap.get(file)]);
-      return line ? { file, line } : null;
+      return line ? { file, line, off: readingSpot.savedOff(file, line) } : null;
     }
 
     /**
@@ -323,7 +325,7 @@
       const at = spot || (line || query ? null : savedSpot(file));
       if (stopHold) stopHold();
       await openFile(file, line, query, mode);
-      await goSpot(at && !spot && state.currentFile === file ? { file, line: resolveBookmarkLine(file, at.line) } : at);
+      await goSpot(at && !spot && state.currentFile === file ? { file, line: resolveBookmarkLine(file, at.line), off: at.off } : at);
     }
 
     // ── 網址與上一頁：對讀開著時，主頁寫的每個網址都帶著其他篇 ──────────
@@ -1378,7 +1380,7 @@
       requestAnimationFrame(() => {
         const c = $('content');
         if (at) goSpot(at);
-        else if (c && c.scrollTop < 4 && last.file === state.currentFile) goSpot({ file: last.file, line: resolveBookmarkLine(last.file, last.line) });
+        else if (c && c.scrollTop < 4 && last.file === state.currentFile) goSpot({ file: last.file, line: resolveBookmarkLine(last.file, last.line), off: last.off });
         // 開始對讀時記的位置是頁首；不更新的話，寬度變化的補正會把它捲回去
         rt.spot = captureSpot();
       });
