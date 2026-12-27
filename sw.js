@@ -73,6 +73,7 @@ const SHELL_ASSETS = [
   '/split-menu.js',
   '/split-search.js',
   '/split-side.js',
+  '/reading-spot.js',
   '/split-view.js',
   '/html-page.js',
   '/highlight-ui.js',

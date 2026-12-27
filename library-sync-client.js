@@ -427,6 +427,7 @@
     storage.remove(STORAGE_KEYS.HIGHLIGHTS_LOST);
     if (STORAGE_KEYS.REVIEW_TODAY) storage.remove(STORAGE_KEYS.REVIEW_TODAY);
     storage.remove(STORAGE_KEYS.LAST_READ_PROGRESS);
+    if (host.clearReadingSpots) host.clearReadingSpots();
     storage.remove(STORAGE_KEYS.SYNC_META);
     syncMetaMemory = null;
     refreshLibraryUi();
