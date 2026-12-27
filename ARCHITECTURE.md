@@ -99,7 +99,8 @@
 | `split-search.js` | 瀏覽器＋Node 測試 | 對讀時頁內搜尋找正在讀的那一篇，或「兩篇一起」（`#pageSearchBoth`）；純函式 `step`／`label`（2026-12-25，§28.5） |
 | `split-side.js` | 瀏覽器＋Node 測試 | 對讀時左側欄的大綱／科判跟著正在讀的那一篇（`#splitMirror`）、檔案樹標出每一篇（2026-12-25，§28.5） |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
-| `block-ids.js` | 瀏覽器＋Node 共用 | Obsidian 段落記號（行末的「 ^36-091」）不顯示（2026-12-27）。`strip` 整篇、`stripLine` 一行，只刪行末幾個字，行數與字位不變。用在三份渲染器、搜尋摘要（`lib/text.js`）、科判與心智圖摘錄（`lib/kepan.js`）、朗讀（`tts-segment.js`）、筆記匯出（`highlights.js`）、早安圖選句、每日經句、資料夾簡介、網頁簡介。標題、表格、程式碼區塊與 `$$` 公式不動；全文索引照原檔，所以搜「36-091」找得到那一段 |
+| `block-ids.js` | 瀏覽器＋Node 共用 | Obsidian 段落記號（行末的「 ^36-091」，2026-12-27）。`mark`（三份渲染器）把段末的記號去掉，「數字-數字」的段號在段首放空標記 `<span class="para-no" data-no="36-091">`，號碼由 CSS `::before` 畫出，不是內文的字，劃線、搜尋、複製、朗讀的字位不變；其他記號不顯示。`strip`／`stripLine` 只去掉記號，用在搜尋摘要（`lib/text.js`）、科判與心智圖摘錄（`lib/kepan.js`）、朗讀（`tts-segment.js`）、筆記匯出（`highlights.js`）、早安圖選句、每日經句、資料夾簡介、網頁簡介。標題、表格、程式碼區塊與 `$$` 公式不動；全文索引照原檔，所以搜「36-091」找得到那一段 |
+| `para-no.js` | 瀏覽器 | 段號小字的開關（偏好設定「外觀 › 顯示段號」，預設開；存 localStorage `mdWebview-para-no`，`i18n/boot.js` 開機前先掛 `data-para-no="off"`） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |

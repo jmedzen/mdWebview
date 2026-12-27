@@ -247,7 +247,7 @@ function anchorFootnoteLines(fn, lineOffset) {
 
 function parseMarkdown(body, filePath) {
   if (!body) return { html: '' };
-  body = preprocessObsidianFormatting(self.MdwBlockIds.strip(body)); // 段落記號 ^36-091 不顯示
+  body = preprocessObsidianFormatting(self.MdwBlockIds.mark(body)); // 段落記號 ^36-091：段首顯示小字段號
   body = convertObsidianImages(body, filePath);
 
   // ── 1. Extract footnote definitions (O(N) single pass) ────────

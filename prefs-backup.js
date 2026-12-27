@@ -60,6 +60,8 @@
           singleKeys: !window.MdwGlobalKeys || window.MdwGlobalKeys.singleKeysEnabled(),
           // 字型：明體 ming／黑體 hei／楷體 kai（reading-font.js）
           readingFont: window.MdwReadingFont ? window.MdwReadingFont.currentReadingFont() : 'ming',
+          // 顯示段號（para-no.js）
+          paraNo: !window.MdwParaNo || window.MdwParaNo.paraNoShown(),
           // 點註腳直接跳到篇末（footnote-peek.js）
           footnoteJump: !!(window.MdwFootnotePeek && window.MdwFootnotePeek.jumpPreferred()),
           // 朗讀：音色、語速、跟讀捲動、快捷鍵、只讀我選的字
@@ -258,6 +260,7 @@
         if (typeof pref.readingFont === 'string' && window.MdwReadingFont) {
           window.MdwReadingFont.setReadingFont(pref.readingFont);
         }
+        if (typeof pref.paraNo === 'boolean' && window.MdwParaNo) window.MdwParaNo.setParaNoShown(pref.paraNo);
         if (pref.tts && typeof pref.tts === 'object') {
           storage.setJson(STORAGE_KEYS.TTS_PREFS, pref.tts);
           ttsRt.prefs = null; ttsPrefs(); renderTtsBar();

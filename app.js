@@ -107,7 +107,8 @@
    abide.js            安住一境：讀經、靜坐與計時，含原本的專注模式（新功能；專注模式原 §20 一段）
    title-card.js       經名與小卡
    numbered-outline.js 數字科號的大綱：深過六層、寫成粗體的科也列進大綱與心智圖（新功能，伺服器共用）
-   block-ids.js        Obsidian 段落記號（^36-091）閱讀時不顯示（新功能，伺服器與 md-worker 共用）
+   block-ids.js        Obsidian 段落記號（^36-091）：摘錄時去掉，閱讀時段首標出段號（新功能，伺服器與 md-worker 共用）
+   para-no.js          段號小字的開關：偏好設定「顯示段號」（新功能）
    reading-spot.js     讀到哪一行：存進度時記最上面那一行與段內位置，對讀重開時照樣還原（原 §18 一段）
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
    split-menu.js       對讀：每一篇的「⋯」選單、兩篇同一品的比對（新功能）
@@ -4995,7 +4996,7 @@
 
   function inlineParseMarkdown(body) {
     if (!body) return '';
-    body = preprocessObsidianFormatting(window.MdwBlockIds.strip(body)); // 段落記號 ^36-091 不顯示
+    body = preprocessObsidianFormatting(window.MdwBlockIds.mark(body)); // 段落記號 ^36-091：段首顯示小字段號
 
     // ── 1. Extract footnote definitions (O(N) single pass) ────────
     const lines = body.split('\n');
@@ -9578,6 +9579,7 @@
     // ── 右上角整合選單 ──
     setupUserMenu();
     setupReadingFont();
+    setupParaNo();
 
     // ── 偏好設定分頁切換 → settings-tabs.js ──
     setupSettingsTabs();
@@ -11663,6 +11665,14 @@
   }
   function applyReadingFont(...args) { return readingFontMod().applyReadingFont(...args); }
   function setupReadingFont(...args) { return readingFontMod().setupReadingFont(...args); }
+
+  // 段號小字的開關 → para-no.js（2026-12）
+  let _paraNoMod = null;
+  function paraNoMod() {
+    if (!_paraNoMod) _paraNoMod = window.MdwParaNo.create({ $, captureTopAnchor, isVirtualMode, recalibrateVirtualGeometry });
+    return _paraNoMod;
+  }
+  function setupParaNo(...args) { return paraNoMod().setupParaNo(...args); }
 
   // 筆記篩選與匯出 → notes-export.js（2026-12）
   let _notesExportMod = null;

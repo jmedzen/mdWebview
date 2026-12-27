@@ -1,6 +1,6 @@
 /**
- * Obsidian 段落記號「^36-091」不顯示（block-ids.js，2026-12-27）：
- * 閱讀（三份渲染器）、搜尋摘要、科判與心智圖摘錄、朗讀、早安圖選句、匯出、網頁簡介都不出現；
+ * Obsidian 段落記號「^36-091」（block-ids.js、para-no.js，2026-12-27）：
+ * 閱讀（三份渲染器）在段首用小字顯示段號，號碼不在內文的字裡；搜尋摘要、科判與心智圖摘錄、朗讀、早安圖選句、匯出、網頁簡介都不出現；
  * 行號不變，行中的 ^、公式、程式碼、註腳照舊。
  */
 const { test, describe } = require('node:test');
@@ -58,18 +58,57 @@ describe('段落記號：認法', () => {
   });
 });
 
-describe('段落記號：各處都不出現', () => {
+describe('段號標記：放在哪裡', () => {
+  const M = n => `<span class="para-no" data-no="${n}"></span>`;
+  test('一段數行放在第一行；清單一項一號；引言放在 > 之後；粗體、全形空格前', () => {
+    assert.equal(B.mark('甲\n乙\n丙 ^1-001'), `${M('1-001')}甲\n乙\n丙`);
+    assert.equal(B.mark('- 甲 ^1-001\n- 乙 ^1-002'), `- ${M('1-001')}甲\n- ${M('1-002')}乙`);
+    assert.equal(B.mark('> 甲\n> 乙 ^1-001'), `> ${M('1-001')}甲\n> 乙`);
+    assert.equal(B.mark('**甲** ^1-001'), `${M('1-001')}**甲**`);
+    assert.equal(B.mark('　偈頌 ^1-001'), `${M('1-001')}　偈頌`);
+    assert.equal(B.mark('## 標題\n甲 ^1-001'), `## 標題\n${M('1-001')}甲`);
+    assert.equal(B.mark('甲 ^36-296b1'), `${M('36-296b1')}甲`);
+  });
+  test('不是段號的記號只藏不顯示；整塊 HTML、自成一行的記號不加標記', () => {
+    assert.equal(B.mark('甲 ^a1b2c3'), '甲');
+    assert.equal(B.mark('甲 ^quote-1'), '甲');
+    assert.equal(B.mark('<div>甲</div> ^1-001'), '<div>甲</div>');
+    assert.equal(B.mark('^1-001'), '');
+    assert.equal(B.mark('```\n甲 ^1-001\n```'), '```\n甲 ^1-001\n```');
+  });
+  test('開關：預設開，關掉存 off，樣式與開機前置都認得', () => {
+    const store = new Map(), attrs = new Map();
+    const chk = { checked: true, addEventListener(_, f) { this.f = f; } };
+    const w = { localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+      document: { documentElement: { setAttribute: (k, v) => attrs.set(k, v), removeAttribute: k => attrs.delete(k) }, getElementById: () => chk }, addEventListener() {} };
+    vm.runInNewContext(read('para-no.js'), { window: w });
+    let recal = 0;
+    w.MdwParaNo.create({ $: () => chk, captureTopAnchor() {}, isVirtualMode: () => false, recalibrateVirtualGeometry: () => { recal++; } }).setupParaNo();
+    assert.equal(w.MdwParaNo.paraNoShown(), true);
+    chk.checked = false; chk.f();
+    assert.deepEqual([w.MdwParaNo.paraNoShown(), attrs.get('data-para-no'), store.get('mdWebview-para-no'), recal], [false, 'off', 'off', 1]);
+    chk.checked = true; chk.f();
+    assert.deepEqual([w.MdwParaNo.paraNoShown(), attrs.has('data-para-no'), store.size], [true, false, 0]);
+    assert.match(read('style.css'), /html\[data-para-no="off"\] \.para-no \{ display: none; \}/);
+    assert.match(read('i18n/boot.js'), /mdWebview-para-no/);
+  });
+});
+
+describe('段落記號：摘錄、朗讀都不出現', () => {
   for (const [name, make] of [['render-worker.js', ssr], ['md-worker.js', mdWorker]]) {
-    test(`${name}：畫面沒有記號，內文與行號錨點不變`, () => {
+    test(`${name}：段首有段號標記，內文、行號錨點不變`, () => {
       const render = make();
       const html = render(DOC);
       assert.ok(!html.includes('^'), html);
-      assert.equal(html, render(DOC.replace(/ \^[\d-]+$/gm, '')));
+      const bare = html.replace(/<span class="para-no" data-no="[^"]*"><\/span>/g, '');
+      assert.equal(bare, render(DOC.replace(/ \^[\d-]+$/gm, '')));
+      assert.deepEqual([...html.matchAll(/data-no="([^"]*)"><\/span>(.{4})/g)].map(m => [m[1], m[2]]),
+        [['36-091', '云何真實'], ['36-092', '說頌曰：'], ['36-093', '一者、依']]);
       assert.match(html, /data-line="14"/);
     });
   }
-  test('app.js 內建備援也先去掉記號', () => {
-    assert.match(read('app.js'), /preprocessObsidianFormatting\(window\.MdwBlockIds\.strip\(body\)\)/);
+  test('app.js 內建備援同樣標出段號', () => {
+    assert.match(read('app.js'), /preprocessObsidianFormatting\(window\.MdwBlockIds\.mark\(body\)\)/);
   });
   test('渲染指紋包含 block-ids.js（改了規則，舊的快取會失效）', () => {
     assert.match(read('lib/renderer-tag.js'), /'block-ids\.js'/);

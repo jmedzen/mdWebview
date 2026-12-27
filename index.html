@@ -1077,6 +1077,18 @@
             </label>
           </div>
 
+          <!-- 顯示段號（para-no.js；只存在這台裝置；預設開） -->
+          <div class="setting-item-row toggle-row">
+            <div class="setting-item-label">
+              <span class="setting-title">顯示段號</span>
+              <span class="setting-desc">編了段號的經論，在每段前面用小字顯示號碼，例如 36-091。沒有段號的經文不受影響</span>
+            </div>
+            <label class="toggle-switch" for="settingParaNoCheck" title="顯示段號">
+              <input type="checkbox" id="settingParaNoCheck" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
           <!-- 點註腳直接跳到篇末（footnote-peek.js；只存在這台裝置；預設關＝就地開註腳卡） -->
           <div class="setting-item-row toggle-row">
             <div class="setting-item-label">
@@ -4133,6 +4145,7 @@
   <script src="a11y-extra.js?v=__APP_VERSION__" defer></script>
   <script src="footnote-peek.js?v=__APP_VERSION__" defer></script>
   <script src="reading-font.js?v=__APP_VERSION__" defer></script>
+  <script src="para-no.js?v=__APP_VERSION__" defer></script>
   <script src="notes-export.js?v=__APP_VERSION__" defer></script>
   <script src="cite-copy.js?v=__APP_VERSION__" defer></script>
   <script src="mobile-tab-bar.js?v=__APP_VERSION__" defer></script>
