@@ -4,7 +4,7 @@
    一個小面板選「多久」，按「讀經」或「靜坐」開始；原本的專注模式併在這裡，就是「不計時」的讀經。
      - 讀經：body.focus-mode 收起標題列、側欄與分頁列，只留經文；上面一條細列（#abideStrip）
        寫「還有 18 分」或「專注中」，右邊「離開」。可以叫回工具列（tools），計時照走，
-       剩下的時間改寫在手機分頁列「安住」與電腦右上角的按鈕上。
+       細列改排在標題列正下方（body.abide-bar），寫「讀經 還有 18 分」，右邊「收起工具列」。
      - 靜坐：#abideSit 全螢幕轉暗，看著蓮花／一句經文／白骨；倒數一直顯示，按鈕幾秒後隱去。
      - 時間到：讀完引磬兩聲、木魚兩聲，坐完木魚四聲、引磬一聲，休息完引磬一聲（SOUNDS）。
      - 休息：讀完、坐完直接進休息的燈箱（#abideOverlay.is-rest），中間不再問；休息完才問接下來做什麼。
@@ -94,6 +94,9 @@
     const leftMs = () => (!run || run.free ? 0 : run.holdLeft !== null ? run.holdLeft : run.endAt - Date.now());
     const isSimple = () => document.documentElement.classList.contains('simple-mode');
     const isCalm = () => !!run && run.kind === 'read' && !run.tools && !!state.currentFile;
+
+    /** 讀經中叫回了工具列，可以再收起來。 */
+    const canFold = () => !!run && run.kind === 'read' && run.tools && !!state.currentFile;
 
     function persistRun() {
       try {
@@ -197,15 +200,16 @@
       const short = !on ? '' : run.free ? '專注中' : run.holdLeft !== null ? '已暫停' : `${NAMES[run.kind]} ${left}`;
       const set = (id, text) => { const el = $(id); if (el && el.textContent !== text) el.textContent = text; };
       set('abideStat', status);
-      set('abideTabText', short || '安住');
-      set('abideBtnText', short);
       const btn = $('abideBtn');
-      if (btn) { // 平常只有圖示，和右上角其他圖示一樣；計時中才寫剩幾分
-        $('abideBtnText').hidden = !short;
-        btn.setAttribute('aria-label', short ? `安住一境：${short}` : '安住一境：讀經、靜坐');
-      }
+      if (btn) btn.setAttribute('aria-label', short ? `安住一境：${short}` : '安住一境：讀經、靜坐');
       for (const id of ['abideTab', 'abideBtn']) { const el = $(id); if (el) el.classList.toggle('is-on', on); }
-      document.body.classList.toggle('focus-mode', isCalm());
+      const calm = isCalm(), bar = on && !calm;
+      document.body.classList.toggle('focus-mode', calm);
+      document.body.classList.toggle('abide-bar', bar); // 標題列還在：倒數排在它正下方，不和右上角的圖示擠
+      $('abideKind').hidden = !bar;
+      set('abideKind', on ? NAMES[run.kind] : '');
+      set('abideLeave', canFold() ? '收起工具列' : bar ? `結束${NAMES[run.kind]}` : '離開');
+      $('abideLeave').title = calm ? '離開（Esc）' : canFold() ? '收起工具列，只留經文（Alt Z）' : '';
       set('abideRunLeft', run && run.free ? '不計時' : `還有 ${left}${secs ? '' : '鐘'}`);
       set('abideRestClock', run && run.kind === 'rest' ? leftText(leftMs()) : '');
       set('abideClock', run && run.kind === 'sit' && !run.free ? leftText(leftMs()) : '');
@@ -301,14 +305,16 @@
 
     const isOpen = () => !$('abideOverlay').hidden;
     const isRest = () => !!restDone || (!!run && run.kind === 'rest');
-    function open() {
+    function open(e) {
+      const from = e && e.currentTarget;
       if (isPane() || isSimple()) return;
      
       closeUserMenu();
       closeMobileSidebars();
       draw();
       $('abideOverlay').hidden = false;
-      placeUnder($('abideStatBtn').getClientRects().length ? $('abideStatBtn') : $('abideBtn'), $('abideCard')); // 專注時標題列收起，改對齊上方的狀態列
+      // 對齊按下的那個按鈕；從鍵盤或使用者選單打開時，專注中標題列收起，改對齊狀態列
+      placeUnder(from === $('abideStatBtn') || !$('abideBtn').getClientRects().length ? $('abideStatBtn') : $('abideBtn'), $('abideCard'));
       $('abideBtn').setAttribute('aria-expanded', 'true');
       setTimeout(() => { if (isOpen()) $('abideCard').focus({ preventScroll: true }); }, 0);
     }
@@ -467,7 +473,7 @@
       $('abideBtn').addEventListener('click', open);
       $('focusModeBtn').addEventListener('click', (e) => { e.currentTarget.blur(); open(); }); // 選單正在收起，別讓它接到 Esc
       $('abideStatBtn').addEventListener('click', open);
-      $('abideLeave').addEventListener('click', () => finish(true));
+      $('abideLeave').addEventListener('click', () => { if (canFold()) act('tools'); else finish(true); });
       overlay.addEventListener('click', (e) => {
         if (e.target === overlay) { close(); return; }
         const b = e.target.closest('button');
