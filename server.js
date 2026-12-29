@@ -3014,6 +3014,7 @@ async function handleSearchFile(req, res, query) {
 
   const maxProximityDist = Math.max(10, parseInt(config.settings.maxProximityDistance) || 150);
   const MAX_RESULTS = 5000;
+  const paraNo = blockIds.parseNo(q);
 
   try {
     // 辭典檔（`dict:` 前綴）不在經論樹裡，要從辭典資料夾與辭典索引找；
@@ -3066,7 +3067,7 @@ async function handleSearchFile(req, res, query) {
 
     const matches = [];
     await runIndexWorkerPool([{ fullPath: file.fullPath, units: scanUnits }],
-      (t) => ({ type: 'search-scan', payload: { fullPath: t.fullPath, units: t.units, terms, maxProximityDist, maxPerFile: MAX_RESULTS, variants, hideBlockIds: true, paraNo: blockIds.parseNo(q) } }),
+      (t) => ({ type: 'search-scan', payload: { fullPath: t.fullPath, units: t.units, terms, maxProximityDist, maxPerFile: MAX_RESULTS, variants, hideBlockIds: true, paraNo } }),
       (result) => {
         for (const m of result.matches) {
           matches.push({ line: m.line, entryIndex: m.entryIndex, headword: m.headword, snippet: m.snippet, ...(m.no ? { no: m.no } : {}) });
@@ -3074,7 +3075,9 @@ async function handleSearchFile(req, res, query) {
       },
       1);
 
-    matches.sort((a, b) => (b.no ? 1 : 0) - (a.no ? 1 : 0) || a.line - b.line); // 段號那一段排第一
+    // 就是那個段號的段排第一，接著是這樣開頭的各段，最後是內文
+    const rank = m => (m.no ? blockIds.noRank(m.no, paraNo) : 2);
+    matches.sort((a, b) => rank(a) - rank(b) || a.line - b.line);
     sendJSON(res, 200, { path: relPath, query: q, variants, matches, total: matches.length });
   } catch (err) {
     Logger.error('Search', `Search-file failed for "${relPath}" / "${q}"`, err, req);

@@ -20,7 +20,7 @@
  *       re-scanned with a larger `skip` for the next page. Absent or invalid `skip` means 0.
  *       `ctx` (optional) also returns each match's long context (`ctx`, and `ctxAt` = where this hit starts in it; for the results page).
  *       `hideBlockIds` (in-page search) skips Obsidian block ids (^36-091), which the reader never shows as text.
- *       `paraNo` (in-page search) also returns the lines where that exact paragraph number is drawn, as `no`.
+ *       `paraNo` (in-page search) also returns the lines where a matching paragraph number is drawn (block-ids.js noRank), as `no`.
  *       → { ok, result:{ matches:[{file,fileName,entryIndex,headword,line,snippet,ctx?,ctxAt?,no?}], truncated } }
  *       `line` is absolute (`u.lineStart + m.line - 1`). `truncated` is true iff at least
  *       one further match exists beyond the emitted window, in which case the scan
@@ -226,7 +226,7 @@ parentPort.on('message', async (msg) => {
           const sliceText = slice.toString('utf-8');
           let ms = scanText(hideBlockIds ? blockIds.mask(sliceText) : sliceText, terms, maxProximityDist, ignorePunct, !!variants, !!ctx);
           if (paraNo) {
-            const nos = blockIds.numbers(sliceText).filter(n => n.no === paraNo).map(n => ({ line: n.line, no: n.no, snippet: '' }));
+            const nos = blockIds.numbers(sliceText).filter(n => blockIds.noRank(n.no, paraNo) >= 0).map(n => ({ line: n.line, no: n.no, snippet: '' }));
             if (nos.length) ms = [...nos, ...ms];
           }
           // 結果頁（ctx）另給這一處所在的品／卷（sec）；只有一段的檔案從頭算，第一個標題是經名不算
