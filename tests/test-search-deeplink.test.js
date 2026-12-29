@@ -568,7 +568,7 @@ describe('全庫搜尋深層連結 4：原始碼契約', () => {
   });
 
   test('右鍵選單的全文庫搜尋應改用共用 helper，避免兩份實作走鐘', () => {
-    const src = fs.readFileSync(APP_JS, 'utf8');
+    const src = fs.readFileSync(path.join(path.dirname(APP_JS), 'selection-popup.js'), 'utf8'); // 2026-12 從 app.js 搬出
     assert.ok(
       /searchBtn\.addEventListener\('click'[\s\S]{0,900}?activateSearchPanel\(/.test(src),
       '右鍵搜尋按鈕應呼叫 activateSearchPanel'

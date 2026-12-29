@@ -11,7 +11,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI } = host;
+    const { $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, pageMarks, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §17b HIGHLIGHTS（劃重點：朱筆底線，隸屬書籤）
@@ -61,7 +61,7 @@
   }
 
   function makeBookmarkEntry(filePath, title) {
-    const fileName = title || filePath.replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
+    const fileName = title || filePath.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const entry = { filePath, fileName, time: new Date().toLocaleDateString(activeLocale()), ts: Date.now() };
     const seen = (state.recentFiles || []).find(r => r.filePath === filePath);
     if (seen && typeof seen.pct === 'number') { entry.pct = seen.pct; entry.line = seen.line || null; }
@@ -289,6 +289,15 @@
     ensureHighlightObserver(body);
     const fp = state.currentFile;
     const list = fp ? highlightsOf(fp) : [];
+    // 互動網頁：字在隔離的內嵌頁裡，交給 page-marks.js 請頁面自己畫，位置由頁面回報
+    if (pageMarks().active()) {
+      if (hlSupported()) for (const c of HL.COLORS) setHighlightRanges(c, []);
+      pageMarks().paint();
+      updateHighlightLostBar();
+      renderNoteMarks();
+      notesChanged();
+      return;
+    }
     if (!list.length) {
       clearHighlightPaint();
       updateHighlightLostBar();
@@ -388,14 +397,30 @@
    */
   function createHighlightFromRange(range, color, opts) {
     const fp = state.currentFile;
+    if (!HL || !fp || !range) return false;
+    const at = range.page ? pageMarks().fromSelection(range) : anchorInBody(range, fp);
+    if (!at) return false;
+    const id = addHighlight(fp, at.a, at.merged, color);
+    if (range.page) pageMarks().created(id, range);
+    const addedBookmark = bookmarkForHighlight(fp);
+    renderBookmarksList();
+    paintHighlights();
+    if (!hlSupported()) showToast('已劃線並存入書籤；這個瀏覽器版本無法顯示底線，請更新瀏覽器', 'warning', 4000);
+    // 接著直接開筆記框時不跳這則提示（手機上會蓋住編輯框的按鈕；頁首的書籤鈕已變成「已加書籤」）
+    else if (addedBookmark && !(opts && opts.quiet)) showToast('已劃線，並把這一篇加入書籤', 'success');
+    return id;
+  }
+
+  /** 經文裡選取的範圍 → { a 定位資料, merged 重疊而要併掉的舊劃線 id }；不能劃時回 null。 */
+  function anchorInBody(range, fp) {
     const body = $('markdownBody');
-    if (!HL || !fp || !body || !range || !body.contains(range.commonAncestorContainer)) return false;
+    if (!body || !body.contains(range.commonAncestorContainer)) return null;
     const idx = buildHighlightTextIndex(body);
     const s0 = hlOffsetOf(idx, range.startContainer, range.startOffset);
     const e0 = hlOffsetOf(idx, range.endContainer, range.endOffset);
-    if (s0 == null || e0 == null) return false;
+    if (s0 == null || e0 == null) return null;
     let t = HL.trimRange(idx.text, s0, e0);
-    if (!t) return false;
+    if (!t) return null;
     // 與這一篇既有的劃線重疊：併成一處
     const merged = [];
     for (const h of highlightsOf(fp)) {
@@ -407,10 +432,14 @@
     }
     if (t.e - t.s > HL.LIMITS.maxQuote) {
       showToast(`一次最多劃 ${HL.LIMITS.maxQuote} 個字，請分段劃線`, 'warning');
-      return false;
+      return null;
     }
     const a = HL.makeAnchor(idx.text, t.s, t.e, idx.lineStarts);
-    if (!a) return false;
+    return a && { a, merged };
+  }
+
+  /** 存一處新劃線，併掉 merged 那幾處；回傳新的 id。 */
+  function addHighlight(fp, a, merged, color) {
     const c = HL.COLORS.includes(color) ? color : HL.COLORS[0];
     // 被併掉的劃線若有筆記，筆記接到新的這一處（依位置先後，空一行隔開）
     const mergedNotes = (state.highlights || []).filter(h => merged.includes(h.id) && hasNote(h))
@@ -420,22 +449,20 @@
     if (mergedNotes.length) { item.n = HL.cleanNote(mergedNotes.join('\n\n')); item.nAt = item.ts; }
     state.highlights.push(item);
     persistLibrary('l');
+    return item.id;
+  }
 
-    let addedBookmark = false;
+  /** 劃線一定掛在書籤下：這一篇還不是書籤就加入。回傳是不是剛加的。 */
+  function bookmarkForHighlight(fp) {
     if (!(state.bookmarks || []).some(b => b.filePath === fp)) {
       const titleEl = document.querySelector('#contentHeader .file-title');
       state.bookmarks = state.bookmarks || [];
-      state.bookmarks.unshift(makeBookmarkEntry(fp, titleEl ? (titleEl.dataset.bmTitle ?? titleEl.textContent) : ''));
+      state.bookmarks.unshift(makeBookmarkEntry(fp, titleEl ? (titleEl.dataset.bmTitle ?? titleEl.textContent) : (pageMarks().active() ? pageMarks().title() : '')));
       persistLibrary('b');
       updateBookmarkButtonUI(fp);
-      addedBookmark = true;
+      return true;
     }
-    renderBookmarksList();
-    paintHighlights();
-    if (!hlSupported()) showToast('已劃線並存入書籤；這個瀏覽器版本無法顯示底線，請更新瀏覽器', 'warning', 4000);
-    // 接著直接開筆記框時不跳這則提示（手機上會蓋住編輯框的按鈕；頁首的書籤鈕已變成「已加書籤」）
-    else if (addedBookmark && !(opts && opts.quiet)) showToast('已劃線，並把這一篇加入書籤', 'success');
-    return item.id;
+    return false;
   }
 
   function recolorHighlight(id, color) {
@@ -500,6 +527,11 @@
     if (!h) return;
     if (isLibraryFileMissing(h.filePath)) { showToast('此文件已不在文庫', 'warning'); return; }
     closeLibrary(false);
+    if (pageMarks().isPage(h.filePath)) {
+      pageMarks().go(id, false, h.filePath);
+      if (state.currentFile !== h.filePath) openFile(h.filePath);
+      return;
+    }
     hlRt.flashId = id;
     if (state.currentFile === h.filePath) {
       scrollToLine(h.line);
@@ -530,7 +562,7 @@
       const isLost = !!hlRt.lost[h.id];
       const quote = h.q.length > 80 ? `${h.q.slice(0, 80)}…` : h.q;
       html += `<li class="library-hl-item${isLost ? ' lost' : ''}" data-color="${escHtml(h.c)}">`
-        + `<button type="button" class="library-hl-open" data-hl-open="${escHtml(h.id)}" title="${isLost ? '找不到原處：經文可能已修改' : `第 ${h.line} 行`}">`
+        + `<button type="button" class="library-hl-open" data-hl-open="${escHtml(h.id)}" title="${isLost ? '找不到原處：經文可能已修改' : HL.placeText(h.filePath, h.line)}">`
         + `<span class="library-hl-mark" aria-label="${HL_COLOR_NAMES[h.c] || ''}色"></span>`
         + `<span class="library-hl-quote">${escHtml(quote)}</span>`
         + (isLost ? '<span class="library-hl-lost">找不到原處</span>' : '')
@@ -804,7 +836,7 @@
     el.setAttribute('data-color', h.c);
     el.setAttribute('aria-modal', noteUi.mode === 'sheet' ? 'true' : 'false');
     el.querySelector('.hl-note-title').textContent = hasNote(h) ? '編輯筆記' : '寫筆記';
-    el.querySelector('.hl-note-where').textContent = `第 ${h.line} 行・${HL_COLOR_NAMES[h.c] || ''}色`;
+    el.querySelector('.hl-note-where').textContent = `${(pageMarks().active() && window.MdwSectionLabel.of(h)) || HL.placeText(h.filePath, h.line)}・${HL_COLOR_NAMES[h.c] || ''}色`;
     const quote = h.q.length > 120 ? `${h.q.slice(0, 120)}…` : h.q;
     el.querySelector('.hl-note-quote').textContent = quote;
     const ta = el.querySelector('.hl-note-text');
@@ -938,6 +970,7 @@
     const body = $('markdownBody');
     if (!body || !body.parentNode) return;
     const layer = $('hlNoteMarks');
+    if (pageMarks().active()) { if (layer) layer.textContent = ''; return; } // 記號畫在內嵌頁裡面
     const items = [];
     for (const p of hlRt.painted) {
       const h = findHighlight(p.id);
@@ -1074,13 +1107,13 @@
     if (!hits.length) return '';
     hits.sort((a, b) => (b.nAt || 0) - (a.nAt || 0));
     const shown = hits.slice(0, 5);
-    const titleOf = fp => fp.replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
+    const titleOf = fp => fp.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let html = `<div class="search-notes" role="group" aria-label="我的筆記"><div class="search-notes-head">我的筆記 ${hits.length} 則</div>`;
     for (const h of shown) {
       html += `<button type="button" class="search-note-item" data-note-open="${escHtml(h.id)}">`
         + `<span class="search-note-quote" data-color="${escHtml(h.c)}">${escHtml(h.q.length > 40 ? `${h.q.slice(0, 40)}…` : h.q)}</span>`
         + `<span class="search-note-text" data-no-t2s>${escHtml(h.n.length > 90 ? `${h.n.slice(0, 90)}…` : h.n)}</span>`
-        + `<span class="search-note-file">${escHtml(titleOf(h.filePath))}・${escHtml((window.MdwSectionLabel && window.MdwSectionLabel.lookup(h.id)) || `第 ${h.line} 行`)}</span></button>`;
+        + `<span class="search-note-file">${escHtml(titleOf(h.filePath))}・${escHtml((window.MdwSectionLabel && window.MdwSectionLabel.lookup(h.id)) || HL.placeText(h.filePath, h.line))}</span></button>`;
     }
     if (hits.length > shown.length) html += `<div class="search-notes-more">其餘 ${hits.length - shown.length} 則可在「書籤與歷程」用篩選框找</div>`;
     return html + '</div>';

@@ -19862,3 +19862,9 @@ html[data-para-no="off"] .para-no.para-no-hit { display: inline; }
    ═══════════════════════════════════════════════════════════ */
 .mm-xp-note { margin: 4px 0 6px; white-space: pre-line; font: 14px/1.6 var(--mm-ui); color: var(--text-secondary); }
 .mm-xp-note[hidden] { display: none; }
+
+/* ═══════════════════════════════════════════════════════════
+   互動網頁（.page.html）的選字小選單（2026-12-29，page-marks.js）
+   只留劃線、複製、辭典、搜尋；分享行號、朗讀、更多要有經文的行，互動網頁沒有
+   ═══════════════════════════════════════════════════════════ */
+.selection-share-popup.in-page :is(#selectionShareBtn, #selectionReadBtn, #selectionMoreBtn, #selectionHlOfflineBtn, .sel-more-divider) { display: none !important; }

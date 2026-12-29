@@ -5,7 +5,7 @@ const path = require('path');
 const { resolveTestMdRoot } = require('./helpers/md-root');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const appJs = fs.readFileSync(path.join(ROOT_DIR, 'app.js'), 'utf8');
+const appJs = fs.readFileSync(path.join(ROOT_DIR, 'selection-popup.js'), 'utf8'); // 2026-12 從 app.js 搬出
 const css = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 
 function popupSource() {

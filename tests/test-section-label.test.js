@@ -33,7 +33,7 @@ describe('接線', () => {
   test('本篇筆記卡片寫所在科，行號放在 title；畫劃線時記下所在科', () => {
     const np = read('notes-panel.js');
     assert.match(np, /function npWhere\(h\)/);
-    assert.match(np, /title="第 \$\{h\.line\} 行">\$\{escHtml\(npWhere\(h\)\)\}/);
+    assert.match(np, /title="\$\{HL\.placeText\(h\.filePath, h\.line\)\}">\$\{escHtml\(npWhere\(h\)\)\}/);
     assert.match(read('highlight-ui.js'), /window\.MdwSectionLabel\.rememberAll\(list\)/);
   });
   test('今日複習卡：篇名先找書籤再找歷程，位置用記下的科', () => {

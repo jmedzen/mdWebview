@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { notesTarget, notesTitle, $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI } = host;
+    const { notesTarget, notesTitle, $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, pageMarks, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI } = host;
 
   // ── 本篇筆記側欄（第二期，方案 B）：寬螢幕（桌機、iPad 橫向）右側列出本篇所有劃線與筆記 ──
   // 依經文順序；點卡片跳到那處劃線；捲動經文時目前讀到的那一張亮起。手機與直向平板不顯示（用書庫抽屜）。
@@ -28,6 +28,8 @@
   // 「在哪一科」要從那一篇畫面上的標題找
   const labels = () => { const t = notesTarget(); return t ? t.notes && t.notes.labels() : window.MdwSectionLabel; };
   const isLost = (id) => { const t = notesTarget(); return t ? !!(t.notes && t.notes.isLost(id)) : !!hlRt.lost[id]; };
+  /** 互動網頁：這處劃線的字目前沒有顯示在頁面上（例如正在看別的譯本）。 */
+  const isAway = (id) => { const t = notesTarget(); return t ? !!(t.notes && t.notes.isAway(id)) : pageMarks().isAway(id); };
   /** 正在讀的那一篇換了：重畫列表與數字。 */
   function refreshTarget() {
     const el = $('notesPanelWhich'), title = notesTitle();
@@ -215,15 +217,15 @@
   /** 劃線在哪一科或哪個小標題底下（UI/UX 報告第 3 項）；找不到時照舊寫行號。 */
   function npWhere(h) {
     const SL = labels();
-    const w = SL ? SL.at(h.line) : '';
-    return w || `第 ${h.line} 行`;
+    const w = SL ? SL.of(h) : '';
+    return w || HL.placeText(h.filePath, h.line);
   }
 
   function notesPanelCardHtml(h, lost) {
     const note = hasNote(h);
     return `<li class="np-card${note ? ' has-note' : ''}${lost ? ' is-lost' : ''}" data-np-id="${escHtml(h.id)}" data-color="${escHtml(h.c)}">`
       + `<button type="button" class="np-go" data-np-go="${escHtml(h.id)}" title="${lost ? '找不到原處' : '到這處劃線'}">`
-      + `<span class="np-line" data-no-t2s title="第 ${h.line} 行">${escHtml(npWhere(h))}${lost ? '・找不到原處' : ''}</span>`
+      + `<span class="np-line" data-no-t2s title="${HL.placeText(h.filePath, h.line)}">${escHtml(npWhere(h))}${lost ? '・找不到原處' : (isAway(h.id) ? '・目前沒有顯示' : '')}</span>`
       + `<span class="np-quote">${escHtml(h.q)}</span></button>`
       + (note ? `<div class="np-note" data-no-t2s>${escHtml(h.n)}</div>` : '')
       + `<div class="np-acts"><button type="button" class="np-edit" data-np-edit="${escHtml(h.id)}">${note ? '編輯筆記' : '寫筆記'}</button></div>`
@@ -241,7 +243,7 @@
     const list = all.filter(h => noteFilterOk(h) && (!q || highlightMatches(h, q)));
     const SL = labels();
     if (SL && all.length) SL.rememberAll(all);
-    const key = `${fp}|${q}|${noteFilterKey()}|${SL ? SL.count() : 0}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${isLost(h.id) ? 1 : 0}`).join(',')}`;
+    const key = `${fp}|${q}|${noteFilterKey()}|${SL ? SL.count() : 0}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${isLost(h.id) ? 1 : 0}${isAway(h.id) ? 1 : 0}${pageMarks().isPage(fp) ? npWhere(h) : ''}`).join(',')}`;
     const noteN = all.filter(hasNote).length;
     const shown = noteFilterActive() && list.length !== all.length ? `顯示 ${list.length}／` : '';
     $('notesPanelCount').textContent = all.length ? `${shown}${all.length} 處劃線・${noteN} 則筆記` : '';
@@ -250,10 +252,6 @@
     const box = $('notesPanelList');
     if (!fp) {
       box.innerHTML = '<div class="np-empty">開啟一篇經文後，這裡會列出本篇的劃線與筆記。<br>書籤與閱讀歷程在上方分頁。</div>';
-      return;
-    }
-    if (!all.length && root.MdwHtmlPage && root.MdwHtmlPage.isPage(fp)) {
-      box.innerHTML = '<div class="np-empty">這一頁是互動網頁，不能劃線或寫筆記。</div>';
       return;
     }
     if (!all.length) {
@@ -330,6 +328,7 @@
     // 點了哪一張就亮哪一張；捲動跟著亮的判斷暫停一下，免得短文章（捲不動）又跳回別張
     notesPanel.pinUntil = Date.now() + 1200;
     markNotesPanelHere(id);
+    if (pageMarks().isPage(h.filePath)) { pageMarks().go(id, edit, h.filePath); return; }
     const range = paintedRangeOf(id);
     if (range) {
       const r = range.getBoundingClientRect();

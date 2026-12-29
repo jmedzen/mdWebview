@@ -65,8 +65,9 @@ describe('辭典釋義面板', () => {
   });
 
   test('選字「辭典」：列出詞條清單（不直接開第一筆）、經文中的詞以 CSS Highlight 標示、不把焦點移進搜尋框', () => {
-    const i = app.indexOf("dictBtn.addEventListener('click'");
-    const body = app.slice(i, i + 2200);
+    const popup = fs.readFileSync(path.join(ROOT_DIR, 'selection-popup.js'), 'utf8'); // 2026-12 從 app.js 搬出
+    const i = popup.indexOf("dictBtn.addEventListener('click'");
+    const body = popup.slice(i, i + 2200);
     assert.match(body, /setDictLookupHighlight\(lookupRange\)/);
     assert.match(body, /await lookupDictWord\(rawSelected\);/);
     assert.doesNotMatch(body, /openExact: true/);
