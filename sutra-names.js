@@ -126,7 +126,7 @@
 
     /** 把這一篇的相關經論放進 box（卷終頁尾的空位、「經文資訊」裡）；換篇後才回來的就不放。 */
     function fillRelated(box, path, cls) {
-      if (!box || !path || String(path).startsWith('dict:')) return;
+      if (!box || !path || /^(?:dict|internal):/.test(String(path))) return;
       related(path).then(rel => {
         if (!box.isConnected || strip(state.currentFile) !== strip(path)) return;
         box.innerHTML = relatedHtml(rel, escHtml, cls, true);

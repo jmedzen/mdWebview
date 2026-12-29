@@ -348,7 +348,7 @@
 
   async function ttsBegin(loader) {
     if (!state.currentFile) return;
-    if (isHtmlPage(state.currentFile)) { showToast('這一頁是互動網頁，不能朗讀', 'info'); return; }
+    if (isHtmlPage(state.currentFile)) { showToast(root.MdwInternal && root.MdwInternal.is(state.currentFile) ? '內部測試文章不能朗讀' : '這一頁是互動網頁，不能朗讀', 'info'); return; }
     const mode = ttsRt.nextMode; ttsRt.nextMode = '';
     ttsHaltCurrent();
     ttsUnlock(); // 先解鎖再做任何 await
@@ -1091,7 +1091,7 @@
    */
   function decorateTtsHeadings() {
     const body = $('markdownBody');
-    if (!body || !ttsEnabled()) return;
+    if (!body || !ttsEnabled() || isHtmlPage(state.currentFile)) return;
     for (const h of body.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
       const prev = h.previousElementSibling;
       if ((prev && prev.classList.contains('tts-head-btn')) || !ttsHeadingLine(h)) continue;
@@ -1598,7 +1598,7 @@
     if (pill) pill.addEventListener('click', () => {
       pill.hidden = true; clearTimeout(ttsRt.jumpTimer);
       const line = parseInt(pill.dataset.line, 10);
-      if (!line || !state.currentFile) return;
+      if (!line || !state.currentFile || isHtmlPage(state.currentFile)) return;
       ttsSetStartMode('tap');
       ttsStartFromLine(line, false);
     });
@@ -1990,7 +1990,7 @@
   async function ttsDownloadOffline(forPath, voiceId) {
     const path = (typeof forPath === 'string' && forPath) || ttsRt.path || state.currentFile;
     const v = (typeof voiceId === 'string' && ttsVoices().find(x => x.id === voiceId)) || ttsVoice(); // voiceId：離線段落面板「改存整篇」選的音色
-    if (path && isHtmlPage(path)) { showToast('這一頁是互動網頁，不能朗讀', 'info'); return; }
+    if (path && isHtmlPage(path)) { showToast(root.MdwInternal && root.MdwInternal.is(state.currentFile) ? '內部測試文章不能朗讀' : '這一頁是互動網頁，不能朗讀', 'info'); return; }
     if (!path || !v || ttsRt.offlineBusy) return;
     ttsTrack('feature', { key: 'offline' });
     if (!window.caches) { renderTtsOffline('這個瀏覽器不支援離線儲存。'); showToast('這個瀏覽器不支援離線儲存', 'warning'); return; }
@@ -3152,7 +3152,7 @@
 
   /** 大綱每一列加「朗讀本節」（hover／focus 才明顯；觸控一直可見）。 */
   function decorateTtsToc() {
-    if (!ttsEnabled()) return;
+    if (!ttsEnabled() || isHtmlPage(state.currentFile)) return;
     document.querySelectorAll('#tocList .toc-item-row[data-target]').forEach(row => {
       if (row.querySelector('.toc-tts-btn')) return;
       const h = document.getElementById(row.dataset.target);

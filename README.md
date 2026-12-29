@@ -132,6 +132,7 @@ docker-compose up -d
 | 資料夾（容器內） | 放什麼 | 要備份嗎 |
 | :--- | :--- | :--- |
 | `./data`（`/data`） | 網站設定 `config.json`、帳號 `users.db`、`backups/`、`secrets.key` | ✅ 一定要 |
+| `./data/internal`（`/data/internal`，可用 `INTERNAL_DIR` 改） | 內部測試文章（`.md` 與圖片），只有內測人員與管理員讀得到；資料夾要自己建立，不可放在 `./md` 或 `./dicts` 裡面 | ✅ 一定要 |
 | `./data/logs`（`/data/logs`，可用 `LOG_DIR` 改） | 存取日誌與流量統計（保留 90 天） | 想留統計就備份 |
 | `./index`（`/data/index`，可用 `INDEX_DIR` 改） | 全文搜尋、辭典、章節的索引快取（`*.bin`） | 不用，刪掉會自動重建 |
 | `./data/tts-cache`（`/data/tts-cache`，可用 `TTS_CACHE_DIR` 改） | 朗讀（TTS）生成的音檔，全站共用；另有讀音字典 `./data/tts-lexicon.txt` | 建議備份：刪掉可以重新生成，但每小時的音檔要花 GPU 半小時以上 |

@@ -1082,7 +1082,7 @@ async function handleFile(req, res, query) {
  * @param {http.ServerResponse}  res   - HTTP 回應物件
  * @param {Object}               query - 查詢參數，必須包含 `path`；可選 `doc`（來源文件路徑）
  */
-async function handleMedia(req, res, query) {
+async function handleMedia(req, res, query, area = null) {
   let rawPath = query.path ? safeDecodeURIComponent(query.path).trim() : '';
   if (!rawPath) {
     res.writeHead(400, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
@@ -1093,7 +1093,7 @@ async function handleMedia(req, res, query) {
   if (rawPath.includes('\\')) {
     rawPath = rawPath.replace(/\\/g, '/');
   }
-  const docPath = query.doc ? safeDecodeURIComponent(query.doc).trim() : '';
+  let docPath = query.doc ? safeDecodeURIComponent(query.doc).trim() : '';
   if (mediaLookup.tooLong(rawPath, docPath)) {
     res.writeHead(400, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
     return res.end('Path too long');
@@ -1106,7 +1106,13 @@ async function handleMedia(req, res, query) {
     return res.end('Media not found');
   }
 
-  const mdRoot = getMdRoot();
+  const own = area ? area.media(docPath) : null; // 內部測試文章的圖片只從它自己的資料夾找
+  if (area && !own) {
+    res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
+    return res.end('Media not found');
+  }
+  const mdRoot = own ? own.root : getMdRoot();
+  if (own) docPath = own.docPath;
   let resolvedPath = null;
 
   // 從文件的資料夾往上找到根目錄，一次試一個位置（lib/media-lookup.js）
@@ -1139,7 +1145,7 @@ async function handleMedia(req, res, query) {
   }
 
   // Symlink escape check: canonical target must stay within the vault
-  if (!(await isRealPathWithinMdRoot(resolvedPath))) {
+  if (!(await (own ? own.isWithin(resolvedPath) : isRealPathWithinMdRoot(resolvedPath)))) {
     res.writeHead(403, Object.assign({ 'Content-Type': 'text/plain' }, SECURITY_HEADERS));
     return res.end('Access denied');
   }
@@ -1220,8 +1226,8 @@ async function handleMedia(req, res, query) {
  * @param {http.ServerResponse}  res   - HTTP 回應物件
  * @param {Object}               query - 查詢參數：path（必要）、chunk（可選，預設 0）
  */
-async function handleRender(req, res, query) {
-  let filePath = query.path;
+async function handleRender(req, res, query, area = null) {
+  let filePath = query.path; // area：內部測試文章（lib/internal-library.js），沒給就是經論資料庫與辭典
   if (!filePath || filePath.includes('\0')) {
     return sendJSON(res, 400, { error: 'Invalid path' });
   }
@@ -1229,7 +1235,7 @@ async function handleRender(req, res, query) {
   // Normalize path segments (remove spaces around slashes)
   filePath = filePath.replace(/\\/g, '/').split('/').map(s => s.trim()).filter(Boolean).join('/');
 
-  const { root, fsRel } = resolveRoot(filePath);
+  const { root, fsRel } = area ? (area.resolve(filePath) || {}) : resolveRoot(filePath);
   if (!root) return sendJSON(res, 404, { error: 'File not found: ' + filePath });
   let resolved = path.resolve(path.join(root, fsRel));
 
@@ -1256,7 +1262,7 @@ async function handleRender(req, res, query) {
     }
     const etag = `W/"${stat.size}-${stat.mtimeMs}-${RENDERER_TAG}"`; // 渲染程式改了，舊 ETag 也要失效
     if (req.headers['if-none-match'] === etag) {
-      Logger.info('Render', `Loaded document (cached 304): "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
+      if (!area) Logger.info('Render', `Loaded document (cached 304): "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
       res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
       res.end();
       return;
@@ -1277,10 +1283,11 @@ async function handleRender(req, res, query) {
       });
 
       // Offload CPU-bound rendering to worker thread pool
-      const html = await renderWithWorker(renderedBody, filePath, lineOffset, abortCtrl.signal);
+      let html = await renderWithWorker(renderedBody, filePath, lineOffset, abortCtrl.signal);
+      if (area) html = area.rewriteHtml(html);
       entry = renderCache.set(cacheKey, html, frontmatter);
-      Logger.info('Render', `Loaded document: "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
-    } else {
+      if (!area) Logger.info('Render', `Loaded document: "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
+    } else if (!area) {
       Logger.info('Render', `Loaded document (render cache): "${filePath}" (${Date.now() - renderStart}ms)`, req, { path: filePath });
     }
 
@@ -1472,8 +1479,8 @@ async function handleKepanSutra(req, res, query) {
  * @param {http.ServerResponse}  res   - HTTP 回應物件
  * @param {Object}               query - 查詢參數，必須包含 `path`
  */
-async function handleSectionIndex(req, res, query) {
-  const r = resolveMdPath(query.path);
+async function handleSectionIndex(req, res, query, area = null) {
+  const r = area ? area.resolve(query.path) : resolveMdPath(query.path);
   if (!r) return sendJSON(res, 404, { error: 'File not found' });
 
   try {
@@ -1486,14 +1493,14 @@ async function handleSectionIndex(req, res, query) {
       return sendJSON(res, 200, { large: false });
     }
     // 單一段落（或沒有標題的整篇）太大時再切成小塊（lib/chunk-split.js，2026-12-20 性能報告第 5 項）
-    const idx = await expandIndexForChunks(await getSectionIndex(r.resolved, stat, r.relPath), r.resolved, stat, r.relPath);
+    const idx = await expandIndexForChunks(await (area || sectionIndexMod).getSectionIndex(r.resolved, stat, r.relPath), r.resolved, stat, r.relPath);
     if (!idx || idx.entries.length === 0) {
       return sendJSON(res, 200, { large: false });
     }
 
     const etag = `W/"${stat.size}-${stat.mtimeMs}-fm-s3"`; // -s3：多了 numbered（數字科號的粗體科名）；-s2：條目含 lib/chunk-split.js 的合成條目，舊快取的編號對不上
     if (req.headers['if-none-match'] === etag) {
-      Logger.info('Render', `Loaded document (virtualized 304): "${r.relPath}"`, req, { path: r.relPath });
+      if (!area) Logger.info('Render', `Loaded document (virtualized 304): "${r.relPath}"`, req, { path: r.relPath });
       res.writeHead(304, Object.assign({ 'ETag': etag, 'Cache-Control': 'no-cache' }, SECURITY_HEADERS));
       res.end();
       return;
@@ -1524,7 +1531,7 @@ async function handleSectionIndex(req, res, query) {
     // Render log in handleRender); we log on the fresh-200 path only, matching
     // handleRender's skip on 304. Never log here per-chunk — that would inflate
     // views by the number of scrolled chunks.
-    Logger.info('Render', `Loaded document (virtualized): "${r.relPath}"`, req, { path: r.relPath });
+    if (!area) Logger.info('Render', `Loaded document (virtualized): "${r.relPath}"`, req, { path: r.relPath });
 
     // Frontmatter (title/author/…) for the content header; the virtual path
     // never reads the whole file, so read just its head.
@@ -1597,8 +1604,8 @@ function computeChunkRanges(idx) {
   return ranges;
 }
 
-async function handleRenderChunk(req, res, query) {
-  const r = resolveMdPath(query.path);
+async function handleRenderChunk(req, res, query, area = null) {
+  const r = area ? area.resolve(query.path) : resolveMdPath(query.path);
   if (!r) return sendJSON(res, 404, { error: 'File not found' });
 
   let from = parseInt(query.from, 10);
@@ -1614,12 +1621,12 @@ async function handleRenderChunk(req, res, query) {
       return sendJSON(res, 403, { error: 'Access denied' });
     }
     if (stat.size < VIRTUAL_MIN_BYTES) {
-      return handleRender(req, res, query); // small file: full render
+      return handleRender(req, res, query, area); // small file: full render
     }
     // 與 /api/section-index 用同一份展開後的條目，前端送來的 from/to 才對得上
-    const idx = await expandIndexForChunks(await getSectionIndex(r.resolved, stat, r.relPath), r.resolved, stat, r.relPath);
+    const idx = await expandIndexForChunks(await (area || sectionIndexMod).getSectionIndex(r.resolved, stat, r.relPath), r.resolved, stat, r.relPath);
     if (!idx || idx.entries.length === 0) {
-      return handleRender(req, res, query);
+      return handleRender(req, res, query, area);
     }
 
     const total = idx.entries.length;
@@ -1676,7 +1683,8 @@ async function handleRenderChunk(req, res, query) {
       try { abortCtrl.abort(); } catch (_) {}
     });
 
-    const html = await renderWithWorker(body, r.relPath, lineOffset, abortCtrl.signal);
+    let html = await renderWithWorker(body, r.relPath, lineOffset, abortCtrl.signal);
+    if (area) html = area.rewriteHtml(html);
 
     const metaHeader = Buffer.from(JSON.stringify({
       from,
@@ -1859,7 +1867,20 @@ function invalidateDictSectionIndexes(...args) { return sectionIndexMod.invalida
 function buildSectionIndex(...args) { return sectionIndexMod.buildSectionIndex(...args); }
 function getSectionIndex(...args) { return sectionIndexMod.getSectionIndex(...args); }
 function scheduleSectionIndexSave(...args) { return sectionIndexMod.scheduleSectionIndexSave(...args); }
-function flushAllSectionIndexSaves(...args) { return sectionIndexMod.flushAllSectionIndexSaves(...args); }
+async function flushAllSectionIndexSaves() {
+  await Promise.all([sectionIndexMod.flushAllSectionIndexSaves(), internalSectionIndex.flushAllSectionIndexSaves()]);
+}
+
+// 內部測試文章（內測人員與管理員）→ lib/internal-library.js。索引檔另放 index/internal/，不和經論資料庫混在一起。
+// 注意：不要把 `internal:` 字首加進 resolveRoot／resolveMdPath，公開 API 都用它們找檔。
+const internalSectionIndex = require('./lib/section-index').create({ INDEX_DIR: path.join(INDEX_DIR, 'internal'), Logger, executeIndexJob, invalidateDailyWordCache: () => {} });
+const internalLibraryMod = require('./lib/internal-library');
+const internalLibrary = internalLibraryMod.create({
+  getUser: req => require('./lib/session').getUser(req),
+  getMdRoot, getDictionaryPath, sendJSON,
+  getSectionIndex: internalSectionIndex.getSectionIndex,
+  handlers: { render: handleRender, sectionIndex: handleSectionIndex, renderChunk: handleRenderChunk, media: handleMedia, searchFile: handleSearchFile }
+});
 
 // ── §12 (續) Full-Text Bigram Search Engine ───────────────────
 // §11 的章節索引到此為止（setSectionIndex / buildSectionIndex /
@@ -2996,7 +3017,7 @@ async function handleSearch(req, res, query) {
 // Used by app.js `doPageSearchVirtual` for large files: returns EVERY match in a
 // single file (ordered by line), scoped by entry so the client can jump to any
 // entry — not just the currently-mounted virtualization chunks.
-async function handleSearchFile(req, res, query) {
+async function handleSearchFile(req, res, query, area = null) {
   const q = (query.q || '').trim();
   const variants = isVariantSearch(query);
   const relPath = query.path;
@@ -3022,7 +3043,11 @@ async function handleSearchFile(req, res, query) {
     const isDict = String(relPath).startsWith('dict:');
     let file;
     let index;
-    if (isDict) {
+    if (area) {
+      const r = area.resolve(relPath);
+      if (r) file = { relPath: r.relPath, fullPath: r.resolved, name: path.basename(r.resolved), size: fs.statSync(r.resolved).size };
+      index = {}; // 整篇當一段掃，不查經論資料庫的索引
+    } else if (isDict) {
       if (!getDictionaryPath()) {
         return sendJSON(res, 404, { error: 'File not found: ' + relPath });
       }
@@ -4323,8 +4348,9 @@ const server = http.createServer((req, res) => {
   try {
     const pathname = parsed.pathname;
     const query = Object.fromEntries(parsed.searchParams);
-    // Redact ?token= (session / email links) and OAuth ?code= / ?state= so they never reach the access log.
-    const logSearch = parsed.search ? parsed.search.replace(/([?&](?:token|code|state)=)[^&]*/gi, '$1[REDACTED]') : '';
+    // Redact ?token= (session / email links) and OAuth ?code= / ?state= and ?invite= so they never reach the access log.
+    // 內部測試文章（lib/internal-library.js）整段不記：檔名會被當成閱讀紀錄，跑進首頁熱門推薦。
+    const logSearch = internalLibrary.isRoute(pathname) ? '' : parsed.search ? parsed.search.replace(/([?&](?:token|code|state|invite)=)[^&]*/gi, '$1[REDACTED]') : '';
 
   // HTTP Access Logging Middleware
   const origEnd = res.end;
@@ -4391,7 +4417,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(429, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' }, SECURITY_HEADERS));
       return res.end('Too Many Requests');
     }
-    if (query.file) {
+    if (query.file && !query.file.startsWith(internalLibraryMod.PREFIX)) { // 內部測試文章的檔名不進閱讀紀錄
       Logger.info('ShareLink', `Access file: "${query.file}" at line: ${query.line || 'none'}${isBot ? ` [Bot: ${botName}]` : ''}`, req, { path: query.file, isBot, bot: botName, queryObj: query });
       if (isBot && (req.method === 'GET' || req.method === 'HEAD')) {
         return handleCrawlerSsr(req, res, query.file, query);
@@ -4549,6 +4575,15 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/dict-files' && req.method === 'GET') {
     return handleDictFiles(req, res);
+  }
+
+  // 內部測試文章：不是內測人員或管理員一律 404（lib/internal-library.js）
+  if (internalLibrary.isRoute(pathname)) {
+    internalLibrary.handle(req, res, pathname, query).catch(err => {
+      Logger.error('Internal', `Internal library route failed: ${req.method} ${pathname}`, err, req);
+      if (!res.headersSent) sendJSON(res, 500, { error: 'Internal Server Error' });
+    });
+    return;
   }
 
   // 帳號、登入、/privacy、/terms 與帳號相關的後台 API（lib/accounts.js）。
@@ -4827,6 +4862,13 @@ const server = http.createServer((req, res) => {
           code: 'FORBIDDEN_ROOT',
           field: 'dictionaryPath'
         });
+      }
+
+      // 內部測試文章的資料夾不能落在公開的經文庫、辭典裡（或反過來）
+      for (const [field, value, dir] of [['mdRoot', mdRoot, resolvedPath], ['dictionaryPath', dictionaryPath, nextDictPath]]) {
+        if (value !== undefined && internalLibraryMod.conflictsWithContentRoot(dir)) {
+          return sendJSON(res, 400, { error: `這個目錄和內部測試文章的資料夾重疊，內部文章會變成公開："${dir}"`, code: 'FORBIDDEN_ROOT', field });
+        }
       }
 
       // 網址（寄出的信件連結會用它）、經文目錄、辭典目錄真的要改時，要求 10 分鐘內重新驗證身分。

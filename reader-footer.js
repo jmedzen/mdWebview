@@ -58,7 +58,7 @@
    */
   function markManualDocNav(container) {
     try {
-      if (!container || !state.currentFile || state.currentFile.startsWith('dict:')) return;
+      if (!container || !state.currentFile || /^(?:dict|internal):/.test(state.currentFile)) return;
       const kids = Array.from(container.children).filter(el => !/^(SCRIPT|STYLE)$/.test(el.tagName) && !el.classList.contains('chunk-spacer'));
       const tail = kids.slice(-3);
       // 檔首也常有同樣一行（UI/UX 報告第 1 項）：手機上收起，讓正文早一點出來（桌機照舊顯示）
@@ -87,7 +87,7 @@
 
   /** 這一篇所在資料夾（只看這一層）的經文，不含手作總目錄。 */
   function readerFooterSiblings(filePath) {
-    if (!filePath || filePath.startsWith('dict:') || !Array.isArray(state.treeData)) return null;
+    if (!filePath || /^(?:dict|internal):/.test(filePath) || !Array.isArray(state.treeData)) return null;
     const dir = filePath.split('/').slice(0, -1).join('/');
     const node = folderNode(dir);
     if (!node) return null;

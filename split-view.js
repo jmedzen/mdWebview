@@ -812,6 +812,7 @@
      */
     function openSplit(o, { url = 'pushState' } = {}) {
       if (rt.on || !o || !o.files || !o.files.length) return;
+      if (root.MdwInternal && root.MdwInternal.is(state.currentFile)) { showToast('內部測試文章不能對讀', 'info'); return; }
       const { show, rest, dropped } = fit(o.files);
       rt.spot = captureSpot();
       rt.on = true;
@@ -1103,6 +1104,7 @@
       if (isPane) { parentApi.openPickerFor(root.frameElement, state.currentFile); return; }
       const o = $('splitPickerOverlay'), input = $('splitPickerInput'), title = $('splitPickerTitle');
       if (!o || !input || !title) return;
+      if (root.MdwInternal && root.MdwInternal.is(state.currentFile)) { showToast('內部測試文章不能對讀', 'info'); return; }
       rt.pickSlot = slot;
       rt.pickFrom = from || state.currentFile;
       title.textContent = slot === 'new' ? `選第${ORDINAL[count()]}篇來對讀` : `換${side(slot)}這一篇`;

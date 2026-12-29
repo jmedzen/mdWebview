@@ -1499,6 +1499,7 @@
           <label for="accountInviteCode">邀請碼</label>
           <input type="text" id="accountInviteCode" autocomplete="off" spellcheck="false">
         </div>
+        <button type="button" class="link-btn account-invite-toggle" id="accountInviteToggle" hidden>我有邀請碼</button>
         <label class="account-consent" data-views="register" id="accountConsentRow" hidden>
           <input type="checkbox" id="accountAgree">
           <span>我已閱讀並同意 <a href="/privacy" target="_blank" rel="noopener">隱私權政策</a> 與 <a href="/terms" target="_blank" rel="noopener">使用條款</a></span>
@@ -2499,6 +2500,7 @@
                   <option value="">全部角色</option>
                   <option value="admin">管理員</option>
                   <option value="user">一般使用者</option>
+                  <option value="tester">內測人員</option>
                 </select>
                 <select id="adminUsersProvider" aria-label="登入方式">
                   <option value="">全部登入方式</option>
@@ -2556,6 +2558,7 @@
             </div>
             <div class="config-card-body">
               <p class="field-hint">產生的邀請碼只顯示一次，請當場複製。</p>
+              <label class="adm-invite-tester"><input data-no-dirty type="checkbox" id="adminInviteTester"><span><strong>內測人員邀請碼</strong><span class="field-hint">用這個碼註冊的人就是內測人員，可以讀內部測試文章。每個碼只能用一次。</span></span></label>
               <div class="adm-invite-form">
                 <div class="adm-invite-field">
                   <label class="field-hint" for="adminInviteUses">可使用次數</label>
@@ -2576,9 +2579,11 @@
                 <div class="invite-new-row">
                   <code class="invite-new-code" id="adminInviteNewCode"></code>
                   <button type="button" class="modal-btn submit-btn small-btn" id="adminInviteCopyBtn">複製</button>
+                  <button type="button" class="modal-btn submit-btn small-btn" id="adminInviteLinkBtn">複製邀請連結</button>
                 </div>
               </div>
               <div id="adminInviteList" class="account-list"></div>
+              <p class="field-hint" id="adminInternalInfo" hidden></p>
             </div>
           </div>
 
@@ -4159,6 +4164,7 @@
   <script src="split-side.js?v=__APP_VERSION__" defer></script>
   <script src="reading-spot.js?v=__APP_VERSION__" defer></script>
   <script src="split-view.js?v=__APP_VERSION__" defer></script>
+  <script src="internal-library.js?v=__APP_VERSION__" defer></script>
   <script src="html-page.js?v=__APP_VERSION__" defer></script>
   <script src="page-marks.js?v=__APP_VERSION__" defer></script>
   <script src="selection-popup.js?v=__APP_VERSION__" defer></script>

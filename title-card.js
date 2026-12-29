@@ -33,7 +33,7 @@
 
   /** 檔案路徑 → 每一層目錄 { name, path }，由外到內。 */
   function folderLevels(filePath) {
-    const parts = String(filePath || '').replace(/^dict:/, '').split('/').slice(0, -1);
+    const parts = String(filePath || '').replace(/^(?:dict|internal):/, '').split('/').slice(0, -1);
     return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }));
   }
 
@@ -123,13 +123,15 @@
       } else {
         // Dictionary files are namespaced `dict:…`; strip the prefix for display.
         const isDict = filePath.startsWith('dict:');
-        const displayPath = isDict ? filePath.slice(5) : filePath;
+        const inner = filePath.startsWith('internal:');
+        const displayPath = filePath.replace(/^(?:dict|internal):/, '');
         const t = docTitleParts(meta && meta.title, baseName(displayPath));
         if (filePath !== rt.path) { rt.sub = ''; rt.stale = $('markdownBody') && $('markdownBody').firstElementChild; } // 上一篇的內文還在畫面上，別認成這一篇的
         Object.assign(rt, { path: filePath, title: t.title, tag: t.tag, bmTitle: (meta && meta.title) || '', meta: meta || null });
         const { head, tail } = splitTitle(t.title);
         const dirs = folderLevels(filePath).map(d => d.name);
         if (isDict && !dirs.length) dirs.push('辭典');
+        if (inner) dirs.unshift('內部測試');
         indicator.innerHTML = '<span class="active-file-lines">'
           + (dirs.length ? `<span class="active-file-path">${dirs.map(n => `<span>${escHtml(n)}</span>`).join('<i>›</i>')}</span>` : '')
           + `<span class="active-file-title"><span class="aft-head">${escHtml(head)}</span>${tail ? `<span class="aft-tail">${escHtml(tail)}</span>` : ''}</span>`
@@ -178,7 +180,7 @@
       if (!splitOn() || !rt.path) return;
       setSub();
       const path = rt.path;
-      if (bylines.has(path) || path.startsWith('dict:') || isHtmlPage(path)) return;
+      if (bylines.has(path) || /^(?:dict|internal):/.test(path) || isHtmlPage(path)) return;
       const body = $('markdownBody');
       const take = (lines) => {
         if (rt.subMo) { rt.subMo.disconnect(); rt.subMo = null; }
@@ -242,7 +244,8 @@
     const isBookmarked = () => (state.bookmarks || []).some(b => b.filePath === rt.path);
 
     function cardHtml() {
-      const isDict = rt.path.startsWith('dict:');
+      const inner = rt.path.startsWith('internal:'); // 內部測試文章：不在檔案樹裡，也沒有書籤與對讀
+      const isDict = inner || rt.path.startsWith('dict:');
       const levels = folderLevels(rt.path);
       const model = isDict ? null : readerFooterModel(rt.path);
       const nb = (path, label) => path
@@ -265,8 +268,8 @@
         + (model && !model.isIndex ? `<h3 class="tc-h">同一目錄，第 ${model.index + 1}／${model.total} 篇</h3><div class="tc-nbs">${nb(model.prev, '上一篇')}${nb(model.next, '下一篇')}</div>` : '')
         + '<div class="tc-acts">'
         + (isHtmlPage(rt.path) ? '' : `<button type="button" data-tc="toc">${ico('list')}<span>${hasKepan() ? '科判' : '本頁大綱'}</span></button>`)
-        + `<button type="button" data-tc="mark" aria-pressed="${on}">${ico('mark')}<span>${on ? '已加書籤' : '加書籤'}</span></button>`
-        + `<button type="button" data-tc="split">${ico('split')}<span>${splitOn() ? '換一篇' : '對讀'}</span></button>`
+        + (inner ? '' : `<button type="button" data-tc="mark" aria-pressed="${on}">${ico('mark')}<span>${on ? '已加書籤' : '加書籤'}</span></button>`
+        + `<button type="button" data-tc="split">${ico('split')}<span>${splitOn() ? '換一篇' : '對讀'}</span></button>`)
         + `<button type="button" data-tc="share">${ico(share ? 'share' : 'link')}<span>${share ? '分享' : '複製連結'}</span></button></div>`;
     }
 

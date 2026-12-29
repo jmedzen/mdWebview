@@ -50,7 +50,7 @@ describe('第一批：純函式與結構', () => {
   test('app.js：虛擬捲動開檔後也通知科判側欄，並提供定位介面', () => {
     const virt = APP_JS.slice(APP_JS.indexOf('async function tryOpenVirtualFile('), APP_JS.indexOf('async function openFile('));
     assert.match(virt, /window\.MdwKepan\.onDocumentRendered\(filePath\)/);
-    assert.match(virt, /startsWith\('dict:'\)/, '辭典不走科判');
+    assert.match(virt, /\^\(\?:dict\|internal\):/, '辭典與內部測試文章不走科判');
     assert.match(APP_JS, /window\.MdwKepan\.onChunkMounted\(sectionEl\)/, '新掛上的片段要改繪科判標題');
     assert.match(APP_JS, /window\.mdwScrollToLine = /);
     assert.match(APP_JS, /window\.mdwVirtualTopLine = /);

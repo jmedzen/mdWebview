@@ -1193,7 +1193,7 @@
   // ── 對外：由 app.js 呼叫 ──
   async function onDocumentRendered(filePath) {
     const token = ++S.loadToken;
-    if (!filePath || filePath.startsWith('dict:')) { setTabMode(false); return; }
+    if (!filePath || /^(?:dict|internal):/.test(filePath)) { setTabMode(false); return; }
     const payload = await fetchPayload(filePath);
     if (token !== S.loadToken) return;
     if (!payload) {

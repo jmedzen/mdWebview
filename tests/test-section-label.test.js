@@ -45,7 +45,7 @@ describe('接線', () => {
     const ll = read('library-lists.js');
     assert.match(ll, /function rememberDocTitle\(filePath, title\)/);
     assert.doesNotMatch(ll.slice(ll.indexOf('function rememberDocTitle'), ll.indexOf('return { addRecentFile')), /\.ts =/);
-    assert.match(read('app.js'), /if \(fm && fm\.title && !filePath\.startsWith\('dict:'\)\) rememberDocTitle\(filePath, fm\.title\);/);
+    assert.match(read('app.js'), /if \(fm && fm\.title && !inner && !filePath\.startsWith\('dict:'\)\) rememberDocTitle\(filePath, fm\.title\);/);
   });
   test('手機書架清單寫完整篇名', () => {
     assert.match(read('home-page.js'), /<span class="home-item-title">\$\{escHtml\(libraryTitleOf\(r\)\)\}<\/span>/);
