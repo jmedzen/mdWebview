@@ -19843,3 +19843,10 @@ html[data-para-no="off"] .para-no { display: none; }
 @media (pointer: coarse) and (min-width: 769px) {
   .file-tree, .search-results, .toc-list, .kepan-tree { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   心智圖解釋欄：經文前面的括號附註（2026-12-29，mindmap-explain.js）
+   「（『當知是人』下）」這類一行，不是經文也不是解釋，用小字放在經文上面
+   ═══════════════════════════════════════════════════════════ */
+.mm-xp-note { margin: 4px 0 6px; white-space: pre-line; font: 14px/1.6 var(--mm-ui); color: var(--text-secondary); }
+.mm-xp-note[hidden] { display: none; }

@@ -1405,7 +1405,7 @@ async function handleKepan(req, res, query) {
  * 回傳 `{ texts: { 行號: 經文 } }`，抽取規則見 lib/kepan.js sutraAt()。
  * 加 `explain=1&ends=…`（與 lines 一一對應的下一科行號，0＝檔尾）改回該科的解釋（explainAt()，最多 600 字，科判列表用）。
  * `explain=count&ends=…` 回 `{ counts: { 行號: 字數 }, heads: { 行號: 開頭 } }`（心智圖框下「解釋 N 字」標籤）；
- * `explain=full&ends=…` 只看第一個行號，回 `{ paras: [{ l, t }], n, cut }`（解釋欄全文，最多 2 萬字，explainFull()）。
+ * `explain=full&ends=…` 只看第一個行號，回 `{ paras: [{ l, t }], n, cut, first, note?, at? }`（解釋欄全文，最多 2 萬字，explainFull()）。
  * 檔案權限與 /api/kepan 相同：只限主經庫、不可經符號連結逃出根目錄。
  */
 const KEPAN_SUTRA_MAX_LINES = 300;
