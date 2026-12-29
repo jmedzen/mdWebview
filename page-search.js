@@ -2,6 +2,8 @@
    mdWebview — 頁內搜尋（Ctrl+F）（page-search.js）
 
    原 app.js §11：在目前這篇裡找字、反白、上一個／下一個；大檔虛擬捲動時改問伺服器。
+   段號（36-091，block-ids.js）畫在段首、不是內文的字：輸入完整的段號時另外比對 .para-no 標記（2026-12-29），
+   標亮用 .para-no-hit；只輸入 36 時照舊只找內文。
    拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 第一次用到時
    以 create(host) 傳進來（host 列在下方 const {...} = host）。
    ================================================================ */
@@ -9,7 +11,7 @@
   'use strict';
 
   function create(host) {
-    const { isNarrowView, isVirtualMode, occurrenceInLine, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, setJumpOccurrence, showToast, state, updateSidebarBackdrop, variantsParam } = host;
+    const { centerNextJump, isNarrowView, isVirtualMode, occurrenceInLine, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, setJumpOccurrence, showToast, state, updateSidebarBackdrop, variantsParam } = host;
     const $ = (id) => document.getElementById(id);
     const $$ = (sel, r) => (r || document).querySelectorAll(sel);
 
@@ -88,7 +90,8 @@
     if (!body || !body.textContent) return;
 
     // 字組比對：畫面上的簡體字與輸入的繁／簡字都屬同一字組
-    const matches = highlightTextNodes(body, q, s2tQueryEnabled());
+    // 輸入的是段號：先跳到那一段，內文裡提到這個號碼的地方排在後面
+    const matches = [...paraNoHits(body, window.MdwBlockIds.parseNo(q)), ...highlightTextNodes(body, q, s2tQueryEnabled())];
     state.pageSearchMatches = matches;
 
     if (matches.length > 0) {
@@ -103,7 +106,8 @@
   }
 
   // Server-side in-page search for virtualized files: covers the whole document
-  // (not just the ~7 mounted chunks). Returns matches [{ line, entryIndex, headword, snippet }].
+  // (not just the ~7 mounted chunks). Returns matches [{ line, entryIndex, headword, snippet, no? }]
+  // (no: the hit is the paragraph number drawn at the start of that line, not text).
   async function doPageSearchVirtual(query, quiet) {
     const v = state.virtual;
     if (!v) return;
@@ -127,7 +131,7 @@
       if (matches.length > 0) {
         state.pageSearchIndex = 0;
         const m = matches[0];
-        await scrollToLineVirtual(m.line, query);
+        await jumpToVirtualMatch(m, query);
         if (signal.aborted) return;
         $('pageSearchCount').textContent = `1/${matches.length}`;
       } else {
@@ -142,6 +146,33 @@
     }
   }
 
+  /** 大檔：跳到這一筆。段號沒有字可以反白，跳到那一行（置中）後標亮號碼。 */
+  async function jumpToVirtualMatch(m, query) {
+    clearParaNoHits();
+    if (!m.no) return scrollToLineVirtual(m.line, query);
+    centerNextJump();
+    await scrollToLineVirtual(m.line, null);
+    if (state.pageSearchMatches[state.pageSearchIndex] !== m) return; // 等載入時已換字、換下一處或關掉搜尋
+    const body = $('markdownBody');
+    const hits = body ? paraNoHits(body, m.no) : [];
+    const anchor = document.getElementById('L' + m.line);
+    const here = (anchor && hits.find(el => anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) || hits[0];
+    if (here) here.classList.add('active');
+  }
+
+  /** 標亮畫面上這個段號的標記（只加樣式，不動內文），回傳標記；no 空字串時回空陣列。 */
+  function paraNoHits(body, no) {
+    if (!no) return [];
+    const hits = [...$$('.para-no', body)].filter(el => el.getAttribute('data-no') === no);
+    hits.forEach(el => el.classList.add('para-no-hit'));
+    return hits;
+  }
+
+  function clearParaNoHits() {
+    const body = $('markdownBody');
+    if (body) $$('.para-no-hit', body).forEach(el => el.classList.remove('para-no-hit', 'active'));
+  }
+
   function navigatePageSearch(direction) {
     const matches = state.pageSearchMatches;
     if (matches.length === 0) return;
@@ -154,9 +185,9 @@
       }
       if (state.pageSearchIndex < 0) state.pageSearchIndex = matches.length - 1;
       const m = matches[state.pageSearchIndex];
-      // 同一行（長段落）裡的第幾處：伺服器每處給一筆，同一行會連續好幾筆
-      setJumpOccurrence(m.line, occurrenceInLine(matches, state.pageSearchIndex, x => x.line));
-      scrollToLineVirtual(m.line, state.pageSearchQuery || null);
+      // 同一行（長段落）裡的第幾處：伺服器每處給一筆，同一行會連續好幾筆（段號不是內文的字，不算在內）
+      if (!m.no) setJumpOccurrence(m.line, occurrenceInLine(matches, state.pageSearchIndex, x => (x.no ? 0 : x.line)));
+      jumpToVirtualMatch(m, state.pageSearchQuery || null);
       $('pageSearchCount').textContent = `${state.pageSearchIndex + 1}/${matches.length}`;
       return;
     }
@@ -263,6 +294,7 @@
     state.pageSearchIndex = -1;
     const body = $('markdownBody');
     if (!body) return;
+    clearParaNoHits();
     const marks = $$('.search-highlight', body);
     const uniqueParents = new Set();
     marks.forEach((mark) => {

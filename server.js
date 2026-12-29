@@ -3066,15 +3066,15 @@ async function handleSearchFile(req, res, query) {
 
     const matches = [];
     await runIndexWorkerPool([{ fullPath: file.fullPath, units: scanUnits }],
-      (t) => ({ type: 'search-scan', payload: { fullPath: t.fullPath, units: t.units, terms, maxProximityDist, maxPerFile: MAX_RESULTS, variants } }),
+      (t) => ({ type: 'search-scan', payload: { fullPath: t.fullPath, units: t.units, terms, maxProximityDist, maxPerFile: MAX_RESULTS, variants, hideBlockIds: true, paraNo: blockIds.parseNo(q) } }),
       (result) => {
         for (const m of result.matches) {
-          matches.push({ line: m.line, entryIndex: m.entryIndex, headword: m.headword, snippet: m.snippet });
+          matches.push({ line: m.line, entryIndex: m.entryIndex, headword: m.headword, snippet: m.snippet, ...(m.no ? { no: m.no } : {}) });
         }
       },
       1);
 
-    matches.sort((a, b) => a.line - b.line);
+    matches.sort((a, b) => (b.no ? 1 : 0) - (a.no ? 1 : 0) || a.line - b.line); // 段號那一段排第一
     sendJSON(res, 200, { path: relPath, query: q, variants, matches, total: matches.length });
   } catch (err) {
     Logger.error('Search', `Search-file failed for "${relPath}" / "${q}"`, err, req);

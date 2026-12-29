@@ -8,6 +8,8 @@
  *   - 閱讀畫面（mark）：去掉段末的記號；「數字-數字」這種段號在段首用小字顯示 36-091，其他記號不顯示。
  *     小字畫在空的 <span class="para-no" data-no="36-091"> 的 ::before 裡（style.css 檔尾），不在內文的
  *     文字裡，所以劃線、搜尋、複製、朗讀的字位都不受影響。開關在 para-no.js。
+ *   - 頁內搜尋（2026-12-29）：輸入完整的段號（parseNo）找到那一段（numbers：號碼畫在哪一行）；
+ *     其他字只找內文，不找記號裡的數字（mask：記號換成空白，字位不變）。見 page-search.js、index-worker.js。
  *
  * 只認行末、前面有空白（或整行只有記號）的，行中的 ^ 照原文。標題與表格列不動，程式碼區塊與 $$ 公式裡的也不動。
  * 只刪行末幾個字，行數不變：行號（line-anchor）、搜尋結果跳行、朗讀的字位都照舊對得上原檔。
@@ -25,6 +27,7 @@
 
   // 段號：卷-段，日後切開的加 a、b（36-296b、36-296b1）。Obsidian 自動產生的 ^a1b2c3 不顯示
   const NO_RE = /\^(\d+-\d+(?:[a-z]\d*)?)[ \t\r]*$/;
+  const FULL_NO_RE = /^\d+-\d+(?:[a-z]\d*)?$/;
   const LIST_RE = /^\s*(?:[-*+]|\d+[.)])\s+/;
   const LEAD_RE = /^[ \t]*(?:>\s?)*(?:(?:[-*+]|\d+[.)])[ \t]+)?/;
   const STOP_RE = /^\s*(?:```|~~~)|^\s{0,3}#{1,6}\s/;
@@ -39,17 +42,46 @@
   }
 
   /** 整篇：逐行去掉段落記號，跳過程式碼區塊與 $$ 公式。沒有記號的文章原樣傳回。 */
-  function strip(text) { return walk(text, null); }
+  function strip(text) {
+    const w = walk(text);
+    return w ? w.out.join('\n') : String(text || '');
+  }
 
   /** 閱讀畫面用：同 strip，另外在有段號的那一段開頭放一個空的標記，由樣式畫出號碼。 */
-  function mark(text) { return walk(text, NO_RE); }
+  function mark(text) {
+    const w = walk(text);
+    if (!w) return String(text || '');
+    for (const p of places(w)) w.out[p.at] = `${p.lead}<span class="para-no" data-no="${p.no}"></span>${p.rest}`;
+    return w.out.join('\n');
+  }
 
-  function walk(text, show) {
-    const src = String(text || '');
-    if (src.indexOf('^') === -1 || !ANY_RE.test(src)) return src;
+  /** 頁內搜尋用：同 strip，但記號換成一樣長的空白，每個字的位置都不變。 */
+  function mask(text) {
+    const w = walk(text);
+    if (!w) return String(text || '');
+    return w.src.map((line, i) => w.out[i] + ' '.repeat(line.length - w.out[i].length)).join('\n');
+  }
+
+  /** 頁內搜尋用：畫面上有哪些段號、畫在第幾行（從 1 起算）。與 mark 放標記的地方一致。 */
+  function numbers(text) {
+    const w = walk(text);
+    return w ? places(w).map(p => ({ line: p.at + 1, no: p.no })) : [];
+  }
+
+  /** 使用者輸入的是不是一個完整的段號：「36-091」「^36-296b1」、全形「３６－０９１」。不是就回空字串。 */
+  function parseNo(q) {
+    const s = String(q || '').normalize('NFKC').trim().replace(/^\^/, '').replace(/[\u2010-\u2015\u2212]/g, '-').toLowerCase();
+    return FULL_NO_RE.test(s) ? s : '';
+  }
+
+  /** 逐行去掉記號：src 原文各行、out 去掉後各行（都是原行的開頭一段）、ids 段號在第幾行末尾。沒有記號回 null。 */
+  function walk(text) {
+    const raw = String(text || '');
+    if (raw.indexOf('^') === -1 || !ANY_RE.test(raw)) return null;
     let fence = '', math = false;
     const ids = [];
-    const out = src.split('\n').map((line, i) => {
+    const src = raw.split('\n');
+    const out = src.map((line, i) => {
       const f = /^\s*(```|~~~)/.exec(line);
       if (f && (!fence || fence === f[1])) { fence = fence ? '' : f[1]; return line; }
       if (fence) return line;
@@ -57,12 +89,18 @@
       if (line.indexOf('$$') !== -1 && (line.split('$$').length - 1) % 2) math = !math;
       if (inMath || math) return line;
       const t = stripLine(line);
-      if (show && t !== line) {
-        const m = show.exec(line);
+      if (t !== line) {
+        const m = NO_RE.exec(line);
         if (m) ids.push([i, m[1]]);
       }
       return t;
     });
+    return { src, out, ids };
+  }
+
+  /** 每個段號畫在哪一段的開頭。 */
+  function places({ out, ids }) {
+    const list = [];
     for (let k = 0; k < ids.length; k++) {
       const [end, no] = ids[k];
       const min = k ? ids[k - 1][0] + 1 : 0;   // 清單裡一項一號：不越過上一個記號
@@ -71,10 +109,10 @@
       const lead = LEAD_RE.exec(out[at])[0];
       const rest = out[at].slice(lead.length);
       if (!rest.trim() || HTML_RE.test(rest)) continue; // 記號自成一行、或整塊 HTML：只藏記號
-      out[at] = `${lead}<span class="para-no" data-no="${no}"></span>${rest}`;
+      list.push({ at, no, lead, rest });
     }
-    return out.join('\n');
+    return list;
   }
 
-  return { strip, stripLine, mark };
+  return { strip, stripLine, mark, mask, numbers, parseNo };
 });

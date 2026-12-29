@@ -19,7 +19,9 @@
  *       `maxPerFile` is the page SIZE rather than a hard ceiling — the same file is simply
  *       re-scanned with a larger `skip` for the next page. Absent or invalid `skip` means 0.
  *       `ctx` (optional) also returns each match's long context (`ctx`, and `ctxAt` = where this hit starts in it; for the results page).
- *       → { ok, result:{ matches:[{file,fileName,entryIndex,headword,line,snippet,ctx?,ctxAt?}], truncated } }
+ *       `hideBlockIds` (in-page search) skips Obsidian block ids (^36-091), which the reader never shows as text.
+ *       `paraNo` (in-page search) also returns the lines where that exact paragraph number is drawn, as `no`.
+ *       → { ok, result:{ matches:[{file,fileName,entryIndex,headword,line,snippet,ctx?,ctxAt?,no?}], truncated } }
  *       `line` is absolute (`u.lineStart + m.line - 1`). `truncated` is true iff at least
  *       one further match exists beyond the emitted window, in which case the scan
  *       early-exits; it is false when the window reached end of file (or `skip` was absent).
@@ -29,6 +31,7 @@
 const { parentPort } = require('worker_threads');
 const fs = require('fs');
 const { extractBigramsFromText, scanText, headingIndex, sectionLabel } = require('./lib/text');
+const blockIds = require('./block-ids.js');
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 
@@ -169,7 +172,7 @@ parentPort.on('message', async (msg) => {
       }
       parentPort.postMessage({ jobId: msg.jobId, ok: true, result: { results } });
     } else if (msg.type === 'search-scan') {
-      const { fullPath, units, terms, maxProximityDist, maxPerFile, ignorePunct, variants, ctx } = msg;
+      const { fullPath, units, terms, maxProximityDist, maxPerFile, ignorePunct, variants, ctx, hideBlockIds, paraNo } = msg;
       const cap = typeof maxPerFile === 'number' ? maxPerFile : Infinity;
       // Cursor pagination. Matches are numbered in document order across all units;
       // `skip` counts the matches already delivered by earlier pages. Matches with
@@ -221,7 +224,11 @@ parentPort.on('message', async (msg) => {
             slice = slice.subarray(0, bytesRead);
           }
           const sliceText = slice.toString('utf-8');
-          const ms = scanText(sliceText, terms, maxProximityDist, ignorePunct, !!variants, !!ctx);
+          let ms = scanText(hideBlockIds ? blockIds.mask(sliceText) : sliceText, terms, maxProximityDist, ignorePunct, !!variants, !!ctx);
+          if (paraNo) {
+            const nos = blockIds.numbers(sliceText).filter(n => n.no === paraNo).map(n => ({ line: n.line, no: n.no, snippet: '' }));
+            if (nos.length) ms = [...nos, ...ms];
+          }
           // 結果頁（ctx）另給這一處所在的品／卷（sec）；只有一段的檔案從頭算，第一個標題是經名不算
           const heads = (ctx && ms.length) ? headingIndex(sliceText) : null;
           const fromStart = offset === 0;
@@ -237,6 +244,7 @@ parentPort.on('message', async (msg) => {
               line: u.lineStart + m.line - 1,
               snippet: m.snippet,
               ...(m.ctx !== undefined ? { ctx: m.ctx, ctxAt: m.ctxAt } : {}),
+              ...(m.no ? { no: m.no } : {}),
               ...(heads ? { sec: sectionLabel(heads, m.line, fromStart) } : {}),
             });
           }
