@@ -72,6 +72,7 @@ describe('大檔：/api/search-file', () => {
     srv = require('../server.js');
     await new Promise(r => srv.server.listen(0, '127.0.0.1', r));
     port = srv.server.address().port;
+    await srv.buildSearchIndexAsync(true); // 先建好：查詢時才不會另外在背景重建，測試結束後還留著監看
   });
   after(async () => {
     srv.resetTreeWatcher();
@@ -85,7 +86,7 @@ describe('大檔：/api/search-file', () => {
   const get = async (p, params) => { apiRateLimits.clear(); return (await fetch(`http://127.0.0.1:${port}${p}?${new URLSearchParams(params)}`)).json(); };
   const hits = async q => (await get('/api/search-file', { path: 'a.md', q, variants: '1' })).matches.map(m => (m.no ? [m.line, m.no] : m.line));
 
-  async function check() {
+  test('段號、只輸入 36、沒有的號碼', async () => {
     assert.deepEqual(await hits('36-091'), [[3, '36-091'], 10], '號碼一筆，內文提到的也照列');
     assert.deepEqual(await hits('^36-092'), [[5, '36-092']], '號碼畫在一段的第一行');
     assert.deepEqual(await hits('36-093b'), [[12, '36-093b'], 3], '號碼排第一，前面內文提到的在後');
@@ -94,12 +95,6 @@ describe('大檔：/api/search-file', () => {
     assert.deepEqual(await hits('092'), []);
     assert.deepEqual(await hits('36-999'), []);
     assert.deepEqual(await hits('二種'), [3]);
-  }
-  test('索引建好以前', check);
-  test('索引建好以後', async () => {
-    srv.resetTreeWatcher();
-    await srv.buildSearchIndexAsync(true);
-    await check();
   });
   test('全文搜尋照舊找得到段號', async () => {
     const r = await get('/api/search', { q: '36-092', mode: 'loose' });
