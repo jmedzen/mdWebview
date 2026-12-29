@@ -18708,6 +18708,7 @@ mark.search-keyword-highlight.search-keyword-current {
   .content-header:has(> .file-path-row.is-doc) > .file-meta { grid-column: 1; grid-row: 2; margin-top: 2px; align-self: start; font-size: calc(12px * var(--ui-font-scale, 1)); }
   .content-header:has(> .file-path-row.is-doc) .copy-link-btn { grid-column: 2; grid-row: 1 / span 2; }
   .content-header:has(> .file-path-row.is-doc) .split-open-btn { grid-column: 3; }
+  .content-header:has(> .file-path-row.is-doc) .annot-btn { grid-column: 3; } /* 內部測試文章才有，那裡沒有對讀 */
   .content-header:has(> .file-path-row.is-doc) .bookmark-btn { grid-column: 4; grid-row: 1 / span 2; }
   .content-header:has(> .file-path-row.is-doc) :is(.copy-link-btn, .bookmark-btn) { margin-left: 8px; }
   .content-header:has(> .file-path-row.is-doc) > :not(.file-path-row):not(.file-meta) { grid-column: 1 / -1; }
@@ -19219,6 +19220,7 @@ a.user-menu-item { text-decoration: none; box-sizing: border-box; }
   .content-header:has(> .file-path-row.is-doc) > h1.file-title[hidden] + .file-meta { grid-column: 1; grid-row: 1; align-self: center; margin-top: 0; }
   .file-path-row.is-doc > .copy-link-btn { grid-column: 2; grid-row: 1; }
   .file-path-row.is-doc > .split-open-btn { grid-column: 3; }
+  .file-path-row.is-doc > .annot-btn { grid-column: 3; }
   .file-path-row.is-doc > .bookmark-btn { grid-column: 4; grid-row: 1; }
 }
 /* 經名寫在內文時，頁頂只剩按鈕：不畫線、不留空白 */
@@ -19904,3 +19906,49 @@ body.doc-internal .selection-share-popup :is(.sel-hl, .hl-divider, #selectionSha
 .adm-invite-tester { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 12px; cursor: pointer; }
 .adm-invite-tester > input { margin-top: 4px; flex: none; }
 .adm-invite-tester .field-hint { display: block; }
+
+/* ═══════════════════════════════════════════════════════════
+   內部測試文章的共用註解（2026-12-30，internal-notes.js）
+   ═══════════════════════════════════════════════════════════ */
+::highlight(mdw-annot) { text-decoration: underline dashed 1.5px var(--accent); text-underline-offset: 4px; }
+::highlight(mdw-annot-on) { background-color: color-mix(in srgb, var(--accent) 18%, transparent); text-decoration: underline 2px var(--accent); }
+.selection-share-popup .annot-only { display: none; }
+body.doc-internal .selection-share-popup:not(.hl-edit) .annot-only { display: inline-flex; }
+.annot-btn[hidden] { display: none; }
+/* 手機的頁頂按鈕只剩圖示，但註解要看得到有幾則 */
+.content-header .file-path-row.is-doc .annot-btn { width: auto; padding-inline: 10px; }
+.content-header .file-path-row.is-doc .annot-btn .copy-link-label { display: inline; position: static; width: auto; height: auto; clip: auto; clip-path: none; margin: 0; overflow: visible; }
+.internal-notes-n { margin-inline-start: auto; padding-inline: 8px 4px; color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.annot-panel { position: fixed; top: var(--header-height, 48px); right: 0; bottom: 0; z-index: 900; width: min(360px, 100vw); display: flex; flex-direction: column; background: var(--bg-secondary); color: var(--text-primary); border-inline-start: 1px solid var(--border); box-shadow: -8px 0 24px var(--shadow-color); outline: none; }
+.annot-panel[hidden] { display: none; }
+.annot-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 0 16px; }
+.annot-head h2 { margin: 0; font-size: 17px; }
+.annot-close { width: 44px; height: 44px; border: 0; background: none; color: var(--text-secondary); font-size: 16px; cursor: pointer; }
+.annot-who { margin: 0; padding: 0 16px 8px; color: var(--text-muted); font-size: 14px; }
+.annot-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.annot-item { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-primary); }
+.annot-item.on { border-color: var(--accent); }
+.annot-quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; margin: 0 0 6px; padding: 0 0 0 8px; border: 0; border-inline-start: 3px solid var(--accent); background: none; color: var(--text-secondary); font: inherit; font-size: 14px; line-height: 1.6; text-align: start; }
+button.annot-quote { cursor: pointer; }
+.annot-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.7; }
+.annot-lost { margin: 0 0 6px; color: var(--text-muted); font-size: 14px; }
+.annot-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 6px; color: var(--text-muted); font-size: 14px; }
+.annot-meta b { color: var(--text-secondary); font-weight: 600; }
+.annot-acts { display: flex; gap: 4px; margin-inline-start: auto; }
+.annot-acts button, .annot-empty button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.annot-acts .annot-save { background: var(--accent); color: var(--bg-primary); }
+.annot-acts .annot-save:disabled { opacity: .6; }
+.annot-text, .annot-name { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 16px; line-height: 1.6; }
+.annot-text { display: block; resize: vertical; min-height: 96px; }
+.annot-name-label { display: block; margin-bottom: 8px; color: var(--text-secondary); font-size: 14px; }
+.annot-name { margin-top: 4px; }
+.annot-err { margin: 6px 0 0; color: var(--danger); font-size: 14px; }
+.annot-count.over { color: var(--danger); }
+.annot-empty { padding: 12px 4px; color: var(--text-muted); font-size: 14px; line-height: 1.7; }
+.annot-panel :is(button, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (min-width: 1100px) { body.annot-open #content { padding-right: 360px; } }
+@media (max-width: 768px) {
+  .annot-panel { top: auto; left: 0; bottom: var(--annot-kb, 0px); width: auto; max-height: min(62vh, calc(100dvh - var(--annot-kb, 0px) - 60px)); border: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px var(--shadow-color); }
+}
+@media (pointer: coarse) { .annot-acts button, .annot-empty button { min-height: 44px; } }
+@media print { .annot-panel { display: none; } }

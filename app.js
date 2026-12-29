@@ -117,6 +117,7 @@
    split-search.js     對讀：頁內搜尋找一篇或兩篇一起找（新功能）
    split-side.js       對讀：左側欄（大綱、科判、檔案樹）跟著正在讀的那一篇（新功能）
    internal-library.js 內部測試文章：側欄「內部測試」、/#internal= 網址、邀請連結 /#invite=（只給內測人員與管理員，新功能）
+   internal-notes.js 內部測試文章的共用註解：選字→註解、內文虛線、清單面板（內測人員與管理員都看得到）
    html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    text-anchor.js      文字定位：劃線怎麼記、經文改過怎麼找回來（highlights.js 與互動網頁共用）
@@ -2672,6 +2673,7 @@
   function internalLib() {
     if (!_internalLib) _internalLib = window.MdwInternal.create({
       $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, stateCardHtml, storage,
+      syncNotes: (path) => { if (_internalNotes || isInternal(path)) internalNotes().sync(path); },
       isPane: () => splitMod().isPane, variantsParam,
       searchMode: () => state.searchMode || 'loose',
       markTerms: (text, data) => searchViewMod().highlightLooseSnippet(text, data.terms, data.variants),
@@ -2683,6 +2685,17 @@
       }
     });
     return _internalLib;
+  }
+
+  // 內部測試文章的共用註解 → internal-notes.js（2026-12）
+  let _internalNotes = null;
+  function internalNotes() {
+    if (!_internalNotes) _internalNotes = window.MdwInternalNotes.create({
+      $, accountApi, canRead: window.MdwInternal.canRead, escHtml, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage,
+      nudge: () => highlightUiMod().nudgeHighlightRepaint(),
+      text: { index: (b) => highlightUiMod().buildHighlightTextIndex(b), range: (...a) => highlightUiMod().hlRangeOf(...a), offset: (...a) => highlightUiMod().hlOffsetOf(...a) }
+    });
+    return _internalNotes;
   }
 
   // 互動網頁的劃線與筆記 → page-marks.js（2026-12）
@@ -4218,7 +4231,11 @@
     html += ico('hdr-btn-icon icon-link', '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>');
     html += ico('hdr-btn-icon icon-check', '<path d="M20 6 9 17l-5-5"/>');
     html += `<span class="copy-link-label" id="copyLinkLabel" aria-live="polite">連結</span></button>`;
-    if (!inner) {
+    if (inner) {
+      html += `<button type="button" class="copy-link-btn annot-btn" id="internalNotesBtn" title="共用註解：內測人員與管理員都看得到" aria-expanded="false" hidden>`;
+      html += ico('hdr-btn-icon', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10.5h7M9 14h4"/>');
+      html += `<span class="copy-link-label">註解</span></button>`;
+    } else {
     html += `<button type="button" class="copy-link-btn split-open-btn" data-split-act="open" title="對讀：同時打開兩篇" aria-label="對讀：同時打開兩篇">`;
     html += ico('hdr-btn-icon', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>');
     html += `<span class="copy-link-label">對讀</span></button>`;
@@ -4243,6 +4260,7 @@
       html += `<div class="file-meta">${escHtml(meta.join(' · '))}</div>`;
     }
     header.innerHTML = html;
+    if (inner) internalNotes().sync(filePath);
     if (window.MdwBoneLink) window.MdwBoneLink.decorateHeader(header, filePath);
 
     header.querySelectorAll('.file-path-link').forEach((seg) => {
@@ -11948,7 +11966,7 @@
   // ═══════════════════════════════════════════════════════════
   let _selectionPopupMod = null;
   function selectionPopupMod() {
-    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
+    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, annotate: (range) => internalNotes().startFromRange(range), HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
     return _selectionPopupMod;
   }
   function setupSelectionPopup(...args) { return selectionPopupMod().setupSelectionPopup(...args); }

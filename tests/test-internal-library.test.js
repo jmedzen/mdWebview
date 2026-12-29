@@ -116,7 +116,8 @@ describe('內部測試文章', () => {
     '/api/internal/tree', '/api/internal/status', '/api/internal/nothing',
     `/api/internal/render?path=${enc(IN)}`, `/api/internal/section-index?path=${enc(BIG)}`,
     `/api/internal/render-chunk?path=${enc(BIG)}&from=0&to=5`, `/api/internal/search-file?path=${enc(IN)}&q=${enc(SECRET)}`,
-    `/api/internal/media?path=${enc('圖.png')}&doc=${enc(IN)}`, `/api/internal/search?q=${enc(SECRET)}`
+    `/api/internal/media?path=${enc('圖.png')}&doc=${enc(IN)}`, `/api/internal/search?q=${enc(SECRET)}`,
+    `/api/internal/notes?path=${enc(IN)}`
   ];
 
   test('訪客與一般使用者：每一條內部路由都是同樣的 404', async () => {
@@ -307,6 +308,79 @@ describe('內部測試文章', () => {
     if (fs.existsSync(main)) assert.ok(!fs.readFileSync(main).includes(Buffer.from('internal:')));
   });
 
+  test('共用註解：內測人員與管理員都看得到；只有本人能改，本人或管理員能刪；其他人 404', async () => {
+    const N = '/api/internal/notes';
+    const list = async who => (await get(`${N}?path=${enc(IN)}`, who)).json.notes;
+    const anchor = { path: IN, line: 6, off: 0, q: SECRET, pre: '前文', suf: '第一段' };
+    for (const who of [undefined, 'reader']) for (const p of [N, `${N}/edit`, `${N}/delete`]) {
+      assert.equal((await post(p, { ...anchor, id: 1, body: 'x' }, who)).status, 404);
+    }
+    const a = await post(N, { ...anchor, body: '  這裡\r\n要查證 <b>  ' }, 'tester');
+    assert.equal(a.status, 200);
+    assert.equal(a.headers['cache-control'], 'private, no-store');
+    const n = a.json.note;
+    assert.deepEqual([n.body, n.author, n.mine, n.canDelete, n.edited, n.line, n.q], ['這裡\n要查證 <b>', 'tester', true, true, false, 6, SECRET]);
+    assert.ok(!JSON.stringify(a.json).includes('@'), '不送出 Email');
+
+    // 另一位內測人員與管理員都看得到
+    cookies.other = login(newUser('other@example.org', { isTester: true, displayName: '乙' }));
+    for (const who of ['other', 'admin']) assert.deepEqual((await list(who)).map(x => [x.body, x.mine, x.canDelete]), [[n.body, false, who === 'admin']]);
+    assert.equal((await post(`${N}/edit`, { id: n.id, body: '改掉' }, 'other')).status, 403);
+    assert.equal((await post(`${N}/edit`, { id: n.id, body: '改掉' }, 'admin')).status, 403, '管理員也不能改別人的字');
+    assert.equal((await post(`${N}/delete`, { id: n.id }, 'other')).status, 403);
+    const e = await post(`${N}/edit`, { id: n.id, body: '改過了' }, 'tester');
+    assert.deepEqual([e.json.note.body, e.json.note.edited], ['改過了', true]);
+    assert.equal((await get('/api/internal/tree', 'other')).json.notes[IN], 1);
+
+    // 不合格的內容
+    const bad = [{ body: '' }, { body: '字'.repeat(2001) }, { q: '' }, { q: '字'.repeat(1001) }, { line: -1 }, { off: '0' }];
+    for (const b of bad) assert.equal((await post(N, { ...anchor, body: 'x', ...b }, 'tester')).status, 400, JSON.stringify(b).slice(0, 40));
+    for (const p of ['經/公開經.md', 'internal:沒有這篇.md', 'internal:../vault/經/公開經.md']) assert.equal((await post(N, { ...anchor, path: p, body: 'x' }, 'tester')).status, 404);
+    const cross = await request(N, { method: 'POST', body: { ...anchor, body: 'x' }, cookie: cookies.tester, headers: { Referer: 'https://evil.example/' } });
+    assert.equal(cross.status, 200, '同源的 Origin 優先');
+    await post(`${N}/delete`, { id: cross.json.note.id }, 'tester');
+    const evil = await new Promise((resolve, reject) => {
+      const q = http.request(base + N, { method: 'POST', agent: false, headers: { Cookie: cookies.tester, Origin: 'https://evil.example', 'Content-Type': 'application/json' } }, r2 => { r2.resume(); resolve(r2.statusCode); });
+      q.on('error', reject); q.end(JSON.stringify({ ...anchor, body: 'x' }));
+    });
+    assert.equal(evil, 403);
+
+    // 不進個人資料同步與別的公開回應；自己匯出時有
+    assert.ok(!(await get('/api/me', 'tester')).text.includes('改過了'));
+    assert.ok((await get('/api/me/export', 'tester')).text.includes('改過了'));
+    assert.ok(!(await get('/api/me/export', 'other')).text.includes('改過了'));
+
+    // 移出群組就讀不到，但寫過的留著；帳號刪除後不顯示名字，只有管理員能刪
+    const o = db.getUserByEmail('other@example.org');
+    const mine = (await post(N, { ...anchor, body: '乙寫的' }, 'other')).json.note;
+    db.updateUser(o.id, { isTester: 0 });
+    assert.equal((await get(`${N}?path=${enc(IN)}`, 'other')).status, 404);
+    assert.equal((await list('tester')).find(x => x.id === mine.id).author, '乙');
+    db.deleteUser(o.id);
+    assert.deepEqual((({ author, canDelete }) => [author, canDelete])((await list('tester')).find(x => x.id === mine.id)), ['', false]);
+    assert.equal((await post(`${N}/delete`, { id: mine.id }, 'admin')).status, 200);
+
+    // 文章搬到別的資料夾：註解跟著走；有兩個同檔名時不猜
+    const notes = require('../lib/internal-notes.js');
+    notes.followMoves(['internal:甲/試讀稿.md', 'internal:乙/試讀稿.md']);
+    assert.equal(notes.counts()[IN], 1);
+    notes.followMoves(['internal:甲/試讀稿.md']);
+    assert.deepEqual(notes.counts(), { 'internal:甲/試讀稿.md': 1 });
+    notes.followMoves([IN]);
+
+    // 每小時上限
+    const u = db.getUserByEmail('tester@example.org');
+    for (let i = 1; i < notes.LIMITS.perHour + 2; i++) {
+      const rr = notes.add(IN, { ...anchor, body: String(i) }, u);
+      if (rr.status === 429) break;
+      assert.ok(i <= notes.LIMITS.perHour);
+    }
+    assert.equal(notes.add(IN, { ...anchor, body: 'z' }, u).status, 429);
+    db.getDb().exec('DELETE FROM internal_notes');
+    const { systemLogBuffer } = require('../lib/logger.js');
+    assert.ok(!JSON.stringify(systemLogBuffer).includes('改過了'));
+  });
+
   test('全文搜尋：索引自成一個檔，和經論資料庫互不相通；改檔、刪檔後馬上正確', async () => {
     const find = async (q, extra = '') => (await get(`/api/internal/search?q=${enc(q)}${extra}`, 'tester')).json;
     const paths = r => r.results.map(x => x.path).sort();
@@ -409,6 +483,7 @@ describe('內部測試文章', () => {
       };
       let page;
       const reload = () => { require('../lib/auth.js').apiRateLimits.clear(); return page.reload(); }; // 連開好幾頁會撞到每分鐘請求上限
+      const M = require('../internal-library.js');
       // 訪客與一般使用者看不到這一區
       const guest = await open('reader');
       await guest.waitForSelector('#fileTree .tree-item-row', { state: 'attached' });
@@ -428,6 +503,35 @@ describe('內部測試文章', () => {
       assert.equal(await page.$('#bookmarkBtn'), null);
       assert.equal(await page.evaluate(() => document.body.classList.contains('tts-has-file')), false);
       await page.waitForFunction(() => [...document.querySelectorAll('#markdownBody img')].every(i => i.complete && i.naturalWidth > 0));
+      // 選字寫註解：第一次先確認名字；另一位打開就看得到，畫虛線，點了打開清單
+      const pick = (pg, word) => pg.evaluate((w) => {
+        const tw = document.createTreeWalker(document.getElementById('markdownBody'), NodeFilter.SHOW_TEXT);
+        let t; while ((t = tw.nextNode())) { const i = t.data.indexOf(w); if (i >= 0) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + w.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = r.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; } }
+        return null;
+      }, word);
+      await pick(page, SECRET);
+      await page.evaluate(() => document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })));
+      await page.waitForSelector('#selectionAnnotBtn', { state: 'visible' });
+      assert.equal(await page.isVisible('#selectionSharePopup .sel-hl'), false, '沒有個人劃線');
+      await page.click('#selectionAnnotBtn');
+      await page.fill('#internalNotes .annot-name', '測試甲');
+      await page.fill('#internalNotes .annot-text', '這一句要查證');
+      await page.click('#internalNotes .annot-save');
+      await page.waitForSelector('#internalNotes article.annot-item');
+      assert.ok((await page.textContent('#internalNotes article')).includes('測試甲'));
+      assert.equal(await page.textContent('#internalNotesBtn .copy-link-label'), '註解 1');
+      assert.equal(await page.evaluate(() => CSS.highlights.has('mdw-annot')), true);
+      await page.click('#internalNotes .annot-close');
+      const boss = await open('admin', '/' + M.hashFor(IN));
+      await boss.waitForFunction(() => window.CSS.highlights.has('mdw-annot'));
+      const at = await pick(boss, SECRET);
+      await boss.evaluate(() => getSelection().removeAllRanges());
+      await boss.mouse.click(at[0], at[1]);
+      await boss.waitForSelector('#internalNotes article.annot-item.on');
+      assert.ok((await boss.textContent('#internalNotes article')).includes('這一句要查證'));
+      assert.equal(await boss.$('#internalNotes [data-act="edit"]'), null);
+      assert.deepEqual(boss.errors, []);
+      await boss.context().close();
       // 文內連結開到另一篇內部文章，再按上一頁回來
       await page.click('#markdownBody a.wikilink');
       await page.waitForFunction(() => document.getElementById('markdownBody').textContent.includes('第二篇'));
@@ -448,7 +552,7 @@ describe('內部測試文章', () => {
       const leaked = page.seen.map(u => decodeURIComponent(u)).filter(u => /internal:|試讀稿|大稿/.test(u) && !u.includes('/api/internal/') && !u.includes('#'));
       assert.deepEqual(leaked, []);
       const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-      assert.ok(!stored.includes('internal:') && !stored.includes('試讀稿'), stored);
+      assert.ok(!stored.includes('internal:') && !stored.includes('試讀稿') && !stored.includes('要查證'), stored);
       // 移出群組後，再問一次身分就收起來
       const u = db.getUserByEmail('tester@example.org');
       db.updateUser(u.id, { isTester: 0 });
