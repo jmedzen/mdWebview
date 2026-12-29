@@ -88,15 +88,20 @@
   /** 目前這一篇第 line 行所在的科或小標題；找不到回傳空字串。 */
   function at(line) { return pickAt(headsInView(), line); }
 
+  // 互動網頁（.page.html）的標題在隔離的內嵌頁裡，這裡讀不到：由 page-marks.js 交來 { 劃線 id: 小標題 }
+  let pageWhere = null;
+  function setPage(map) { pageWhere = map || null; }
+  /** 某一處劃線所在的科或小標題。 */
+  function of(h) { return pageWhere ? labelFromText(pageWhere[h.id]) : at(h.line); }
+
   /** 把目前這一篇的劃線所在位置記下來（今日複習卡用）。list：劃線陣列。 */
   function rememberAll(list) {
-    const heads = headsInView();
-    if (!heads.length || !list || !list.length) return;
+    if (!count() || !list || !list.length) return;
     const map = load();
     let changed = false;
     for (const h of list) {
       if (!h || !h.id) continue;
-      const w = pickAt(heads, h.line);
+      const w = of(h);
       if (w && map[h.id] !== w) { delete map[h.id]; map[h.id] = w; changed = true; }
     }
     if (changed) save(map);
@@ -110,7 +115,7 @@
   }
 
   /** 目前畫面上有幾個可用的標題（本篇筆記面板拿來判斷要不要重畫）。 */
-  function count() { return headsInView().length; }
+  function count() { return pageWhere ? Object.keys(pageWhere).length : headsInView().length; }
 
-  root.MdwSectionLabel = { at, count, rememberAll, lookup, labelFromText, pickAt };
+  root.MdwSectionLabel = { at, of, setPage, count, rememberAll, lookup, labelFromText, pickAt };
 })(typeof window !== 'undefined' ? window : globalThis);

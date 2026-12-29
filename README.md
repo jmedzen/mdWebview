@@ -272,6 +272,9 @@ mdWebview/
 ├── kepan-sidebar.js    # 科判側欄
 ├── kepan-mindmap.js    # 科判與大綱的整頁心智圖
 ├── highlights.js       # 劃重點的定位規則（瀏覽器與伺服器共用）
+├── text-anchor.js      # 文字定位（highlights.js 與互動網頁共用）
+├── selection-popup.js  # 選字小選單
+├── page-marks.js       # 互動網頁（.page.html）的劃線與筆記
 ├── library-sync.js     # 書籤與歷程的同步規則（瀏覽器與伺服器共用）
 ├── share-card.js       # 早安圖的版型與畫法（瀏覽器與伺服器共用）
 ├── tts-segment.js      # 朗讀的斷句與讀音替換規則（瀏覽器與伺服器共用）
@@ -598,6 +601,9 @@ mdWebview/
 ├── kepan-sidebar.js    # Outline (科判) sidebar
 ├── kepan-mindmap.js    # Full-page mind map for 科判 and headings
 ├── highlights.js       # Highlight anchoring rules (shared by browser and server)
+├── text-anchor.js      # Text anchoring (shared by highlights.js and interactive pages)
+├── selection-popup.js  # Text-selection popup
+├── page-marks.js       # Highlights and notes on interactive pages (.page.html)
 ├── library-sync.js     # Bookmark and history sync rules (shared by browser and server)
 ├── share-card.js       # Greeting-card layouts and drawing (shared by browser and server)
 ├── tts-segment.js      # Read-aloud sentence splitting and reading substitutions (shared by browser and server)
