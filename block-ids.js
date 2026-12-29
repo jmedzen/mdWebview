@@ -8,7 +8,7 @@
  *   - 閱讀畫面（mark）：去掉段末的記號；「數字-數字」這種段號在段首用小字顯示 36-091，其他記號不顯示。
  *     小字畫在空的 <span class="para-no" data-no="36-091"> 的 ::before 裡（style.css 檔尾），不在內文的
  *     文字裡，所以劃線、搜尋、複製、朗讀的字位都不受影響。開關在 para-no.js。
- *   - 頁內搜尋（2026-12-29）：輸入段號，或只打到一半（36-0，要有連字號；parseNo），找到號碼這樣開頭的段（numbers：號碼畫在哪一行）；
+ *   - 頁內搜尋（2026-12-29）：輸入段號、只打段的號碼（055、55）或打到一半（36-0）都找得到那一段（parseNo、noRank；numbers：號碼畫在哪一行）；
  *     其他字只找內文，不找記號裡的數字（mask：記號換成空白，字位不變）。見 page-search.js、index-worker.js。
  *
  * 只認行末、前面有空白（或整行只有記號）的，行中的 ^ 照原文。標題與表格列不動，程式碼區塊與 $$ 公式裡的也不動。
@@ -27,7 +27,8 @@
 
   // 段號：卷-段，日後切開的加 a、b（36-296b、36-296b1）。Obsidian 自動產生的 ^a1b2c3 不顯示
   const NO_RE = /\^(\d+-\d+(?:[a-z]\d*)?)[ \t\r]*$/;
-  const TYPED_NO_RE = /^\d+-(?:\d+(?:[a-z]\d*)?)?$/;
+  const TYPED_NO_RE = /^(?:\d+-|(?:\d+-)?\d+(?:[a-z]\d*)?)$/;
+  const PARTS_RE = /^(?:(\d+)-)?(\d*)([a-z]\d*)?$/;
   const LIST_RE = /^\s*(?:[-*+]|\d+[.)])\s+/;
   const LEAD_RE = /^[ \t]*(?:>\s?)*(?:(?:[-*+]|\d+[.)])[ \t]+)?/;
   const STOP_RE = /^\s*(?:```|~~~)|^\s{0,3}#{1,6}\s/;
@@ -68,16 +69,30 @@
     return w ? places(w).map(p => ({ line: p.at + 1, no: p.no })) : [];
   }
 
-  /** 使用者輸入的是不是段號，或打到一半的段號：「36-091」「36-09」「36-」「^36-296b1」、全形「３６－０９１」。不是就回空字串。 */
+  /**
+   * 使用者輸入的是不是段號（2026-12-29）。不是就回空字串。
+   *   - 只打段的號碼：「055」「55」「55b」。讀者多半這樣找。
+   *   - 卷-段，段可以只打到一半：「04-055」「4-55」「04-05」「04-」「^36-296b1」。全形數字也可以。
+   */
   function parseNo(q) {
     const s = String(q || '').normalize('NFKC').trim().replace(/^\^/, '').replace(/[\u2010-\u2015\u2212]/g, '-').toLowerCase();
     return TYPED_NO_RE.test(s) ? s : '';
   }
 
-  /** 段號 no 與輸入的 typed（parseNo 的結果）：0 完全相同（排最前）、1 這樣開頭、-1 不符。 */
+  /**
+   * 段號 no 合不合輸入的 typed（parseNo 的結果）：0 就是這一段（排最前）、1 這樣開頭、-1 不符。
+   *   - 只打段的號碼：整個號碼相同才算，前面的 0 不計（55 找到 04-055、04-055b，不找 155）；幾卷都有就都是 0。
+   *   - 有卷：卷的 0 不計。段從頭對起（04-05 → 04-050…04-059）；段沒有打前面的 0 時，也對號碼（4-55 → 04-055）。
+   */
   function noRank(no, typed) {
-    if (!typed || !no || !no.startsWith(typed)) return -1;
-    return no === typed ? 0 : 1;
+    const n = PARTS_RE.exec(no || ''), t = PARTS_RE.exec(typed || '');
+    if (!n || !t || !typed) return -1;
+    const [, nVol, nSeg, nCut = ''] = n, [, tVol, tSeg, tCut = ''] = t;
+    if (tVol === undefined) return Number(nSeg) === Number(tSeg) && nCut.startsWith(tCut) ? 0 : -1;
+    if (Number(nVol) !== Number(tVol)) return -1;
+    const same = nSeg === tSeg || (/^[1-9]/.test(tSeg) && Number(nSeg) === Number(tSeg));
+    if (same && nCut.startsWith(tCut)) return nCut === tCut ? 0 : 1;
+    return !tCut && nSeg.startsWith(tSeg) ? 1 : -1;
   }
 
   /** 逐行去掉記號：src 原文各行、out 去掉後各行（都是原行的開頭一段）、ids 段號在第幾行末尾。沒有記號回 null。 */

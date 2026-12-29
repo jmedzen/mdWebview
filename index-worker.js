@@ -20,7 +20,7 @@
  *       re-scanned with a larger `skip` for the next page. Absent or invalid `skip` means 0.
  *       `ctx` (optional) also returns each match's long context (`ctx`, and `ctxAt` = where this hit starts in it; for the results page).
  *       `hideBlockIds` (in-page search) skips Obsidian block ids (^36-091), which the reader never shows as text.
- *       `paraNo` (in-page search) also returns the lines where a paragraph number starting with it is drawn, as `no`.
+ *       `paraNo` (in-page search) also returns the lines where a matching paragraph number is drawn (block-ids.js noRank), as `no`.
  *       → { ok, result:{ matches:[{file,fileName,entryIndex,headword,line,snippet,ctx?,ctxAt?,no?}], truncated } }
  *       `line` is absolute (`u.lineStart + m.line - 1`). `truncated` is true iff at least
  *       one further match exists beyond the emitted window, in which case the scan

@@ -101,7 +101,7 @@
 | `split-search.js` | 瀏覽器＋Node 測試 | 對讀時頁內搜尋找正在讀的那一篇，或「兩篇一起」（`#pageSearchBoth`）；純函式 `step`／`label`（2026-12-25，§28.5） |
 | `split-side.js` | 瀏覽器＋Node 測試 | 對讀時左側欄的大綱／科判跟著正在讀的那一篇（`#splitMirror`）、檔案樹標出每一篇（2026-12-25，§28.5） |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
-| `block-ids.js` | 瀏覽器＋Node 共用 | Obsidian 段落記號（行末的「 ^36-091」，2026-12-27）。`mark`（三份渲染器）把段末的記號去掉，「數字-數字」的段號在段首放空標記 `<span class="para-no" data-no="36-091">`，號碼由 CSS `::before` 畫出，不是內文的字，劃線、搜尋、複製、朗讀的字位不變；其他記號不顯示。`strip`／`stripLine` 只去掉記號，用在搜尋摘要（`lib/text.js`）、科判與心智圖摘錄（`lib/kepan.js`）、朗讀（`tts-segment.js`）、筆記匯出（`highlights.js`）、早安圖選句、每日經句、資料夾簡介、網頁簡介。標題、表格、程式碼區塊與 `$$` 公式不動；全文索引照原檔，所以搜「36-091」找得到那一段。頁內搜尋（2026-12-29）：輸入段號（`parseNo`；有連字號就算，可以只打到一半）找出號碼這樣開頭的每一段（`noRank`），完全相同的排第一、內文提到的排在最後；一般檔比對 `.para-no` 標記並加 `.para-no-hit`，大檔由 `/api/search-file` 回傳 `no`（`numbers`）；只輸入 36 時只找內文（`mask` 遮掉記號）。關掉「顯示段號」時只露出找到的那一個 |
+| `block-ids.js` | 瀏覽器＋Node 共用 | Obsidian 段落記號（行末的「 ^36-091」，2026-12-27）。`mark`（三份渲染器）把段末的記號去掉，「數字-數字」的段號在段首放空標記 `<span class="para-no" data-no="36-091">`，號碼由 CSS `::before` 畫出，不是內文的字，劃線、搜尋、複製、朗讀的字位不變；其他記號不顯示。`strip`／`stripLine` 只去掉記號，用在搜尋摘要（`lib/text.js`）、科判與心智圖摘錄（`lib/kepan.js`）、朗讀（`tts-segment.js`）、筆記匯出（`highlights.js`）、早安圖選句、每日經句、資料夾簡介、網頁簡介。標題、表格、程式碼區塊與 `$$` 公式不動；全文索引照原檔，所以搜「36-091」找得到那一段。頁內搜尋（2026-12-29）：輸入段號（`parseNo`、`noRank`）找到那一段：只打段的號碼時整個號碼相同才算、前面的 0 不計（055、55 → 04-055、04-055b，不找 155；幾卷都有就依序列出），有卷時可只打到一半（04-05 → 04-050…），4-55 也找到 04-055。那一段排第一、內文有這些數字的地方排在最後；一般檔比對 `.para-no` 標記並加 `.para-no-hit`，大檔由 `/api/search-file` 回傳 `no`（`numbers`）；內文的比對不含記號裡的數字（`mask`）。關掉「顯示段號」時只露出找到的那一個 |
 | `para-no.js` | 瀏覽器 | 段號小字的開關（偏好設定「外觀 › 顯示段號」，預設開；存 localStorage `mdWebview-para-no`，`i18n/boot.js` 開機前先掛 `data-para-no="off"`） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
@@ -1030,7 +1030,7 @@ flowchart TD
 | `/api/kepan/sutra` | GET | `handleKepanSutra()` | ❌ | 心智圖末端科的經文：`path`＋`lines`（科判標題行號，逗號分隔，最多 300），回 `{ texts: { 行號: 經文 } }`；抽取規則 `lib/kepan.js sutraAt()` |
 | `/api/render-chunk` | GET | `handleRenderChunk()` | ❌ | 大型經論特定分塊動態渲染（Worker 調度） |
 | `/api/search` | GET | `handleSearch()` | ❌ | Bigram 全文倒排檢索（支援 variants 字組比對、mode=strict\|loose 寬鬆模式與鄰近過濾） |
-| `/api/search-file` | GET | `handleSearchFile()` | ❌ | 單一經論檔案內文檢索（虛擬化模式的頁內搜尋）；不比對行末的段落記號，查詢是段號或打到一半的段號（36-0）時，另回傳號碼這樣開頭的各段（`no`，完全相同的排第一，都在內文之前） |
+| `/api/search-file` | GET | `handleSearchFile()` | ❌ | 單一經論檔案內文檢索（虛擬化模式的頁內搜尋）；不比對行末的段落記號，查詢是段號（055、55、04-055、04-05）時，另回傳符合的各段（`no`，都排在內文之前） |
 | `/api/dict-headwords` | GET | `handleDictHeadwords()` | ❌ | 辭典詞條倒排索引資料（支援 `If-None-Match` 304） |
 | `/api/dict-search` | GET | `handleDictSearch()` | ❌ | 佛學辭典多模式搜尋（前綴 / 全文）；全文模式自 v3.7.6 起採**游標分頁**（`after` / `done` 進、`nextAfter` / `hasMore` / `exhausted` 出，每頁每檔 1500 筆） |
 | `/api/term-card` | GET | `lib/term-card.js` `handle()` | ❌ | 名相小卡：完全同名的辭典詞條釋義開頭（最多 2 部、每部約 110 字）＋佛門讀音／罕見字讀音（2026-12-20） |

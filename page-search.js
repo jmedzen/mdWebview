@@ -3,7 +3,7 @@
 
    原 app.js §11：在目前這篇裡找字、反白、上一個／下一個；大檔虛擬捲動時改問伺服器。
    段號（36-091，block-ids.js）畫在段首、不是內文的字：輸入段號時另外比對 .para-no 標記（2026-12-29），
-   只打到一半（36-0）就找出這樣開頭的每一段；標亮用 .para-no-hit。沒有連字號的 36 照舊只找內文。
+   只打段的號碼（055、55）或打到一半（36-0）也算，規則在 block-ids.js 的 noRank；標亮用 .para-no-hit。
    拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 第一次用到時
    以 create(host) 傳進來（host 列在下方 const {...} = host）。
    ================================================================ */
@@ -90,7 +90,7 @@
     if (!body || !body.textContent) return;
 
     // 字組比對：畫面上的簡體字與輸入的繁／簡字都屬同一字組
-    // 輸入的是段號：完全相同的那一段排第一，接著是這樣開頭的各段，內文裡提到這個號碼的地方排在後面
+    // 輸入的是段號：就是那個號碼的段排第一，接著是這樣開頭的各段，內文裡有這些數字的地方排在後面
     const matches = [...paraNoHits(body, window.MdwBlockIds.parseNo(q)), ...highlightTextNodes(body, q, s2tQueryEnabled())];
     state.pageSearchMatches = matches;
 
@@ -160,7 +160,7 @@
     if (here) here.classList.add('active');
   }
 
-  /** 標亮畫面上符合的段號標記（只加樣式，不動內文），回傳標記，完全相同的在前；typed 空字串時回空陣列。 */
+  /** 標亮畫面上符合的段號標記（只加樣式，不動內文），回傳標記，就是那個號碼的在前；typed 空字串時回空陣列。 */
   function paraNoHits(body, typed) {
     if (!typed) return [];
     const rank = el => window.MdwBlockIds.noRank(el.getAttribute('data-no'), typed);

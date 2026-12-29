@@ -3075,7 +3075,7 @@ async function handleSearchFile(req, res, query) {
       },
       1);
 
-    // 段號完全相同的那一段排第一，接著是這樣開頭的各段，最後是內文
+    // 就是那個段號的段排第一，接著是這樣開頭的各段，最後是內文
     const rank = m => (m.no ? blockIds.noRank(m.no, paraNo) : 2);
     matches.sort((a, b) => rank(a) - rank(b) || a.line - b.line);
     sendJSON(res, 200, { path: relPath, query: q, variants, matches, total: matches.length });
