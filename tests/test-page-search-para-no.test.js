@@ -1,7 +1,8 @@
 /**
  * 本頁搜尋找得到段號「36-091」（2026-12-29，《披尋記》原序本）。
  * 段號畫在段首（block-ids.js 的 .para-no 標記），不是內文的字：
- *   - 輸入完整的段號：跳到那一段並標亮號碼（一般檔比對標記，大檔由 /api/search-file 回傳 no）。
+ *   - 輸入段號：跳到那一段並標亮號碼（一般檔比對標記，大檔由 /api/search-file 回傳 no）。
+ *   - 只打到一半（36-0、36-）：找出號碼這樣開頭的每一段，依文件順序；完全相同的那一段一定排第一。
  *   - 只輸入 36：只找內文，大檔也不會列出記號裡的數字。
  *   - 標亮只加樣式，清掉後內文與標記都原樣。全文搜尋（/api/search）不變。
  */
@@ -44,9 +45,12 @@ const { create } = require('../page-search.js');
 const { apiRateLimits } = require('../lib/auth.js');
 
 describe('段號的認法（block-ids.js）', () => {
-  test('parseNo：只認完整的段號', () => {
-    for (const [q, no] of [['36-091', '36-091'], [' 36-091 ', '36-091'], ['^36-091', '36-091'], ['３６－０９１', '36-091'], ['36–091', '36-091'], ['36-296B1', '36-296b1']]) assert.equal(B.parseNo(q), no, q);
-    for (const q of ['', null, '36', '36-', '-091', '091', '見 36-091', '36-091 云何', '36-091-2', 'a1b2c3']) assert.equal(B.parseNo(q), '', String(q));
+  test('parseNo：段號，或打到一半、已有連字號的段號', () => {
+    for (const [q, no] of [['36-091', '36-091'], [' 36-091 ', '36-091'], ['^36-091', '36-091'], ['３６－０９１', '36-091'], ['36–091', '36-091'], ['36-296B1', '36-296b1'], ['36-', '36-'], ['36-0', '36-0'], ['^36-09', '36-09'], ['３６－０', '36-0']]) assert.equal(B.parseNo(q), no, q);
+    for (const q of ['', null, '36', '-091', '-', '36-b', '091', '見 36-091', '36-091 云何', '36-091-2', 'a1b2c3']) assert.equal(B.parseNo(q), '', String(q));
+  });
+  test('noRank：完全相同 0、這樣開頭 1、其他 -1', () => {
+    assert.deepEqual([['36-093', '36-093'], ['36-093b', '36-093'], ['36-093', '36-'], ['136-093', '36-0'], ['36-093', '36-093b'], ['36-093', ''], [null, '36-']].map(a => B.noRank(...a)), [0, 1, 1, -1, -1, -1, -1]);
   });
   test('mask：只有記號變成空白，字數、行數與每個字的位置不變', () => {
     const m = B.mask(DOC);
@@ -90,7 +94,10 @@ describe('大檔：/api/search-file', () => {
     assert.deepEqual(await hits('36-091'), [[3, '36-091'], 10], '號碼一筆，內文提到的也照列');
     assert.deepEqual(await hits('^36-092'), [[5, '36-092']], '號碼畫在一段的第一行');
     assert.deepEqual(await hits('36-093b'), [[12, '36-093b'], 3], '號碼排第一，前面內文提到的在後');
-    assert.deepEqual(await hits('36-093'), [[10, '36-093'], 3], '段號要完全相同，不連帶找到 36-093b 那一段');
+    assert.deepEqual(await hits('36-093'), [[10, '36-093'], [12, '36-093b'], 3], '完全相同的在前，接著是這樣開頭的，內文最後');
+    const all = [[3, '36-091'], [5, '36-092'], [10, '36-093'], [12, '36-093b']];
+    for (const q of ['36-', '36-0', '36-09', '３６－０９']) assert.deepEqual(await hits(q), q[0] === '3' ? [...all, 3, 10] : all, q);
+    assert.deepEqual(await hits('6-09'), [3, 10], '號碼要從頭對起');
     assert.deepEqual(await hits('36'), [3, 10, 10], '只找內文');
     assert.deepEqual(await hits('092'), []);
     assert.deepEqual(await hits('36-999'), []);
@@ -180,10 +187,39 @@ describe('頁內搜尋：段號（page-search.js）', () => {
     const t = setup([no('36-091'), new Text('共36種。')]);
     await t.ps.doPageSearch('36');
     assert.equal(show(t.body), '<36-091>共[36!]種。');
-    await t.ps.doPageSearch('36-09');
+    await t.ps.doPageSearch('36-08');
     assert.equal(t.count(), '0/0');
     assert.equal(show(t.body), '<36-091>共36種。');
     assert.equal(t.toasts.length, 1);
+  });
+
+  test('一般檔：只打到一半，這樣開頭的每一段都找到，依序走；打完整就排第一', async () => {
+    const t = setup([no('4-210b'), new Text('甲'), no('4-210'), new Text('乙'), no('4-211'), new Text('丙見4-21。'), no('4-220'), new Text('丁')]);
+    await t.ps.doPageSearch('4-21');
+    assert.equal(t.count(), '1/4');
+    assert.equal(show(t.body), '<4-210b*!>甲<4-210*>乙<4-211*>丙見[4-21]。<4-220>丁');
+    t.ps.navigatePageSearch(1);
+    t.ps.navigatePageSearch(1);
+    assert.equal(show(t.body), '<4-210b*>甲<4-210*>乙<4-211*!>丙見[4-21]。<4-220>丁');
+    await t.ps.doPageSearch('4-210');
+    assert.equal(t.count(), '1/2');
+    assert.equal(show(t.body), '<4-210b*>甲<4-210*!>乙<4-211>丙見4-21。<4-220>丁');
+    await t.ps.doPageSearch('4-');
+    assert.equal(t.count(), '1/5');
+    t.ps.closePageSearch();
+    assert.equal(show(t.body), '<4-210b>甲<4-210>乙<4-211>丙見4-21。<4-220>丁');
+  });
+
+  test('大檔：只打到一半，畫面上這樣開頭的都標亮，目前這一個最亮', async () => {
+    const at = l => Object.assign(new El('a'), { id: 'L' + l });
+    const t = setup([at(3), no('4-210'), at(5), no('4-211'), at(7), no('4-220')], { virtual: { filePath: 'a.md' }, matches: [{ line: 3, no: '4-210' }, { line: 5, no: '4-211' }] });
+    await t.ps.doPageSearch('4-21');
+    const marks = () => t.body.querySelectorAll('.para-no').map(e => (e.classList.contains('active') ? 2 : e.classList.contains('para-no-hit') ? 1 : 0));
+    assert.deepEqual([t.count(), marks()], ['1/2', [2, 1, 0]]);
+    t.ps.navigatePageSearch(1);
+    await flush();
+    assert.deepEqual([t.count(), marks()], ['2/2', [1, 2, 0]]);
+    assert.deepEqual(t.calls.slice(-2), [['center'], ['jump', 5, null]]);
   });
 
   test('對讀：回報幾處、跳到第幾處、清掉', async () => {

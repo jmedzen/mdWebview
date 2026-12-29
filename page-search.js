@@ -2,8 +2,8 @@
    mdWebview — 頁內搜尋（Ctrl+F）（page-search.js）
 
    原 app.js §11：在目前這篇裡找字、反白、上一個／下一個；大檔虛擬捲動時改問伺服器。
-   段號（36-091，block-ids.js）畫在段首、不是內文的字：輸入完整的段號時另外比對 .para-no 標記（2026-12-29），
-   標亮用 .para-no-hit；只輸入 36 時照舊只找內文。
+   段號（36-091，block-ids.js）畫在段首、不是內文的字：輸入段號時另外比對 .para-no 標記（2026-12-29），
+   只打到一半（36-0）就找出這樣開頭的每一段；標亮用 .para-no-hit。沒有連字號的 36 照舊只找內文。
    拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 第一次用到時
    以 create(host) 傳進來（host 列在下方 const {...} = host）。
    ================================================================ */
@@ -90,7 +90,7 @@
     if (!body || !body.textContent) return;
 
     // 字組比對：畫面上的簡體字與輸入的繁／簡字都屬同一字組
-    // 輸入的是段號：先跳到那一段，內文裡提到這個號碼的地方排在後面
+    // 輸入的是段號：完全相同的那一段排第一，接著是這樣開頭的各段，內文裡提到這個號碼的地方排在後面
     const matches = [...paraNoHits(body, window.MdwBlockIds.parseNo(q)), ...highlightTextNodes(body, q, s2tQueryEnabled())];
     state.pageSearchMatches = matches;
 
@@ -154,18 +154,19 @@
     await scrollToLineVirtual(m.line, null);
     if (state.pageSearchMatches[state.pageSearchIndex] !== m) return; // 等載入時已換字、換下一處或關掉搜尋
     const body = $('markdownBody');
-    const hits = body ? paraNoHits(body, m.no) : [];
+    const hits = (body ? paraNoHits(body, window.MdwBlockIds.parseNo(query)) : []).filter(el => el.getAttribute('data-no') === m.no);
     const anchor = document.getElementById('L' + m.line);
     const here = (anchor && hits.find(el => anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) || hits[0];
     if (here) here.classList.add('active');
   }
 
-  /** 標亮畫面上這個段號的標記（只加樣式，不動內文），回傳標記；no 空字串時回空陣列。 */
-  function paraNoHits(body, no) {
-    if (!no) return [];
-    const hits = [...$$('.para-no', body)].filter(el => el.getAttribute('data-no') === no);
+  /** 標亮畫面上符合的段號標記（只加樣式，不動內文），回傳標記，完全相同的在前；typed 空字串時回空陣列。 */
+  function paraNoHits(body, typed) {
+    if (!typed) return [];
+    const rank = el => window.MdwBlockIds.noRank(el.getAttribute('data-no'), typed);
+    const hits = [...$$('.para-no', body)].filter(el => rank(el) >= 0);
     hits.forEach(el => el.classList.add('para-no-hit'));
-    return hits;
+    return hits.sort((a, b) => rank(a) - rank(b));
   }
 
   function clearParaNoHits() {
