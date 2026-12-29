@@ -1531,11 +1531,12 @@ body,
   transform: rotate(-90deg);
 }
 
+/* 標題完整顯示：太長就換行，不用「…」截斷（觸控沒有滑過看全名的提示） */
 .toc-item-label {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 .toc-item-row.is-hidden {
@@ -1543,17 +1544,15 @@ body,
 }
 
 /* Virtualized large-file TOC: only a small window of rows is mounted at a time
-   (see renderVirtualTOC in app.js). Rows have a FIXED height so the mounted
-   window can be derived from tocList.scrollTop with exact arithmetic — building
-   all 32K rows at once was the source of the sidebar/TOC tab freeze. */
+   (see renderVirtualTOC in app.js) — building all 32K rows at once was the
+   source of the sidebar/TOC tab freeze. 列高依標題行數：min-height、上下 padding 7、
+   行高 1.4 要與 virtual-toc.js 的估算一致。 */
 .toc-item-row.virtual {
-  height: 34px;
   min-height: 34px;
-  max-height: 34px;
   box-sizing: border-box;
-  padding: 0 10px;
+  padding: 7px 10px;
   margin: 0;
-  line-height: 34px;
+  line-height: 1.4;
 }
 
 .toc-group-row {
@@ -13982,8 +13981,8 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
 .kepan-tree { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; }
 .kepan-spacer { position: relative; }
 .kepan-row {
-  position: absolute; left: 0; right: 0; height: 28px; display: flex; align-items: center; gap: 6px;
-  padding-right: 10px; cursor: pointer; white-space: nowrap; border-radius: 4px;
+  position: absolute; left: 0; right: 0; min-height: 28px; box-sizing: border-box; display: flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 0; line-height: 1.4; cursor: pointer; border-radius: 4px;
   -webkit-user-select: none; user-select: none; touch-action: manipulation;   /* 雙擊／雙點展開收合：不選字、不縮放 */
   font-family: var(--cjk-serif), serif; font-size: var(--sidebar-font-size); color: var(--text-secondary);
 }
@@ -14011,8 +14010,8 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
 .kepan-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .kepan-leaf { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--accent); opacity: .8; }
 .kepan-leaf svg { width: 13px; height: 13px; }
-.kepan-mark { flex: none; color: var(--accent); font-weight: 700; }
-.kepan-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kepan-mark { flex: none; white-space: nowrap; color: var(--accent); font-weight: 700; }
+.kepan-title { min-width: 0; overflow-wrap: anywhere; }   /* 完整顯示，太長就換行 */
 .kepan-alt-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .55; }
 /* 操作說明（v4.27.15）：搜尋框右邊的「?」鈕，按了才出現小卡；沒看過的人鈕上有小點
    搜尋框右邊兩顆鈕（心智圖、?）：桌機 40×40，觸控 44×44（觸控目標準則），兩顆之間留 8px 不相疊 */
@@ -14062,7 +14061,7 @@ body.tts-enabled .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-
 .kepan-help-list dt { color: var(--accent); white-space: nowrap; }
 .kepan-help-list dd { margin: 0; color: var(--text-secondary, var(--text-muted)); }
 .kepan-hit-level { margin-left: 6px; opacity: .75; font-size: .92em; }
-.kepan-count { flex: none; font-size: 12px; color: var(--text-muted); font-family: -apple-system, sans-serif; }
+.kepan-count { flex: none; white-space: nowrap; font-size: 12px; color: var(--text-muted); font-family: -apple-system, sans-serif; }
 
 .kepan-bar {
   position: sticky; top: 0; z-index: 5; margin: -8px -12px 16px; padding: 6px 12px 8px;
@@ -15152,10 +15151,10 @@ html.kb-open .admin-palette-box {
   .tree-item-row,
   .toc-item-row,
   .search-result-file { min-height: 44px; }
-  /* 虛擬捲動的大綱列：高度與 app.js 的 TOC_ROW_H（觸控時 44）一致 */
-  .toc-item-row.virtual { height: 44px; min-height: 44px; max-height: 44px; line-height: 44px; }
+  /* 虛擬捲動的大綱列：一行時的高度與 app.js 的 TOC_ROW_H（觸控時 44）一致 */
+  .toc-item-row.virtual { min-height: 44px; }
   /* 科判樹：與 kepan-sidebar.js 的 ROW_HEIGHT（觸控時 44）一致 */
-  .kepan-row { height: 44px; }
+  .kepan-row { min-height: 44px; }
 
   /* 右上角選單：繁簡、色票、字級、選單項目 */
   .user-menu-panel .user-menu-seg-btn { min-height: 44px; }
@@ -19805,4 +19804,42 @@ body.split-on .page-search-count { white-space: nowrap; }
   .settings-tabs-nav:has(#settingsTab-account:not([hidden])) .settings-tab-btn { flex: 1 1 30%; }
   .settings-guest .modal-btn, .feedback-submit { align-self: stretch; }
   .account-pane-actions .modal-btn { flex: 1; }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   段號（block-ids.js 標出、para-no.js 開關，2026-12）
+   號碼畫在空標記的 ::before，不是內文的字：選取、複製、劃線、搜尋都不會帶到
+   ═══════════════════════════════════════════════════════════ */
+.para-no::before {
+  content: attr(data-no);
+  content: attr(data-no) / "";
+  margin-right: 0.8em;
+  font: 400 max(12px, 0.68em)/1 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--text-muted);
+  -webkit-user-select: none;
+  user-select: none;
+}
+html[data-para-no="off"] .para-no { display: none; }
+
+/* ═══════════════════════════════════════════════════════════
+   側欄大綱、科判的標題完整顯示（2026-12-29，iPad mini 回報）
+   標題換行的規則在 §9 .toc-item-label、.kepan-title；這裡是平板的寬度、朗讀鈕與底部留白
+   ═══════════════════════════════════════════════════════════ */
+/* 小平板直向（iPad mini 744／756）走手機版側欄，但畫面寬得多：280 加寬到 420 */
+@media (min-width: 600px) and (max-width: 768px) {
+  .sidebar, .sidebar.collapsed { width: 420px !important; }
+}
+/* 觸控：朗讀鈕只留在目前這一條，其他標題多出 44px */
+@media (hover: none) {
+  body.tts-enabled .toc-item-row:not(.active) .toc-tts-btn,
+  body.tts-enabled .kepan-row:not(.is-here) .kepan-tts-btn { display: none; }
+}
+/* 觸控：兩行以上的標題，條與條之間分得開（與大檔的列一致） */
+@media (pointer: coarse) { .toc-item-row { padding-top: 7px; padding-bottom: 7px; } }
+/* 平板橫向：最後一條不要貼到螢幕底部的橫條（手機版側欄在 §T 前已留） */
+@media (pointer: coarse) and (min-width: 769px) {
+  .file-tree, .search-results, .toc-list, .kepan-tree { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }

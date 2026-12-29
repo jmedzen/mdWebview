@@ -92,6 +92,8 @@
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
 | `suggest-list.js`、`library-lists.js`、`panel-resize.js`、`keyboard-avoid.js`、`ui-icons.js`、`shortcuts-help.js`、`mobile-tab-bar.js`、`abide.js` | 瀏覽器 | 首頁推薦清單、最近閱讀與書籤列表、側欄拖拉寬度、iPad／iPhone 螢幕鍵盤避讓、介面線條圖示、鍵盤快捷鍵一覽、手機底部分頁列（原 `app.js` §3、§15、§17、§19、§20a、§22，2026-12 拆出） |
+| `virtual-toc.js` | 瀏覽器 | 大檔大綱：可能有幾萬條，只畫看得到的幾十列（原 `app.js` §7 一段，2026-12-29 拆出）。標題會換行，每列高度不同：先用 `row-heights.js` 估行數，畫出後 `settleTocHeights()` 量實際高度更正；側欄寬度或字級一變由 `ResizeObserver` 觸發重算，最上面那一條停在原處 |
+| `row-heights.js` | 瀏覽器＋Node 測試 | 高度不一的長清單（2026-12-29）：`lineCount`（估一段標題排成幾行）、`offsets`、`indexAt`；大檔大綱與科判樹（`kepan-sidebar.js`）共用。改 `.toc-item-row.virtual`、`.kepan-row` 的行高或上下 padding 時，兩個檔裡的 `LINE`、`PAD_Y` 要一起改 |
 | `title-card.js` | 瀏覽器＋Node 測試 | 標題列的經名（桌機目錄一行、經名一行；手機經名兩行，省略中間、保留卷次）、標題列底邊的閱讀進度線，以及點經名打開的「本篇小卡」`#titleCardOverlay`：完整經名、每層目錄、同目錄上下篇、大綱或科判、書籤、對讀、分享。`#headerActiveFile` 開著經文時有 `.is-doc`；首頁、資料夾總覽、聽經、全文搜尋由各自的檔案寫成單行文字。純函式 `splitTitle`／`folderLevels`／`fitMiddle` 供測試；對讀時經名下的編號與譯者由 `bylineOf`／`subLabel` 取出（2026-12-22，原 `app.js` `updateActiveFileUI`） |
 | `reading-spot.js` | 瀏覽器＋Node 測試 | 讀到哪一行（2026-12-27）：存進度時記畫面最上面那一行所在段落的行號，與段內捲過的比例 `off`（只存本機 `mdw-reading-spot`，最多 100 篇）；對讀還原時 `topFor` 反算回同一行。純函式 `lastAbove`／`offsetIn`／`offOf`／`put` |
 | `split-view.js` | 瀏覽器＋Node 測試 | 對讀：左右或上下同時開兩篇或三篇（2026-12-22，見 §28）。`window.mdwSplit` 是主頁的介面，內嵌頁另有 `window.mdwPane`；純函式 `parseSplit`／`splitUrl`／`normalizePrefs`／`moveDivider`／`isPhoneDevice` 供測試 |
@@ -99,6 +101,8 @@
 | `split-search.js` | 瀏覽器＋Node 測試 | 對讀時頁內搜尋找正在讀的那一篇，或「兩篇一起」（`#pageSearchBoth`）；純函式 `step`／`label`（2026-12-25，§28.5） |
 | `split-side.js` | 瀏覽器＋Node 測試 | 對讀時左側欄的大綱／科判跟著正在讀的那一篇（`#splitMirror`）、檔案樹標出每一篇（2026-12-25，§28.5） |
 | `numbered-outline.js` | 瀏覽器＋Node 共用 | 數字科號的大綱：深過六層、寫成粗體的科（`**3-4-1-1　科名**`）也列進大綱與大綱心智圖（2026-12-22，見 §20.1；伺服器由 `lib/numbered-passages.js` 引用） |
+| `block-ids.js` | 瀏覽器＋Node 共用 | Obsidian 段落記號（行末的「 ^36-091」，2026-12-27）。`mark`（三份渲染器）把段末的記號去掉，「數字-數字」的段號在段首放空標記 `<span class="para-no" data-no="36-091">`，號碼由 CSS `::before` 畫出，不是內文的字，劃線、搜尋、複製、朗讀的字位不變；其他記號不顯示。`strip`／`stripLine` 只去掉記號，用在搜尋摘要（`lib/text.js`）、科判與心智圖摘錄（`lib/kepan.js`）、朗讀（`tts-segment.js`）、筆記匯出（`highlights.js`）、早安圖選句、每日經句、資料夾簡介、網頁簡介。標題、表格、程式碼區塊與 `$$` 公式不動；全文索引照原檔，所以搜「36-091」找得到那一段 |
+| `para-no.js` | 瀏覽器 | 段號小字的開關（偏好設定「外觀 › 顯示段號」，預設開；存 localStorage `mdWebview-para-no`，`i18n/boot.js` 開機前先掛 `data-para-no="off"`） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |

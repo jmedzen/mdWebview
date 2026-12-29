@@ -568,16 +568,81 @@
     S.expanded = computeExpanded(N, S.userOpen, S.userClosed, S.hereId);
     S.rows = visibleRows(N, S.rootId, S.expanded);
     S.rowIndex = new Map(S.rows.map((id, i) => [id, i]));
-    $('kepanSpacer').style.height = S.rows.length * ROW_HEIGHT + 'px';
+    S.offs = null;
     renderRows();
+  }
+
+  // ── 列高：科名自動換行，每列高度不同（row-heights.js 估、畫出來後量實際高度更正）──
+  const Rows = () => window.MdwRowHeights;
+  const LINE = 1.4, PAD_Y = 8;   // 與 style.css .kepan-row 的 line-height、上下 padding 一致
+  const rowTop = i => (S.offs ? S.offs[i] : i * ROW_HEIGHT);
+  const rowH = i => (S.offs ? S.offs[i + 1] - S.offs[i] : ROW_HEIGHT);
+
+  function setOffsets() {
+    S.offs = Rows().offsets(S.rows.map(id => S.heights.get(id) || ROW_HEIGHT));
+    $('kepanSpacer').style.height = S.offs[S.rows.length] + 'px';
+  }
+
+  /** 展開收合、換範圍、側欄寬度或字級變了：算好每一列的高度。只是版面變時，最上面那一列停在原處。 */
+  function syncHeights() {
+    const tree = $('kepanTree'), { N } = S;
+    const width = tree.clientWidth, cs = getComputedStyle($('kepanSpacer')), tts = document.body.classList.contains('tts-enabled');
+    const row = $('kepanSpacer').querySelector('.kepan-row');
+    const style = row ? getComputedStyle(row) : cs, size = parseFloat(style.fontSize) || 14;
+    const key = `${width}|${size}|${S.rootId}|${tts}`;
+    if (!S.heights || S.heightKey !== key) {
+      const keep = S.offs && S.heightKey && tree.scrollTop > 0;
+      const at = keep ? Rows().indexAt(S.offs, tree.scrollTop) : 0, into = keep ? tree.scrollTop - S.offs[at] : 0;
+      S.heights = new Map();
+      S.heightKey = key;
+      S.offs = null;
+      estimate(width, size, `${style.fontWeight} ${size}px ${style.fontFamily}`, N);
+      setOffsets();
+      if (keep) tree.scrollTop = S.offs[at] + Math.min(into, rowH(at));
+    } else if (!S.offs) {
+      estimate(width, size, `${style.fontWeight} ${size}px ${style.fontFamily}`, N);
+      setOffsets();
+    }
+  }
+  function estimate(width, size, font, N) {
+    if (width < 80) return;   // 分頁沒開、側欄收起：先當一行
+    const base = S.rootId ? N[S.rootId].d : 0;
+    for (const id of S.rows) {
+      if (S.heights.has(id)) continue;
+      const n = N[id], kids = n.k.length;
+      // 縮排＋＋／−鈕＋科判字＋右側留白，各隔 6px；收合的科右邊還有「分N」
+      const used = indentFor(n.d - base) + 8 + 18 + 6 + String(n.m).length * size + 6 + 10 + (kids && !S.expanded.has(id) ? 36 : 0);
+      S.heights.set(id, Math.max(ROW_HEIGHT, Rows().lineCount(shortTitle(n.t, kids), width - used, size, font) * size * LINE + PAD_Y));
+    }
+  }
+  /** 估的和實際不同就更正，並把畫面上的列移到對的位置；最上面看到的那一列不動。 */
+  function settleHeights() {
+    const tree = $('kepanTree');
+    if (tree.clientWidth < 80) return;
+    const at = Rows().indexAt(S.offs, tree.scrollTop);
+    const els = $('kepanSpacer').querySelectorAll('.kepan-row');
+    let above = 0, changed = false;
+    const hs = Array.from(els, el => el.getBoundingClientRect().height);
+    els.forEach((el, k) => {
+      const id = +el.dataset.id, i = S.rowIndex.get(id), d = hs[k] - rowH(i);
+      if (!hs[k] || Math.abs(d) < 0.5) return;
+      if (i < at) above += d;
+      S.heights.set(id, hs[k]);
+      changed = true;
+    });
+    if (!changed) return;
+    setOffsets();
+    els.forEach(el => { el.style.top = rowTop(S.rowIndex.get(+el.dataset.id)) + 'px'; });
+    if (Math.abs(above) >= 1) tree.scrollTop += above;
   }
 
   function renderRows() {
     const tree = $('kepanTree'), { N } = S;
     if (!tree || !N) return;
+    syncHeights();
     const top = tree.scrollTop, h = tree.clientHeight || 600;
-    const from = Math.max(0, Math.floor(top / ROW_HEIGHT) - 6);
-    const to = Math.min(S.rows.length, Math.ceil((top + h) / ROW_HEIGHT) + 6);
+    const from = Math.max(0, Rows().indexAt(S.offs, top) - 6);
+    const to = Math.min(S.rows.length, Rows().indexAt(S.offs, top + h) + 7);
     const onPath = new Set(S.hereId ? ancestors(N, S.hereId) : []);
     const base = S.rootId ? N[S.rootId].d : 0;
     const alt = S.payload && S.payload.rounds ? S.payload.alt : null;
@@ -601,7 +666,7 @@
       const toggle = kids
         ? `<button type="button" class="kepan-toggle" data-toggle tabindex="-1" title="${open ? '收合' : '展開'}（分${kids}科）" aria-label="${open ? '收合' : '展開'} ${esc(n.m + ' ' + shortTitle(n.t, (n.k || []).length))}（分${kids}科）" aria-expanded="${open}">${open ? '−' : '+'}</button>`
         : `<span class="kepan-leaf" title="末端科，點選閱讀">${LEAF_ICON}</span>`;
-      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" tabindex="${id === tabId ? 0 : -1}" aria-label="${esc(n.m + ' ' + shortTitle(n.t, kids))}${kids ? `，分 ${kids} 科` : ''}" aria-level="${n.d + 1}" aria-setsize="${sib.length}" aria-posinset="${sib.indexOf(id) + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${i * ROW_HEIGHT}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層）">`
+      html += `<div class="kepan-row ${cls}" data-id="${id}" role="treeitem" tabindex="${id === tabId ? 0 : -1}" aria-label="${esc(n.m + ' ' + shortTitle(n.t, kids))}${kids ? `，分 ${kids} 科` : ''}" aria-level="${n.d + 1}" aria-setsize="${sib.length}" aria-posinset="${sib.indexOf(id) + 1}"${kids ? ` aria-expanded="${open}"` : ''}${id === S.hereId ? ' aria-current="location"' : ''} style="top:${rowTop(i)}px;padding-left:${indentFor(lv) + 8}px" title="${esc(n.m + '、' + n.t)}（第 ${n.d + 1} 層）">`
         + guides + toggle + `<span class="kepan-mark">${esc(n.m)}</span><span class="kepan-title">${esc(shortTitle(n.t, (n.k || []).length))}</span>`
         + (alt && alt[id] && alt[id].length ? `<span class="kepan-alt-dot" title="其他講次也講到這一科：${esc(alt[id].map(h => (S.payload.rounds[h[0]] || {}).label).join('、'))}"></span>` : '')
         + (kids && !open ? `<span class="kepan-count">分${kids}</span>` : '')
@@ -614,6 +679,7 @@
       const el = $('kepanSpacer').querySelector(`.kepan-row[data-id="${S.focusId}"]`);
       if (el) el.focus({ preventScroll: true });
     }
+    settleHeights();
   }
 
   /** 鍵盤移到某一列：捲到看得見、重畫、給焦點 */
@@ -621,9 +687,9 @@
     const tree = $('kepanTree'), i = S.rowIndex.get(id);
     if (i === undefined) return;
     S.focusId = id;
-    const y = i * ROW_HEIGHT;
+    const y = rowTop(i), h = rowH(i);
     if (y < tree.scrollTop) tree.scrollTop = y;
-    else if (y + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) tree.scrollTop = y + ROW_HEIGHT - tree.clientHeight;
+    else if (y + h > tree.scrollTop + tree.clientHeight) tree.scrollTop = y + h - tree.clientHeight;
     renderRows();
     const el = $('kepanSpacer').querySelector(`.kepan-row[data-id="${id}"]`);
     if (el) el.focus({ preventScroll: true });
@@ -744,21 +810,21 @@
   function keepVisible(id) {
     const tree = $('kepanTree'), i = S.rowIndex.get(id);
     if (i === undefined || !tree.clientHeight) return;
-    const y = i * ROW_HEIGHT;
-    if (y < tree.scrollTop || y + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) tree.scrollTop = y - tree.clientHeight * 0.35;
+    const y = rowTop(i);
+    if (y < tree.scrollTop || y + rowH(i) > tree.scrollTop + tree.clientHeight) tree.scrollTop = y - tree.clientHeight * 0.35;
   }
 
   function setHere(id, fromScroll) {
     if (!id || id === S.hereId) return;
     const tree = $('kepanTree');
-    const anchor = S.hereId && S.rowIndex.has(S.hereId) ? S.rowIndex.get(S.hereId) * ROW_HEIGHT - tree.scrollTop : null;
+    const anchor = S.hereId && S.rowIndex.has(S.hereId) ? rowTop(S.rowIndex.get(S.hereId)) - tree.scrollTop : null;
     const sc = scopeOf(S.N, id, S.scopeDepth);
     const crossed = !S.scopeAll && sc !== S.rootId;
     if (crossed) setScope(sc, S.hereId !== 0);
     S.hereId = id;
     rebuild();
     // 沿主幹往下讀時，目前所在的列停在原來的高度附近，不跳
-    if (anchor !== null && !crossed && S.rowIndex.has(id)) tree.scrollTop = S.rowIndex.get(id) * ROW_HEIGHT - anchor;
+    if (anchor !== null && !crossed && S.rowIndex.has(id)) tree.scrollTop = rowTop(S.rowIndex.get(id)) - anchor;
     renderRows();
     if (!fromScroll || !S.busyInTree) keepVisible(id);
     renderBar();
@@ -768,11 +834,11 @@
 
   function toggle(id) {
     const tree = $('kepanTree');
-    const before = S.rowIndex.get(id) * ROW_HEIGHT - tree.scrollTop;
+    const before = rowTop(S.rowIndex.get(id)) - tree.scrollTop;
     if (S.expanded.has(id)) { S.userOpen.delete(id); S.userClosed.add(id); }
     else { S.userOpen.add(id); S.userClosed.delete(id); }
     rebuild();
-    if (S.rowIndex.has(id)) tree.scrollTop = S.rowIndex.get(id) * ROW_HEIGHT - before;   // 被點的那一列不動
+    if (S.rowIndex.has(id)) tree.scrollTop = rowTop(S.rowIndex.get(id)) - before;   // 被點的那一列不動
     renderRows();
     savePrefs();
   }
@@ -1257,6 +1323,18 @@
       S.busyTimer = setTimeout(() => { S.busyInTree = false; }, 1500);
       requestAnimationFrame(renderRows);
     }, { passive: true });
+    // 側欄拉寬、改字級、打開科判分頁：列高跟著變
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => { if (S.payload && S.N && S.rows) renderRows(); }).observe($('kepanTree'));
+      let size = '';
+      new MutationObserver(() => {
+        const now = getComputedStyle($('kepanTree')).fontSize;
+        if (now === size) return;
+        size = now;
+        if (S.payload && S.N && S.rows) requestAnimationFrame(renderRows);
+      })
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    }
     $('kepanScope').addEventListener('change', e => {
       const id = +e.target.value;
       S.scopeAll = id === 0;

@@ -7,6 +7,7 @@
 // 沿用建立 Worker 時帶的 ?v=<資源指紋>：marked.min.js 與頁面用同一個網址，快取鍵一致，
 // 升版後也不會讓舊 Service Worker 以無版本網址供應過期的 marked。
 importScripts('marked.min.js' + ((self.location && self.location.search) || ''));
+importScripts('block-ids.js' + ((self.location && self.location.search) || ''));
 
 // ── Per-document scan gates (O(n²) defense) ──────────────────────────────────
 // Mirrors render-worker.js: marked invokes start(src) at every tokenization step
@@ -246,7 +247,7 @@ function anchorFootnoteLines(fn, lineOffset) {
 
 function parseMarkdown(body, filePath) {
   if (!body) return { html: '' };
-  body = preprocessObsidianFormatting(body);
+  body = preprocessObsidianFormatting(self.MdwBlockIds.mark(body)); // 段落記號 ^36-091：段首顯示小字段號
   body = convertObsidianImages(body, filePath);
 
   // ── 1. Extract footnote definitions (O(N) single pass) ────────

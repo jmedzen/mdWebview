@@ -93,6 +93,8 @@
    suggest-list.js     首頁推薦清單（原 §3）
    library-lists.js    最近閱讀與書籤列表（原 §15、§17）
    panel-resize.js     側欄拖拉寬度（原 §19）
+   virtual-toc.js      大檔大綱：只畫看得到的幾十列，列高依標題長短（原 §7 一段）
+   row-heights.js      高度不一的長清單：估標題排成幾行、算每列位置（大檔大綱、科判樹共用）（新功能）
    keyboard-avoid.js   iPad／iPhone 螢幕鍵盤避讓（原 §20a）
    ui-icons.js         介面線條圖示（原 §22 一段）
    shortcuts-help.js   鍵盤快捷鍵一覽（原 §22 一段）
@@ -107,6 +109,8 @@
    abide.js            安住一境：讀經、靜坐與計時，含原本的專注模式（新功能；專注模式原 §20 一段）
    title-card.js       經名與小卡
    numbered-outline.js 數字科號的大綱：深過六層、寫成粗體的科也列進大綱與心智圖（新功能，伺服器共用）
+   block-ids.js        Obsidian 段落記號（^36-091）：摘錄時去掉，閱讀時段首標出段號（新功能，伺服器與 md-worker 共用）
+   para-no.js          段號小字的開關：偏好設定「顯示段號」（新功能）
    reading-spot.js     讀到哪一行：存進度時記最上面那一行與段內位置，對讀重開時照樣還原（原 §18 一段）
    split-view.js       對讀：左右或上下同時開兩篇或三篇，第二篇起是同站內嵌頁（新功能）
    split-menu.js       對讀：每一篇的「⋯」選單、兩篇同一品的比對（新功能）
@@ -3428,13 +3432,11 @@
     }
   }
 
-  // Virtualized TOC geometry. Each mounted row has a FIXED height so the mounted
-  // window can be derived from tocList.scrollTop with exact arithmetic; only a
-  // small window (~viewport + buffer) is ever in the DOM. Building all 32K rows
-  // at once was the source of the sidebar/TOC tab freeze.
+  // Virtualized TOC geometry. Only a small window (~viewport + buffer) is ever in
+  // the DOM; building all 32K rows at once was the source of the sidebar freeze.
+  // 標題會換行，這裡是一行時的最小列高；實際列高由 virtual-toc.js 逐列計算。
   // 觸控裝置每列 44px（點擊範圍至少 44×44，style.css §T 同步）
   const TOC_ROW_H = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 44 : 34; // px height of a virtualized TOC entry row
-  const TOC_GROUP_H = 30;       // px height of a virtualized TOC group header
   const TOC_WINDOW_BUFFER = 12; // extra rows mounted above/below the viewport
 
   // The entry whose heading is actually at the top of the content viewport,
@@ -3554,245 +3556,16 @@
       .trim();
   }
 
-  // All headings of a virtualized file, in document order. The section index
-  // splits them into `entries` (the deepest heading level, which tile the file
-  // for chunking) and `groups` (every shallower heading, e.g. 卷/品/章). The
-  // outline must show both, otherwise only the deepest level appears.
-  // A group precedes the entry at its `first` index; groups after the last
-  // entry have first === entries.length.
-  function buildVirtualTocNodes(v) {
-    const entries = v.entries || [];
-    const groups = v.groups || [];
-    const nodes = [];
-    let gi = 0;
-    const pushGroup = (g) => {
-      const fallbackLs = entries[g.first] ? entries[g.first].ls : (v.totalLines || 1);
-      nodes.push({ kind: 'group', entryIndex: -1, h: g.h || '', level: g.level || 1, ls: g.ls > 0 ? g.ls : fallbackLs });
-    };
-    for (let i = 0; i < entries.length; i++) {
-      while (gi < groups.length && (groups[gi].first ?? 0) <= i) pushGroup(groups[gi++]);
-      const e = entries[i];
-      if (e.syn) continue; // 伺服器只為分塊而切的段落（lib/chunk-split.js），沒有標題，大綱不列
-      nodes.push({ kind: 'entry', entryIndex: i, h: e.h || '', level: e.level || 1, ls: e.ls || 1 });
-    }
-    while (gi < groups.length) pushGroup(groups[gi++]);
-    // 數字科號的粗體科名（伺服器 numberedHeads()）：依行號插進標題之間
-    const bold = (v.numbered && v.numbered.heads) || [];
-    if (bold.length) {
-      const byLine = new Map(nodes.map(n => [n.ls, n]));
-      for (const b of bold) {
-        const old = byLine.get(b.ls);
-        if (old) old.level = b.level;   // 段號標題掛到粗體科底下
-        else nodes.push({ kind: 'group', entryIndex: -1, h: b.h, level: b.level, ls: b.ls });
-      }
-      nodes.sort((a, b) => a.ls - b.ls);
-    }
-    return nodes;
+  // 大檔大綱（只畫看得到的幾十列）→ 已搬到 virtual-toc.js（2026-12-29）。這裡只留轉接。
+  let _virtualTocMod = null;
+  function virtualTocMod() {
+    if (!_virtualTocMod) _virtualTocMod = window.MdwVirtualToc.create({ $, state, TOC_ROW_H, TOC_WINDOW_BUFFER, escHtml, cleanHeadingText, parseSidebarFilterTerms, matchesSidebarFilter, findVisibleAncestorNode, syncTocCollapseBtnState, updateVirtualScrollSpy, estimateLineFromScrollTop, decorateNoteToc, jumpToEntry, jumpToTocLine });
+    return _virtualTocMod;
   }
-
-  // Flat fixed-height item list + prefix offsets. Only ~O(window) rows are
-  // mounted; the offsets let renderTocWindow find the visible slice in O(log n).
-  // Items, collapse state and row elements are keyed by TOC node index (see
-  // buildVirtualTocNodes), not entry index.
-  function buildVirtualTocItems(v) {
-    if (!v._tocNodes) v._tocNodes = buildVirtualTocNodes(v);
-    const nodes = v._tocNodes;
-    const items = [];
-    const nodeItemIndex = new Map();
-    let minLevel = 6;
-    if (nodes.length > 0) {
-      for (let i = 0; i < nodes.length; i++) {
-        const lvl = nodes[i].level || 1;
-        if (lvl < minLevel) minLevel = lvl;
-        if (minLevel === 1) break;
-      }
-    } else {
-      minLevel = 1;
-    }
-    v._collapsedNodes = v._collapsedNodes || new Set();
-    const filterTerms = parseSidebarFilterTerms(state.tocFilter);
-    const isFiltering = filterTerms.length > 0;
-
-    let skipUntilLevel = -1;
-
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i];
-      const level = n.level || 1;
-
-      if (!isFiltering && skipUntilLevel > 0) {
-        if (level > skipUntilLevel) {
-          continue; // Child under a collapsed ancestor
-        } else {
-          skipUntilLevel = -1; // Exited the collapsed subtree
-        }
-      }
-
-      const label = cleanHeadingText(n.h || '');
-      if (isFiltering && !matchesSidebarFilter(label, filterTerms)) {
-        continue;
-      }
-
-      const hasChildren = !isFiltering && (i + 1 < nodes.length) && ((nodes[i + 1].level || 1) > level);
-      const isCollapsed = !isFiltering && v._collapsedNodes.has(i);
-      const depth = Math.max(0, level - minLevel);
-
-      items.push({
-        type: n.kind,
-        nodeIndex: i,
-        entryIndex: n.entryIndex,
-        line: n.ls,
-        label,
-        level,
-        depth,
-        hasChildren,
-        isCollapsed,
-        h: TOC_ROW_H
-      });
-      nodeItemIndex.set(i, items.length - 1);
-
-      if (hasChildren && isCollapsed) {
-        skipUntilLevel = level;
-      }
-    }
-
-    const offsets = new Array(items.length + 1);
-    offsets[0] = 0;
-    for (let i = 0; i < items.length; i++) offsets[i + 1] = offsets[i] + items[i].h;
-    v._tocItems = items;
-    v._tocOffsets = offsets;
-    v._tocNodeItemIndex = nodeItemIndex;
-    v._tocTotalHeight = offsets[offsets.length - 1];
-  }
-
-  function renderTocWindow() {
-    const v = state.virtual;
-    const tocList = $('tocList');
-    if (!v || !v._tocItems || !v._tocOffsets || !v._tocWindow) return;
-    const items = v._tocItems;
-    const offsets = v._tocOffsets;
-    if (items.length === 0) {
-      v._tocRenderedStart = -1;
-      v._tocRenderedEnd = -1;
-      v._tocSpacerTop.style.height = '0px';
-      v._tocSpacerBottom.style.height = '0px';
-      v._tocRowEls.clear();
-      const q = (state.tocFilter || '').trim();
-      v._tocWindow.innerHTML = q
-        ? `<div class="panel-placeholder"><span class="placeholder-icon">📑</span><span>沒有符合「${escHtml(q)}」的標題</span></div>`
-        : '<div class="panel-placeholder"><span class="placeholder-icon">📑</span><span>此文件沒有標題</span></div>';
-      return;
-    }
-    const scrollTop = tocList.scrollTop;
-    const viewportH = tocList.clientHeight || 400;
-
-    // First item whose top edge is at/below the viewport top (binary search).
-    let lo = 0, hi = items.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (offsets[mid] <= scrollTop) lo = mid + 1;
-      else hi = mid;
-    }
-    const first = Math.max(0, lo - 1);
-    let last = first;
-    const bottom = scrollTop + viewportH;
-    while (last < items.length && offsets[last + 1] <= bottom) last++;
-
-    const start = Math.max(0, first - TOC_WINDOW_BUFFER);
-    const end = Math.min(items.length - 1, last + TOC_WINDOW_BUFFER);
-
-    // Wheel scrolling usually moves scrollTop a few pixels per frame, which is
-    // far smaller than one row (34px), so the mounted [start, end] window rarely
-    // changes on adjacent frames. Rebuilding the window (clearing + recreating
-    // ~47 rows) every frame regardless was the "大量刷新" churn the user saw.
-    // Skip the rebuild when the window is unchanged; the existing rows already
-    // carry the correct geometry and active highlight.
-    if (start === v._tocRenderedStart && end === v._tocRenderedEnd) return;
-    v._tocRenderedStart = start;
-    v._tocRenderedEnd = end;
-
-    v._tocSpacerTop.style.height = offsets[start] + 'px';
-    const win = v._tocWindow;
-    win.textContent = '';
-    v._tocRowEls.clear();
-    const frag = document.createDocumentFragment();
-    for (let i = start; i <= end; i++) {
-      const item = items[i];
-      const el = document.createElement('div');
-      el.className = 'toc-item-row virtual' + (item.isCollapsed ? ' collapsed' : '');
-      el.setAttribute('data-entry', item.entryIndex);
-      el.setAttribute('data-level', item.level || 1);
-      el.setAttribute('data-index', item.nodeIndex);
-
-      const depth = item.depth || 0;
-      const indent = depth * 16 + 8;
-      el.style.paddingLeft = `${indent}px`;
-
-      if (depth > 0) {
-        el.classList.add('is-nested');
-        el.style.setProperty('--guide-left', `${indent - 10}px`);
-      }
-
-      const chevron = document.createElement('span');
-      chevron.className = 'toc-item-chevron' + (item.hasChildren ? '' : ' empty');
-      chevron.textContent = '▾';
-      if (item.hasChildren) {
-        chevron.title = item.isCollapsed ? '展開' : '摺疊';
-        chevron.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (v._collapsedNodes.has(item.nodeIndex)) {
-            v._collapsedNodes.delete(item.nodeIndex);
-          } else {
-            v._collapsedNodes.add(item.nodeIndex);
-          }
-          buildVirtualTocItems(v);
-          v._tocRenderedStart = -1;
-          v._tocRenderedEnd = -1;
-          renderTocWindow();
-          syncTocCollapseBtnState();
-          updateVirtualScrollSpy(estimateLineFromScrollTop());
-        });
-      }
-      el.appendChild(chevron);
-
-      const label = document.createElement('span');
-      label.className = 'toc-item-label';
-      label.textContent = item.label || '';
-      label.title = item.label || '';
-      el.appendChild(label);
-
-      el.addEventListener('click', () => {
-        // 單擊＝閱讀＋展開（2026-12-02，與科判樹一致）：收合中的節點順便展開
-        if (item.hasChildren && item.isCollapsed) chevron.click();
-        if (item.entryIndex >= 0) jumpToEntry(item.entryIndex);
-        else jumpToTocLine(item.line);
-      });
-      v._tocRowEls.set(item.nodeIndex, el);
-      frag.appendChild(el);
-    }
-    win.appendChild(frag);
-    v._tocSpacerBottom.style.height = (v._tocTotalHeight - offsets[end + 1]) + 'px';
-    decorateNoteToc();
-
-    // Re-apply the active highlight if the active entry (or visible ancestor) is mounted.
-    if (v._activeTocNode != null) {
-      const visibleNode = findVisibleAncestorNode(v, v._activeTocNode);
-      const active = v._tocRowEls.get(visibleNode);
-      if (active) active.classList.add('active');
-    }
-  }
-
-  function centerTocOnNode(ni) {
-    const v = state.virtual;
-    const tocList = $('tocList');
-    if (!v || !v._tocOffsets || !v._tocNodeItemIndex) return;
-    const visibleNode = findVisibleAncestorNode(v, ni);
-    const itemIdx = v._tocNodeItemIndex.get(visibleNode);
-    if (itemIdx == null) return;
-    const target = v._tocOffsets[itemIdx];
-    const viewportH = tocList.clientHeight || 400;
-    tocList.scrollTop = Math.max(0, target - Math.floor(viewportH / 2));
-    renderTocWindow();
-  }
+  function buildVirtualTocNodes(...args) { return virtualTocMod().buildVirtualTocNodes(...args); }
+  function buildVirtualTocItems(...args) { return virtualTocMod().buildVirtualTocItems(...args); }
+  function renderTocWindow(...args) { return virtualTocMod().renderTocWindow(...args); }
+  function centerTocOnNode(...args) { return virtualTocMod().centerTocOnNode(...args); }
 
   /**
    * 拆除已虛擬化的（分塊）文件：卸載其滾動 handler、取消所有待處理的 RAF
@@ -4994,7 +4767,7 @@
 
   function inlineParseMarkdown(body) {
     if (!body) return '';
-    body = preprocessObsidianFormatting(body);
+    body = preprocessObsidianFormatting(window.MdwBlockIds.mark(body)); // 段落記號 ^36-091：段首顯示小字段號
 
     // ── 1. Extract footnote definitions (O(N) single pass) ────────
     const lines = body.split('\n');
@@ -9577,6 +9350,7 @@
     // ── 右上角整合選單 ──
     setupUserMenu();
     setupReadingFont();
+    setupParaNo();
 
     // ── 偏好設定分頁切換 → settings-tabs.js ──
     setupSettingsTabs();
@@ -11662,6 +11436,14 @@
   }
   function applyReadingFont(...args) { return readingFontMod().applyReadingFont(...args); }
   function setupReadingFont(...args) { return readingFontMod().setupReadingFont(...args); }
+
+  // 段號小字的開關 → para-no.js（2026-12）
+  let _paraNoMod = null;
+  function paraNoMod() {
+    if (!_paraNoMod) _paraNoMod = window.MdwParaNo.create({ $, captureTopAnchor, isVirtualMode, recalibrateVirtualGeometry });
+    return _paraNoMod;
+  }
+  function setupParaNo(...args) { return paraNoMod().setupParaNo(...args); }
 
   // 筆記篩選與匯出 → notes-export.js（2026-12）
   let _notesExportMod = null;
