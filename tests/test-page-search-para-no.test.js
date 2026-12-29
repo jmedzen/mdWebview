@@ -1,0 +1,235 @@
+/**
+ * 本頁搜尋找得到段號「36-091」（2026-12-29，《披尋記》原序本）。
+ * 段號畫在段首（block-ids.js 的 .para-no 標記），不是內文的字：
+ *   - 輸入完整的段號：跳到那一段並標亮號碼（一般檔比對標記，大檔由 /api/search-file 回傳 no）。
+ *   - 只輸入 36：只找內文，大檔也不會列出記號裡的數字。
+ *   - 標亮只加樣式，清掉後內文與標記都原樣。全文搜尋（/api/search）不變。
+ */
+const { test, describe, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mdweb-parano-'));
+const vault = path.join(tmpRoot, 'vault');
+const logs = path.join(tmpRoot, 'logs');
+const configPath = path.join(tmpRoot, 'config.json');
+fs.mkdirSync(vault, { recursive: true });
+fs.mkdirSync(logs, { recursive: true });
+const DOC = [
+  '# 卷第三十六',                                  // 1
+  '',
+  '云何真實義？謂略有二種，見 36-093b。 ^36-091',  // 3
+  '',
+  '說頌曰：',                                      // 5
+  '　以彼彼諸名　詮彼彼諸法 ^36-092',
+  '',
+  '## 第二科',                                     // 8
+  '',
+  '一者、依如所有性，見 36-091，共36種。 ^36-093', // 10
+  '',
+  '二者、切開的一段。 ^36-093b',                   // 12
+  ''
+].join('\n');
+fs.writeFileSync(path.join(vault, 'a.md'), DOC);
+fs.writeFileSync(configPath, JSON.stringify({ settings: { mdRoot: vault, dictionaryEnabled: false } }), 'utf-8');
+process.env.LOG_DIR = logs;
+process.env.INDEX_DIR = logs;
+process.env.CONFIG_PATH = configPath;
+process.env.MD_ROOT = vault;
+
+const B = require('../block-ids.js');
+const { create } = require('../page-search.js');
+const { apiRateLimits } = require('../lib/auth.js');
+
+describe('段號的認法（block-ids.js）', () => {
+  test('parseNo：只認完整的段號', () => {
+    for (const [q, no] of [['36-091', '36-091'], [' 36-091 ', '36-091'], ['^36-091', '36-091'], ['３６－０９１', '36-091'], ['36–091', '36-091'], ['36-296B1', '36-296b1']]) assert.equal(B.parseNo(q), no, q);
+    for (const q of ['', null, '36', '36-', '-091', '091', '見 36-091', '36-091 云何', '36-091-2', 'a1b2c3']) assert.equal(B.parseNo(q), '', String(q));
+  });
+  test('mask：只有記號變成空白，字數、行數與每個字的位置不變', () => {
+    const m = B.mask(DOC);
+    assert.equal(m.length, DOC.length);
+    assert.doesNotMatch(m, /\^/);
+    assert.equal(m.indexOf('一者'), DOC.indexOf('一者'));
+    assert.deepEqual(m.split('\n').map(l => l.trimEnd()), B.strip(DOC).split('\n'));
+    assert.match(m, /見 36-091，共36種。/);
+    assert.equal(B.mask('10^2'), '10^2');
+    assert.equal(B.mask('```\n甲 ^1-001\n```\n乙 ^1-002'), '```\n甲 ^1-001\n```\n乙       ');
+  });
+  test('numbers：行號就是閱讀畫面放標記的那一行', () => {
+    assert.deepEqual(B.numbers(DOC), [{ line: 3, no: '36-091' }, { line: 5, no: '36-092' }, { line: 10, no: '36-093' }, { line: 12, no: '36-093b' }]);
+    const drawn = B.mark(DOC).split('\n').flatMap((l, i) => { const m = /data-no="([^"]+)"/.exec(l); return m ? [{ line: i + 1, no: m[1] }] : []; });
+    assert.deepEqual(B.numbers(DOC), drawn);
+    assert.deepEqual(B.numbers('沒有記號'), []);
+  });
+});
+
+describe('大檔：/api/search-file', () => {
+  let srv, port;
+  before(async () => {
+    srv = require('../server.js');
+    await new Promise(r => srv.server.listen(0, '127.0.0.1', r));
+    port = srv.server.address().port;
+  });
+  after(async () => {
+    srv.resetTreeWatcher();
+    srv.resetDictWatcher();
+    srv.resetConfigWatcher();
+    await srv.terminateWorkerPools();
+    srv.server.closeAllConnections();
+    await new Promise(r => srv.server.close(r));
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+  const get = async (p, params) => { apiRateLimits.clear(); return (await fetch(`http://127.0.0.1:${port}${p}?${new URLSearchParams(params)}`)).json(); };
+  const hits = async q => (await get('/api/search-file', { path: 'a.md', q, variants: '1' })).matches.map(m => (m.no ? [m.line, m.no] : m.line));
+
+  async function check() {
+    assert.deepEqual(await hits('36-091'), [[3, '36-091'], 10], '號碼一筆，內文提到的也照列');
+    assert.deepEqual(await hits('^36-092'), [[5, '36-092']], '號碼畫在一段的第一行');
+    assert.deepEqual(await hits('36-093b'), [[12, '36-093b'], 3], '號碼排第一，前面內文提到的在後');
+    assert.deepEqual(await hits('36-093'), [[10, '36-093'], 3], '段號要完全相同，不連帶找到 36-093b 那一段');
+    assert.deepEqual(await hits('36'), [3, 10, 10], '只找內文');
+    assert.deepEqual(await hits('092'), []);
+    assert.deepEqual(await hits('36-999'), []);
+    assert.deepEqual(await hits('二種'), [3]);
+  }
+  test('索引建好以前', check);
+  test('索引建好以後', async () => {
+    srv.resetTreeWatcher();
+    await srv.buildSearchIndexAsync(true);
+    await check();
+  });
+  test('全文搜尋照舊找得到段號', async () => {
+    const r = await get('/api/search', { q: '36-092', mode: 'loose' });
+    assert.deepEqual(r.results.map(x => x.file), ['a.md']);
+  });
+});
+
+// ── page-search.js：只做它用到的 DOM ──
+class Text { constructor(t) { this.textContent = t; } }
+class El {
+  constructor(tag, no) {
+    const set = new Set(no ? ['para-no'] : []);
+    this.tag = tag; this.no = no; this.textContent = '';
+    this.classList = { add: (...c) => c.forEach(x => set.add(x)), remove: (...c) => c.forEach(x => set.delete(x)), contains: c => set.has(c), toString: () => [...set].join(' ') };
+  }
+  set className(c) { this.classList.add(...c.split(' ')); }
+  getAttribute(k) { return k === 'data-no' ? this.no : null; }
+  focus() {} select() {} contains() { return false; }
+  compareDocumentPosition(o) { return this.parentNode.kids.indexOf(o) > this.parentNode.kids.indexOf(this) ? 4 : 2; }
+}
+class Body extends El {
+  constructor(kids) { super('div'); this.kids = kids; for (const k of kids) k.parentNode = this; this.textContent = 'x'; }
+  replaceChild(n, old) { const add = n.kids || [n]; this.kids.splice(this.kids.indexOf(old), 1, ...add); for (const k of add) k.parentNode = this; }
+  querySelectorAll(sel) { return this.kids.filter(k => k instanceof El && k.classList.contains(sel.slice(1))); }
+  normalize() {
+    this.kids = this.kids.reduce((a, k) => { const p = a[a.length - 1]; if (k instanceof Text && p instanceof Text) p.textContent += k.textContent; else a.push(k); return a; }, []);
+  }
+}
+const no = n => new El('span', n);
+const show = body => body.kids.map(k => (k instanceof Text ? k.textContent : k.no ? `<${k.no}${k.classList.contains('para-no-hit') ? '*' : ''}${k.classList.contains('active') ? '!' : ''}>` : `[${k.textContent}${k.classList.contains('active') ? '!' : ''}]`)).join('');
+
+function setup(kids, { virtual = null, matches = [] } = {}) {
+  const body = new Body(kids);
+  const els = { markdownBody: body, pageSearchCount: new El('span'), pageSearchInput: new El('input'), pageSearchBar: new El('div'), content: new El('div') };
+  const calls = [], toasts = [];
+  const g = {
+    window: { MdwBlockIds: B }, Node: { DOCUMENT_POSITION_FOLLOWING: 4 }, NodeFilter: { SHOW_TEXT: 4 },
+    document: {
+      getElementById: id => els[id] || body.kids.find(k => k.id === id) || null,
+      createTreeWalker: () => { const t = body.kids.filter(k => k instanceof Text); let i = -1; return { get currentNode() { return t[i]; }, nextNode: () => ++i < t.length }; },
+      createDocumentFragment: () => ({ kids: [], appendChild(n) { this.kids.push(n); } }),
+      createTextNode: t => new Text(t), createElement: t => new El(t)
+    },
+    fetch: async url => { calls.push(['fetch', new URL(url, 'http://x').searchParams.get('q')]); return { ok: true, json: async () => ({ matches }) }; }
+  };
+  for (const k of Object.keys(g)) { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: g[k], configurable: true, writable: true }); }
+  const state = { pageSearchMatches: [], pageSearchIndex: -1, virtual };
+  let gate = null;
+  const ps = create({
+    state, isVirtualMode: () => !!virtual, isNarrowView: () => false, s2tQueryEnabled: () => false, variantsParam: () => '0', updateSidebarBackdrop() {},
+    safeScrollToElement: el => calls.push(['scroll', el.no || el.textContent]), showToast: m => toasts.push(m),
+    centerNextJump: () => calls.push(['center']), setJumpOccurrence: (l, n) => calls.push(['occ', l, n]),
+    occurrenceInLine: (list, idx, get) => list.slice(0, idx).filter(x => get(x) === get(list[idx])).length,
+    scrollToLineVirtual: async (l, q) => { calls.push(['jump', l, q]); if (gate) await gate; }
+  });
+  return { ps, body, state, calls, toasts, count: () => els.pageSearchCount.textContent, hold: p => { gate = p; } };
+}
+const saved = {};
+const flush = () => new Promise(r => setImmediate(r));
+
+describe('頁內搜尋：段號（page-search.js）', () => {
+  after(() => { for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } });
+
+  test('一般檔：先跳到那一段並標亮號碼，內文提到的排在後面；上一個、下一個、清除', async () => {
+    const t = setup([no('36-090'), new Text('前見36-091。'), no('36-091'), new Text('云何真實義？'), no('36-092'), new Text('後見36-091。')]);
+    const before = show(t.body);
+    await t.ps.doPageSearch('36-091');
+    assert.equal(t.count(), '1/3');
+    assert.equal(show(t.body), '<36-090>前見[36-091]。<36-091*!>云何真實義？<36-092>後見[36-091]。');
+    assert.deepEqual(t.calls.at(-1), ['scroll', '36-091']);
+    t.ps.navigatePageSearch(1);
+    assert.equal(t.count(), '2/3');
+    assert.match(show(t.body), /前見\[36-091!\]。<36-091\*>/);
+    t.ps.navigatePageSearch(-1);
+    assert.equal(t.count(), '1/3');
+    assert.match(show(t.body), /\[36-091\]。<36-091\*!>/);
+    t.ps.closePageSearch();
+    assert.equal(show(t.body), before, '關掉後內文與號碼原樣');
+    assert.deepEqual(t.toasts, []);
+  });
+
+  test('一般檔：只輸入 36 只找內文；沒有的段號照舊提示', async () => {
+    const t = setup([no('36-091'), new Text('共36種。')]);
+    await t.ps.doPageSearch('36');
+    assert.equal(show(t.body), '<36-091>共[36!]種。');
+    await t.ps.doPageSearch('36-09');
+    assert.equal(t.count(), '0/0');
+    assert.equal(show(t.body), '<36-091>共36種。');
+    assert.equal(t.toasts.length, 1);
+  });
+
+  test('對讀：回報幾處、跳到第幾處、清掉', async () => {
+    const t = setup([no('36-091'), new Text('甲')]);
+    assert.equal(await t.ps.findQuiet('36-091'), 1);
+    t.ps.goToMatch(0);
+    assert.equal(show(t.body), '<36-091*!>甲');
+    t.ps.clearFind();
+    assert.equal(show(t.body), '<36-091>甲');
+    assert.equal(await t.ps.findQuiet('36-099'), 0);
+    assert.deepEqual(t.toasts, []);
+  });
+
+  test('大檔：段號置中跳行後標亮，不拿號碼去反白內文；同一行的內文從第 0 處算起', async () => {
+    const anchor = Object.assign(new El('a'), { id: 'L10' });
+    const t = setup([no('36-093'), anchor, no('36-093'), new Text('見36-093')], { virtual: { filePath: 'a.md' }, matches: [{ line: 10, no: '36-093' }, { line: 10 }] });
+    await t.ps.doPageSearch('36-093');
+    assert.deepEqual(t.calls, [['fetch', '36-093'], ['center'], ['jump', 10, null]]);
+    assert.equal(t.count(), '1/2');
+    assert.deepEqual(t.body.querySelectorAll('.para-no').map(e => e.classList.contains('active')), [false, true], '標亮那一行之後的號碼');
+    t.ps.navigatePageSearch(1);
+    await flush();
+    assert.deepEqual(t.calls.slice(-2), [['occ', 10, 0], ['jump', 10, '36-093']]);
+    assert.equal(t.body.querySelectorAll('.para-no-hit').length, 0, '換到內文那一處，號碼不再標亮');
+  });
+
+  test('大檔：段落還在載入就關掉搜尋，載入後不會再標亮', async () => {
+    let go;
+    const t = setup([no('36-091')], { virtual: { filePath: 'a.md' }, matches: [{ line: 3, no: '36-091' }] });
+    t.hold(new Promise(r => { go = r; }));
+    const p = t.ps.doPageSearch('36-091');
+    await flush();
+    t.ps.closePageSearch();
+    go();
+    await p;
+    assert.equal(show(t.body), '<36-091>');
+  });
+
+  test('關掉「顯示段號」時，找到的那一個照樣露出來', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+    const off = css.indexOf('html[data-para-no="off"] .para-no { display: none; }');
+    assert.ok(off > 0 && css.indexOf('html[data-para-no="off"] .para-no.para-no-hit { display: inline; }') > off);
+  });
+});

@@ -7271,7 +7271,7 @@
   // 這裡只留轉接：第一次用到才建立，需要的工具從這裡傳進去，呼叫端不用改。
   let _pageSearch = null;
   function pageSearch() {
-    if (!_pageSearch) _pageSearch = window.MdwPageSearch.create({ isNarrowView, isVirtualMode, occurrenceInLine, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, setJumpOccurrence, showToast, state, updateSidebarBackdrop, variantsParam });
+    if (!_pageSearch) _pageSearch = window.MdwPageSearch.create({ centerNextJump: () => { centerNextJumpUntil = Date.now() + 10000; }, isNarrowView, isVirtualMode, occurrenceInLine, s2tQueryEnabled, safeScrollToElement, scrollToLineVirtual, setJumpOccurrence, showToast, state, updateSidebarBackdrop, variantsParam });
     return _pageSearch;
   }
   // 對讀時搜尋列只有主頁一條，找哪一篇由 split-search.js 分派

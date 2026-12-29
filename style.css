@@ -19823,6 +19823,18 @@ body.split-on .page-search-count { white-space: nowrap; }
   user-select: none;
 }
 html[data-para-no="off"] .para-no { display: none; }
+/* 頁內搜尋找到的段號（page-search.js）：標亮；不佔位置，行不會重排。關掉「顯示段號」時只露出找到的這一個 */
+html[data-para-no="off"] .para-no.para-no-hit { display: inline; }
+.para-no-hit::before {
+  color: var(--text-primary);
+  background: var(--search-highlight);
+  box-shadow: 0 0 0 3px var(--search-highlight);
+  border-radius: 1px;
+}
+.para-no-hit.active::before {
+  background: var(--search-active);
+  box-shadow: 0 0 0 3px var(--search-active);
+}
 
 /* ═══════════════════════════════════════════════════════════
    側欄大綱、科判的標題完整顯示（2026-12-29，iPad mini 回報）
