@@ -47,7 +47,118 @@
     return nodes;
   }
 
-  // Flat fixed-height item list + prefix offsets. Only ~O(window) rows are
+  // ── 列高：標題自動換行，每列高度不同 ──
+  // 先用 row-heights.js 估每一列幾行，畫出來後量實際高度更正（settleTocHeights）；
+  // 量過的記在 v._tocHeights（節點編號 → 高），收合、篩選重建清單時沿用。側欄寬度或字級一變就全部重估。
+  const Rows = root.MdwRowHeights;
+  const LINE = 1.4, PAD_Y = 14;   // 與 style.css .toc-item-row.virtual 的 line-height、上下 padding 一致
+  let watched = null, watcher = null;
+
+  /** 目前側欄的寬度與字級；看不到（分頁沒開、側欄收起）時回 null。 */
+  function tocMetrics(tocList) {
+    const width = tocList.clientWidth;
+    if (width < 80) return null;
+    const cs = getComputedStyle(tocList);
+    const size = parseFloat(cs.fontSize) || 14;
+    return { width, size, key: `${width}|${size}` };
+  }
+
+  /** 標題能用的寬度＝整列扣掉縮排、箭頭與右側留白：放一個看不見的樣本列量出來。 */
+  function probeLabel(win) {
+    const row = document.createElement('div');
+    row.className = 'toc-item-row virtual';
+    row.style.cssText = 'visibility:hidden;padding-left:0';
+    row.innerHTML = '<span class="toc-item-chevron"></span><span class="toc-item-label">一</span>';
+    win.appendChild(row);
+    const label = row.lastChild;
+    const out = { base: label.getBoundingClientRect().width, font: '' };
+    const cs = getComputedStyle(label);
+    out.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    row.remove();
+    return out;
+  }
+
+  function setTocOffsets(v) {
+    const items = v._tocItems, offsets = new Array(items.length + 1);
+    offsets[0] = 0;
+    for (let i = 0; i < items.length; i++) offsets[i + 1] = offsets[i] + items[i].h;
+    v._tocOffsets = offsets;
+    v._tocTotalHeight = offsets[items.length];
+  }
+
+  /** 捲到 y，先把下方撐到夠高，否則瀏覽器會停在還沒更新的底部。 */
+  function scrollToc(v, tocList, y) {
+    v._tocSpacerBottom.style.height = v._tocTotalHeight + 'px';
+    tocList.scrollTop = Math.max(0, y);
+    v._tocRenderedStart = v._tocRenderedEnd = -1;
+  }
+
+  /** 清單重建過、側欄寬度或字級變了：算好每一列的高度。最上面看到的那一列停在原處。 */
+  function syncTocHeights(v, tocList) {
+    if (!Rows || !v._tocItems || !v._tocItems.length) return;
+    const m = tocMetrics(tocList);
+    if (!m) return;
+    const resized = v._tocKey !== m.key;
+    if (!resized && v._tocSized === v._tocItems) return;
+    if (resized) {
+      v._tocKey = m.key;
+      v._tocHeights = new Map();
+      v._tocProbe = probeLabel(v._tocWindow);
+    }
+    const again = resized && v._tocSized === v._tocItems;   // 同一份清單，只是版面變了
+    const old = v._tocOffsets, top = tocList.scrollTop;
+    const at = again ? Rows.indexAt(old, top) : 0;
+    const { base, font } = v._tocProbe;
+    for (const it of v._tocItems) {
+      const known = v._tocHeights.get(it.nodeIndex);
+      it.h = known || Math.max(TOC_ROW_H, Rows.lineCount(it.label, base - (it.depth * 16 + 8), m.size, font) * m.size * LINE + PAD_Y);
+      if (!known) v._tocHeights.set(it.nodeIndex, it.h);
+    }
+    v._tocSized = v._tocItems;
+    setTocOffsets(v);
+    v._tocRenderedStart = v._tocRenderedEnd = -1;
+    if (again && top > 0) scrollToc(v, tocList, v._tocOffsets[at] + Math.min(top - old[at], v._tocItems[at].h));
+  }
+
+  /** 畫出來的列和估的不一樣高（標點、筆記數、粗體）：照實際高度更正，畫面上看到的不動。 */
+  function settleTocHeights(v, tocList) {
+    if (!Rows || !v._tocHeights || v._tocSized !== v._tocItems || !tocMetrics(tocList)) return;
+    const items = v._tocItems, from = v._tocRenderedStart, to = v._tocRenderedEnd;
+    if (from < 0) return;
+    const at = Rows.indexAt(v._tocOffsets, tocList.scrollTop);
+    let above = 0, changed = false;
+    for (let i = from; i <= to; i++) {
+      const el = v._tocRowEls.get(items[i].nodeIndex);
+      const h = el ? el.getBoundingClientRect().height : 0;
+      if (!h || Math.abs(h - items[i].h) < 0.5) continue;
+      if (i < at) above += h - items[i].h;
+      items[i].h = h;
+      v._tocHeights.set(items[i].nodeIndex, h);
+      changed = true;
+    }
+    if (!changed) return;
+    setTocOffsets(v);
+    v._tocSpacerTop.style.height = v._tocOffsets[from] + 'px';
+    v._tocSpacerBottom.style.height = (v._tocTotalHeight - v._tocOffsets[to + 1]) + 'px';
+    if (Math.abs(above) >= 1) tocList.scrollTop += above;
+  }
+
+  /** 側欄拉寬、轉向、改字級、打開大綱分頁：版面一變就重算。 */
+  function watchTocSize(v, tocList) {
+    if (watched === v._tocWindow || typeof ResizeObserver !== 'function') return;
+    if (watcher) watcher.disconnect();
+    watched = v._tocWindow;
+    watcher = new ResizeObserver(() => {
+      if (state.virtual !== v) { watcher.disconnect(); watched = null; return; }   // 換了檔案：不要留住舊檔的資料
+      if (v._tocWindow !== watched) return;
+      renderTocWindow();
+      settleTocHeights(v, tocList);
+    });
+    watcher.observe(tocList);
+    watcher.observe(watched);
+  }
+
+  // Flat item list + prefix offsets. Only ~O(window) rows are
   // mounted; the offsets let renderTocWindow find the visible slice in O(log n).
   // Items, collapse state and row elements are keyed by TOC node index (see
   // buildVirtualTocNodes), not entry index.
@@ -125,6 +236,8 @@
     const v = state.virtual;
     const tocList = $('tocList');
     if (!v || !v._tocItems || !v._tocOffsets || !v._tocWindow) return;
+    watchTocSize(v, tocList);
+    syncTocHeights(v, tocList);
     const items = v._tocItems;
     const offsets = v._tocOffsets;
     if (items.length === 0) {
@@ -236,6 +349,7 @@
       const active = v._tocRowEls.get(visibleNode);
       if (active) active.classList.add('active');
     }
+    settleTocHeights(v, tocList);
   }
 
   function centerTocOnNode(ni) {
@@ -245,9 +359,10 @@
     const visibleNode = findVisibleAncestorNode(v, ni);
     const itemIdx = v._tocNodeItemIndex.get(visibleNode);
     if (itemIdx == null) return;
+    syncTocHeights(v, tocList);
     const target = v._tocOffsets[itemIdx];
     const viewportH = tocList.clientHeight || 400;
-    tocList.scrollTop = Math.max(0, target - Math.floor(viewportH / 2));
+    scrollToc(v, tocList, target - Math.floor(viewportH / 2));
     renderTocWindow();
   }
 

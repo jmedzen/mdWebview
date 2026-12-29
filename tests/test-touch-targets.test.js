@@ -54,6 +54,6 @@ test('虛擬捲動列高與 CSS 一致：觸控時 44', () => {
   assert.match(app, /const TOC_ROW_H = \(window\.matchMedia && window\.matchMedia\('\(pointer: coarse\)'\)\.matches\) \? 44 : 34;/);
   assert.match(kepan, /const ROW_HEIGHT = \(typeof window !== 'undefined' && window\.matchMedia && window\.matchMedia\('\(pointer: coarse\)'\)\.matches\) \? 44 : 28;/);
   const b = coarseBlock();
-  assert.match(b, /\.toc-item-row\.virtual \{ height: 44px;/);
-  assert.match(b, /\.kepan-row \{ height: 44px; \}/);
+  assert.match(b, /\.toc-item-row\.virtual \{ min-height: 44px;/);
+  assert.match(b, /\.kepan-row \{ min-height: 44px; \}/);
 });

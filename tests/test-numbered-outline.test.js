@@ -227,7 +227,7 @@ describe('API 與接線', () => {
     assert.equal(p.numbered, undefined);
   });
   test('接線：大綱清單、心智圖、朗讀本節', () => {
-    const app = read('app.js'), mm = read('kepan-mindmap.js');
+    const app = require('./helpers/frontend-src').readFrontendSrc(), mm = read('kepan-mindmap.js');
     assert.match(app, /MdwNumberedOutline\.fromDom\(\$\('markdownBody'\), validItems\)/);
     assert.match(app, /v\.numbered && v\.numbered\.heads/);
     assert.match(mm, /payload\.full/, '數字科號的科判，末端科預設顯示全部經文');
