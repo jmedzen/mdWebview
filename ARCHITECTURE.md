@@ -106,6 +106,9 @@
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
+| `page-marks.js` | 瀏覽器＋Node 測試 | 互動網頁的劃線與筆記，閱讀器這一半（2026-12-29，見 §29.5）；頁面裡那一半是 `lib/html-page-marks.js` |
+| `text-anchor.js` | 瀏覽器＋Node 共用 | 文字定位（`makeAnchor`、`locate`），從 `highlights.js` 搬出；`lib/html-page.js` 也把它放進互動網頁 |
+| `selection-popup.js` | 瀏覽器 | 選字小選單（原 `app.js` §22 一段） |
 | `bone-view.js`、`bone-voice.js`、`bone-names.js`、`bone-pose.js`、`bone-scatter.js`、`bone-frame.js`、`bone-view.css`、`bone-link.js` | 瀏覽器＋Node 測試 | 白骨觀 3D 骨骼頁 `/bones`（2026-12-22，見 §30）。前六個只有那一頁載入；`bone-link.js` 在閱讀器載入，負責通往那一頁的入口 |
 | `settings-tabs.js` | 瀏覽器 | 偏好設定視窗的開啟與分頁切換（原 `app.js` §20、§21 各一段，2026-12 拆出，見 §19） |
 | `global-keys.js` | 瀏覽器 | 全站鍵盤快捷鍵：Esc 逐層關閉（一次只關最上層：關掉東西的處理要 `preventDefault()`，其他 Esc 處理先看 `e.defaultPrevented`）、Ctrl/⌘ F、Ctrl/⌘ ＋／−／0 字級、後台 ⌘K／⌘S、Alt D 辭典、Alt B 左側欄、Alt PageUp／PageDown 上下篇、閱讀頁 / 全文搜尋、偏好設定「單鍵快捷鍵」總開關（`singleKeysEnabled()`，存在 localStorage，關掉時 ? / M [ ] J K N P 不作用）；另提供 `MdwGlobalKeys.isImeKey(e)`（中文輸入法選字中的按鍵，含 Safari 的 keyCode 229）與 `anyDialogOpen()`（全站單鍵在對話框開著時不作用）（原 `app.js` §20 一段，2026-12 拆出） |
@@ -2711,7 +2714,8 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 | 目錄樹、資料夾總覽、上下篇、書籤、歷程、短連結、分享資料夾、統計 | 和經文一樣（節點多一個 `page: 1`；`/api/tree-lite` 也帶） |
 | 搜尋 | 「經名相符」與「只比對經名」找得到；內文不進全文索引 |
 | `[[ ]]` | 可以指到互動網頁；和經文同名時指經文 |
-| 大綱、科判、劃線、筆記、朗讀、頁內搜尋、只搜本頁 | 不適用：按鈕收起或說明原因。Ctrl/⌘ F 交給瀏覽器自己的尋找 |
+| 劃線、筆記、本篇筆記、複製、查辭典 | 可以，見 §29.5 |
+| 大綱、科判、朗讀、頁內搜尋、只搜本頁 | 不適用：按鈕收起或說明原因。Ctrl/⌘ F 交給瀏覽器自己的尋找 |
 | 搜尋引擎 | 列入 sitemap；爬蟲版是標題、簡介與純文字（`describe()`）。頁面本身的網址 `noindex` |
 | 離線 | 不快取，斷網時顯示「目前沒有網路」 |
 
@@ -2745,7 +2749,23 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 
 `openFile()` 換好網址與標題列後交給 `htmlPageMod().open()`：先問 `/api/html-page/info`（找不到、斷網都在這一步顯示錯誤卡），再建立內嵌頁。深淺色、字級、上次的選擇與位置放在內嵌頁的 `name` 裡，頁面第一行程式就讀得到，不會先閃一下別的樣子。讀到幾成由頁面回報，記在歷程、書籤與標題列的進度線；重新打開時回到原位。對讀的每一格都可以是互動網頁。
 
-測試：`tests/test-html-page.test.js`。
+### 29.5 劃線與筆記（2026-12-29）
+
+資料和經文的劃線同一份（`state.highlights`，隨帳號同步，伺服器不用改），`filePath` 是 `….page.html`。小選單、筆記框、本篇筆記側欄、今日複習、匯出都是原本的，只有「讀頁面裡的字」與「畫線」在內嵌頁裡做：
+
+| 在哪裡 | 做什麼 |
+|:---|:---|
+| `lib/html-page-marks.js`（放進頁面） | 建文字索引（原始碼的換行、縮排不算字）、用 `text-anchor.js` 找位置、用 CSS Custom Highlight 畫線、在 `<body>` 外面一層 shadow DOM 畫 ✎、回報選字與每一處的位置、捲到某一處（收合的 `<details>` 會打開） |
+| `page-marks.js`（閱讀器） | 檢查頁面傳來的資料，把選取的位置包成像 `Range` 的東西（`range.page`）交給 `selection-popup.js`、`highlight-ui.js`；換主題、換劃線樣式時重送 |
+
+訊息（都帶 `mdview: 1`）：閱讀器 → 頁面 `marks`（劃線與顏色）、`go`、`unselect`；頁面 → 閱讀器 `select`、`hits`、`mark`、`at`、`gone`、`key`。
+
+- **頁面不可信**：頁面只能報告，新增、改色、刪除、寫筆記都要讀者按閱讀器自己的按鈕。重疊合併時，舊劃線的字要整段在新的裡面才併掉，頁面亂報刪不掉別處的。筆記內容不送進頁面，只送有沒有筆記；劃線的原文與前後文本來就是這一頁的字。
+- **`line` 是第幾段**，不是檔案行號（介面用 `HL.placeText()` 寫「第 N 段」）；側欄優先寫所在的 `h2`–`h6`。
+- **「目前沒有顯示」不是遺失**：頁面換了譯本、那段字暫時不在，側欄標「目前沒有顯示」，換回來就恢復，不記進 `hlRt.lost`。位置找到了也不改寫存著的定位資料。
+- 頁面裡自己有動作的字（按鈕、連結、`onclick`）點了照頁面的，那裡的劃線從側欄改。
+
+測試：`tests/test-html-page.test.js`、`tests/test-page-marks.test.js`。
 
 ---
 

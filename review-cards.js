@@ -141,7 +141,7 @@
     function whereOf(h) {
       const SL = root.MdwSectionLabel;
       const w = SL ? SL.lookup(h.id) : '';
-      return w || `第 ${Number(h.line) || 1} 行`;
+      return w || root.MdwHighlights.placeText(h.filePath, Number(h.line) || 1);
     }
 
     function sentenceHtml(h, revealed) {
@@ -182,7 +182,7 @@
       const step = h.rv ? h.rv.s : 0;
       const dots = `<span class="rv-steps" title="已記得 ${step} 次" aria-hidden="true">${INTERVALS.map((_, i) => `<i${i < step ? ' class="on"' : ''}></i>`).join('')}</span>`;
       const lost = hlRt && hlRt.lost && hlRt.lost[h.id] ? '<span class="rv-lost">原文已更動</span>' : '';
-      const canSpeak = typeof ttsEnabled === 'function' && ttsEnabled();
+      const canSpeak = typeof ttsEnabled === 'function' && ttsEnabled() && !/\.page\.html$/i.test(h.filePath || ''); // 互動網頁不能朗讀
       const tools = (canSpeak ? `<button type="button" class="rv-btn" data-rv="speak" title="打開原文，朗讀這一句（P）">${SPEAK_SVG}<span>聽這句</span></button>` : '')
         + `<button type="button" class="rv-btn" data-rv="open" title="打開原文，跳到這處劃線">${OPEN_SVG}<span>回原處</span></button>`;
       const days = nextDays(h);
@@ -205,7 +205,7 @@
         + `<span class="rv-count">${n} / ${tot}</span><span class="rv-bar" aria-hidden="true"><i style="width:${((n - 1) / tot) * 100}%"></i></span>`
         + `<button type="button" class="rv-menu-btn" data-rv="menu" aria-label="更多" aria-haspopup="menu" aria-expanded="${rt.menu}">⋯</button></div>`
         + menu
-        + `<div class="rv-src"><span class="rv-dot" style="background:var(--hl-${escHtml(h.c || 'r')})"></span>${escHtml(titleOf(h))} · <span title="第 ${Number(h.line) || 1} 行">${escHtml(whereOf(h))}</span>${dots}${lost}</div>`
+        + `<div class="rv-src"><span class="rv-dot" style="background:var(--hl-${escHtml(h.c || 'r')})"></span>${escHtml(titleOf(h))} · <span title="${root.MdwHighlights.placeText(h.filePath, Number(h.line) || 1)}">${escHtml(whereOf(h))}</span>${dots}${lost}</div>`
         // 不用 aria-label：它會蓋掉句子本身，VoiceOver 只念「全句，按鈕」（VoiceOver 審計 2026-12-18 M1）
         + `<div class="rv-text" data-rv="reveal" tabindex="0"${rt.revealed ? '' : ' role="button"'}>${sentenceHtml(h, rt.revealed)}${rt.revealed ? '' : '<span class="sr-only">，點一下看全句</span>'}</div>`
         + body

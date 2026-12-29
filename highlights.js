@@ -17,14 +17,17 @@
  *   rv?, rvAt?：今日複習的排程與修改時間，規則同筆記（見 cleanReview／mergeReview）。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./block-ids.js'));
-  else root.MdwHighlights = factory(root.MdwBlockIds);
-})(typeof self !== 'undefined' ? self : this, function (blockIds) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./block-ids.js'), require('./text-anchor.js'));
+  else root.MdwHighlights = factory(root.MdwBlockIds, root.MdwTextAnchor);
+})(typeof self !== 'undefined' ? self : this, function (blockIds, textAnchor) {
   'use strict';
+
+  // 選取的文字怎麼記、怎麼找回來：text-anchor.js（互動網頁的內嵌頁也用同一份）
+  const { ANCHOR, lineAt, lineStart, trimRange, makeAnchor, contextScore, approxSearch, allIndexes, locate } = textAnchor;
 
   const LIMITS = {
     maxQuote: 500,          // 一次最多劃幾個字
-    context: 24,            // 前後文各記幾個字
+    context: ANCHOR.context, // 前後文各記幾個字
     maxHighlights: 5000,    // 每個帳號
     maxHighlightRows: 10000, // 每個帳號劃線總列數（有效＋墓碑），防止用大量「刪除」灌爆資料庫
     maxNote: 1000,          // 每則筆記最多幾個字（2026-12-03 使用者指定）
@@ -33,14 +36,14 @@
     maxIdLength: 40,
     maxPathLength: 500,
     maxClockSkewMs: 60 * 1000,
-    fuzzyWindow: 2500       // 近似比對在原位置前後找多遠（字）
+    fuzzyWindow: ANCHOR.fuzzyWindow // 近似比對在原位置前後找多遠（字）
   };
 
   /** 顏色：朱、黃、綠、藍。第一個是預設。 */
   const COLORS = ['r', 'y', 'g', 'b'];
 
+  const PAGE_RE = /\.page\.html$/i;
   const ID_RE = /^[A-Za-z0-9_-]+$/;
-  const WS_RE = /\s/;
 
   function newId() {
     const rnd = Math.random().toString(36).slice(2, 10);
@@ -147,178 +150,6 @@
     if (!hb) return { n: a.n, nAt: a.nAt || 0 };
     if (!ha) return { n: b.n, nAt: b.nAt || 0 };
     return (b.nAt || 0) > (a.nAt || 0) ? { n: b.n, nAt: b.nAt || 0 } : { n: a.n, nAt: a.nAt || 0 };
-  }
-
-  /** text 中第 pos 個字屬於哪一行、在行內第幾個字。 */
-  function lineAt(lineStarts, pos) {
-    let lo = 0, hi = (lineStarts || []).length - 1, ans = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (lineStarts[mid].pos <= pos) { ans = mid; lo = mid + 1; } else hi = mid - 1;
-    }
-    if (ans < 0) return { line: 1, off: pos };
-    return { line: lineStarts[ans].line, off: pos - lineStarts[ans].pos };
-  }
-
-  /** 第 line 行的起點；該行不在 text 裡（例如大檔只載入一部分）時回傳 null。 */
-  function lineStart(lineStarts, line) {
-    let lo = 0, hi = (lineStarts || []).length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const l = lineStarts[mid].line;
-      if (l === line) return lineStarts[mid].pos;
-      if (l < line) lo = mid + 1; else hi = mid - 1;
-    }
-    return null;
-  }
-
-  /** 去掉選取頭尾的空白；回傳 null 表示沒有字。 */
-  function trimRange(text, s, e) {
-    while (s < e && WS_RE.test(text[s])) s++;
-    while (e > s && WS_RE.test(text[e - 1])) e--;
-    return e > s ? { s, e } : null;
-  }
-
-  /** 由 text 的 [s, e) 建立一處劃線的定位資料。 */
-  function makeAnchor(text, s, e, lineStarts) {
-    const t = trimRange(text, s, e);
-    if (!t) return null;
-    const at = lineAt(lineStarts, t.s);
-    return {
-      line: at.line,
-      off: at.off,
-      q: text.slice(t.s, t.e),
-      pre: text.slice(Math.max(0, t.s - LIMITS.context), t.s),
-      suf: text.slice(t.e, t.e + LIMITS.context)
-    };
-  }
-
-  function commonSuffixLen(a, b) {
-    let n = 0;
-    while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
-    return n;
-  }
-
-  function commonPrefixLen(a, b) {
-    let n = 0;
-    while (n < a.length && n < b.length && a[n] === b[n]) n++;
-    return n;
-  }
-
-  /** 前後文吻合幾個字。 */
-  function contextScore(text, s, e, a) {
-    const pre = a.pre || '';
-    const suf = a.suf || '';
-    return commonSuffixLen(text.slice(Math.max(0, s - pre.length), s), pre)
-      + commonPrefixLen(text.slice(e, e + suf.length), suf);
-  }
-
-  /**
-   * 近似子字串比對（Sellers）：在 text 中找與 pattern 編輯距離最小的一段。
-   * 回傳 { s, e, cost }；pattern 或 text 為空時回傳 null。
-   */
-  function approxSearch(pattern, text) {
-    const m = pattern.length;
-    if (!m || !text.length) return null;
-    const endBest = approxEnd(pattern, text);
-    if (!endBest) return null;
-    // 由結尾往回找起點：把字串反過來，在結尾之前的那段裡再比一次
-    const revP = pattern.split('').reverse().join('');
-    const head = text.slice(Math.max(0, endBest.e - m * 2 - 2), endBest.e);
-    const revT = head.split('').reverse().join('');
-    const back = approxEnd(revP, revT);
-    if (!back) return null;
-    const s = endBest.e - back.e;
-    return { s, e: endBest.e, cost: endBest.cost };
-  }
-
-  function approxEnd(pattern, text) {
-    const m = pattern.length;
-    let col = new Array(m + 1);
-    for (let i = 0; i <= m; i++) col[i] = i;
-    let best = { e: 0, cost: m };
-    for (let j = 0; j < text.length; j++) {
-      const next = new Array(m + 1);
-      next[0] = 0;
-      const ch = text[j];
-      for (let i = 1; i <= m; i++) {
-        const sub = col[i - 1] + (pattern[i - 1] === ch ? 0 : 1);
-        next[i] = Math.min(sub, col[i] + 1, next[i - 1] + 1);
-      }
-      col = next;
-      if (col[m] < best.cost) best = { e: j + 1, cost: col[m] };
-    }
-    return best.cost < m ? best : null;
-  }
-
-  function allIndexes(text, q, cap) {
-    const out = [];
-    let i = text.indexOf(q);
-    while (i >= 0 && out.length < cap) {
-      out.push(i);
-      i = text.indexOf(q, i + 1);
-    }
-    return out;
-  }
-
-  /**
-   * 在 text 中找出這處劃線現在的位置。
-   * @returns {{s:number, e:number, exact:boolean}|null}
-   */
-  function locate(text, a, lineStarts) {
-    if (!a || !a.q || !text) return null;
-    const q = a.q;
-    const ls = lineStart(lineStarts, a.line);
-    const expected = ls == null ? null : ls + (a.off || 0);
-
-    // 1. 完全相同
-    const hits = allIndexes(text, q, 400);
-    if (hits.length) {
-      let best = null;
-      for (const s of hits) {
-        const ctx = contextScore(text, s, s + q.length, a);
-        const dist = expected == null ? 0 : Math.abs(s - expected);
-        const score = ctx * 1000 - dist;
-        if (!best || score > best.score) best = { s, score };
-      }
-      return { s: best.s, e: best.s + q.length, exact: true };
-    }
-
-    // 2. 原位置附近，容許少數字不同
-    const maxCost = Math.max(1, Math.floor(q.length / 4));
-    if (expected != null && q.length >= 2) {
-      const w0 = Math.max(0, expected - LIMITS.fuzzyWindow);
-      const w1 = Math.min(text.length, expected + q.length + LIMITS.fuzzyWindow);
-      const r = approxSearch(q, text.slice(w0, w1));
-      if (r && r.cost <= maxCost) {
-        const s = w0 + r.s, e = w0 + r.e;
-        // 很短的劃線容易誤認：只差一個字時，要前後文也對得上
-        if (q.length > 4 || contextScore(text, s, e, a) >= 4) {
-          const t = trimRange(text, s, e);
-          if (t) return { s: t.s, e: t.e, exact: false };
-        }
-      }
-    }
-
-    // 3. 前後文夾出中間那段
-    const pre = (a.pre || '').slice(-12);
-    const suf = (a.suf || '').slice(0, 12);
-    if (pre.length >= 4 && suf.length >= 4) {
-      const maxLen = Math.ceil(q.length * 1.5) + 10;
-      let best = null;
-      for (const p of allIndexes(text, pre, 200)) {
-        const s = p + pre.length;
-        const k = text.indexOf(suf, s);
-        if (k < 0 || k - s > maxLen || k - s < 1) continue;
-        const dist = expected == null ? 0 : Math.abs(s - expected);
-        if (!best || dist < best.dist) best = { s, e: k, dist };
-      }
-      if (best) {
-        const t = trimRange(text, best.s, best.e);
-        if (t) return { s: t.s, e: t.e, exact: false };
-      }
-    }
-    return null;
   }
 
   // ───────────────────────────────────────────────────────────
@@ -536,6 +367,11 @@
     return ans;
   }
 
+  /** 沒有科名可寫時的位置：經文是行號；互動網頁（.page.html）沒有行，記的是第幾段。 */
+  function placeText(filePath, line) {
+    return `第 ${line} ${PAGE_RE.test(String(filePath || '')) ? '段' : '行'}`;
+  }
+
   function headingBefore(headings, pos) {
     let ans = null;
     for (const h of headings) { if (h.pos <= pos) ans = h; else break; }
@@ -670,7 +506,7 @@
     for (const fp of byFile.keys()) {
       if (!bookmarks.some(b => b.filePath === fp)) bookmarks.push({ filePath: fp });
     }
-    const titleOf = b => b.fileName || String(b.filePath).replace(/^dict:/, '').split('/').pop().replace(/\.md$/i, '');
+    const titleOf = b => b.fileName || String(b.filePath).replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const linkOf = (fp, line) => {
       if (!p.baseUrl || String(fp).startsWith('dict:')) return '';
       // 與畫面上「分享第 N 行」同樣的網址格式（中文不編碼，只跳脫會斷開網址的字元）
@@ -719,10 +555,10 @@
         for (const n of x.notes || []) out.push(noteMarkdown(n), '');
       }
       if (lost.length) {
-        out.push(doc ? '**原文已更動、找不到原處的劃線**（以下是劃線當時記下的前後文）：' : '_無法取得原文，以下是劃線當時記下的前後文。_', '');
+        out.push(doc ? '**原文已更動、找不到原處的劃線**（以下是劃線當時記下的前後文）：' : (PAGE_RE.test(fp) ? '_互動網頁，以下是劃線當時記下的前後文。_' : '_無法取得原文，以下是劃線當時記下的前後文。_'), '');
         for (const h of lost) {
           const body = (h.pre ? '……' + mdEscape(h.pre) : '') + '==' + mdEscape(h.q).trim() + '==' + (h.suf ? mdEscape(h.suf) + '……' : '');
-          out.push(quoteBlock(body), '', `<sub>第 ${h.line} 行${names[h.c] ? `・${names[h.c]}` : ''}</sub>`, '');
+          out.push(quoteBlock(body), '', `<sub>${placeText(fp, h.line)}${names[h.c] ? `・${names[h.c]}` : ''}</sub>`, '');
           if (typeof h.n === 'string' && h.n.trim()) out.push(noteMarkdown(h.n), '');
         }
       }
@@ -771,7 +607,7 @@
   return {
     LIMITS, COLORS, newId, normalizeWire, cleanNote, noteLength, notesTotal, mergeNote, cleanReview, mergeReview, lineAt, lineStart, trimRange, makeAnchor,
     contextScore, approxSearch, locate, makeReadingAnchor, resolveReadingLine, cleanReadingAnchor, sutraNumber, findMovedFile,
-    EXPORT, plainLine, plainTextOfMarkdown, buildExcerpts, buildLibraryMarkdown,
+    EXPORT, plainLine, plainTextOfMarkdown, buildExcerpts, buildLibraryMarkdown, placeText,
     safeFileNamePart, exportFileName
   };
 });

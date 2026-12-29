@@ -83,7 +83,7 @@ describe('接線', () => {
     assert.match(s, /\/api\/term-card/);
   });
   test('選字小選單出現時查、收起或改成已劃線模式時清掉', () => {
-    const app = read('app.js');
+    const app = read('selection-popup.js'); // 2026-12 從 app.js 搬出
     assert.match(app, /window\.MdwTermCard\.update\(popup, currentSelectedText,/);
     assert.match(app, /openDict: \(\) => dictBtn\.click\(\)/);
     assert.ok((app.match(/window\.MdwTermCard\.clear\(popup\)/g) || []).length >= 2);

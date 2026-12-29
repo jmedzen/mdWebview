@@ -366,7 +366,7 @@ describe('分享連結 4：原始碼契約', () => {
   });
 
   test('選字分享連結、點行號複製、頁首連結鈕都走 shareFileUrl（經文短連結）', () => {
-    assert.match(source, /currentShareUrl = shareFileUrl\(baseUrl, state\.currentFile, lineNum\)/);
+    assert.match(fs.readFileSync(path.join(path.dirname(APP_JS), 'selection-popup.js'), 'utf8'), /currentShareUrl = shareFileUrl\(baseUrl, state\.currentFile, lineNum\)/);
     assert.match(source, /const fullLineUrl = shareFileUrl\(window\.location\.origin \+ window\.location\.pathname, state\.currentFile, lineNum\)/);
     assert.match(source, /if \(!extra\.length\) return shareFileUrl\(base, file, line\)/);
   });

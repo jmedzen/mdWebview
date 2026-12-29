@@ -5,7 +5,7 @@
    頁面放在隔離的內嵌頁（sandbox，沒有 allow-same-origin），碰不到網站的登入、書籤與後台；
    伺服器那一邊的標頭與放進頁面的小幫手在 lib/html-page.js、lib/html-page-bridge.js，說明見 ARCHITECTURE.md §29。
    這裡負責：建立內嵌頁、把深淺色與字級交給頁面、代存讀者在頁面裡的選擇、
-   頁面裡的站內連結、讀到幾成。頁面傳來的訊息一律當成不可信的資料檢查。
+   頁面裡的站內連結、讀到幾成。劃線與筆記在 page-marks.js。頁面傳來的訊息一律當成不可信的資料檢查。
    拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 以 create(host) 傳進來。
    ================================================================ */
 (function (root) {
@@ -50,7 +50,7 @@
   }
 
   function create(host) {
-    const { $, state, addRecentFile, endContentLoading, httpError, isPane, onProgress, onTouched, openFile, openFolderView, releaseDocument,
+    const { $, state, addRecentFile, endContentLoading, httpError, isPane, marks, onProgress, onTouched, openFile, openFolderView, releaseDocument,
       saveLastRead, showFileLoadError, showToast, updateActiveFileUI, rememberDocTitle, updateRecentProgress } = host;
 
     const rt = { path: '', frame: null, at: null, timer: 0, saveTimer: 0 };
@@ -75,17 +75,19 @@
     /** 換主題、換字級時通知開著的頁面。 */
     function pushLook() {
       if (rt.frame && rt.frame.contentWindow) rt.frame.contentWindow.postMessage(Object.assign({ mdview: 1, type: 'look' }, look()), '*');
+      marks.paint(); // 劃線的顏色跟著主題
     }
 
     // ── 頁面傳來的訊息 ────────────────────────────────────────
     function onMessage(e) {
       const m = e.data;
       if (!rt.frame || !m || m.mdview !== 1 || e.source !== rt.frame.contentWindow) return;
-      if (m.type === 'ready') loaded();
+      if (m.type === 'ready') { loaded(); marks.onMessage(m); }
       else if (m.type === 'store') { const s = cleanStore(m.data); if (s) save(rt.path, { s }); }
       else if (m.type === 'scroll') onScroll(clamp01(m.at));
       else if (m.type === 'press') onPress();
       else if (m.type === 'open') openLink(m);
+      else marks.onMessage(m); // 劃線與筆記：page-marks.js
     }
 
     function onScroll(at) {
@@ -157,19 +159,21 @@
       releaseDocument('這一頁是互動網頁，沒有大綱');
       const title = String((info && info.title) || '') || filePath.split('/').pop().replace(PAGE_RE, '');
       const saved = record(filePath);
+      const at = marks.hasTarget(filePath) ? 0 : clamp01(saved.at) || 0; // 從書籤點某一處劃線進來：不先回到上次的位置
       const frame = document.createElement('iframe');
       frame.className = 'html-page-frame';
       frame.title = title;
       frame.setAttribute('sandbox', SANDBOX);
       frame.setAttribute('allow', 'clipboard-write');
       // 頁面一開始就要知道深淺色與上次的選擇，才不會先閃一下別的樣子：放在 name 裡，載入前就讀得到
-      frame.name = JSON.stringify({ mdview: Object.assign({ path: filePath, store: cleanStore(saved.s) || {}, at: clamp01(saved.at) || 0 }, look()) });
+      frame.name = JSON.stringify({ mdview: Object.assign({ path: filePath, store: cleanStore(saved.s) || {}, at }, look()) });
       frame.src = `/api/html-page?path=${encodeURIComponent(filePath)}`;
-      Object.assign(rt, { path: filePath, frame, at: clamp01(saved.at) || 0 });
+      Object.assign(rt, { path: filePath, frame, at });
       frame.addEventListener('load', loaded);
       rt.timer = setTimeout(loaded, LOAD_WAIT_MS);
       view.replaceChildren(frame);
       view.hidden = false;
+      marks.attach(frame, filePath);
       document.body.classList.add('html-page-open');
       updateActiveFileUI(filePath, { title });
       addRecentFile(filePath);
@@ -183,6 +187,7 @@
       clearTimeout(rt.timer);
       clearTimeout(rt.saveTimer);
       Object.assign(rt, { path: '', frame: null, at: null, timer: 0, saveTimer: 0 });
+      marks.attach(null);
       if (view && !view.hidden) { view.hidden = true; view.replaceChildren(); }
       document.body.classList.remove('html-page-open');
     }

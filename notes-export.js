@@ -75,7 +75,7 @@
 
   /** 檔案路徑 → 科判 payload 裡的檔名（不含 .md）。 */
   function fileNameOf(filePath) {
-    return String(filePath || '').split('/').pop().replace(/\.md$/i, '');
+    return String(filePath || '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
   }
 
   const expandedCache = typeof WeakMap === 'function' ? new WeakMap() : null;
