@@ -53,7 +53,8 @@ describe('③ 頁頂路徑與日期一格', () => {
   test('頁頂畫出來的每一顆按鈕各有自己的一欄，欄數也夠', () => {
     const app = read('app.js');
     const head = app.slice(app.indexOf('function renderContentHeader('), app.indexOf('header.innerHTML = html;', app.indexOf('function renderContentHeader(')));
-    const buttons = [...head.matchAll(/<button type="button" class="([^"]+)"/g)].map(m => m[1].split(' '));
+    const buttons = [...head.matchAll(/<button type="button" class="([^"]+)"/g)].map(m => m[1].split(' '))
+      .filter(cls => !cls.includes('annot-btn')); // 「註解」只在內部測試文章，那裡沒有對讀與書籤，所以和對讀同一欄
     assert.ok(buttons.length >= 3);
     const grid = SEC.slice(SEC.indexOf('/* ③'), SEC.indexOf('/* 學習者 UX', SEC.indexOf('/* ③')));
     const rules = [...grid.matchAll(/ \.([\w-]+) \{ grid-column: (\d+);/g)];

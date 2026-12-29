@@ -9,7 +9,7 @@
   'use strict';
 
   function create(host) {
-    const { $, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection } = host;
+    const { $, annotate, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection } = host;
 
   // 選字彈窗的圖示（線條風格，隨文字色）
   const SEL_ICON = (d) => `<svg class="sel-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -65,6 +65,9 @@
           </button>
           <button type="button" id="selectionHlRemoveBtn" class="hl-edit-only" title="取消這處劃線">
             ${SEL_ICONS.remove}<span>取消劃線</span>
+          </button>
+          <button type="button" id="selectionAnnotBtn" class="sel-main annot-only" title="寫註解，內測人員與管理員都看得到">
+            ${SEL_ICONS.note}<span>註解</span>
           </button>
           <button type="button" id="selectionCopyBtn" class="sel-main" title="複製選取的文字">
             ${SEL_ICONS.copy}<span>複製</span>
@@ -413,6 +416,15 @@
         if (canWriteNotes()) openNoteEditor(id, painted);
         else if (painted && hlShowEditPopup) hlShowEditPopup(h, painted);
       });
+    });
+    // 內部測試文章的共用註解（internal-notes.js）；其他文章看不到這個鈕
+    $('selectionAnnotBtn').addEventListener('click', () => {
+      const range = currentRange;
+      hidePopup();
+      const sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+      currentRange = null;
+      if (range) annotate(range);
     });
     const openNoteFromPopup = () => {
       const id = editHighlightId;

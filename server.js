@@ -1884,6 +1884,9 @@ const internalLibrary = internalLibraryMod.create({
     indexCandidates, normalizeQuery: halfwidthAlnum, normalizeTerm: normalizeLooseTerm, runIndexWorkerPool, queryProblem: searchGuard.queryProblem,
     maxProximity: () => Math.max(10, parseInt(config.settings.maxProximityDistance) || 150)
   }),
+  guardMutation: (req, res) => require('./lib/accounts').guardMutation(req, res),
+  readBody: (req, max) => require('./lib/accounts').readBody(req, max),
+  log: (msg, req) => Logger.info('Internal', msg, req),
   handlers: { render: handleRender, sectionIndex: handleSectionIndex, renderChunk: handleRenderChunk, media: handleMedia, searchFile: handleSearchFile }
 });
 

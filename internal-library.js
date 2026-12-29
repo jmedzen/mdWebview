@@ -33,7 +33,7 @@
 
   function create(host) {
     const { $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, storage } = host;
-    const rt = { tree: null, files: new Map(), filter: '', loading: null, error: '', userId: null, find: null, findTimer: 0, findSeq: 0 }; // find：內文搜尋的結果 { q, loading, error, data }
+    const rt = { tree: null, notes: {}, files: new Map(), filter: '', loading: null, error: '', userId: null, find: null, findTimer: 0, findSeq: 0 }; // find：內文搜尋的結果 { q, loading, error, data }
 
     const countFiles = (nodes) => nodes.reduce((n, x) => n + (x.type === 'file' ? 1 : countFiles(x.children || [])), 0);
 
@@ -57,7 +57,7 @@
       const r = await accountApi('/api/internal/tree');
       rt.error = r.ok ? '' : '內部文章的目錄載入失敗';
       forget();
-      if (r.ok && Array.isArray(r.data.tree)) { rt.tree = r.data.tree; indexFiles(rt.tree); }
+      if (r.ok && Array.isArray(r.data.tree)) { rt.tree = r.data.tree; rt.notes = r.data.notes || {}; indexFiles(rt.tree); }
       render();
     }
 
@@ -189,7 +189,7 @@
           return `<div class="tree-item"><div class="tree-item-row tree-folder" role="button" tabindex="0" aria-expanded="${open}" ${pad} data-path="${escHtml(n.path)}"><span class="tree-chevron${open ? ' expanded' : ''}" aria-hidden="true">›</span><span class="tree-name">${escHtml(n.name)}</span></div><div class="tree-children${open ? ' expanded' : ''}">${rows(n.children || [], level + 1, open)}</div></div>`;
         }
         const on = n.path === state.currentFile;
-        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}</span></div></div>`;
+        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}</span>${rt.notes[n.path] ? `<small class="internal-notes-n" title="${rt.notes[n.path]} 則註解">${rt.notes[n.path]} 註</small>` : ''}</div></div>`;
       }).join('');
     }
 
@@ -215,6 +215,7 @@
       if (ok) {
         const el = box();
         if (!el) return;
+        host.syncNotes(state.currentFile); // 重新整理時文章比身分先到
         if (rt.userId === user.id && rt.tree) return;
         rt.userId = user.id;
         setOpen(storage.get(OPEN_KEY) !== '0');
@@ -239,6 +240,7 @@
     /** 換篇時：標出目前這一篇，並讓樣式知道現在是內部文章。 */
     function syncActive(path) {
       document.body.classList.toggle('doc-internal', is(path));
+      host.syncNotes(path);
       const el = $('internalLibrary');
       if (!el) return;
       el.querySelectorAll('.tree-file').forEach((row) => {
