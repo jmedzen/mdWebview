@@ -1879,6 +1879,11 @@ const internalLibrary = internalLibraryMod.create({
   getUser: req => require('./lib/session').getUser(req),
   getMdRoot, getDictionaryPath, sendJSON,
   getSectionIndex: internalSectionIndex.getSectionIndex,
+  search: require('./lib/internal-search').create({
+    dir: path.join(INDEX_DIR, 'internal'), Logger, getSectionIndex: internalSectionIndex.getSectionIndex, largeFileBytes: LARGE_FILE_MIN_BYTES,
+    indexCandidates, normalizeQuery: halfwidthAlnum, normalizeTerm: normalizeLooseTerm, runIndexWorkerPool, queryProblem: searchGuard.queryProblem,
+    maxProximity: () => Math.max(10, parseInt(config.settings.maxProximityDistance) || 150)
+  }),
   handlers: { render: handleRender, sectionIndex: handleSectionIndex, renderChunk: handleRenderChunk, media: handleMedia, searchFile: handleSearchFile }
 });
 

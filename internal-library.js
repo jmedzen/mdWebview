@@ -2,7 +2,7 @@
    mdWebview — 內部測試文章（internal-library.js，2026-12）
 
    內測人員與管理員在側欄「檔案」分頁上方多一塊「內部測試」：自己的目錄、自己的篩選，
-   不混進經目（state.treeData），所以經名搜尋、隨手翻一卷、上一篇／下一篇都碰不到內部文章。
+   不混進經目（state.treeData）、也不混進全文搜尋，所以經名搜尋、隨手翻一卷、上一篇／下一篇都碰不到內部文章。
 
    內部文章的路徑以 `internal:` 開頭，內容只從 /api/internal/* 讀（lib/internal-library.js 每次查身分）。
    網址寫成 /#internal=夾/檔.md：井號後面的字不會送到伺服器，檔名不會進存取日誌與閱讀統計。
@@ -33,7 +33,7 @@
 
   function create(host) {
     const { $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, storage } = host;
-    const rt = { tree: null, files: new Map(), filter: '', loading: null, error: '', userId: null };
+    const rt = { tree: null, files: new Map(), filter: '', loading: null, error: '', userId: null, find: null, findTimer: 0, findSeq: 0 }; // find：內文搜尋的結果 { q, loading, error, data }
 
     const countFiles = (nodes) => nodes.reduce((n, x) => n + (x.type === 'file' ? 1 : countFiles(x.children || [])), 0);
 
@@ -83,8 +83,8 @@
         </div>
         <div class="internal-body" id="internalBody">
           <p class="internal-note">只有內測人員與管理員看得到，請勿外傳。</p>
-          <input type="text" class="sidebar-filter-input internal-filter" placeholder="篩選內部文章…" aria-label="篩選內部文章" autocomplete="off">
-          <div class="internal-tree"></div>
+          <input type="search" class="sidebar-filter-input internal-filter" placeholder="搜尋內部文章的篇名與內文…" aria-label="搜尋內部文章的篇名與內文" autocomplete="off" enterkeyhint="search">
+          <div class="internal-scroll"><div class="internal-tree"></div><div class="internal-find" role="status"></div></div>
         </div>`;
       panel.querySelector('.panel-header').after(el);
       el.querySelector('.internal-toggle').addEventListener('click', () => {
@@ -93,7 +93,17 @@
         setOpen(open);
       });
       el.querySelector('.internal-reload').addEventListener('click', () => { refresh().then(() => { if (!rt.error) showToast('內部文章的目錄已更新', 'success', 1500); }); });
-      el.querySelector('.internal-filter').addEventListener('input', (e) => { rt.filter = e.target.value.trim(); render(); });
+      el.querySelector('.internal-filter').addEventListener('input', (e) => { rt.filter = e.target.value.trim(); render(); if (!e.isComposing) queueFind(); });
+      el.querySelector('.internal-filter').addEventListener('compositionend', () => queueFind());
+      el.querySelector('.internal-filter').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); find(); }
+        else if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; rt.filter = ''; render(); find(); }
+      });
+      el.querySelector('.internal-find').addEventListener('click', (e) => {
+        const hit = e.target.closest('[data-line]');
+        if (hit) openFile(hit.dataset.file, Number(hit.dataset.line), rt.find.data.query, rt.find.data.mode);
+        else if (e.target.closest('.internal-retry')) find();
+      });
       el.querySelector('.internal-tree').addEventListener('click', onTreeClick);
       el.querySelector('.internal-tree').addEventListener('keydown', (e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-path]')) { e.preventDefault(); onTreeClick(e); }
@@ -120,6 +130,42 @@
         return;
       }
       openFile(row.dataset.path);
+    }
+
+    // ── 內文搜尋（索引是內部文章自己的一份，lib/internal-search.js） ──
+    /** 打字停下來才送；一個字的查詢結果太多，等按 Enter。 */
+    function queueFind() {
+      clearTimeout(rt.findTimer);
+      rt.findSeq++;
+      if (Array.from(rt.filter).length < 2) { rt.find = null; renderFind(); return; }
+      rt.findTimer = setTimeout(find, 450);
+    }
+
+    async function find() {
+      clearTimeout(rt.findTimer);
+      const seq = ++rt.findSeq;
+      const q = rt.filter;
+      if (!q) { rt.find = null; renderFind(); return; }
+      rt.find = { q, loading: true };
+      renderFind();
+      const r = await accountApi(`/api/internal/search?q=${encodeURIComponent(q)}&mode=${host.searchMode()}&variants=${host.variantsParam()}`);
+      if (seq !== rt.findSeq || !$('internalLibrary')) return;
+      rt.find = r.ok ? { q, data: r.data } : { q, error: (r.status === 400 && r.data && r.data.error) || '搜尋失敗，請再試一次' };
+      renderFind();
+    }
+
+    function renderFind() {
+      const el = $('internalLibrary');
+      if (!el) return;
+      const box2 = el.querySelector('.internal-find');
+      const f = rt.find;
+      if (!f) { box2.innerHTML = ''; return; }
+      if (f.loading) { box2.innerHTML = '<p class="internal-empty">搜尋內文中…</p>'; return; }
+      if (f.error) { box2.innerHTML = `<p class="internal-empty">${escHtml(f.error)} <button type="button" class="internal-retry">再試一次</button></p>`; return; }
+      const d = f.data;
+      if (!d.total) { box2.innerHTML = `<p class="internal-empty">內文裡沒有「${escHtml(f.q)}」。</p>`; return; }
+      box2.innerHTML = `<div class="internal-find-head">內文 ${d.total}${d.capped ? '+' : ''} 處，${d.results.length} 篇</div>` + d.results.map((g) => `<div class="internal-find-file">${escHtml(g.name)}<small>${g.matches.length}${g.more ? '+' : ''} 處</small></div>`
+        + g.matches.map((m) => `<button type="button" class="internal-hit" data-file="${escHtml(g.path)}" data-line="${m.line}">${host.markTerms(m.snippet, d)}</button>`).join('')).join('');
     }
 
     const norm = (s) => String(s || '').toLowerCase();
@@ -153,13 +199,13 @@
       const tree = rt.tree || [];
       const n = countFiles(tree);
       el.querySelector('.internal-count').textContent = rt.tree ? `${n} 篇` : '';
-      el.querySelector('.internal-filter').hidden = n < 8 && !rt.filter;
+      el.querySelector('.internal-filter').hidden = !n;
       const q = norm(rt.filter);
       const shown = filtered(tree, q);
       const list = el.querySelector('.internal-tree');
       if (rt.error) list.innerHTML = `<p class="internal-empty">${escHtml(rt.error)}，請按右上角重新讀取。</p>`;
       else if (!n) list.innerHTML = '<p class="internal-empty">還沒有內部文章。</p>';
-      else if (!shown.length) list.innerHTML = '<p class="internal-empty">沒有符合的文章。</p>';
+      else if (!shown.length) list.innerHTML = ''; // 篇名沒有符合：下面還有內文的結果;
       else list.innerHTML = rows(shown, 0, !!q || n <= 20);
     }
 
@@ -176,6 +222,10 @@
         return;
       }
       rt.userId = null;
+      clearTimeout(rt.findTimer);
+      rt.findSeq++;
+      rt.filter = '';
+      rt.find = null;
       const had = !!rt.tree;
       forget();
       const el = $('internalLibrary');
