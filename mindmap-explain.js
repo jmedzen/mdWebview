@@ -39,6 +39,8 @@
     for (let i = 0; i < paras.length; i++) { if (paras[i].l <= line) k = i; else break; }
     return k;
   }
+  /** 朗讀正念到第一段經文（at＝起訖行號）：經文前面有講解時，不要把那段講解標成正在念 */
+  function inSutra(at, line) { return !!at && line >= at[0] && line <= at[1]; }
   /** 抽屜高度（佔畫布的比例）：拖到太低就關，最高 0.92 */
   /**
    * 停留預覽的位置。橫排：放節點右邊，放不下才放左邊。
@@ -116,6 +118,7 @@
       </div>
       <div class="mm-xp-body" id="mmXpBody" tabindex="0" role="region">
         <p class="mm-xp-lab" id="mmXpSutLab">經文</p>
+        <p class="mm-xp-note" id="mmXpNote" hidden></p>
         <div class="mm-xp-sut" id="mmXpSut"></div>
         <p class="mm-xp-lab" id="mmXpXLab">解釋</p>
         <div class="mm-xp-x" id="mmXpX"></div>
@@ -158,7 +161,7 @@
         .then(j => {
           S.pending.delete(k);
           if (payload !== host.payload()) return null;
-          const d = j && Array.isArray(j.paras) ? { paras: j.paras, n: j.n || 0, cut: !!j.cut, first: typeof j.first === 'string' ? j.first : undefined } : null;
+          const d = j && Array.isArray(j.paras) ? { paras: j.paras, n: j.n || 0, cut: !!j.cut, first: typeof j.first === 'string' ? j.first : undefined, note: j.note || '', at: j.at } : null;
           if (d) S.data.set(k, d);
           return d;
         });
@@ -167,11 +170,14 @@
     }
 
     function paintSutra() {
-      // 解釋欄照原文順序：上方「經文」只放第一段，後面被講解隔開的經文段夾在解釋中間（.mm-xp-q）
+      // 解釋欄照原文順序：上方「經文」放第一段（緊接著的幾段都在內），後面被講解隔開的經文段夾在解釋中間（.mm-xp-q）
+      // 經文前面的括號附註（「（『當知是人』下）」）用小字放在經文上面，不算經文也不算解釋（.mm-xp-note）
       const d = S.data.get(key(S.id));
       const t = d && d.first !== undefined ? d.first : host.sutra(S.id), w = host.words();
       const box = $('mmXpSut');
       $('mmXpSutLab').textContent = w.text;
+      $('mmXpNote').textContent = (d && d.note) || '';
+      $('mmXpNote').hidden = !(d && d.note);
       if (t === undefined) { host.needSutra(S.id); box.textContent = '…'; return; }
       box.textContent = t;
       box.hidden = $('mmXpSutLab').hidden = !t;
@@ -271,7 +277,7 @@
       const box = $('mmXpX');
       const prev = box.querySelector('.is-reading');
       let k = -1;
-      if (t && t.active && !t.ended && n && d && t.fileIndex === n.f) k = paraAt(d.paras, t.line);
+      if (t && t.active && !t.ended && n && d && t.fileIndex === n.f && !inSutra(d.at, t.line)) k = paraAt(d.paras, t.line);
       if (k === S.hl && !fromPaint) return;
       S.hl = k;
       if (prev) prev.classList.remove('is-reading');
@@ -406,5 +412,5 @@
     };
   }
 
-  return { create, fmtCount, badgeText, paraAt, sheetFrac, tipPos, tipScale, TIP_K_MIN, TIP_K_MAX, TIP_DELAY_MS };
+  return { create, fmtCount, badgeText, paraAt, inSutra, sheetFrac, tipPos, tipScale, TIP_K_MIN, TIP_K_MAX, TIP_DELAY_MS };
 });
