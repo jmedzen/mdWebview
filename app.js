@@ -2672,7 +2672,9 @@
   function internalLib() {
     if (!_internalLib) _internalLib = window.MdwInternal.create({
       $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, stateCardHtml, storage,
-      isPane: () => splitMod().isPane,
+      isPane: () => splitMod().isPane, variantsParam,
+      searchMode: () => state.searchMode || 'loose',
+      markTerms: (text, data) => searchViewMod().highlightLooseSnippet(text, data.terms, data.variants),
       /** 清掉記在這個分頁裡的內容（登出、移出群組）。 */
       dropCached: (test) => {
         for (const m of [renderCache, renderCache.__meta, renderCache.__etag, state.sectionIndexCache]) {

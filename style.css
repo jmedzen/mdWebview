@@ -19882,11 +19882,19 @@ html[data-para-no="off"] .para-no.para-no-hit { display: inline; }
 .internal-note, .internal-empty { margin: 0; padding: 0 12px 6px; color: var(--text-muted); font-size: var(--sidebar-small-font-size); line-height: 1.5; }
 .internal-empty { padding: 6px 12px 12px; }
 .internal-filter { flex: none; margin: 0 8px 6px; padding-inline-end: 9px; }
-.internal-tree { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 6px; }
+.internal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 6px; }
+.internal-find-head { padding: 8px 12px 4px; color: var(--text-muted); font-size: var(--sidebar-small-font-size); }
+.internal-find-file { padding: 6px 12px 2px; color: var(--text-primary); font-size: var(--sidebar-font-size); font-weight: 600; }
+.internal-find-file small { margin-inline-start: 8px; color: var(--text-muted); font-weight: 400; }
+.internal-hit { display: block; width: 100%; padding: 6px 12px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--sidebar-small-font-size); line-height: 1.6; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.internal-hit:hover { background: var(--bg-hover, rgba(127, 127, 127, .12)); }
+.internal-hit mark { background: none; color: var(--accent); font-weight: 600; }
+.internal-retry { padding: 4px 8px; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .internal-badge { display: inline-block; margin-inline-end: 8px; padding: 0 7px; border: 1px solid currentColor; border-radius: 6px; color: var(--accent); font-size: 12px; line-height: 1.6; }
 @media (pointer: coarse) {
   .internal-toggle { min-height: 44px; }
   .internal-tree .tree-item-row { min-height: 40px; align-items: center; }
+  .internal-hit, .internal-retry { min-height: 44px; }
 }
 /* 內部文章的選字小選單只留複製、辭典、搜尋 */
 body.doc-internal .selection-share-popup :is(.sel-hl, .hl-divider, #selectionShareBtn, #selectionReadBtn, #selectionMoreBtn, .sel-more-divider) { display: none !important; }

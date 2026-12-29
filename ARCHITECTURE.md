@@ -2852,8 +2852,9 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **放哪裡**：`INTERNAL_DIR`，預設 `config.json` 旁的 `internal/`（Docker：`/data/internal` → 主機 `./data/internal`），只收 `.md`，圖片放同一個資料夾或子資料夾。不會自動建立；目錄 5 秒內更新。和經論資料庫、辭典互相包含時整個功能關掉，後台存設定時也會擋（`FORBIDDEN_ROOT`）。捷徑與點開頭的不列也不送。單機模式沒有這個功能。
 - **身分**：`users.is_tester`（migration v11；`role` 有 CHECK，所以不是第三種角色）。管理員不必加入。每個請求重讀使用者，移出後下一個請求就讀不到。後台「使用者」可加入／移出（`POST /api/admin/users/:id/tester`，稽核 `admin_tester`）並用「全部角色」篩選。
 - **邀請碼**：`invites.is_tester`、`used_by`。勾「內測人員邀請碼」產生的碼一定只能用一次；次數在真的建立帳號的同一個交易裡扣（`createUserWithInvite`），Email 已有帳號不扣。開放註冊時帶了碼也會驗，碼不對就明說。邀請連結是 `/#invite=碼`，放在 `#` 後面，不會送到伺服器或留在日誌。先前沒帶碼註冊、還沒確認信箱的人可補上碼。
-- **路由** `/api/internal/`：`tree`、`render`、`section-index`、`render-chunk`、`search-file`、`media`、`status`（管理員）。先查身分，不符一律 404，和不存在的網址相同；回應一律 `private, no-store`；存取日誌不記查詢字串。讀取借用 `server.js` 既有的處理函式，用最後一個參數 `area` 換掉「怎麼找檔案」與章節索引。
+- **路由** `/api/internal/`：`tree`、`render`、`section-index`、`render-chunk`、`search-file`、`search`（全文）、`media`、`status`（管理員，含索引狀態）。先查身分，不符一律 404，和不存在的網址相同；回應一律 `private, no-store`；存取日誌不記查詢字串。讀取借用 `server.js` 既有的處理函式，用最後一個參數 `area` 換掉「怎麼找檔案」與章節索引。
 - **不可以做的事**：不要把 `internal:` 加進 `resolveRoot`／`resolveMdPath`。朗讀、引用、`file-brief`、預先下載等公開 API 都用它們找檔，加了就會把內部文章送給任何人。新增任何會收檔案路徑的公開 API 時，把它加進 `tests/test-internal-library.test.js` 的「公開 API 不認得 internal: 路徑」。
-- **章節索引**：獨立一份 `index/internal/section-index-cache.bin`。
+- **全文索引**（`lib/internal-search.js`）：獨立一份 `index/internal/search-index-cache.bin`（BGX9 格式同 §5），章節索引也是獨立的 `index/internal/section-index-cache.bin`。不監看資料夾：有人打開目錄或搜尋時比一次檔名＋大小＋修改時間，不同就在背景重建；重建完成前直接掃目前的檔案。兩邊的搜尋互相搜不到。每篇最多 50 處、合計約 500 處。日誌不記搜尋的字。
+- **側欄搜尋框**：篇名即時篩選；停下約半秒且滿兩個字就搜內文（一個字要按 Enter），結果列在目錄下方。沿用讀者的嚴格／寬鬆與簡繁設定，不記進「最近搜尋」。
 - **前端**：網址是 `/#internal=資料夾/檔名.md&line=行`。讀 `state.currentFile` 去打 API 的新功能要用 `docApi(name, path)`；會把檔名存起來或送出去的功能先用 `isOffLibrary(path)` 擋掉。內部文章目前沒有朗讀、離線、對讀、早安圖、附出處複製、個人劃線、書籤、最近閱讀與進度。
 

@@ -33,6 +33,7 @@ for (let i = 1; i <= 60; i++) big += `## 第${i}節\n\n${`${SECRET}第${i}節的
 fs.writeFileSync(path.join(INNER, '大稿.md'), big);
 
 process.env.CONFIG_PATH = path.join(TMP, 'config.json');
+process.env.INDEX_DIR = path.join(TMP, 'index');
 process.env.PUBLIC_BASE_URL = 'https://reader.example';
 process.env.MAIL_PROVIDER = 'log';
 process.env.SCRYPT_LN = '10';
@@ -115,7 +116,7 @@ describe('內部測試文章', () => {
     '/api/internal/tree', '/api/internal/status', '/api/internal/nothing',
     `/api/internal/render?path=${enc(IN)}`, `/api/internal/section-index?path=${enc(BIG)}`,
     `/api/internal/render-chunk?path=${enc(BIG)}&from=0&to=5`, `/api/internal/search-file?path=${enc(IN)}&q=${enc(SECRET)}`,
-    `/api/internal/media?path=${enc('圖.png')}&doc=${enc(IN)}`
+    `/api/internal/media?path=${enc('圖.png')}&doc=${enc(IN)}`, `/api/internal/search?q=${enc(SECRET)}`
   ];
 
   test('訪客與一般使用者：每一條內部路由都是同樣的 404', async () => {
@@ -304,7 +305,75 @@ describe('內部測試文章', () => {
     const own = path.join(INDEX_DIR, 'internal', 'section-index-cache.bin');
     assert.ok(fs.readFileSync(own).includes(Buffer.from('大稿')));
     if (fs.existsSync(main)) assert.ok(!fs.readFileSync(main).includes(Buffer.from('internal:')));
-    fs.rmSync(path.join(INDEX_DIR, 'internal'), { recursive: true, force: true });
+  });
+
+  test('全文搜尋：索引自成一個檔，和經論資料庫互不相通；改檔、刪檔後馬上正確', async () => {
+    const find = async (q, extra = '') => (await get(`/api/internal/search?q=${enc(q)}${extra}`, 'tester')).json;
+    const paths = r => r.results.map(x => x.path).sort();
+    const own = path.join(process.env.INDEX_DIR, 'internal', 'search-index-cache.bin');
+    const ready = async () => {
+      for (let i = 0; i < 100; i++) {
+        const st = (await get('/api/internal/status', 'admin')).json.index;
+        if (st.ready && !st.building) return st;
+        await new Promise(r => setTimeout(r, 50));
+      }
+      throw new Error('索引沒有建好');
+    };
+    // 索引還沒好也搜得到；建好後答案相同
+    const before = await find(SECRET);
+    const st = await ready();
+    assert.deepEqual([st.file, st.files], [own, 3]);
+    const after = await find(SECRET);
+    assert.deepEqual(paths(after), [BIG, 'internal:另一篇.md', IN].sort());
+    assert.deepEqual(paths(before), paths(after));
+    assert.ok(after.capped && after.results[0].path === BIG, '處數多的排前面，每篇有上限');
+    // 行號、單字、多詞、簡體、寬鬆
+    const one = await find('第42節的內容');
+    const line = one.results[0].matches[0].line;
+    assert.ok(big.split('\n')[line - 1].includes('第42節的內容'));
+    assert.ok((await find('暗')).total > 0);
+    assert.deepEqual(paths(await find('試讀稿標題 第一段')), [IN]);
+    assert.deepEqual(paths(await find('独门内测暗语第二篇', '&variants=1')), ['internal:另一篇.md']);
+    assert.equal((await find('独门内测暗语第二篇', '&variants=0')).total, 0);
+    assert.deepEqual(paths(await find('獨門，內測暗語第二篇', '&mode=loose')), ['internal:另一篇.md']);
+    assert.equal((await get('/api/internal/search?q=', 'tester')).status, 400);
+    assert.equal((await get(`/api/internal/search?q=${enc('字'.repeat(5000))}`, 'tester')).status, 400);
+
+    // 兩邊互不相通
+    assert.equal((await find('如是我聞')).total, 0, '搜不到經論資料庫');
+    assert.equal((await get(`/api/search?q=${enc(SECRET)}`, 'tester')).json.total, 0, '經論搜尋搜不到內部文章');
+    const bin = fs.readFileSync(own);
+    assert.ok(bin.includes(Buffer.from('試讀稿')) && !bin.includes(Buffer.from('公開經')));
+    for (const f of fs.readdirSync(process.env.INDEX_DIR, { withFileTypes: true })) {
+      if (f.isFile()) assert.ok(!fs.readFileSync(path.join(process.env.INDEX_DIR, f.name)).includes(Buffer.from('試讀稿')), f.name);
+    }
+
+    // 新增、刪除（目錄清單快取 5 秒）
+    const extra = path.join(INNER, '新稿.md');
+    fs.writeFileSync(extra, '# 新稿\n\n剛剛放進來的字句。\n');
+    await new Promise(r => setTimeout(r, 5100));
+    assert.equal((await find('剛剛放進來的字句')).total, 1);
+    assert.equal((await ready()).files, 4);
+    assert.equal((await find('剛剛放進來的字句')).total, 1);
+    fs.unlinkSync(extra);
+    await new Promise(r => setTimeout(r, 5100));
+    assert.equal((await find('剛剛放進來的字句')).total, 0);
+    assert.equal((await ready()).files, 3);
+
+    // 重開後直接讀檔；內容對不上就重建
+    const deps = { dir: path.dirname(own), Logger: { info: m => logs.push(m), warn() {}, error: (_, m, e) => { throw e || new Error(m); } }, getSectionIndex: async () => null, largeFileBytes: 1e9, indexCandidates: () => null, normalizeQuery: x => x, normalizeTerm: x => x, runIndexWorkerPool: async () => {}, queryProblem: () => '', maxProximity: () => 150 };
+    const logs = [];
+    const files = [{ relPath: 'internal:甲.md', name: '甲', fullPath: path.join(INNER, '另一篇.md'), size: 40, mtime: 1 }];
+    const S = require('../lib/internal-search.js');
+    const tmpDir = path.join(TMP, 'other-index');
+    const a = S.create({ ...deps, dir: tmpDir });
+    assert.equal(a.ensure(files), null); await a.idle();
+    assert.ok(a.ensure(files)); assert.equal(logs.length, 0 + 1);
+    const b = S.create({ ...deps, dir: tmpDir });
+    b.ensure(files); await b.idle();
+    assert.ok(b.ensure(files)); assert.equal(logs.length, 1, '讀檔，不重建');
+    b.ensure([]);
+    assert.equal(fs.existsSync(path.join(tmpDir, S.FILE_NAME)), false, '資料夾清空後索引檔也刪掉');
   });
 
   test('前端：網址、API 與連結的規則', () => {
@@ -370,6 +439,11 @@ describe('內部測試文章', () => {
       await page.click(`#internalLibrary [data-path="${BIG}"]`);
       await page.waitForSelector('#markdownBody section.chunk');
       await page.waitForTimeout(700);
+      // 搜尋內文：結果列在目錄下方，點了跳到那一行
+      await page.fill('#internalLibrary .internal-filter', '第42節的內容');
+      await page.waitForSelector('#internalLibrary .internal-hit mark');
+      await page.click('#internalLibrary .internal-hit');
+      await page.waitForFunction(() => [...document.querySelectorAll('#markdownBody section.chunk')].some(s => s.textContent.includes('第42節')));
       // 沒有任何送到伺服器的公開網址帶著內部檔名；最近閱讀、進度也沒有
       const leaked = page.seen.map(u => decodeURIComponent(u)).filter(u => /internal:|試讀稿|大稿/.test(u) && !u.includes('/api/internal/') && !u.includes('#'));
       assert.deepEqual(leaked, []);

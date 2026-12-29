@@ -350,7 +350,7 @@
     if (el && s.ok) {
       el.hidden = false;
       el.textContent = s.data.problem ? `內部測試文章目前關閉：${s.data.problem}（${s.data.dir}）`
-        : s.data.exists ? `內部測試文章：${s.data.files} 篇，放在 ${s.data.dir}`
+        : s.data.exists ? `內部測試文章：${s.data.files} 篇，放在 ${s.data.dir}；全文索引${s.data.index.ready ? `已建立（${s.data.index.files} 篇），` : s.data.index.building ? '建立中，' : '在有人打開目錄或搜尋時建立，'}另存一個檔：${s.data.index.file}`
           : `內部測試文章的資料夾還沒建立。請建立 ${s.data.dir}，把 .md 檔放進去。`;
     }
   }
