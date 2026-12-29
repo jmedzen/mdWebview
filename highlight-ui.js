@@ -398,6 +398,7 @@
   function createHighlightFromRange(range, color, opts) {
     const fp = state.currentFile;
     if (!HL || !fp || !range) return false;
+    if (root.MdwInternal && root.MdwInternal.is(fp)) { showToast('內部測試文章不能個人劃線', 'info'); return false; }
     const at = range.page ? pageMarks().fromSelection(range) : anchorInBody(range, fp);
     if (!at) return false;
     const id = addHighlight(fp, at.a, at.merged, color);

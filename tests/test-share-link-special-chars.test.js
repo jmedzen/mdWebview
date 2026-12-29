@@ -101,7 +101,8 @@ function loadShareHelpers() {
     code += `${sig} ${body}\n`;
   }
   code += 'globalThis.__h = { encodeSharePath, fileShareQuery, sharePathCode, shareFileUrl, currentPageShareUrl, parseUrlParams };';
-  const sandbox = { URLSearchParams, console };
+  const MdwInternal = require('../internal-library.js');
+  const sandbox = { URLSearchParams, console, window: { MdwInternal }, isInternal: MdwInternal.is };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox);
   return sandbox.__h;

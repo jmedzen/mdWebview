@@ -16,7 +16,7 @@
   // §15 RECENT FILES (Top 20)
   // ═══════════════════════════════════════════════════════════
   function addRecentFile(filePath, title) {
-    if (!filePath) return;
+    if (!filePath || (root.MdwInternal && root.MdwInternal.is(filePath))) return;
     const cleanPath = filePath.startsWith('dict:') ? filePath.slice(5) : filePath;
     const fileName = title || cleanPath.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let list = state.recentFiles || [];
@@ -143,6 +143,7 @@
       showToast('⚠️ 請先開啟一本經文檔案', 'warning');
       return false;
     }
+    if (root.MdwInternal && root.MdwInternal.is(filePath)) { showToast('內部測試文章不能加書籤', 'info'); return false; }
     const fileName = title || filePath.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let list = state.bookmarks || [];
     const idx = list.findIndex(item => item.filePath === filePath);

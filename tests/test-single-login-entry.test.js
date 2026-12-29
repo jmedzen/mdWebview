@@ -147,7 +147,9 @@ describe('登入只有一個入口：前端接伺服器走完整流程', () => {
     const toasts = [];
     const state = { account: { config: null, user: null }, isSingleUser: false, isAdmin: false };
     const noop = () => {};
+    const internal = { takeInvite: () => '', openInvite: noop, onAccount: noop };
     const given = {
+      internalLib: () => internal,
       $: id => doc.getElementById(id), $$: sel => doc.querySelectorAll(sel), state, LIGHT_THEMES: new Set(),
       PROVIDER_LABELS: { google: 'Google', facebook: 'Facebook', apple: 'Apple' },
       adminPageFromHash: () => null, animateOut: (el, done) => done(), isLeaving: () => false,

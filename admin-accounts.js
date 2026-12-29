@@ -210,7 +210,7 @@
       const methods = [u.has_password ? '密碼' : ''].concat(String(u.providers || '').split(',').filter(Boolean).map(p => PROVIDER_LABELS[p] || p)).filter(Boolean).join('、') || '—';
       tr.innerHTML = `<td><strong>${escHtml(u.display_name || '')}</strong><br><span class="field-hint">${escHtml(u.email || u.username || '')}${u.email && !u.email_verified_at ? '（未驗證）' : ''}</span></td>
         <td>${escHtml(methods)}</td>
-        <td>${u.role === 'admin' ? '管理員' : '使用者'}${u.status === 'disabled' ? ' · <span class="account-badge danger">停用</span>' : ''}</td>
+        <td>${u.role === 'admin' ? '管理員' : u.is_tester ? '內測人員' : '使用者'}${u.status === 'disabled' ? ' · <span class="account-badge danger">停用</span>' : ''}</td>
         <td>${escHtml(fmtDateTime(u.created_at))}</td>
         <td>${escHtml(fmtDateTime(u.last_login_at))}</td>`;
       tr.addEventListener('click', () => loadAdminUserDetail(u.id));
@@ -271,6 +271,11 @@
       add('設為管理員', async () => {
         if (!confirm('管理員可以修改網站設定與管理所有帳號。確定嗎？')) return;
         done(await withReauth(() => accountApi(`/api/admin/users/${u.id}/role`, { method: 'POST', body: { role: 'admin' } })), '已設為管理員');
+      });
+    }
+    if (u.role !== 'admin') {
+      add(u.isTester ? '移出內測人員' : '加入內測人員', async () => {
+        done(await accountApi(`/api/admin/users/${u.id}/tester`, { method: 'POST', body: { tester: !u.isTester } }), u.isTester ? '已移出內測人員，立即生效' : '已加入內測人員，可以讀內部測試文章');
       });
     }
     if (u.sessions.length) add('強制登出', async () => done(await accountApi(`/api/admin/users/${u.id}/logout`, { method: 'POST', body: {} }), '已登出所有裝置'));
@@ -339,6 +344,15 @@
   async function loadAdminInvites() {
     const r = await accountApi('/api/admin/invites');
     if (r.ok) renderAdminInvites(r.data.invites);
+    // 內部測試文章放在哪、讀到幾篇；資料夾有問題時說明原因
+    const s = await accountApi('/api/internal/status');
+    const el = $('adminInternalInfo');
+    if (el && s.ok) {
+      el.hidden = false;
+      el.textContent = s.data.problem ? `內部測試文章目前關閉：${s.data.problem}（${s.data.dir}）`
+        : s.data.exists ? `內部測試文章：${s.data.files} 篇，放在 ${s.data.dir}`
+          : `內部測試文章的資料夾還沒建立。請建立 ${s.data.dir}，把 .md 檔放進去。`;
+    }
   }
 
   function renderAdminInvites(invites) {
@@ -350,7 +364,7 @@
       const state_ = inv.revoked_at ? '已作廢' : expired ? '已過期' : inv.uses_left <= 0 ? '已用完' : `剩 ${inv.uses_left} 次`;
       const row = document.createElement('div');
       row.className = 'account-list-row';
-      row.innerHTML = `<span><code>…${escHtml(inv.code_hint || '')}</code> ${escHtml(inv.note || '')}<br><span class="field-hint">${escHtml(state_)} · 已用 ${inv.uses_count} 次 · ${inv.expires_at ? `到 ${escHtml(fmtDateTime(inv.expires_at))}` : '不過期'}</span></span>`;
+      row.innerHTML = `<span><code>…${escHtml(inv.code_hint || '')}</code> ${inv.is_tester ? '<span class="account-badge">內測人員</span> ' : ''}${escHtml(inv.note || '')}<br><span class="field-hint">${escHtml(state_)} · 已用 ${inv.uses_count} 次${inv.is_tester && inv.used_by ? `（${escHtml(inv.used_by)}）` : ''} · ${inv.expires_at ? `到 ${escHtml(fmtDateTime(inv.expires_at))}` : '不過期'}</span></span>`;
       if (!inv.revoked_at && !expired && inv.uses_left > 0) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -1335,6 +1349,17 @@
       else showToast(`❌ ${r.data.error || '儲存失敗'}`, 'error');
     });
 
+    // 內測人員的碼只能用一次：次數那一欄鎖在 1
+    $('adminInviteTester').addEventListener('change', (e) => {
+      $('adminInviteUses').disabled = e.target.checked;
+      if (e.target.checked) $('adminInviteUses').value = '1';
+    });
+    // 連結把碼放在 # 後面，不會送到伺服器、也不進日誌；打開就帶好邀請碼
+    $('adminInviteLinkBtn').addEventListener('click', async () => {
+      const url = `${window.location.origin}/#invite=${$('adminInviteNewCode').textContent}`;
+      try { await navigator.clipboard.writeText(url); showToast('✅ 已複製邀請連結，傳給對方就可以', 'success', 2500); }
+      catch (_) { window.prompt('請複製這個邀請連結', url); }
+    });
     $('adminInviteCopyBtn').addEventListener('click', async () => {
       const code = $('adminInviteNewCode').textContent;
       try { await navigator.clipboard.writeText(code); showToast('✅ 已複製邀請碼', 'success', 1800); }
@@ -1349,7 +1374,7 @@
     $('adminInviteCreateBtn').addEventListener('click', async () => {
       const r = await accountApi('/api/admin/invites', {
         method: 'POST',
-        body: { usesLeft: $('adminInviteUses').value, expiresInDays: $('adminInviteDays').value, note: $('adminInviteNote').value }
+        body: { usesLeft: $('adminInviteUses').value, expiresInDays: $('adminInviteDays').value, note: $('adminInviteNote').value, tester: $('adminInviteTester').checked }
       });
       if (!r.ok) { showToast(`❌ ${r.data.error || '產生失敗'}`, 'error'); return; }
       $('adminInviteNewCode').textContent = r.data.code;

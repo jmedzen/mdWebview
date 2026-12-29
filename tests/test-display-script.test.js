@@ -518,7 +518,7 @@ describe('繁簡顯示 6：搜尋與偏好整合', () => {
     assert.doesNotMatch(appSource, /[?&]s2t=/, '搜尋 API 改送 variants 參數');
     assert.doesNotMatch(appSource, /toTraditional|(?<!\.)hasSimplified\b|window\.s2t/, '不再把查詢改寫為繁體（s2t.js 已移除）');
     // 每一處呼叫都帶 variants：直接查詢用 variantsParam()；搜尋結果頁（search-view.js）重取時沿用結果裡記下的 variants
-    for (const api of ['/api/search?', '/api/dict-search?', '/api/search-file?']) {
+    for (const api of ['/api/search?', '/api/dict-search?', "api('search-file'"]) {
       let i = appSource.indexOf(api);
       assert.ok(i > 0, api);
       let direct = 0;

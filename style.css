@@ -19868,3 +19868,31 @@ html[data-para-no="off"] .para-no.para-no-hit { display: inline; }
    只留劃線、複製、辭典、搜尋；分享行號、朗讀、更多要有經文的行，互動網頁沒有
    ═══════════════════════════════════════════════════════════ */
 .selection-share-popup.in-page :is(#selectionShareBtn, #selectionReadBtn, #selectionMoreBtn, #selectionHlOfflineBtn, .sel-more-divider) { display: none !important; }
+
+/* ═══════════════════════════════════════════════════════════
+   內部測試文章（2026-12-29，internal-library.js）：側欄「內部測試」、頁頂標記、選字小選單
+   ═══════════════════════════════════════════════════════════ */
+.internal-lib { flex: 0 0 auto; margin: 0 8px 8px; border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; }
+.internal-lib .internal-head { display: flex; align-items: center; padding-inline-end: 4px; }
+.internal-toggle { flex: 1; min-width: 0; min-height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--sidebar-font-size); text-align: start; cursor: pointer; }
+.internal-toggle .tree-chevron { margin-top: 0; }
+.internal-count { color: var(--text-muted); font-size: var(--sidebar-small-font-size); }
+.internal-body { display: none; }
+.internal-lib.open .internal-body { display: flex; flex-direction: column; max-height: min(42vh, 420px); }
+.internal-note, .internal-empty { margin: 0; padding: 0 12px 6px; color: var(--text-muted); font-size: var(--sidebar-small-font-size); line-height: 1.5; }
+.internal-empty { padding: 6px 12px 12px; }
+.internal-filter { flex: none; margin: 0 8px 6px; padding-inline-end: 9px; }
+.internal-tree { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 6px; }
+.internal-badge { display: inline-block; margin-inline-end: 8px; padding: 0 7px; border: 1px solid currentColor; border-radius: 6px; color: var(--accent); font-size: 12px; line-height: 1.6; }
+@media (pointer: coarse) {
+  .internal-toggle { min-height: 44px; }
+  .internal-tree .tree-item-row { min-height: 40px; align-items: center; }
+}
+/* 內部文章的選字小選單只留複製、辭典、搜尋 */
+body.doc-internal .selection-share-popup :is(.sel-hl, .hl-divider, #selectionShareBtn, #selectionReadBtn, #selectionMoreBtn, .sel-more-divider) { display: none !important; }
+/* 註冊卡片「我有邀請碼」；後台「內測人員邀請碼」 */
+.account-invite-toggle { align-self: flex-start; }
+.account-invite-toggle[hidden] { display: none; }
+.adm-invite-tester { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 12px; cursor: pointer; }
+.adm-invite-tester > input { margin-top: 4px; flex: none; }
+.adm-invite-tester .field-hint { display: block; }

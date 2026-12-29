@@ -105,6 +105,7 @@
 | `para-no.js` | 瀏覽器 | 段號小字的開關（偏好設定「外觀 › 顯示段號」，預設開；存 localStorage `mdWebview-para-no`，`i18n/boot.js` 開機前先掛 `data-para-no="off"`） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
+| `internal-library.js` | 瀏覽器＋Node 測試 | 內部測試文章：側欄「內部測試」、`internal:` 路徑、網址、邀請連結（2026-12-29，見 §33） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
 | `page-marks.js` | 瀏覽器＋Node 測試 | 互動網頁的劃線與筆記，閱讀器這一半（2026-12-29，見 §29.5）；頁面裡那一半是 `lib/html-page-marks.js` |
 | `text-anchor.js` | 瀏覽器＋Node 共用 | 文字定位（`makeAnchor`、`locate`），從 `highlights.js` 搬出；`lib/html-page.js` 也把它放進互動網頁 |
@@ -1095,6 +1096,7 @@ flowchart TD
 | `/privacy`、`/terms` | 條款頁 |
 | `/api/health` | 健康檢查（Docker `HEALTHCHECK` 用，帳號資料庫不可用回 503） |
 | `/api/admin/accounts-overview`、`/api/admin/users…`、`/api/admin/registration`、`/api/admin/invites…` | 後台使用者、註冊方式、邀請碼；`/api/admin/users/activity`（活躍統計）與 `/api/admin/users/activity/list?window=day\|week\|month`（日／週／月活躍帳號名單，分頁 `limit`／`offset`）見 §19.5 |
+| `/api/internal/*` | 內部測試文章（內測人員與管理員；其他人一律 404），見 §33 |
 | `/api/admin/auth-providers…`、`/api/admin/mail…`、`/api/admin/turnstile…` | 第三方登入、寄信、Turnstile 設定與檢查 |
 | `/api/admin/bot-stats`、`/api/admin/auth-events`、`/api/admin/lockouts…` | 安全與攔截 |
 | `/api/admin/db-backups…` | 帳號資料庫備份下載與還原 |
@@ -1372,6 +1374,7 @@ flowchart TD
 | 路徑 | `MD_ROOT` | — | 經文庫候選路徑（`settings.mdRoot` 無效時才用，見 §0.2） |
 | 路徑 | `DICTIONARY_PATH` | 經文庫旁的 `dicts/` | `settings.dictionaryPath` 的預設值 |
 | 路徑 | `LOG_DIR`、`INDEX_DIR` | `<MDW_USER_DATA>/logs`、`/index` | 日誌與統計、索引快取 |
+| 路徑 | `INTERNAL_DIR` | `config.json` 旁的 `internal/`（Docker：`/data/internal`） | 內部測試文章的資料夾（§33） |
 | 路徑 | `USERS_DB_PATH`、`DB_BACKUP_DIR` | `config.json` 旁的 `users.db`、`backups/` | 帳號資料庫與每日備份（`lib/db.js`） |
 | 路徑 | `TTS_CACHE_DIR`、`TTS_LEXICON_PATH`、`TTS_FFMPEG` | `<MDW_USER_DATA>/tts-cache`（Docker 映像 `/data/tts-cache`）、`config.json` 旁的 `tts-lexicon.txt`、從 PATH 找 | 朗讀音檔快取、讀音字典、ffmpeg 路徑（`off`＝不轉檔，存 WAV）；見 §24 |
 | 朗讀 | `TTS_BASE_URL`、`TTS_MODEL`、`TTS_CACHE_MB` | — | audio.cpp 位址、模型、快取上限；有設定時優先於後台並顯示鎖定（`lib/tts.js`） |
@@ -2841,3 +2844,16 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **休息**：`#abideOverlay` 加 `.is-rest` 成為燈箱，背景半透明，中央是倒數與「暫停／多 5 分」，下面選休息完接著讀經或靜坐（預設同剛才那一段）、要不要「時間到自動開始」（預設不要，存在 PREFS），也可以現在就開始或結束休息。時間到敲一聲引磬，在同一處等使用者按「開始／再休息 5 分／到這裡」；勾了自動開始就直接接下一段，晚了一分鐘以上才回來的不自動開始。點旁邊、Esc 或「收起，繼續倒數」只收起畫面，剩下的時間寫在標題列下方那一條，時間到時燈箱會再打開。讀經、靜坐時間到直接進休息，中間沒有對話框；自己提早結束的不休息，只用 toast 寫讀了幾分鐘。
 - **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、休息結束）、`read-end.mp3`（讀經結束：引磬兩聲隔 1.8 秒，隔 1.3 秒再敲大木魚兩聲，隔 0.7 秒）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.8、1.3、0.7 秒，隔 1.85 秒再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。用 `<audio>` 放，不用 Web Audio：iPhone 靜音鍵會關掉 Web Audio，鎖屏後它會被暫停，那時敲的聲音會留到之後才一起放出來。晚了 8 秒以上才放得出來的就不放。伺服器與 Service Worker 都回 206，iOS 才播得了。
 - **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。
+
+## 33. 內部測試文章與內測人員（internal-library.js、lib/internal-library.js，2026-12）
+
+還沒公開的文章，只給「內測人員」與管理員讀。
+
+- **放哪裡**：`INTERNAL_DIR`，預設 `config.json` 旁的 `internal/`（Docker：`/data/internal` → 主機 `./data/internal`），只收 `.md`，圖片放同一個資料夾或子資料夾。不會自動建立；目錄 5 秒內更新。和經論資料庫、辭典互相包含時整個功能關掉，後台存設定時也會擋（`FORBIDDEN_ROOT`）。捷徑與點開頭的不列也不送。單機模式沒有這個功能。
+- **身分**：`users.is_tester`（migration v11；`role` 有 CHECK，所以不是第三種角色）。管理員不必加入。每個請求重讀使用者，移出後下一個請求就讀不到。後台「使用者」可加入／移出（`POST /api/admin/users/:id/tester`，稽核 `admin_tester`）並用「全部角色」篩選。
+- **邀請碼**：`invites.is_tester`、`used_by`。勾「內測人員邀請碼」產生的碼一定只能用一次；次數在真的建立帳號的同一個交易裡扣（`createUserWithInvite`），Email 已有帳號不扣。開放註冊時帶了碼也會驗，碼不對就明說。邀請連結是 `/#invite=碼`，放在 `#` 後面，不會送到伺服器或留在日誌。先前沒帶碼註冊、還沒確認信箱的人可補上碼。
+- **路由** `/api/internal/`：`tree`、`render`、`section-index`、`render-chunk`、`search-file`、`media`、`status`（管理員）。先查身分，不符一律 404，和不存在的網址相同；回應一律 `private, no-store`；存取日誌不記查詢字串。讀取借用 `server.js` 既有的處理函式，用最後一個參數 `area` 換掉「怎麼找檔案」與章節索引。
+- **不可以做的事**：不要把 `internal:` 加進 `resolveRoot`／`resolveMdPath`。朗讀、引用、`file-brief`、預先下載等公開 API 都用它們找檔，加了就會把內部文章送給任何人。新增任何會收檔案路徑的公開 API 時，把它加進 `tests/test-internal-library.test.js` 的「公開 API 不認得 internal: 路徑」。
+- **章節索引**：獨立一份 `index/internal/section-index-cache.bin`。
+- **前端**：網址是 `/#internal=資料夾/檔名.md&line=行`。讀 `state.currentFile` 去打 API 的新功能要用 `docApi(name, path)`；會把檔名存起來或送出去的功能先用 `isOffLibrary(path)` 擋掉。內部文章目前沒有朗讀、離線、對讀、早安圖、附出處複製、個人劃線、書籤、最近閱讀與進度。
+
