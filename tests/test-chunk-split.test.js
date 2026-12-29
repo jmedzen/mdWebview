@@ -87,6 +87,6 @@ test('伺服器兩個端點用同一份展開後的條目，前端大綱略過�
   assert.equal((server.match(/await expandIndexForChunks\(await getSectionIndex\(r\.resolved, stat, r\.relPath\), r\.resolved, stat, r\.relPath\)/g) || []).length, 2);
   assert.match(server, /if \(e\.synthetic\) o\.syn = 1;/);
   assert.match(server, /-fm-s2/);
-  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const app = require('./helpers/frontend-src').readFrontendSrc();
   assert.match(app, /if \(e\.syn\) continue;/);
 });

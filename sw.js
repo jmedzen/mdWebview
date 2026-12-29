@@ -58,6 +58,8 @@ const SHELL_ASSETS = [
   '/suggest-list.js',
   '/library-lists.js',
   '/panel-resize.js',
+  '/row-heights.js',
+  '/virtual-toc.js',
   '/keyboard-avoid.js',
   '/ui-icons.js',
   '/shortcuts-help.js',

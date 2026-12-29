@@ -17,7 +17,7 @@ const KS = require('../kepan-sidebar.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const CSS = read('style.css'), SIDE = read('kepan-sidebar.js'), MM = read('kepan-mindmap.js'), APP = read('app.js');
+const CSS = read('style.css'), SIDE = read('kepan-sidebar.js'), MM = read('kepan-mindmap.js'), APP = require('./helpers/frontend-src').readFrontendSrc();
 
 // 小樹：1 根 → 2、5；2 → 3、4；每篇第一科：篇0=1、篇1=4、篇2=5
 const N = [null,

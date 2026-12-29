@@ -74,6 +74,7 @@ describe('app.js 留下的轉接', () => {
     'suggest-list.js': ['fetchSuggestList', 'resolveSuggestPath'],
     'library-lists.js': ['addRecentFile', 'updateRecentProgress', 'renderRecentFilesList', 'toggleBookmark', 'updateBookmarkButtonUI', 'renderBookmarksList'],
     'panel-resize.js': ['setupResizeHandle', 'setupDictResizeHandle', 'setupNotesResizeHandle', 'syncFooterToggleInputs'],
+    'virtual-toc.js': ['buildVirtualTocNodes', 'buildVirtualTocItems', 'renderTocWindow', 'centerTocOnNode'],
     'keyboard-avoid.js': ['setupKeyboardAvoidance'],
     'ui-icons.js': ['setupEmojiIconSwap'],
     'shortcuts-help.js': ['setupShortcutsHelp'],
