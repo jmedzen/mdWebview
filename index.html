@@ -1591,7 +1591,7 @@
           </div>
           <div class="admin-nav-group">
             <div class="admin-nav-group-title">網站</div>
-            <button type="button" class="admin-nav-item" data-page="site" data-save="config" data-pane="config" data-cards="site"><span class="admin-nav-icon" aria-hidden="true">🌐</span><span class="admin-nav-label">網站與經文庫</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="site" data-save="config" data-pane="config" data-cards="site,internal"><span class="admin-nav-icon" aria-hidden="true">🌐</span><span class="admin-nav-label">網站與經文庫</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="reading" data-save="config" data-pane="config" data-cards="reading"><span class="admin-nav-icon" aria-hidden="true">🎨</span><span class="admin-nav-label">閱讀預設</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,readerfooter,announce,announcearticles"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="suggest" data-save="suggest" data-pane="suggest" data-cards=""><span class="admin-nav-icon" aria-hidden="true">📖</span><span class="admin-nav-label">推薦閱讀</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
@@ -1726,6 +1726,35 @@
                     <option value="Europe/London">🇪🇺 倫敦 (UTC+0/+1)</option>
                   </select>
                   <span class="field-hint">後台日誌、數據分析與報表信都用這個時區。選「自動」時，日誌與分析跟著你的瀏覽器，報表信維持目前的時區。</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 內部測試文章（admin-internal.js） -->
+            <div data-card="internal" class="config-card" data-web-only>
+              <div class="config-card-header">
+                <span class="config-card-icon">🔒</span>
+                <h3 class="config-card-title">內部測試文章</h3>
+              </div>
+              <div class="config-card-body">
+                <div class="form-group">
+                  <div class="toggle-switch-wrapper compact-switch">
+                    <label class="toggle-switch-label" for="settingsInternalEnabled">
+                      <input type="checkbox" id="settingsInternalEnabled" aria-describedby="settingsInternalEnabledHint">
+                      <span class="toggle-switch-slider"></span>
+                    </label>
+                    <label class="toggle-switch-title" for="settingsInternalEnabled">開啟內部測試文章</label>
+                  </div>
+                  <span class="field-hint" id="settingsInternalEnabledHint">開啟時，內測人員與管理員的側欄會有「內部測試」目錄。關閉後所有人都讀不到；文章、註解與內測人員名單都會保留。</span>
+                </div>
+                <div class="form-group">
+                  <div class="field-label-row">
+                    <label for="settingsInternalDir">內部文章目錄</label>
+                    <button type="button" class="btn-diagnose" id="btnDiagnoseInternal" title="檢查伺服器讀不讀得到這個資料夾、裡面有幾篇文章">🔍 檢測路徑</button>
+                  </div>
+                  <input type="text" id="settingsInternalDir" spellcheck="false" autocapitalize="off" autocomplete="off">
+                  <div id="diagnoseInternalResult" class="diagnose-result" role="status" style="display: none;"></div>
+                  <span class="field-hint">伺服器上放內部文章的資料夾，填絕對路徑。不可以和經文庫或辭典的目錄互相包含。清空就用預設位置 <code id="settingsInternalDefault" class="internal-dir-path"></code></span>
                 </div>
               </div>
             </div>

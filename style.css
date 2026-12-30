@@ -19952,3 +19952,10 @@ button.annot-quote { cursor: pointer; }
 }
 @media (pointer: coarse) { .annot-acts button, .annot-empty button { min-height: 44px; } }
 @media print { .annot-panel { display: none; } }
+
+/* ═══════════════════════════════════════════════════════════
+   後台「內部測試文章」卡片（2026-12-30，admin-internal.js）
+   ═══════════════════════════════════════════════════════════ */
+.internal-lib[hidden] { display: none; }
+.internal-dir-path { overflow-wrap: anywhere; font-size: 14px; }
+.diagnose-result .internal-dir-path { display: block; }

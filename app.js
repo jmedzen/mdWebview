@@ -63,6 +63,7 @@
    admin-errors.js     後台「近期錯誤」頁（app.js 用 adminErrors() 建立）
    admin-announce.js   後台：公告說明文章（首頁公告點進去的文章；app.js 用 adminAnnounce() 建立）
    admin-sutra-names.js 後台「經名對照」頁：常用經名對照表（app.js 用 adminSutraNames() 建立）（新功能）
+   admin-internal.js   後台「網站與經文庫」的內部測試文章卡片：開關、路徑、檢測（app.js 用 adminInternal() 建立）（新功能）
    admin-feedback.js   後台「讀者回饋」頁：建議／問題回報清單、標記已處理（app.js 用 adminFeedback() 建立）（新功能）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
    boot-guard.js       開機檢查：有程式沒載到、或拿到舊版 app.js 時自動重新載入（<head> 載入）
@@ -9734,7 +9735,7 @@
             settings: {
               siteName, siteUrl, mdRoot, defaultFontSize, defaultTheme, createIfNotExists,
               enableVersion, version, enableDownload, downloadUrl, dictionaryEnabled, dictionaryPath, maxProximityDistance, defaultSearchMode, timezone,
-              enableAnnouncement, readerFooterVerse, relatedSites,
+              enableAnnouncement, readerFooterVerse, relatedSites, ...adminInternal().values(),
               announcementCollapsedCount: Number.isFinite(announcementCollapsedCount) ? announcementCollapsedCount : undefined
             }
           }
@@ -9743,7 +9744,7 @@
         const data = r.data || {};
         if (!res.ok) {
           if (res.status === 404 && data.code === 'DIR_NOT_FOUND') {
-            const targetLabel = data.field === 'dictionaryPath' ? '辭典目錄' : '目錄';
+            const targetLabel = data.field === 'dictionaryPath' ? '辭典目錄' : data.field === 'internalDir' ? '內部文章目錄' : '目錄';
             const confirmCreate = window.confirm(`指定的${targetLabel}路徑不存在：\n${data.path || mdRoot || dictionaryPath}\n\n是否要自動創建此目錄？`);
             if (confirmCreate) {
               return await performSaveSettings(true, closeAfterSave);
@@ -9755,6 +9756,8 @@
 
         if (data.settings) {
           _lastAdminSettings = data.settings;
+          adminInternal().fill(data.internal);
+          internalLib().reload();
           renderAdminAnnounceArticles(); // 「首頁顯示中」的標示跟著公告開關更新
           if (data.settings.defaultFontSize) {
             state.defaultFontSize = parseInt(data.settings.defaultFontSize);
@@ -9886,7 +9889,8 @@
     'admin-errors.js',
     'admin-announce.js',
     'admin-feedback.js',
-    'admin-sutra-names.js'
+    'admin-sutra-names.js',
+    'admin-internal.js'
   ];
   let adminScriptsPromise = null;
   /** 載入全部後台檔案（只載一次）；回傳的 Promise 在全部載完後完成。 */
@@ -10651,6 +10655,7 @@
       $('settingsSiteName').value = data.settings.siteName || 'mdWebview';
       if ($('settingsSiteUrl')) $('settingsSiteUrl').value = data.settings.siteUrl || '';
       $('settingsMdRoot').value = data.settings.mdRoot;
+      adminInternal().fill(data.internal);
       $('settingsFontSize').value = data.settings.defaultFontSize;
       $('settingsTheme').value = data.settings.defaultTheme;
       $('settingsEnableVersion').checked = !!data.settings.enableVersion;
@@ -10975,6 +10980,13 @@
       });
     }
     return adminSutraNamesInst;
+  }
+
+  // 內部測試文章的開關與路徑（admin-internal.js）：第一次用到才建立
+  let adminInternalInst = null;
+  function adminInternal() {
+    if (!adminInternalInst) adminInternalInst = window.MdwAdminInternal.create({ accountApi, escHtml, setAdminCardLight, isSingleUser: () => state.isSingleUser === true });
+    return adminInternalInst;
   }
 
   // 讀者回饋頁（admin-feedback.js）：第一次用到才建立

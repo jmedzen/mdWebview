@@ -12,7 +12,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const SPLIT_FILES = [
   'lazy-scripts.js', 'toast.js', 'wikilinks.js', 'update-watcher.js', 'page-search.js',
   'media-lightbox.js', 'admin-tts.js', 'admin-listen.js', 'admin-accounts.js',
-  'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js', 'admin-feedback.js', 'admin-sutra-names.js', 'admin-announce.js',
+  'admin-overview.js', 'admin-monitor.js', 'admin-analytics.js', 'admin-search.js', 'admin-settings.js', 'admin-seo.js', 'admin-errors.js', 'admin-feedback.js', 'admin-sutra-names.js', 'admin-internal.js', 'admin-announce.js',
   'pwa-install.js', 'home-page.js', 'home-lotus.js', 'home-share.js', 'search-view.js', 'library-sync-client.js',
   'folder-view.js', 'file-tree.js', 'lazy-admin-shell.js', 'reader-footer.js', 'listen-view.js', 'prefs-backup.js',
   'suggest-list.js', 'library-lists.js', 'panel-resize.js', 'row-heights.js', 'virtual-toc.js', 'keyboard-avoid.js', 'ui-icons.js', 'shortcuts-help.js', 'feedback-ui.js', 'settings-tabs.js', 'global-keys.js', 'a11y-extra.js', 'footnote-peek.js', 'reading-font.js', 'notes-export.js', 'cite-copy.js', 'mobile-tab-bar.js', 'abide.js', 'title-card.js', 'split-menu.js', 'split-search.js', 'split-side.js', 'reading-spot.js', 'split-view.js', 'internal-library.js', 'internal-notes.js', 'html-page.js', 'page-marks.js', 'selection-popup.js', 'text-anchor.js', 'numbered-outline.js', 'block-ids.js', 'para-no.js',

@@ -88,6 +88,7 @@
 | `audio-join.js` | 瀏覽器＋Node 測試 | 多句朗讀音檔接成一個檔（m4a 重包裝不重編碼；後備 WAV）；`window.AudioJoin`，離線段落「下載音檔」用 |
 | `media-lightbox.js` | 瀏覽器 | 圖片燈箱（原 `app.js` §6.5，2026-12 拆出；`window.openMediaLightbox`） |
 | `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
+| `admin-internal.js` | 瀏覽器＋Node 測試 | 後台「網站與經文庫」的內部測試文章卡片：開關、路徑、檢測（`window.MdwAdminInternal.create(host)`，見 §33） |
 | `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js`、`admin-announce.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
@@ -2147,7 +2148,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 | 分組 | 頁面（`data-page`） | 分頁容器（`data-pane`） | 卡片 | 儲存 | 主要 API |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | — | 🏠 總覽 `overview` | `overview` | 全部 | — | `/api/admin/hardware`、`/api/admin/analytics`、`/api/admin/accounts-overview`、`/api/admin/tts/jobs`（朗讀預先生成卡片） |
-| 網站 | 🌐 網站與經文庫 `site` | `config` | `site` | `config` | `GET/POST /api/admin/settings`、`/api/admin/diagnose-path` |
+| 網站 | 🌐 網站與經文庫 `site` | `config` | `site,internal` | `config` | `GET/POST /api/admin/settings`、`/api/admin/diagnose-path` |
 | 網站 | 🎨 閱讀預設 `reading` | `config` | `reading` | `config` | 同上 |
 | 網站 | 🏡 首頁頁尾與公告 `homepage` | `config` | `footer`、`announce` | `config` | 同上 |
 | 網站 | 📖 推薦閱讀 `suggest` | `suggest` | 整頁（推薦、熱門、每日法語、每日經文、早安圖、選句） | `suggest` | `/api/admin/settings`、`/api/admin/daily-verses`、`/api/admin/share-card`、`/api/admin/share-quotes` |
@@ -2851,6 +2852,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 還沒公開的文章，只給「內測人員」與管理員讀。
 
 - **放哪裡**：`INTERNAL_DIR`，預設 `config.json` 旁的 `internal/`（Docker：`/data/internal` → 主機 `./data/internal`），只收 `.md`，圖片放同一個資料夾或子資料夾。不會自動建立；目錄 5 秒內更新。和經論資料庫、辭典互相包含時整個功能關掉，後台存設定時也會擋（`FORBIDDEN_ROOT`）。捷徑與點開頭的不列也不送。單機模式沒有這個功能。
+- **後台設定**（「網站與經文庫」頁，`admin-internal.js`）：`settings.internalEnabled`（沒設定過＝開）與 `settings.internalDir`（空白＝`INTERNAL_DIR`／預設位置；填了就優先於環境變數）。和同頁設定一起存進 `/api/admin/settings`；規則在 `planSettings`／`prepareDir`：系統目錄、和經庫或辭典重疊、包住程式或 `config.json` 的一律擋，改路徑要重新驗證身分，資料夾不存在會問要不要建立。「檢測路徑」是 `diagnose-path` 的 `type: internal`。兩個欄位不在公開設定白名單裡。關閉時 `tree` 回 `enabled: false`（側欄收起），其餘 404，管理員的 `status` 照常；文章、註解、名單都保留。換過資料夾後，原本的 `internal/` 仍不會被當成網站檔案送出。
 - **身分**：`users.is_tester`（migration v11；`role` 有 CHECK，所以不是第三種角色）。管理員不必加入。每個請求重讀使用者，移出後下一個請求就讀不到。後台「使用者」可加入／移出（`POST /api/admin/users/:id/tester`，稽核 `admin_tester`）並用「全部角色」篩選。
 - **邀請碼**：`invites.is_tester`、`used_by`。勾「內測人員邀請碼」產生的碼一定只能用一次；次數在真的建立帳號的同一個交易裡扣（`createUserWithInvite`），Email 已有帳號不扣。開放註冊時帶了碼也會驗，碼不對就明說。邀請連結是 `/#invite=碼`，放在 `#` 後面，不會送到伺服器或留在日誌。先前沒帶碼註冊、還沒確認信箱的人可補上碼。
 - **路由** `/api/internal/`：`tree`、`render`、`section-index`、`render-chunk`、`search-file`、`search`（全文）、`media`、`notes`、`notes/edit`、`notes/delete`、`status`（管理員，含索引狀態）。先查身分，不符一律 404，和不存在的網址相同；回應一律 `private, no-store`；存取日誌不記查詢字串。讀取借用 `server.js` 既有的處理函式，用最後一個參數 `area` 換掉「怎麼找檔案」與章節索引。

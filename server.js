@@ -3994,7 +3994,8 @@ async function handleAdminDiagnosePath(req, res) {
 
   try {
     const data = await readJSONBody(req);
-    const { targetPath, type } = data; // type: 'vault' | 'dict'
+    const { targetPath, type } = data; // type: 'vault' | 'dict' | 'internal'
+    if (type === 'internal') return sendJSON(res, 200, await internalLibraryMod.diagnose(targetPath, { mdRoot: getMdRoot(), dictionaryPath: config.settings.dictionaryPath }));
     if (!targetPath || typeof targetPath !== 'string') {
       return sendJSON(res, 400, { error: '請提供要檢測的路徑' });
     }
@@ -4777,7 +4778,7 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/admin/settings' && req.method === 'GET') {
     if (!requireAdmin(req, res, sendJSON)) return;
-    return sendJSON(res, 200, { settings: config.settings });
+    return sendJSON(res, 200, { settings: config.settings, internal: internalLibraryMod.settingsInfo() });
   }
   if (pathname === '/api/admin/seo-stats' && req.method === 'GET') {
     // SEO reporting describes how a *public* site is being indexed. A local
@@ -4872,9 +4873,11 @@ const server = http.createServer((req, res) => {
         });
       }
 
-      // 內部測試文章的資料夾不能落在公開的經文庫、辭典裡（或反過來）
+      // 內部測試文章的開關與資料夾（lib/internal-library.js）；資料夾不能落在公開的經文庫、辭典裡（或反過來）
+      const internalPlan = internalLibraryMod.planSettings(incomingSettings, { mdRoot: resolvedPath, dictionaryPath: nextDictPath });
+      if (internalPlan.error) return sendJSON(res, 400, internalPlan);
       for (const [field, value, dir] of [['mdRoot', mdRoot, resolvedPath], ['dictionaryPath', dictionaryPath, nextDictPath]]) {
-        if (value !== undefined && internalLibraryMod.conflictsWithContentRoot(dir)) {
+        if (value !== undefined && internalLibraryMod.conflictsWithContentRoot(dir, internalPlan.dir)) {
           return sendJSON(res, 400, { error: `這個目錄和內部測試文章的資料夾重疊，內部文章會變成公開："${dir}"`, code: 'FORBIDDEN_ROOT', field });
         }
       }
@@ -4886,17 +4889,21 @@ const server = http.createServer((req, res) => {
         if (siteUrl !== undefined && String(siteUrl).trim().replace(/\/+$/, '') !== String(config.settings.siteUrl || '')) changed.push('siteUrl');
         if (mdRoot !== undefined && !sameDir(resolvedPath, config.settings.mdRoot)) changed.push('mdRoot');
         if (dictionaryPath !== undefined && !sameDir(nextDictPath, config.settings.dictionaryPath)) changed.push('dictionaryPath');
+        if (internalPlan.dirChanged) changed.push('internalDir');
         if (changed.length) {
           return sendJSON(res, 403, { error: '這個操作需要先重新驗證身分（10 分鐘內有效）', code: 'REAUTH_REQUIRED', fields: changed });
         }
       }
 
-      const updateSettings = () => {
+      const updateSettings = async () => {
+        const internalError = await internalLibraryMod.prepareDir(internalPlan, createIfNotExists);
+        if (internalError) return sendJSON(res, internalError.status, internalError.body);
         const settingsBefore = Object.fromEntries(Object.entries(config.settings).map(([k, v]) => [k, JSON.stringify(v)]));
         if (config.settings.mdRoot !== resolvedPath) {
           config.settings.mdRoot = resolvedPath;
           resetTreeWatcher();
         }
+        Object.assign(config.settings, internalPlan.values);
         if (defaultFontSize) {
           config.settings.defaultFontSize = Math.max(12, Math.min(56, parseInt(defaultFontSize)));
         }
@@ -5006,7 +5013,7 @@ const server = http.createServer((req, res) => {
         // 只記改了哪些欄位，不記內容（公告、經句可能很長）
         const changed = Object.keys(config.settings).filter(k => k !== 'suggestListUpdatedAt' && JSON.stringify(config.settings[k]) !== settingsBefore[k]);
         Logger.info('Admin', `Site settings saved; changed: ${changed.join(', ') || 'none'}`, req);
-        return sendJSON(res, 200, { success: true, settings: config.settings });
+        return sendJSON(res, 200, { success: true, settings: config.settings, internal: internalLibraryMod.settingsInfo() });
       };
 
       // Determine if directory paths or dictionary settings are explicitly being modified
