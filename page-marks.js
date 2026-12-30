@@ -6,7 +6,7 @@
    - 這裡：劃線資料照舊存在 state.highlights（隨帳號同步），用原本的選字小選單、筆記框、本篇筆記側欄。
    頁面傳來的訊息一律當成不可信的資料：逐項檢查，而且只能「報告」選字與位置；
    新增、改色、刪除、寫筆記都要讀者按閱讀器自己的按鈕。筆記內容不送進頁面。
-   內部測試文章（internal:）的頁面不能個人劃線：同一套機制改畫共用註解，資料由 internal-notes.js 給（host.shared()）。
+   內部測試文章（internal:）的頁面另外多畫共用註解，資料由 internal-notes.js 給（host.shared()）；和個人劃線互不合併。
    說明見 ARCHITECTURE.md §29.5。需要的 app.js 工具由 app.js 以 create(host) 傳進來。
    ================================================================ */
 (function (root) {
@@ -33,14 +33,15 @@
     return { line: int(a.line, 1), off: int(a.off, 0), q: a.q, pre: str(a.pre, limits.context * 2), suf: str(a.suf, limits.context * 2) };
   }
 
-  /** 選字的訊息；沒有選字回 null。long：超過一次能劃的字數（仍可複製、查辭典）。 */
-  function cleanSelection(m, limits) {
+  /** 選字的訊息；沒有選字回 null。anchor 為 null：超過一次能劃的字數（仍可複製、查辭典）。rawMax：共用註解一次能選的字數。 */
+  function cleanSelection(m, limits, rawMax) {
     const text = str(m && m.text, MAX_TEXT).trim();
     const rects = cleanRects(m && m.rects);
     if (!text || !rects) return null;
     const anchor = cleanAnchor(m.anchor, limits);
     const over = Array.isArray(m.over) ? m.over.filter(x => typeof x === 'string').slice(0, 200) : [];
-    return { text, rects, anchor, over, where: str(m.where, MAX_WHERE), touch: m.touch === true };
+    const raw = rawMax ? cleanAnchor(m.raw, { maxQuote: rawMax, context: limits.context }) : null;
+    return { text, rects, anchor, raw, over, where: str(m.where, MAX_WHERE), touch: m.touch === true };
   }
 
   /**
@@ -111,16 +112,12 @@
     function paint() {
       if (!rt.frame) { if (isHtmlPage(state.currentFile)) hlRt.painted = []; return; }
       const sh = notes();
-      if (sh) {
-        hlRt.painted = [];
-        if (rt.ready) { send({ type: 'marks', look: look(), list: sh.marks(), max: sh.quote(), apart: 1 }); jump(); }
-        return;
-      }
       const list = highlightsOf(rt.path);
       const have = new Set(list.map(h => h.id));
       hlRt.painted = hlRt.painted.filter(p => p.range.page && have.has(p.id));
       if (!rt.ready) return;
       const msg = { type: 'marks', look: look(), list: list.map(h => ({ id: h.id, line: h.line, off: h.off, q: h.q, pre: h.pre, suf: h.suf, c: h.c, note: hasNote(h) ? 1 : 0 })) };
+      if (sh) { msg.list = msg.list.concat(sh.marks()); msg.raw = sh.quote(); }
       send(msg);
       jump();
     }
@@ -147,11 +144,11 @@
 
     function onHits(hits) {
       if (!Array.isArray(hits)) return;
-      if (notes()) { notes().seen(hits.filter(h => h && cleanRects(h.rects)).map(h => String(h.id))); return; }
+      if (notes()) notes().seen(hits.filter(h => h && cleanRects(h.rects)).map(h => String(h.id)));
       const list = highlightsOf(rt.path);
       const known = new Set(list.map(h => h.id));
       const seen = new Map();
-      for (const h of hits.slice(0, HL.LIMITS.maxHighlights)) {
+      for (const h of hits) {
         if (h && known.has(h.id)) seen.set(h.id, { rects: cleanRects(h.rects), where: str(h.where, MAX_WHERE) });
       }
       hlRt.painted = [];
@@ -170,13 +167,13 @@
 
     function onSelect(m) {
       const sh = notes();
-      const s = cleanSelection(m, sh ? { maxQuote: sh.quote(), context: HL.LIMITS.context } : HL.LIMITS);
+      const s = cleanSelection(m, HL.LIMITS, sh ? sh.quote() : 0);
       showPageSelection(s ? { text: s.text, touch: s.touch, range: rangeLike(s.rects, s) } : null);
     }
 
     function onMark(m) {
-      if (notes()) { if (m.type === 'mark') notes().open(String(m.id)); return; }
       const h = mine(m.id);
+      if (!h && notes()) { if (m.type === 'mark') notes().open(String(m.id)); return; }
       const rects = cleanRects(m.rects);
       if (!h || !rects) return;
       const range = setPainted(h.id, rects);
@@ -187,8 +184,8 @@
 
     function onGone(m) {
       if (m.id === '') { showToast('這一處目前沒有顯示在頁面上，可能要先在頁面裡打開那一段', 'info', 4000); return; }
-      if (notes()) { showToast('這則註解的原文目前沒有顯示在頁面上', 'info', 4000); return; }
       const h = mine(m.id);
+      if (!h && notes()) { showToast('這則註解的原文目前沒有顯示在頁面上', 'info', 4000); return; }
       if (!h) return;
       if (m.edit === true) openNoteEditor(h.id, null); else showToast(AWAY_TEXT, 'info', 4000);
     }

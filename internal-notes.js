@@ -118,7 +118,7 @@
         if (!inView(n)) continue;
         const at = TA.locate(idx.text, n, ls);
         const range = at && text.range(idx, at.s, at.e);
-        if (range) painted.push({ id: n.id, range });
+        if (range) painted.push({ id: n.id, range, len: n.q.length });
         else if (!idx.conv) lost.add(n.id);
       }
       const lostChanged = lost.size !== rt.lost.size || [...lost].some((x) => !rt.lost.has(x));
@@ -129,8 +129,11 @@
       if (lostChanged) renderList();
     }
 
-    function idsAt(x, y) {
-      return rt.painted.filter((p) => [...p.range.getClientRects()].some((r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 6)).map((p) => p.id);
+    /** 點到的那一則 { id, len }；疊在一起時取最短的。 */
+    function noteAt(x, y) {
+      if (!active()) return null;
+      return rt.painted.filter((p) => [...p.range.getClientRects()].some((r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 6))
+        .map((p) => ({ id: p.id, len: p.len })).sort((a, b) => a.len - b.len)[0] || null;
     }
 
     // ── 互動網頁：交給 page-marks.js 的部分 ──
@@ -300,7 +303,7 @@
     function startFromRange(range) {
       if (!active()) { if (!state.account.user) openAccountAuth('login'); return; }
       if (!range) return;
-      const anchor = range.page ? range.sel && range.sel.anchor : anchorOf(range);
+      const anchor = range.page ? range.sel && range.sel.raw : anchorOf(range);
       if (!anchor && !range.page) return;
       if (!anchor || anchor.q.length > rt.limits.quote) { showToast(`一次最多選 ${rt.limits.quote} 個字，請分段註解`, 'warning'); return; }
       if (!leaveDraft()) return;
@@ -412,14 +415,15 @@
         if (!rt.painted.length || !active() || e.target.closest('a, button, input, textarea, .line-anchor')) return;
         const sel = root.getSelection();
         if (sel && !sel.isCollapsed && sel.toString().trim()) return;
-        const ids = idsAt(e.clientX, e.clientY);
-        if (ids.length) open(ids[0]);
+        const hit = noteAt(e.clientX, e.clientY);
+        // 和自己的劃線疊在一起：短的那一處先（一樣長就是自己的劃線，由 highlight-ui.js 處理）
+        if (hit && !(host.markLenAt(e.clientX, e.clientY) <= hit.len)) open(hit.id);
       });
       root.addEventListener('beforeunload', (e) => { if (rt.draft && rt.draft.text.trim() !== (rt.draft.before || '')) e.preventDefault(); });
     }
     setup();
 
-    return { pageNotes, sync, startFromRange, open, close, refresh: load };
+    return { pageNotes, noteAt, sync, startFromRange, open, close, refresh: load };
   }
 
   const out = { create, timeText };

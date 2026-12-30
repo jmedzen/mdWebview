@@ -9,7 +9,7 @@
   'use strict';
 
   function create(host) {
-    const { $, annotate, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection } = host;
+    const { $, annotate, searchInternal, isInternal, pageTitle, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection } = host;
 
   // 選字彈窗的圖示（線條風格，隨文字色）
   const SEL_ICON = (d) => `<svg class="sel-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -78,6 +78,9 @@
           <button type="button" id="selectionSearchBtn" class="sel-main" title="在全文庫中搜尋此文字">
             ${SEL_ICONS.search}<span>搜尋</span>
           </button>
+          <button type="button" id="selectionInnerSearchBtn" class="sel-main annot-only" title="只在內部測試文章中搜尋此文字">
+            ${SEL_ICONS.search}<span>內部搜尋</span>
+          </button>
           <button type="button" id="selectionShareBtn" class="sel-main" title="複製帶行號的分享連結">
             ${SEL_ICONS.share}<span id="selectionShareLabel">分享</span>
           </button>
@@ -92,11 +95,11 @@
         <div class="sel-more-menu" id="selectionMoreMenu" role="menu" hidden>
           <button type="button" role="menuitem" id="selectionHlNoteNewBtn">${SEL_ICONS.note}<span>劃線並寫筆記</span><small class="sel-more-hint" id="selectionHlNoteNewHint" hidden></small></button>
           <button type="button" role="menuitem" id="selectionOfflineBtn">${SEL_ICONS.offline}<span>存成離線朗讀</span></button>
-          <div class="sel-more-sep"></div>
+          <div class="sel-more-sep" id="selectionHlNoteSep"></div>
           <button type="button" role="menuitem" id="selectionCardBtn">${SEL_ICONS.card}<span>製作早安圖</span><small class="sel-more-hint" id="selectionCardHint" hidden></small></button>
           <div class="sel-more-sep" id="selectionCardSep"></div>
           <button type="button" role="menuitem" id="selectionCiteBtn">${SEL_ICONS.cite}<span>複製（附出處）</span></button>
-          <div class="sel-more-sep"></div>
+          <div class="sel-more-sep" id="selectionFindSep"></div>
           <button type="button" role="menuitem" id="selectionFindBtn">${SEL_ICONS.find}<span>在本篇中尋找</span></button>
         </div>
       `;
@@ -291,8 +294,8 @@
     }
 
     /**
-     * 互動網頁裡選了字（page-marks.js）：同一個小選單，只留劃線、複製、辭典、搜尋
-     * （分享行號、朗讀、出處要有經文的行，互動網頁沒有）。sel 為 null＝選取收掉了。
+     * 互動網頁裡選了字（page-marks.js）：同一個小選單，沒有分享行號、朗讀、
+     * 離線、早安圖、本篇尋找（都要有經文的行，互動網頁沒有）。sel 為 null＝選取收掉了。
      */
     showPageSelection = (sel) => {
       if (!sel) {
@@ -466,6 +469,16 @@
       hidePopup();
     });
 
+    // 內部測試文章：只搜尋內部文章（internal-library.js）
+    $('selectionInnerSearchBtn').addEventListener('click', () => {
+      const q = stripEdgePunct(currentSelectedText);
+      if (!q) return;
+      hidePopup();
+      const sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+      searchInternal(q);
+    });
+
     // 1. 全文庫搜尋按鈕
     searchBtn.addEventListener('click', () => {
       if (!currentSelectedText) return;
@@ -565,7 +578,19 @@
     $('selectionCiteBtn').addEventListener('click', () => {
       if (!currentDisplayText || !currentRange) return;
       const ds = window.mdDisplayScript;
-      const hans = isHansDisplay() && ds && ds.isActive();
+      const hans = !currentRange.page && isHansDisplay() && ds && ds.isActive();
+      const inner = isInternal(state.currentFile);
+      if (inner || currentRange.page) {
+        // 互動網頁與內部測試文章：不查 CBETA，篇名與標題都是畫面上現成的
+        const sel = currentRange.sel;
+        const baseUrl = window.location.origin + window.location.pathname;
+        const heading = currentRange.page ? (sel && sel.where) || '' : (window.MdwSectionLabel ? window.MdwSectionLabel.at(currentLineNum) : '');
+        const c = { file: state.currentFile, line: currentLineNum, text: currentDisplayText, original: currentSelectedText, url: currentShareUrl || shareFileUrl(baseUrl, state.currentFile), convert: hans ? t => ds.toContent(t) : null,
+          local: { title: currentRange.page ? pageTitle() : '', heading, draft: inner, page: !!currentRange.page } };
+        hidePopup();
+        citeCopyMod().openCite(c);
+        return;
+      }
       const pre = window.MdwCiteCopy.textBefore(currentRange, $('markdownBody'), r => (hans && ds.originalTextOfRange(r)) || r.toString());
       const sel = { file: state.currentFile, line: currentLineNum, text: currentDisplayText, original: currentSelectedText, pre, url: currentShareUrl, convert: hans ? t => ds.toContent(t) : null };
       hidePopup();

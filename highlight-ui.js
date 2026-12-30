@@ -53,15 +53,18 @@
     storage.setJson(STORAGE_KEYS.HIGHLIGHTS_LOST, hlRt.lost);
   }
 
+  const isInner = (fp) => !!root.MdwInternal && root.MdwInternal.is(fp);
+
   /** 主樹已載入、且檔案不在其中（辭典條目不判斷）。 */
   function isLibraryFileMissing(filePath) {
     if (!filePath || filePath.startsWith('dict:')) return false;
+    if (isInner(filePath)) return host.internalMissing(filePath);
     const set = state.treeFileSet;
     return !!(set && set.size && !set.has(filePath));
   }
 
   function makeBookmarkEntry(filePath, title) {
-    const fileName = title || filePath.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    const fileName = title || filePath.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const entry = { filePath, fileName, time: new Date().toLocaleDateString(activeLocale()), ts: Date.now() };
     const seen = (state.recentFiles || []).find(r => r.filePath === filePath);
     if (seen && typeof seen.pct === 'number') { entry.pct = seen.pct; entry.line = seen.line || null; }
@@ -123,7 +126,7 @@
     let changedL = false;
     const paths = new Set((state.bookmarks || []).map(b => b.filePath).concat((state.highlights || []).map(h => h.filePath)));
     for (const oldPath of paths) {
-      if (!isLibraryFileMissing(oldPath)) continue;
+      if (isInner(oldPath) || !isLibraryFileMissing(oldPath)) continue; // 內部測試文章不能搬到同檔名的公開經文
       const target = HL.findMovedFile(oldPath, files);
       if (!target) continue;
       const bm = (state.bookmarks || []).find(b => b.filePath === oldPath);
@@ -398,7 +401,6 @@
   function createHighlightFromRange(range, color, opts) {
     const fp = state.currentFile;
     if (!HL || !fp || !range) return false;
-    if (root.MdwInternal && root.MdwInternal.is(fp)) { showToast('內部測試文章不能個人劃線', 'info'); return false; }
     const at = range.page ? pageMarks().fromSelection(range) : anchorInBody(range, fp);
     if (!at) return false;
     const id = addHighlight(fp, at.a, at.merged, color);
@@ -1108,7 +1110,7 @@
     if (!hits.length) return '';
     hits.sort((a, b) => (b.nAt || 0) - (a.nAt || 0));
     const shown = hits.slice(0, 5);
-    const titleOf = fp => fp.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    const titleOf = fp => fp.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let html = `<div class="search-notes" role="group" aria-label="我的筆記"><div class="search-notes-head">我的筆記 ${hits.length} 則</div>`;
     for (const h of shown) {
       html += `<button type="button" class="search-note-item" data-note-open="${escHtml(h.id)}">`
@@ -1148,14 +1150,23 @@
       const hit = highlightAtPoint(e.clientX, e.clientY);
       if (!hit) return;
       const h = (state.highlights || []).find(x => x.id === hit.id);
+      const note = h && host.sharedNoteAt(e.clientX, e.clientY);
+      if (note && note.len < h.q.length) return; // 疊著一則比較短的共用註解：由 internal-notes.js 打開
       if (h && hlShowEditPopup) hlShowEditPopup(h, hit.range);
     });
+  }
+
+  /** 點到的劃線有幾個字；沒點到回 Infinity。 */
+  function markLenAt(x, y) {
+    const hit = highlightAtPoint(x, y);
+    const h = hit && (state.highlights || []).find(i => i.id === hit.id);
+    return h ? h.q.length : Infinity;
   }
 
     // 點已劃線處時叫出的彈窗由 setupSelectionPopup（app.js §22）提供
     function setHlShowEditPopup(fn) { hlShowEditPopup = fn; }
 
-    return { hlSupported, highlightFromWire, highlightsOf, isLibraryFileMissing, ensureBookmarksForHighlights, confirmRemoveBookmarkHighlights, removeHighlightsOfFiles, reconcileMovedLibraryFiles, buildHighlightTextIndex, hlRangeOf, hlOffsetOf, nudgeHighlightRepaint, scheduleHighlightPaint, flashHighlight, createHighlightFromRange, recolorHighlight, removeHighlight, copyHighlightText, openHighlightInReader, libraryHighlightsHtml, handleHighlightLibraryClick, hasNote, highlightMatches, canWriteNotes, askLoginForNotes, findHighlight, noteUseSheet, paintedRangeOf, openNoteEditor, decorateNoteToc, myNotesSearchHtml, setupHighlights, setHlShowEditPopup };
+    return { markLenAt, hlSupported, highlightFromWire, highlightsOf, isLibraryFileMissing, ensureBookmarksForHighlights, confirmRemoveBookmarkHighlights, removeHighlightsOfFiles, reconcileMovedLibraryFiles, buildHighlightTextIndex, hlRangeOf, hlOffsetOf, nudgeHighlightRepaint, scheduleHighlightPaint, flashHighlight, createHighlightFromRange, recolorHighlight, removeHighlight, copyHighlightText, openHighlightInReader, libraryHighlightsHtml, handleHighlightLibraryClick, hasNote, highlightMatches, canWriteNotes, askLoginForNotes, findHighlight, noteUseSheet, paintedRangeOf, openNoteEditor, decorateNoteToc, myNotesSearchHtml, setupHighlights, setHlShowEditPopup };
   }
 
   const api = { create };

@@ -19867,9 +19867,10 @@ html[data-para-no="off"] .para-no.para-no-hit { display: inline; }
 
 /* ═══════════════════════════════════════════════════════════
    互動網頁（.page.html）的選字小選單（2026-12-29，page-marks.js）
-   只留劃線、複製、辭典、搜尋；分享行號、朗讀、更多要有經文的行，互動網頁沒有
+   沒有分享行號、朗讀、離線、早安圖、本篇尋找：都要有經文的行，互動網頁沒有
    ═══════════════════════════════════════════════════════════ */
-.selection-share-popup.in-page :is(#selectionShareBtn, #selectionReadBtn, #selectionMoreBtn, #selectionHlOfflineBtn, .sel-more-divider) { display: none !important; }
+.selection-share-popup.in-page :is(#selectionShareBtn, #selectionReadBtn, #selectionHlOfflineBtn, #selectionOfflineBtn, #selectionCardBtn, #selectionCardSep, #selectionFindSep, #selectionFindBtn) { display: none !important; }
+body .selection-share-popup.in-page.touch:not(.hl-edit) .sel-actions { grid-template-columns: repeat(4, 1fr); }
 
 /* ═══════════════════════════════════════════════════════════
    內部測試文章（2026-12-29，internal-library.js）：側欄「內部測試」、頁頂標記、選字小選單
@@ -19898,8 +19899,9 @@ html[data-para-no="off"] .para-no.para-no-hit { display: inline; }
   .internal-tree .tree-item-row { min-height: 40px; align-items: center; }
   .internal-hit, .internal-retry { min-height: 44px; }
 }
-/* 內部文章的選字小選單只留複製、辭典、搜尋 */
-body.doc-internal .selection-share-popup :is(.sel-hl, .hl-divider, #selectionShareBtn, #selectionReadBtn, #selectionMoreBtn, .sel-more-divider) { display: none !important; }
+/* 內部文章的選字小選單：沒有分享、朗讀、離線、早安圖、本篇尋找；多「註解」與「內部搜尋」 */
+body.doc-internal .selection-share-popup :is(#selectionShareBtn, #selectionReadBtn, #selectionHlOfflineBtn, #selectionOfflineBtn, #selectionCardBtn, #selectionCardSep, #selectionFindSep, #selectionFindBtn) { display: none !important; }
+body.doc-internal .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-template-columns: repeat(6, 1fr); }
 /* 註冊卡片「我有邀請碼」；後台「內測人員邀請碼」 */
 .account-invite-toggle { align-self: flex-start; }
 .account-invite-toggle[hidden] { display: none; }

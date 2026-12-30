@@ -2677,7 +2677,7 @@
     if (!_internalLib) _internalLib = window.MdwInternal.create({
       $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, stateCardHtml, storage,
       syncNotes: (path) => { if (_internalNotes || isInternal(path)) internalNotes().sync(path); },
-      isPane: () => splitMod().isPane, variantsParam, isHtmlPage,
+      isPane: () => splitMod().isPane, variantsParam, isHtmlPage, openSidebarTab,
       findInPage: (path, anchor) => pageMarks().findIn(path, anchor),
       searchMode: () => state.searchMode || 'loose',
       markTerms: (text, data) => searchViewMod().highlightLooseSnippet(text, data.terms, data.variants),
@@ -2699,6 +2699,7 @@
       $, accountApi, canRead: window.MdwInternal.canRead, escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage,
       page: { paint: () => pageMarks().paint(), go: (id) => pageMarks().go(id, false), unselect: () => pageMarks().unselect() },
       nudge: () => highlightUiMod().nudgeHighlightRepaint(),
+      markLenAt: (x, y) => highlightUiMod().markLenAt(x, y),
       text: { index: (b) => highlightUiMod().buildHighlightTextIndex(b), range: (...a) => highlightUiMod().hlRangeOf(...a), offset: (...a) => highlightUiMod().hlOffsetOf(...a) }
     });
     return _internalNotes;
@@ -8013,7 +8014,7 @@
   // 點已劃線處叫出的彈窗由 setupSelectionPopup 用 setHlShowEditPopup() 交給它。
   let _highlightUiMod = null;
   function highlightUiMod() {
-    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, pageMarks, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
+    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ internalMissing: (p) => !!_internalLib && _internalLib.missing(p), sharedNoteAt: (x, y) => (_internalNotes ? _internalNotes.noteAt(x, y) : null), $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, pageMarks, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
     return _highlightUiMod;
   }
   function hlSupported(...args) { return highlightUiMod().hlSupported(...args); }
@@ -11984,7 +11985,7 @@
   // ═══════════════════════════════════════════════════════════
   let _selectionPopupMod = null;
   function selectionPopupMod() {
-    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, annotate: (range) => internalNotes().startFromRange(range), HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
+    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, annotate: (range) => internalNotes().startFromRange(range), searchInternal: (q) => internalLib().searchFor(q), isInternal, pageTitle: () => pageMarks().title(), HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
     return _selectionPopupMod;
   }
   function setupSelectionPopup(...args) { return selectionPopupMod().setupSelectionPopup(...args); }

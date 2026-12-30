@@ -6,8 +6,8 @@
 
    內部文章的路徑以 `internal:` 開頭，內容只從 /api/internal/* 讀（lib/internal-library.js 每次查身分）。
    網址寫成 /#internal=夾/檔.md：井號後面的字不會送到伺服器，檔名不會進存取日誌與閱讀統計。
-   內部文章不做的事（各處用 MdwInternal.is(path) 判斷）：朗讀、離線下載、對讀、早安圖、附出處複製、
-   個人劃線與書籤、最近閱讀與閱讀進度（會同步或公開檔名的都不做）。
+   內部文章不做的事（各處用 MdwInternal.is(path) 判斷）：朗讀、離線下載、對讀、早安圖、最近閱讀與閱讀進度。
+   個人劃線與筆記可以：隨帳號同步，不能再讀內部文章時伺服器不再給、這台裝置也收掉（library-sync-client.js）。
    拆檔規則見 ARCHITECTURE.md §0.1.1。
    ================================================================ */
 (function (root) {
@@ -170,6 +170,22 @@
       rt.findSeq++;
       if (Array.from(rt.filter).length < 2) { rt.find = null; renderFind(); return; }
       rt.findTimer = setTimeout(find, 450);
+    }
+
+    /** 選字小選單的「內部搜尋」：打開側欄這一塊，直接搜這段字。 */
+    function searchFor(text) {
+      const el = $('internalLibrary');
+      const q = String(text || '').replace(/\s+/g, ' ').trim();
+      if (!el || !q) return;
+      host.openSidebarTab('files');
+      setOpen(true);
+      storage.set(OPEN_KEY, '1');
+      el.querySelector('.internal-filter').value = q;
+      rt.filter = q;
+      render();
+      find();
+      el.querySelector('.internal-scroll').scrollTop = 0;
+      el.scrollIntoView({ block: 'nearest' });
     }
 
     async function find() {
@@ -357,7 +373,7 @@
       openAccountAuth('register', { invite: code });
     }
 
-    return { onAccount, syncActive, resolveLink, findPath, pageBar, refresh, reload, explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
+    return { onAccount, syncActive, resolveLink, findPath, pageBar, searchFor, missing: (p) => !!rt.tree && !rt.files.has(p), refresh, reload, explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
   }
 
   const out = { PREFIX, is, strip, api, hashFor, parseHash, canRead, create };

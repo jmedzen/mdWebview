@@ -445,14 +445,16 @@
   function libraryFolderOf(filePath) {
     if (!filePath) return '';
     if (filePath.startsWith('dict:')) return '辭典';
-    const parts = filePath.split('/');
+    const inner = filePath.startsWith('internal:');
+    const parts = filePath.replace(/^internal:/, '').split('/');
     parts.pop();
+    if (inner) return ['內部測試'].concat(parts).join(' / ');
     return parts.length ? parts.join(' / ') : '根目錄';
   }
 
   function libraryTitleOf(item) {
     if (item.fileName) return item.fileName;
-    const clean = (item.filePath || '').replace(/^dict:/, '');
+    const clean = (item.filePath || '').replace(/^(?:dict|internal):/, '');
     return clean.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
   }
 
@@ -594,7 +596,7 @@
             const missing = isLibraryFileMissing(b.filePath);
             const openAttr = missing ? `data-missing-file="${escHtml(b.filePath)}"` : `data-file="${escHtml(b.filePath)}"${progLine ? ` data-line="${progLine}"` : ''}`;
             html += `<div class="library-item${current}${missing ? ' missing' : ''}">`
-              + `<button type="button" class="library-open" ${openAttr} title="${escHtml(b.filePath || '')}">`
+              + `<button type="button" class="library-open" ${openAttr} title="${escHtml((b.filePath || '').replace(/^internal:/, '內部測試/'))}">`
               + `<span class="library-item-title">${escHtml(libraryTitleOf(b))}</span>`
               + (missing
                 ? '<span class="library-item-sub library-missing">此文件已不在文庫</span>'
