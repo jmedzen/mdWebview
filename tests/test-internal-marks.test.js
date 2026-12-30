@@ -188,6 +188,7 @@ describe('內部測試文章的個人劃線', () => {
       assert.equal(await page.isChecked('input[name="annot-pub"][value="0"]'), true, '原有的個人筆記維持自己的');
       await page.check('input[name="annot-pub"][value="1"]');
       await page.fill('#internalNotes .annot-name', '測試甲');
+      page.once('dialog', d => { assert.match(d.message(), /公開/); d.accept(); }); // 自己的改成公開要再確認
       await page.click('.annot-save');
       await page.waitForSelector('.annot-item .annot-tag.pub');
       assert.deepEqual(await pubs(), ['自己看的筆記']);
