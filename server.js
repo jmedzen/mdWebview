@@ -1887,7 +1887,8 @@ const internalLibrary = internalLibraryMod.create({
   guardMutation: (req, res) => require('./lib/accounts').guardMutation(req, res),
   readBody: (req, max) => require('./lib/accounts').readBody(req, max),
   log: (msg, req) => Logger.info('Internal', msg, req),
-  handlers: { render: handleRender, sectionIndex: handleSectionIndex, renderChunk: handleRenderChunk, media: handleMedia, searchFile: handleSearchFile }
+  handlers: { render: handleRender, sectionIndex: handleSectionIndex, renderChunk: handleRenderChunk, media: handleMedia, searchFile: handleSearchFile,
+    htmlPage: (...a) => htmlPageApi.handlePage(...a), htmlPageInfo: (...a) => htmlPageApi.handleInfo(...a) }
 });
 
 // ── §12 (續) Full-Text Bigram Search Engine ───────────────────
