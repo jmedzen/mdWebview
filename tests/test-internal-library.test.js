@@ -512,7 +512,7 @@ describe('內部測試文章', () => {
       await pick(page, SECRET);
       await page.evaluate(() => document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })));
       await page.waitForSelector('#selectionAnnotBtn', { state: 'visible' });
-      assert.equal(await page.isVisible('#selectionSharePopup .sel-hl'), false, '沒有個人劃線');
+      assert.equal(await page.isVisible('#selectionSharePopup .sel-hl'), true, '可以個人劃線');
       await page.click('#selectionAnnotBtn');
       await page.fill('#internalNotes .annot-name', '測試甲');
       await page.fill('#internalNotes .annot-text', '這一句要查證');

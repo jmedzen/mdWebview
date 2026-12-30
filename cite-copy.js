@@ -37,11 +37,16 @@
     return out;
   }
 
+  /** 書名號裡的字；沒有書名號就是整串。 */
+  function innerTitle(s) {
+    const m = /《(.+)》/.exec(s);
+    return (m ? m[1] : s).trim();
+  }
+
   /** 檔名裡的經名：「T1800《請觀音經疏》」→「請觀音經疏」；沒有書名號就是整個檔名。 */
   function titleOfFile(name) {
-    const base = String(name || '').split('/').pop().replace(/\.md$/i, '');
-    const m = /《(.+)》/.exec(base);
-    return (m ? m[1] : base).trim();
+    const base = String(name || '').replace(/^internal:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    return innerTitle(base);
   }
 
   /** 選取的字依選項整理：插入校勘標記、去標點、併成一行或保留段落。 */
@@ -64,7 +69,7 @@
   /** 括號裡的出處。 */
   function locationText(d, opts) {
     const c = d.cbeta;
-    if (!c) return d.line ? `第 ${d.line} 行` : '';
+    if (!c) return [d.draft ? '內部測試稿' : '', d.line ? `第 ${d.line} 行` : ''].filter(Boolean).join('，');
     if (d.found && opts.loc === 'line') return d.lineHead + (d.altLine || '');
     const head = ['CBETA' + (c.version ? ' ' + c.version : ''), c.vol, 'no. ' + c.no].filter(Boolean).join(', ');
     return d.found ? `${head}, ${d.pages}${d.altBook || ''}` : head;
@@ -72,7 +77,7 @@
 
   /**
    * 整段引用。
-   * @param {object} d  { text, fileTitle, line, url, cbeta, found, pages, lineHead, pin, heading, notes }
+   * @param {object} d  { text, fileTitle, line, url, draft（內部測試文章）, cbeta, found, pages, lineHead, pin, heading, notes }
    */
   function buildCitation(d, options) {
     const opts = normalizeOptions(options);
@@ -164,6 +169,8 @@
 
     function statusOf(d) {
       if (cur.error) return cur.error;
+      if (d.draft) return '這一篇是內部測試文章，出處會註明「內部測試稿」；連結只有內測人員打得開。';
+      if (d.page) return '這一篇是互動網頁，沒有行號，出處用篇名與所在的標題。';
       if (!d.cbeta) return '這一篇不是 CBETA 收錄的經文，出處用本站行號。';
       if (d.offline) return '目前連不上 CBETA，出處只有冊數與經號，沒有頁欄行與校勘。稍後再試可補上。';
       if (!d.found) return '在 CBETA 找不到完全對應的經文，出處只有冊數與經號。';
@@ -171,7 +178,8 @@
       return d.notes.length ? '' : '這段經文沒有校勘。';
     }
 
-    /** @param {object} s { file, line, text（畫面上的字）, original（繁體原文）, pre, url, convert(字)：簡體顯示時逐字轉換 } */
+    /** @param {object} s { file, line, text（畫面上的字）, original（繁體原文）, pre, url, convert(字)：簡體顯示時逐字轉換,
+     *   local：{ title, heading, draft, page } 互動網頁與內部測試文章，不問伺服器（檔名與選取的字都不送出去） } */
     async function open(s) {
       if (!el) build();
       const mine = ++seq;
@@ -180,6 +188,11 @@
       const conv = s.convert || (x => x);
       returnFocus = document.activeElement;
       const base = { text: s.text, fileTitle: conv(titleOfFile(s.file)), line: s.line, url: s.url, cbeta: null, found: false, notes: [], heading: '' };
+      const local = s.local;
+      if (local) {
+        if (local.title) base.fileTitle = conv(innerTitle(local.title));
+        Object.assign(base, { heading: conv(local.heading || ''), draft: !!local.draft, page: !!local.page });
+      }
       cur = { loading: true, status: '', error: '', data: base };
       render();
       el.style.display = 'flex';
@@ -187,7 +200,8 @@
       const timer = setTimeout(() => abort && mine === seq && abort.abort(), 25000);
       let got = null, error = '';
       try {
-        if (s.original.length > TEXT_MAX) error = `選取超過 ${TEXT_MAX} 字，沒有查頁欄行與校勘。`;
+        if (local) got = {};
+        else if (s.original.length > TEXT_MAX) error = `選取超過 ${TEXT_MAX} 字，沒有查頁欄行與校勘。`;
         else {
           const res = await fetch('/api/cite', {
             method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, signal: abort.signal,

@@ -43,6 +43,7 @@
   const COLORS = ['r', 'y', 'g', 'b'];
 
   const PAGE_RE = /\.page\.html$/i;
+  const INNER_RE = /^internal:/;
   const ID_RE = /^[A-Za-z0-9_-]+$/;
 
   function newId() {
@@ -506,9 +507,11 @@
     for (const fp of byFile.keys()) {
       if (!bookmarks.some(b => b.filePath === fp)) bookmarks.push({ filePath: fp });
     }
-    const titleOf = b => b.fileName || String(b.filePath).replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    const titleOf = b => b.fileName || String(b.filePath).replace(/^(?:dict|internal):/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const linkOf = (fp, line) => {
       if (!p.baseUrl || String(fp).startsWith('dict:')) return '';
+      // 內部測試文章：檔名只放在井號後面，不送到伺服器（同 internal-library.js 的 hashFor）
+      if (INNER_RE.test(fp)) return `${p.baseUrl}#internal=${encodeURIComponent(String(fp).replace(INNER_RE, '')).replace(/%2F/g, '/')}${line && !PAGE_RE.test(fp) ? `&line=${line}` : ''}`;
       // 與畫面上「分享第 N 行」同樣的網址格式（中文不編碼，只跳脫會斷開網址的字元）
       const f = String(fp).replace(/%/g, '%25').replace(/&/g, '%26').replace(/#/g, '%23').replace(/ /g, '%20').replace(/</g, '%3C').replace(/>/g, '%3E');
       return `${p.baseUrl}?file=${f}${line ? `&line=${line}` : ''}`;
@@ -532,7 +535,7 @@
       const items = byFile.get(fp).slice().sort((x, y) => (x.line - y.line) || ((x.off || 0) - (y.off || 0)));
       const { excerpts, lost } = buildExcerpts(doc || null, items);
       out.push('---', '', `## ${mdEscape(titleOf(b))}`, '');
-      const meta = [`\`${String(fp).replace(/`/g, '')}\``, `劃線 ${items.length} 處`];
+      const meta = [`\`${String(fp).replace(/`/g, '').replace(INNER_RE, '內部測試/')}\``, `劃線 ${items.length} 處`];
       if (typeof b.pct === 'number') meta.push(`讀到 ${Math.round(b.pct)}%`);
       const link = linkOf(fp);
       if (link) meta.push(`[開啟](<${link}>)`);
@@ -555,7 +558,7 @@
         for (const n of x.notes || []) out.push(noteMarkdown(n), '');
       }
       if (lost.length) {
-        out.push(doc ? '**原文已更動、找不到原處的劃線**（以下是劃線當時記下的前後文）：' : (PAGE_RE.test(fp) ? '_互動網頁，以下是劃線當時記下的前後文。_' : '_無法取得原文，以下是劃線當時記下的前後文。_'), '');
+        out.push(doc ? '**原文已更動、找不到原處的劃線**（以下是劃線當時記下的前後文）：' : (PAGE_RE.test(fp) ? '_互動網頁，以下是劃線當時記下的前後文。_' : INNER_RE.test(fp) ? '_內部測試文章，以下是劃線當時記下的前後文。_' : '_無法取得原文，以下是劃線當時記下的前後文。_'), '');
         for (const h of lost) {
           const body = (h.pre ? '……' + mdEscape(h.pre) : '') + '==' + mdEscape(h.q).trim() + '==' + (h.suf ? mdEscape(h.suf) + '……' : '');
           out.push(quoteBlock(body), '', `<sub>${placeText(fp, h.line)}${names[h.c] ? `・${names[h.c]}` : ''}</sub>`, '');

@@ -143,7 +143,7 @@
       showToast('⚠️ 請先開啟一本經文檔案', 'warning');
       return false;
     }
-    if (root.MdwInternal && root.MdwInternal.is(filePath)) { showToast('內部測試文章不能加書籤', 'info'); return false; }
+    if (root.MdwInternal && root.MdwInternal.is(filePath) && !(state.bookmarks || []).some(b => b.filePath === filePath)) { showToast('內部測試文章不能單獨加書籤，劃線就會收進書籤', 'info'); return false; }
     const fileName = title || filePath.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let list = state.bookmarks || [];
     const idx = list.findIndex(item => item.filePath === filePath);

@@ -2766,11 +2766,12 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 訊息（都帶 `mdview: 1`）：閱讀器 → 頁面 `marks`（劃線與顏色）、`go`、`unselect`；頁面 → 閱讀器 `select`、`hits`、`mark`、`at`、`gone`、`key`。
 
 - **頁面不可信**：頁面只能報告，新增、改色、刪除、寫筆記都要讀者按閱讀器自己的按鈕。重疊合併時，舊劃線的字要整段在新的裡面才併掉，頁面亂報刪不掉別處的。筆記內容不送進頁面，只送有沒有筆記；劃線的原文與前後文本來就是這一頁的字。
+- **小選單**：有劃線、複製、辭典、搜尋、更多（劃線並寫筆記、複製附出處）。附出處用頁面標題與所在的小標題，不查 CBETA、沒有行號（`cite-copy.js` 的 `local`）。
 - **`line` 是第幾段**，不是檔案行號（介面用 `HL.placeText()` 寫「第 N 段」）；側欄優先寫所在的 `h2`–`h6`。
 - **「目前沒有顯示」不是遺失**：頁面換了譯本、那段字暫時不在，側欄標「目前沒有顯示」，換回來就恢復，不記進 `hlRt.lost`。位置找到了也不改寫存著的定位資料。
 - 頁面裡自己有動作的字（按鈕、連結、`onclick`）點了照頁面的，那裡的劃線從側欄改。
 
-測試：`tests/test-html-page.test.js`、`tests/test-page-marks.test.js`。
+測試：`tests/test-html-page.test.js`、`tests/test-page-marks.test.js`、`tests/test-internal-marks.test.js`。
 
 ---
 
@@ -2861,10 +2862,15 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **互動網頁**（2026-12-30）：隔離標頭、小幫手、8 MB 上限都用 `lib/html-page.js` 同一份（`area.resolvePage` 換掉找檔方式）；直接打開檔案網址轉到 `/#internal=…`。
   - 讀內文的路由分開找檔：`resolveMd` 不收 `.page.html`，`resolvePage` 只收它；註解路由用兩種都收的 `resolve`。
   - 全文索引先用 `pageText()` 抽出純文字，放在 `index/internal/pages/<雜湊>.txt`，索引與掃描都讀那一份，改檔或刪檔後清掉。頁面的程式跑起來才產生的字搜不到。點結果時沒有行號可跳，前端把找到的字與前後文交給頁面（訊息 `find`）。
-  - 共用註解沿用 §29.5 的機制：`page-marks.js` 遇到 `internal:` 頁面改向 `internal-notes.js` 的 `pageNotes` 要清單（`host.shared`），畫虛線、不合併重疊、選取上限 1000 字。註解內容與作者不送進頁面。上方那一條（`.internal-page-bar`）放「註解」按鈕。
+  - 共用註解沿用 §29.5 的機制：`page-marks.js` 遇到 `internal:` 頁面在個人劃線之外，再向 `internal-notes.js` 的 `pageNotes` 要清單（`host.shared`），畫虛線、不和劃線合併；頁面另外回報沒合併過的選取（`raw`，上限 1000 字）給註解用。註解內容與作者不送進頁面。上方那一條（`.internal-page-bar`）放「註解」按鈕。
   - 讀者在頁面裡的選擇與讀到哪裡只留在這個分頁的記憶體裡，不寫進 localStorage；登出就清掉。相對連結先找內部文章，再找經論資料庫。
 - **側欄搜尋框**：篇名即時篩選；停下約半秒且滿兩個字就搜內文（一個字要按 Enter），結果列在目錄下方。沿用讀者的嚴格／寬鬆與簡繁設定，不記進「最近搜尋」。
-- **前端**：網址是 `/#internal=資料夾/檔名.md&line=行`。讀 `state.currentFile` 去打 API 的新功能要用 `docApi(name, path)`；會把檔名存起來或送出去的功能先用 `isOffLibrary(path)` 擋掉。內部文章目前沒有朗讀、離線、對讀、早安圖、附出處複製、個人劃線、書籤、最近閱讀與進度。
+- **前端**：網址是 `/#internal=資料夾/檔名.md&line=行`。讀 `state.currentFile` 去打 API 的新功能要用 `docApi(name, path)`；會把檔名存起來或送出去的功能先用 `isOffLibrary(path)` 擋掉。內部文章目前沒有朗讀、離線、對讀、早安圖、最近閱讀與進度，也不能單獨加書籤（劃線會把那一篇收進書籤）。
+- **個人劃線與筆記**（2026-12-30）：只有自己看得到，存在原本的 `highlights`／`bookmarks`，路徑是 `internal:…`。
+  - 失去權限（移出內測、功能關閉）：`syncLibrary` 的 `opts.inner` 為 false，`internal:` 的資料照存但不回傳，匯出我的資料也略過；回應帶 `inner`，前端 `applyInnerAccess` 收掉這台裝置上的劃線、書籤與記下的標題，**不記墓碑**。恢復權限時 `inner` 變 true，游標歸零重拿一次。一直離線的裝置要等連線才會收掉。
+  - `internal:` 不參加「檔案搬家」比對（不然會搬到同檔名的公開經文），匯出時不向 `/api/file` 要原文，連結用 `#internal=`。
+  - 和共用註解疊在一起時互不合併；點到的是比較短的那一處，一樣長算自己的劃線。
+- **選字小選單**：多「註解」與「內部搜尋」（`searchFor`：打開側欄並搜這段字）；「更多」裡有「劃線並寫筆記」與「複製（附出處）」。附出處不呼叫 `/api/cite`，標明「內部測試稿」。
 - **共用註解**（`lib/internal-notes.js`、`internal-notes.js`）：資料表 `internal_notes`（migration v12），所有內測人員與管理員都看得到。只有寫的人能改；寫的人或管理員能刪。移出群組、刪除帳號後註解留著（帳號刪除的不顯示名字）。和個人劃線筆記（`highlights`）無關，不存在裝置上。每則 2000 字、選取 1000 字、每人每小時 60 則、每篇 1000 則。
   - 位置用 `text-anchor.js` 記行號＋原文＋前後文；找不到原處的留在清單並標「原文已改」。文章換資料夾而同檔名只有一個時，列目錄會把註解接過去（`followMoves`）；改檔名則接不上。
   - 前端打開文章讀一次，看得見時每 30 秒更新。虛線用 `::highlight(mdw-annot)`；不支援的瀏覽器只有清單。第一次寫會請他確認顯示名稱（預設是 Email 前半段），只送名字，不送 Email。
