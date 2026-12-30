@@ -9,7 +9,7 @@
   'use strict';
 
   function create(host) {
-    const { $, annotate, searchInternal, isInternal, pageTitle, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection } = host;
+    const { $, annotate, publicNotesOver, openPublicNote, searchInternal, isInternal, pageTitle, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection } = host;
 
   // 選字彈窗的圖示（線條風格，隨文字色）
   const SEL_ICON = (d) => `<svg class="sel-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -43,6 +43,7 @@
       popup.className = 'selection-share-popup';
       popup.innerHTML = `
         <button type="button" class="sel-hl-note" id="selectionHlNotePreview" hidden data-no-t2s title="編輯筆記"><span class="sel-hl-note-ico" aria-hidden="true">✎</span><span class="sel-hl-note-text"></span></button>
+        <button type="button" class="sel-hl-note sel-hl-public" id="selectionHlPublicBtn" hidden data-no-t2s title="看公開筆記"><span class="annot-tag pub">公開</span><span class="sel-hl-note-text"></span></button>
         <div class="sel-hl">
           <div class="hl-swatches" role="group" aria-label="劃重點">
             <button type="button" class="hl-swatch" data-hl-color="r" title="朱色劃線" aria-label="朱色劃線"><i></i></button>
@@ -66,8 +67,8 @@
           <button type="button" id="selectionHlRemoveBtn" class="hl-edit-only" title="取消這處劃線">
             ${SEL_ICONS.remove}<span>取消劃線</span>
           </button>
-          <button type="button" id="selectionAnnotBtn" class="sel-main annot-only" title="寫註解，內測人員與管理員都看得到">
-            ${SEL_ICONS.note}<span>註解</span>
+          <button type="button" id="selectionAnnotBtn" class="sel-main annot-only" title="寫筆記，可以選公開或只有自己看">
+            ${SEL_ICONS.note}<span>筆記</span>
           </button>
           <button type="button" id="selectionCopyBtn" class="sel-main" title="複製選取的文字">
             ${SEL_ICONS.copy}<span>複製</span>
@@ -220,7 +221,13 @@
       const h = editId ? findHighlight(editId) : null;
       const pv = $('selectionHlNotePreview');
       const withNote = hasNote(h);
-      popup.classList.toggle('has-note', withNote);
+      // 內部測試文章：這處劃線上別人（或自己）的公開筆記也列出來
+      const pubs = h ? publicNotesOver(h) : [];
+      const pb = $('selectionHlPublicBtn');
+      pb.hidden = !pubs.length;
+      pb.dataset.id = pubs.length ? pubs[0].id : '';
+      pb.querySelector('.sel-hl-note-text').textContent = pubs.length ? `${pubs[0].author || '已刪除的帳號'}：${pubs[0].body}${pubs.length > 1 ? `\n共 ${pubs.length} 則，點這裡看全部` : ''}` : '';
+      popup.classList.toggle('has-note', withNote || pubs.length > 0);
       pv.hidden = !withNote;
       pv.querySelector('.sel-hl-note-text').textContent = withNote ? h.n : '';
       $('selectionHlNoteLabel').textContent = withNote ? '編輯筆記' : '筆記';
@@ -420,7 +427,12 @@
         else if (painted && hlShowEditPopup) hlShowEditPopup(h, painted);
       });
     });
-    // 內部測試文章的共用註解（internal-notes.js）；其他文章看不到這個鈕
+    $('selectionHlPublicBtn').addEventListener('click', (e) => {
+      const id = Number(e.currentTarget.dataset.id);
+      hidePopup();
+      if (id) openPublicNote(id);
+    });
+    // 內部測試文章的筆記（internal-notes.js）；其他文章看不到這個鈕
     $('selectionAnnotBtn').addEventListener('click', () => {
       const range = currentRange;
       hidePopup();
