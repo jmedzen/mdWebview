@@ -18,6 +18,8 @@ tts-cache/
 tts-lexicon.txt
 # 公告說明文章（非 Docker 執行時預設在 config.json 旁；Docker 在 ./data/articles）
 /articles/
+# 內部測試文章（非 Docker 執行時預設在 config.json 旁；Docker 在 ./data/internal）
+/internal/
 .DS_Store
 .agents
 md/*

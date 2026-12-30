@@ -221,7 +221,7 @@
 
   function libraryItemFromWire(kind, w) {
     const isB = kind === 'b';
-    const fallback = w.path.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    const fallback = w.path.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const base = { filePath: w.path, fileName: w.title || fallback, ts: w.updatedAt };
     if (isB) {
       base.time = new Date(w.updatedAt).toLocaleDateString(activeLocale());
@@ -267,6 +267,32 @@
       if (h && (w.rvAt || 0) > (h.rvAt || 0)) { h.rv = w.rv; h.rvAt = w.rvAt; notes = true; }
     }
     return mb.changed || mh.changed || ml.changed || notes;
+  }
+
+  /**
+   * 內部測試文章的劃線與書籤：伺服器回報這個帳號現在能不能讀（inner）。
+   * 不能讀了就從這台裝置收掉，不記墓碑（帳號上的資料留著，重新加入內測就回來）；還沒送出的先留到送完。
+   * 變成能讀時回傳 true：之前同步略過了那些資料，要從頭再拿一次。
+   */
+  function applyInnerAccess(inner, m, sentCursor) {
+    const out = { changed: false, again: false };
+    if (typeof inner !== 'boolean') return out; // 舊版伺服器
+    out.again = inner && m.inner !== true && sentCursor > 0;
+    m.inner = inner;
+    if (inner) return out;
+    const gone = (it, key, dirty) => String(it.filePath || '').startsWith('internal:') && !dirty[it[key]];
+    const drop = (list, key, dirty) => {
+      const keep = (list || []).filter(it => !gone(it, key, dirty));
+      if (keep.length === (list || []).length) return list;
+      out.changed = true;
+      return keep;
+    };
+    const lostIds = (state.highlights || []).filter(h => gone(h, 'id', m.dl)).map(h => h.id);
+    state.highlights = drop(state.highlights, 'id', m.dl);
+    state.bookmarks = drop(state.bookmarks, 'filePath', m.db);
+    state.recentFiles = drop(state.recentFiles, 'filePath', m.dh);
+    if (lostIds.length && window.MdwSectionLabel) window.MdwSectionLabel.forget(lostIds);
+    return out;
   }
 
   /** 跨裝置的「繼續閱讀」：其他裝置讀得比較新時，以歷程第一筆為準（沒有捲動位置，用行號）。 */
@@ -333,8 +359,10 @@
             delete dirty[p];
           }
         }
-        const changed = applyRemoteLibrary(r.data, m);
-        m.cursor = r.data.cursor;
+        const merged = applyRemoteLibrary(r.data, m);
+        const inner = applyInnerAccess(r.data.inner, m, body.cursor);
+        const changed = merged || inner.changed;
+        m.cursor = inner.again ? 0 : r.data.cursor;
         m.uid = syncRt.user.id;
         m.tb = LibSync.pruneTombs(m.tb, Date.now());
         m.th = LibSync.pruneTombs(m.th, Date.now());
@@ -350,7 +378,7 @@
         syncRt.lastPullAt = Date.now();
         setSyncStatus('ok');
         // 伺服器還有下一頁、或這次只送了一部分：稍後接著同步；否則照常（進度類異動等久一點再送）
-        if (r.data.more || partial) scheduleLibrarySync(SYNC_MORE_DELAY_MS);
+        if (r.data.more || partial || inner.again) scheduleLibrarySync(SYNC_MORE_DELAY_MS);
         else if (hasPendingSync()) scheduleLibrarySync(SYNC_PROGRESS_DELAY_MS);
         return true;
       } catch (err) {
@@ -418,6 +446,7 @@
   }
 
   function clearLocalLibrary() {
+    if (window.MdwSectionLabel) window.MdwSectionLabel.forget((state.highlights || []).map(h => h.id));
     state.bookmarks = [];
     state.recentFiles = [];
     state.highlights = [];

@@ -18708,6 +18708,7 @@ mark.search-keyword-highlight.search-keyword-current {
   .content-header:has(> .file-path-row.is-doc) > .file-meta { grid-column: 1; grid-row: 2; margin-top: 2px; align-self: start; font-size: calc(12px * var(--ui-font-scale, 1)); }
   .content-header:has(> .file-path-row.is-doc) .copy-link-btn { grid-column: 2; grid-row: 1 / span 2; }
   .content-header:has(> .file-path-row.is-doc) .split-open-btn { grid-column: 3; }
+  .content-header:has(> .file-path-row.is-doc) .annot-btn { grid-column: 3; } /* 內部測試文章才有，那裡沒有對讀 */
   .content-header:has(> .file-path-row.is-doc) .bookmark-btn { grid-column: 4; grid-row: 1 / span 2; }
   .content-header:has(> .file-path-row.is-doc) :is(.copy-link-btn, .bookmark-btn) { margin-left: 8px; }
   .content-header:has(> .file-path-row.is-doc) > :not(.file-path-row):not(.file-meta) { grid-column: 1 / -1; }
@@ -19219,6 +19220,7 @@ a.user-menu-item { text-decoration: none; box-sizing: border-box; }
   .content-header:has(> .file-path-row.is-doc) > h1.file-title[hidden] + .file-meta { grid-column: 1; grid-row: 1; align-self: center; margin-top: 0; }
   .file-path-row.is-doc > .copy-link-btn { grid-column: 2; grid-row: 1; }
   .file-path-row.is-doc > .split-open-btn { grid-column: 3; }
+  .file-path-row.is-doc > .annot-btn { grid-column: 3; }
   .file-path-row.is-doc > .bookmark-btn { grid-column: 4; grid-row: 1; }
 }
 /* 經名寫在內文時，頁頂只剩按鈕：不畫線、不留空白 */
@@ -19865,6 +19867,204 @@ html[data-para-no="off"] .para-no.para-no-hit { display: inline; }
 
 /* ═══════════════════════════════════════════════════════════
    互動網頁（.page.html）的選字小選單（2026-12-29，page-marks.js）
-   只留劃線、複製、辭典、搜尋；分享行號、朗讀、更多要有經文的行，互動網頁沒有
+   沒有分享行號、朗讀、離線、早安圖、本篇尋找：都要有經文的行，互動網頁沒有
    ═══════════════════════════════════════════════════════════ */
-.selection-share-popup.in-page :is(#selectionShareBtn, #selectionReadBtn, #selectionMoreBtn, #selectionHlOfflineBtn, .sel-more-divider) { display: none !important; }
+.selection-share-popup.in-page :is(#selectionShareBtn, #selectionReadBtn, #selectionHlOfflineBtn, #selectionOfflineBtn, #selectionCardBtn, #selectionCardSep, #selectionFindSep, #selectionFindBtn) { display: none !important; }
+body .selection-share-popup.in-page.touch:not(.hl-edit) .sel-actions { grid-template-columns: repeat(4, 1fr); }
+
+/* ═══════════════════════════════════════════════════════════
+   內部測試文章（2026-12-29，internal-library.js）：側欄「內部測試」、頁頂標記、選字小選單
+   ═══════════════════════════════════════════════════════════ */
+.internal-lib { flex: 0 0 auto; margin: 0 8px 8px; border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; }
+.internal-lib .internal-head { display: flex; align-items: center; padding-inline-end: 4px; }
+.internal-toggle { flex: 1; min-width: 0; min-height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--sidebar-font-size); text-align: start; cursor: pointer; }
+.internal-toggle .tree-chevron { margin-top: 0; }
+.internal-count { color: var(--text-muted); font-size: var(--sidebar-small-font-size); }
+.internal-body { display: none; }
+.internal-lib.open .internal-body { display: flex; flex-direction: column; max-height: min(42vh, 420px); }
+.internal-note, .internal-empty { margin: 0; padding: 0 12px 6px; color: var(--text-muted); font-size: var(--sidebar-small-font-size); line-height: 1.5; }
+.internal-empty { padding: 6px 12px 12px; }
+.internal-filter { flex: none; margin: 0 8px 6px; padding-inline-end: 9px; }
+.internal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 6px; }
+.internal-find-head { padding: 8px 12px 4px; color: var(--text-muted); font-size: var(--sidebar-small-font-size); }
+.internal-find-file { padding: 6px 12px 2px; color: var(--text-primary); font-size: var(--sidebar-font-size); font-weight: 600; }
+.internal-find-file small { margin-inline-start: 8px; color: var(--text-muted); font-weight: 400; }
+.internal-hit { display: block; width: 100%; padding: 6px 12px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--sidebar-small-font-size); line-height: 1.6; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.internal-hit:hover { background: var(--bg-hover, rgba(127, 127, 127, .12)); }
+.internal-hit mark { background: none; color: var(--accent); font-weight: 600; }
+.internal-retry { padding: 4px 8px; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.internal-badge { display: inline-block; margin-inline-end: 8px; padding: 0 7px; border: 1px solid currentColor; border-radius: 6px; color: var(--accent); font-size: 12px; line-height: 1.6; }
+@media (pointer: coarse) {
+  .internal-toggle { min-height: 44px; }
+  .internal-tree .tree-item-row { min-height: 40px; align-items: center; }
+  .internal-hit, .internal-retry { min-height: 44px; }
+}
+/* 內部文章的選字小選單：沒有分享、朗讀、離線、早安圖、本篇尋找；多「筆記」與「內部搜尋」 */
+body.doc-internal .selection-share-popup :is(#selectionHlNoteNewBtn, #selectionHlNoteSep, #selectionShareBtn, #selectionReadBtn, #selectionHlOfflineBtn, #selectionOfflineBtn, #selectionCardBtn, #selectionCardSep, #selectionFindSep, #selectionFindBtn) { display: none !important; }
+body.doc-internal .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-template-columns: repeat(6, 1fr); }
+/* 註冊卡片「我有邀請碼」；後台「內測人員邀請碼」 */
+.account-invite-toggle { align-self: flex-start; }
+.account-invite-toggle[hidden] { display: none; }
+.adm-invite-tester { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 12px; cursor: pointer; }
+.adm-invite-tester > input { margin-top: 4px; flex: none; }
+.adm-invite-tester .field-hint { display: block; }
+
+/* ═══════════════════════════════════════════════════════════
+   內部測試文章的公開筆記（2026-12-30，internal-notes.js）
+   ═══════════════════════════════════════════════════════════ */
+::highlight(mdw-annot) { text-decoration: underline dotted 2px var(--text-secondary); text-underline-offset: 8px; }
+::highlight(mdw-annot-on) { background-color: color-mix(in srgb, var(--accent) 18%, transparent); text-decoration: underline dotted 2px var(--text-secondary); text-underline-offset: 8px; }
+.selection-share-popup .annot-only { display: none; }
+body.doc-internal .selection-share-popup:not(.hl-edit) .annot-only { display: inline-flex; }
+.annot-btn[hidden] { display: none; }
+/* 手機的頁頂按鈕只剩圖示，但筆記要看得到有幾則 */
+.content-header .file-path-row.is-doc .annot-btn { width: auto; padding-inline: 10px; }
+.content-header .file-path-row.is-doc .annot-btn .copy-link-label { display: inline; position: static; width: auto; height: auto; clip: auto; clip-path: none; margin: 0; overflow: visible; }
+.internal-notes-n { margin-inline-start: auto; padding-inline: 8px 4px; color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.annot-panel { position: fixed; top: var(--header-height, 48px); right: 0; bottom: 0; z-index: 900; width: min(360px, 100vw); display: flex; flex-direction: column; background: var(--bg-secondary); color: var(--text-primary); border-inline-start: 1px solid var(--border); box-shadow: -8px 0 24px var(--shadow-color); outline: none; }
+.annot-panel[hidden] { display: none; }
+.annot-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 0 16px; }
+.annot-head h2 { margin: 0; font-size: 17px; }
+.annot-close { width: 44px; height: 44px; border: 0; background: none; color: var(--text-secondary); font-size: 16px; cursor: pointer; }
+.annot-who { margin: 0; padding: 0 16px 8px; color: var(--text-muted); font-size: 14px; }
+.annot-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.annot-item { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-primary); }
+.annot-item.on { border-color: var(--accent); }
+.annot-tag { flex: none; display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.annot-tag.pub { border-color: var(--accent); background: var(--accent); color: var(--bg-primary); }
+.annot-item:not(.own) .annot-quote { border-inline-start-color: var(--text-muted); border-inline-start-style: dotted; }
+.annot-item.own .annot-quote { border-inline-start-color: var(--hl-r); }
+.annot-item[data-color="y"] .annot-quote { border-inline-start-color: var(--hl-y); }
+.annot-item[data-color="g"] .annot-quote { border-inline-start-color: var(--hl-g); }
+.annot-item[data-color="b"] .annot-quote { border-inline-start-color: var(--hl-b); }
+.annot-who-pick { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
+.annot-who-pick label { position: relative; cursor: pointer; }
+.annot-who-pick input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.annot-who-pick span { display: flex; align-items: center; justify-content: center; min-height: 32px; border-radius: 6px; color: var(--text-secondary); font-size: 14px; }
+.annot-who-pick input:checked + span { background: var(--accent); color: var(--bg-primary); font-weight: 600; }
+.annot-who-pick input[value="0"]:checked + span { background: var(--text-secondary); }
+.annot-who-pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.annot-who-hint { margin: 4px 0 8px; color: var(--text-muted); font-size: 14px; }
+.annot-name-label[hidden] { display: none; }
+.np-public { display: block; width: 100%; min-height: 40px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: none; color: var(--accent); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+.annot-quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; margin: 0 0 6px; padding: 0 0 0 8px; border: 0; border-inline-start: 3px solid var(--accent); background: none; color: var(--text-secondary); font: inherit; font-size: 14px; line-height: 1.6; text-align: start; }
+button.annot-quote { cursor: pointer; }
+.annot-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.7; }
+.annot-lost { margin: 0 0 6px; color: var(--text-muted); font-size: 14px; }
+.annot-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 6px; color: var(--text-muted); font-size: 14px; }
+.annot-meta b { color: var(--text-secondary); font-weight: 600; }
+.annot-acts { display: flex; gap: 4px; margin-inline-start: auto; }
+.annot-acts button, .annot-empty button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.annot-acts .annot-save { background: var(--accent); color: var(--bg-primary); }
+.annot-acts .annot-save:disabled { opacity: .6; }
+.annot-text, .annot-name { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 16px; line-height: 1.6; }
+.annot-text { display: block; resize: vertical; min-height: 96px; }
+.annot-name-label { display: block; margin-bottom: 8px; color: var(--text-secondary); font-size: 14px; }
+.annot-name { margin-top: 4px; }
+.annot-pact { margin: 0 0 8px; color: var(--text-muted); font-size: 14px; line-height: 1.6; }
+.annot-pact[hidden] { display: none; }
+.annot-role { padding: 0 5px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 12px; }
+.annot-old-btn { padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.annot-old { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
+.annot-old p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.annot-old small { display: block; color: var(--text-muted); font-size: 12px; }
+.annot-other { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 6px; font-size: 14px; }
+.annot-other p { margin: 0 0 4px; }
+.annot-other button { min-height: 32px; margin: 4px 0; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.annot-deleted { margin-top: 16px; }
+.annot-deleted summary { min-height: 32px; color: var(--text-muted); font-size: 14px; cursor: pointer; }
+.annot-deleted .annot-item { opacity: .8; }
+.annot-err { margin: 6px 0 0; color: var(--danger); font-size: 14px; }
+.annot-count.over { color: var(--danger); }
+.annot-empty { padding: 12px 4px; color: var(--text-muted); font-size: 14px; line-height: 1.7; }
+.annot-panel :is(button, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (min-width: 1100px) { body.annot-open #content { padding-right: 360px; } }
+@media (max-width: 768px) {
+  .annot-panel { top: auto; left: 0; bottom: var(--annot-kb, 0px); width: auto; max-height: min(62vh, calc(100dvh - var(--annot-kb, 0px) - 60px)); border: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px var(--shadow-color); }
+}
+@media (pointer: coarse) { .annot-acts button, .annot-empty button, .annot-other button, .annot-old-btn, .annot-deleted summary, .annot-who-pick span, .np-public { min-height: 44px; } }
+@media print { .annot-panel { display: none; } }
+
+/* ═══════════════════════════════════════════════════════════
+   後台「內部測試文章」卡片（2026-12-30，admin-internal.js）
+   ═══════════════════════════════════════════════════════════ */
+.internal-lib[hidden] { display: none; }
+.internal-dir-path { overflow-wrap: anywhere; font-size: 14px; }
+.diagnose-result .internal-dir-path { display: block; }
+
+/* ═══════════════════════════════════════════════════════════
+   內部測試文章的互動網頁（2026-12-30，html-page.js、internal-library.js）
+   內嵌頁蓋滿閱讀區，沒有一般文章的頁頂：上方留一條放「內部測試」與「筆記」
+   ═══════════════════════════════════════════════════════════ */
+body.doc-internal .html-page-view:not([hidden]) { display: flex; flex-direction: column; }
+body.doc-internal .html-page-frame { flex: 1; height: auto; min-height: 0; }
+.internal-page-bar { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-primary); }
+.internal-page-bar .annot-btn { min-height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
+.internal-page-bar .annot-btn:hover { background: var(--bg-hover, transparent); }
+.internal-page-bar .annot-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (min-width: 1100px) { body.annot-open .html-page-view { right: 360px; } }
+@media (pointer: coarse) { .internal-page-bar, .internal-page-bar .annot-btn { min-height: 44px; } }
+
+/* ═══════════════════════════════════════════════════════════
+   公開筆記的回覆、處理狀態、「新」標記，與「全部筆記」總表
+   （2026-12-30，internal-notes.js、internal-notes-all.js）
+   ═══════════════════════════════════════════════════════════ */
+.internal-badges { display: inline-flex; align-items: center; margin-inline-start: auto; }
+.internal-new, .annot-new { flex: none; display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--accent); color: var(--bg-primary); font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.internal-new { margin-inline-end: 4px; }
+.internal-all { flex: none; min-height: 32px; margin: 0 8px 6px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+.internal-all[hidden] { display: none; }
+.internal-all:hover { background: var(--bg-hover, transparent); }
+.internal-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.annot-replies { margin-top: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--border-subtle); }
+.annot-reply { padding: 6px 0; }
+.annot-reply + .annot-reply { border-top: 1px solid var(--border-subtle); }
+.annot-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; color: var(--text-muted); font-size: 14px; }
+.annot-status-row small { font-size: 12px; }
+.annot-status { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.annot-status.s-accepted, .annot-status.s-done { border-color: var(--success, var(--accent)); color: var(--success, var(--accent)); }
+.annot-status-pick { min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 14px; }
+.annot-closed { margin-top: 16px; }
+.annot-closed summary { min-height: 32px; color: var(--text-muted); font-size: 14px; cursor: pointer; }
+.notes-all { box-sizing: border-box; width: min(860px, calc(100vw - 32px)); height: min(88dvh, 900px); max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-secondary); color: var(--text-primary); }
+.notes-all[open] { display: flex; flex-direction: column; }
+.notes-all::backdrop { background: rgba(0, 0, 0, .4); }
+.notes-all-bar { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 10px; border-bottom: 1px solid var(--border-subtle); }
+.notes-all-chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.notes-all :is(.notes-all-chips, .notes-all-tools) button, .notes-all-bar select, .notes-all-move select, .notes-all-move button { min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-secondary); font: inherit; font-size: 14px; cursor: pointer; }
+.notes-all-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--bg-primary); }
+.notes-all-bar select { max-width: min(240px, 100%); }
+.notes-all-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.notes-all-tools button[hidden] { display: none; }
+.notes-all-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.notes-all-row { display: block; box-sizing: border-box; width: 100%; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-primary); color: inherit; font: inherit; text-align: start; }
+button.notes-all-row { cursor: pointer; }
+button.notes-all-row:hover { border-color: var(--accent); }
+.notes-all-file { display: block; margin-bottom: 4px; color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
+.notes-all-row .annot-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.notes-all-move { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.notes-all-move select { flex: 1; min-width: 0; }
+.notes-all-msg { flex: none; margin: 0; padding: 0 16px; color: var(--text-secondary); font-size: 14px; }
+.notes-all-msg:not(:empty) { padding-block: 8px; }
+.notes-all :is(button, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 768px) {
+  .notes-all { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top, 0px); }
+  .notes-all-tools { margin-inline-start: 0; }
+}
+@media (pointer: coarse) { .internal-all, .annot-status-pick, .annot-closed summary, .notes-all :is(.notes-all-chips, .notes-all-tools) button, .notes-all-bar select, .notes-all-move select, .notes-all-move button { min-height: 44px; } }
+.notes-all-mail { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 14px; cursor: pointer; }
+.notes-all-mail[hidden] { display: none; }
+
+/* ═══════════════════════════════════════════════════════════
+   意見回饋的站長回覆（2026-12-30，feedback-ui.js、admin-feedback.js）
+   ═══════════════════════════════════════════════════════════ */
+.feedback-mine { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.feedback-mine[hidden] { display: none; }
+.feedback-mine h4 { margin: 0 0 8px; font-size: 16px; }
+.feedback-item { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); font-size: 16px; line-height: 1.7; }
+.feedback-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-item .feedback-item-meta { color: var(--text-muted); font-size: 14px; }
+.feedback-reply, .admin-fb-reply { margin: 8px 0 0; padding: 8px 12px; border-inline-start: 3px solid var(--accent); background: var(--bg-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+.admin-fb-reply { font-size: 14px; line-height: 1.7; }
+.admin-fb-reply-form textarea { box-sizing: border-box; display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 16px; line-height: 1.6; resize: vertical; }
+.admin-fb-actions[hidden] { display: none; }

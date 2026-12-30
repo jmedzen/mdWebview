@@ -243,7 +243,9 @@
     const list = all.filter(h => noteFilterOk(h) && (!q || highlightMatches(h, q)));
     const SL = labels();
     if (SL && all.length) SL.rememberAll(all);
-    const key = `${fp}|${q}|${noteFilterKey()}|${SL ? SL.count() : 0}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${isLost(h.id) ? 1 : 0}${isAway(h.id) ? 1 : 0}${pageMarks().isPage(fp) ? npWhere(h) : ''}`).join(',')}`;
+    const key = `${fp}|${host.publicNoteCount()}|${q}|${noteFilterKey()}|${SL ? SL.count() : 0}|${all.map(h => `${h.id}:${h.c}:${h.line}:${h.ts}:${h.nAt || 0}:${isLost(h.id) ? 1 : 0}${isAway(h.id) ? 1 : 0}${pageMarks().isPage(fp) ? npWhere(h) : ''}`).join(',')}`;
+    const pubN = host.publicNoteCount(); // 內部測試文章的公開筆記：在文章的「筆記」清單裡
+    const pubHtml = pubN ? `<button type="button" class="np-public" data-np-public>這一篇還有 ${pubN} 則公開筆記，看全部</button>` : '';
     const noteN = all.filter(hasNote).length;
     const shown = noteFilterActive() && list.length !== all.length ? `顯示 ${list.length}／` : '';
     $('notesPanelCount').textContent = all.length ? `${shown}${all.length} 處劃線・${noteN} 則筆記` : '';
@@ -255,7 +257,7 @@
       return;
     }
     if (!all.length) {
-      box.innerHTML = '<div class="np-empty">這一篇還沒有劃線。<br>選字後點色點即可劃線，點已劃線處可寫筆記。</div>';
+      box.innerHTML = pubHtml + '<div class="np-empty">這一篇還沒有劃線。<br>選字後點色點即可劃線，點已劃線處可寫筆記。</div>';
       return;
     }
     if (!list.length) {
@@ -265,7 +267,7 @@
     }
     const found = list.filter(h => !isLost(h.id));
     const lost = list.filter(h => isLost(h.id));
-    let html = `<ol class="np-list">${found.map(h => notesPanelCardHtml(h, false)).join('')}</ol>`;
+    let html = `${pubHtml}<ol class="np-list">${found.map(h => notesPanelCardHtml(h, false)).join('')}</ol>`;
     if (lost.length) html += `<div class="np-lost-head">找不到原處（${lost.length}）</div><ol class="np-list">${lost.map(h => notesPanelCardHtml(h, true)).join('')}</ol>`;
     box.innerHTML = html;
     notesPanel.here = null;
@@ -445,14 +447,16 @@
   function libraryFolderOf(filePath) {
     if (!filePath) return '';
     if (filePath.startsWith('dict:')) return '辭典';
-    const parts = filePath.split('/');
+    const inner = filePath.startsWith('internal:');
+    const parts = filePath.replace(/^internal:/, '').split('/');
     parts.pop();
+    if (inner) return ['內部測試'].concat(parts).join(' / ');
     return parts.length ? parts.join(' / ') : '根目錄';
   }
 
   function libraryTitleOf(item) {
     if (item.fileName) return item.fileName;
-    const clean = (item.filePath || '').replace(/^dict:/, '');
+    const clean = (item.filePath || '').replace(/^(?:dict|internal):/, '');
     return clean.split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
   }
 
@@ -594,7 +598,7 @@
             const missing = isLibraryFileMissing(b.filePath);
             const openAttr = missing ? `data-missing-file="${escHtml(b.filePath)}"` : `data-file="${escHtml(b.filePath)}"${progLine ? ` data-line="${progLine}"` : ''}`;
             html += `<div class="library-item${current}${missing ? ' missing' : ''}">`
-              + `<button type="button" class="library-open" ${openAttr} title="${escHtml(b.filePath || '')}">`
+              + `<button type="button" class="library-open" ${openAttr} title="${escHtml((b.filePath || '').replace(/^internal:/, '內部測試/'))}">`
               + `<span class="library-item-title">${escHtml(libraryTitleOf(b))}</span>`
               + (missing
                 ? '<span class="library-item-sub library-missing">此文件已不在文庫</span>'

@@ -114,8 +114,16 @@
     return typeof v === 'string' ? v : '';
   }
 
+  /** 清掉記下的位置：登出、不能再讀內部測試文章時（library-sync-client.js）。 */
+  function forget(ids) {
+    const map = load();
+    let changed = false;
+    for (const id of ids || []) if (map[id]) { delete map[id]; changed = true; }
+    if (changed) save(map);
+  }
+
   /** 目前畫面上有幾個可用的標題（本篇筆記面板拿來判斷要不要重畫）。 */
   function count() { return pageWhere ? Object.keys(pageWhere).length : headsInView().length; }
 
-  root.MdwSectionLabel = { at, of, setPage, count, rememberAll, lookup, labelFromText, pickAt };
+  root.MdwSectionLabel = { at, of, setPage, count, rememberAll, forget, lookup, labelFromText, pickAt };
 })(typeof window !== 'undefined' ? window : globalThis);

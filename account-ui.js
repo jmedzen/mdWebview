@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, closeUserSettingsModal, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
+    const { $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, internalLib, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, closeUserSettingsModal, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount } = host;
 
   // ═══════════════════════════════════════════════════════════
   // §21.7 使用者帳號（登入、註冊、我的帳號、後台「使用者」與「帳號系統」分頁）
@@ -18,7 +18,7 @@
   // Session 放在 HttpOnly cookie，前端不保存任何 token；state.account.user
   // 只是畫面用的快照（/api/me）。單機模式沒有帳號，整段功能隱藏。
   // ═══════════════════════════════════════════════════════════
-  const ACCOUNT_URL_PARAMS = ['auth', 'token', 'status', 'mode', 'code', 'provider', 'created'];
+  const ACCOUNT_URL_PARAMS = ['auth', 'token', 'status', 'mode', 'code', 'provider', 'created', 'inviteUnused'];
   const authUi = { view: 'login', loginStep: 'email', lookedUp: '', openedAt: 0, resetToken: '', turnstileWidget: null, turnstileToken: '', needTurnstile: false, pendingReauth: null, afterLogin: '' };
 
   /** JSON 請求；回傳 { ok, status, data }，不丟出例外（網路錯誤時 status 為 0）。 */
@@ -279,6 +279,7 @@
       const qs = params.toString();
       history.replaceState(history.state, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
     }
+    const invite = internalLib().takeInvite(); // 邀請連結 /#invite=碼：拿到就從網址清掉
     if (state.isSingleUser) return;
 
     const cfg = await accountApi('/api/auth/config');
@@ -293,6 +294,7 @@
     setupAccountEvents();
     await refreshAccountMe();
     if (authAction) await handleAuthLink(authAction, authParams);
+    else if (invite) internalLib().openInvite(invite);
     else explainAdminHashDenied();
   }
 
@@ -349,6 +351,7 @@
       // 登入過期：先不要把人踢出後台，表單內容都還在；登入框疊在上面
       state.account.user = null;
       updateUserMenu();
+      internalLib().onAccount(null);
       if (adminOpen) {
         openAccountAuth('login', { afterLogin: 'resume', desc: '登入已過期（閒置太久，或在別處登出了）。後台裡填的內容都還在，重新登入後再按一次「儲存」即可。' });
       } else {
@@ -374,6 +377,7 @@
     updateUserMenu();
     if (user && user.needsConsent) openOverlay('consentOverlay');
     onLibraryAccountChange(user);
+    internalLib().onAccount(state.account.user); // 側欄「內部測試」
     if (ttsRt.status) refreshTtsStatus(true); // 登入／登出會改變能不能生成新的朗讀音檔
   }
 
@@ -449,7 +453,7 @@
         } else if (p.created === '1') {
           showToast(`✅ 已用 ${PROVIDER_LABELS[p.provider] || '第三方帳號'} 註冊新帳號並登入，歡迎！`, 'success', 4500);
         } else {
-          showToast('✅ 已登入', 'success');
+          showToast(p.inviteUnused === '1' ? '✅ 已登入。這個帳號早就註冊過，邀請碼沒有用掉；要讀內部測試文章，請管理員把你加入內測人員' : '✅ 已登入', 'success', p.inviteUnused === '1' ? 8000 : undefined);
         }
       } else if (p.mode === 'login' && NEEDS_SIGNUP_CODES.has(p.code)) {
         guideOAuthSignup(p.provider, p.code);
@@ -470,7 +474,7 @@
       showBox($('accountAuthError'), `這個 ${label} 帳號第一次使用本站，而本站目前暫停開放註冊，所以無法登入。已經有本站帳號的話，請改用 Email 與密碼登入。`);
       return;
     }
-    openAccountAuth('register');
+    openAccountAuth('register', { showInvite: true });
     showBox($('accountAuthError'), code === 'INVALID_INVITE'
       ? '邀請碼無效或已用完，請確認後再試一次。'
       : `這個 ${label} 帳號第一次使用本站。本站目前採邀請制：請先填入邀請碼，再按上方「使用 ${label} 繼續」；也可以用 Email 建立帳號。`);
@@ -484,7 +488,7 @@
    */
   function guideToGoogle(data) {
     const email = data.email || '';
-    if (data.signup && data.registrationMode === 'invite') {
+    if (data.signup && data.registrationMode === 'invite' && !$('accountInviteCode').value.trim()) {
       gotoAuthViewWithInput('register');
       showBox($('accountAuthSuccess'), '這個 Gmail 第一次使用本站。本站目前採邀請制：請先填入邀請碼，再按上方「使用 Google 繼續」。');
       return;
@@ -493,7 +497,8 @@
       ? '第一次使用，正在帶你用 Google 建立帳號…'
       : '正在帶你用 Google 登入…');
     $('accountAuthSubmit').disabled = true;
-    const url = `/api/auth/google?mode=login${email ? `&hint=${encodeURIComponent(email)}` : ''}`;
+    const code = $('accountInviteCode').value.trim();
+    const url = `/api/auth/google?mode=login${email ? `&hint=${encodeURIComponent(email)}` : ''}${code ? `&invite=${encodeURIComponent(code)}` : ''}`;
     setTimeout(() => { window.location.href = url; }, 1200);
   }
 
@@ -562,7 +567,8 @@
     authUi.openedAt = Date.now();
     authUi.lookedUp = '';
     $('accountAgree').checked = false;
-    $('accountInviteCode').value = '';
+    $('accountInviteCode').value = opts.invite || '';
+    authUi.showInvite = !!(opts.invite || opts.showInvite);
     setAuthView(view);
     if (opts.desc) $('accountAuthDesc').textContent = opts.desc;
     openOverlay('accountAuthOverlay');
@@ -607,10 +613,15 @@
     const consentRow = $('accountConsentRow');
     if (consentRow) consentRow.hidden = view !== 'register' || !(legal.privacy || legal.terms);
     const invite = $('accountInviteGroup');
-    if (invite) invite.hidden = view !== 'register' || cfg.registrationMode !== 'invite';
+    // 開放註冊時平常不顯示；從邀請連結進來，或按「我有邀請碼」才出現
+    const askInvite = cfg.registrationMode === 'invite' || !!authUi.showInvite;
+    if (invite) invite.hidden = view !== 'register' || !askInvite;
+    $('accountInviteToggle').hidden = view !== 'register' || askInvite || cfg.registrationMode === 'closed';
+    if (view === 'register' && $('accountInviteCode').value) descs.register = '邀請碼已經填好了。填你的 Email 建立帳號就可以。';
+    $('accountAuthDesc').textContent = descs[view];
 
     // 建立帳號那一步只有邀請制才再放一次第三方按鈕（要帶著邀請碼過去）；其他情況前一步已經看過了
-    const inviteSignup = view === 'register' && cfg.registrationMode === 'invite';
+    const inviteSignup = view === 'register' && askInvite;
     renderProviderButtons($('accountProviders'), 'login', view === 'login' || inviteSignup, inviteSignup);
     $('accountProvidersDivider').hidden = $('accountProviders').hidden;
     showBox($('accountAuthError'), '');
@@ -632,10 +643,12 @@
       const label = PROVIDER_LABELS[id] || id;
       a.textContent = mode === 'reauth' ? `用 ${label} 驗證` : `使用 ${label} 繼續`;
       // 邀請制：用第三方建立帳號也要邀請碼，帶在網址上交給伺服器，確定是新帳號才會用掉。
-      if (signup) {
+      // 登入那一步也帶著已填的碼：第一次使用的人按這裡會直接建立帳號。
+      if (mode === 'login') {
         a.addEventListener('click', (e) => {
           const input = $('accountInviteCode');
           const code = input ? input.value.trim() : '';
+          if (!code && !signup) return;
           if (!code) {
             e.preventDefault();
             setFieldError(input, `請先填入邀請碼，再按「使用 ${label} 繼續」`);
@@ -1150,6 +1163,11 @@
     accountEventsReady = true;
 
     $('accountAuthCloseBtn').addEventListener('click', () => closeOverlay('accountAuthOverlay'));
+    $('accountInviteToggle').addEventListener('click', () => {
+      authUi.showInvite = true;
+      setAuthView('register');
+      $('accountInviteCode').focus();
+    });
     $('accountAuthForm').addEventListener('submit', (e) => { e.preventDefault(); submitAccountAuth(); });
     setupAuthFieldValidation();
     $$('#accountAuthOverlay [data-goto]').forEach(b => b.addEventListener('click', () => setAuthView(b.getAttribute('data-goto'))));

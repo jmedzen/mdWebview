@@ -170,7 +170,7 @@ describe('瀏覽器實測', () => {
     const h = await open();
     await h.select('所有相', 1); // 第二次出現的（第 6 分）
     const shown = await h.page.evaluate(() => [...document.querySelectorAll('#selectionSharePopup button')].filter(b => b.offsetParent).map(b => b.id).filter(Boolean));
-    assert.deepEqual(shown, ['selectionCopyBtn', 'selectionDictBtn', 'selectionSearchBtn']);
+    assert.deepEqual(shown, ['selectionCopyBtn', 'selectionDictBtn', 'selectionSearchBtn', 'selectionMoreBtn']);
     await h.page.click('#selectionSharePopup [data-hl-color="y"]');
     await h.page.waitForSelector('#hlNoteEditor:not([hidden])');
     await h.page.keyboard.type('祕密心得');

@@ -1499,6 +1499,7 @@
           <label for="accountInviteCode">邀請碼</label>
           <input type="text" id="accountInviteCode" autocomplete="off" spellcheck="false">
         </div>
+        <button type="button" class="link-btn account-invite-toggle" id="accountInviteToggle" hidden>我有邀請碼</button>
         <label class="account-consent" data-views="register" id="accountConsentRow" hidden>
           <input type="checkbox" id="accountAgree">
           <span>我已閱讀並同意 <a href="/privacy" target="_blank" rel="noopener">隱私權政策</a> 與 <a href="/terms" target="_blank" rel="noopener">使用條款</a></span>
@@ -1590,7 +1591,7 @@
           </div>
           <div class="admin-nav-group">
             <div class="admin-nav-group-title">網站</div>
-            <button type="button" class="admin-nav-item" data-page="site" data-save="config" data-pane="config" data-cards="site"><span class="admin-nav-icon" aria-hidden="true">🌐</span><span class="admin-nav-label">網站與經文庫</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
+            <button type="button" class="admin-nav-item" data-page="site" data-save="config" data-pane="config" data-cards="site,internal"><span class="admin-nav-icon" aria-hidden="true">🌐</span><span class="admin-nav-label">網站與經文庫</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="reading" data-save="config" data-pane="config" data-cards="reading"><span class="admin-nav-icon" aria-hidden="true">🎨</span><span class="admin-nav-label">閱讀預設</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="homepage" data-save="config" data-pane="config" data-cards="footer,readerfooter,announce,announcearticles"><span class="admin-nav-icon" aria-hidden="true">🏡</span><span class="admin-nav-label">首頁頁尾與公告</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
             <button type="button" class="admin-nav-item" data-page="suggest" data-save="suggest" data-pane="suggest" data-cards=""><span class="admin-nav-icon" aria-hidden="true">📖</span><span class="admin-nav-label">推薦閱讀</span><span class="admin-nav-light" aria-hidden="true"></span><span class="admin-nav-chev" aria-hidden="true">›</span></button>
@@ -1725,6 +1726,35 @@
                     <option value="Europe/London">🇪🇺 倫敦 (UTC+0/+1)</option>
                   </select>
                   <span class="field-hint">後台日誌、數據分析與報表信都用這個時區。選「自動」時，日誌與分析跟著你的瀏覽器，報表信維持目前的時區。</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 內部測試文章（admin-internal.js） -->
+            <div data-card="internal" class="config-card" data-web-only>
+              <div class="config-card-header">
+                <span class="config-card-icon">🔒</span>
+                <h3 class="config-card-title">內部測試文章</h3>
+              </div>
+              <div class="config-card-body">
+                <div class="form-group">
+                  <div class="toggle-switch-wrapper compact-switch">
+                    <label class="toggle-switch-label" for="settingsInternalEnabled">
+                      <input type="checkbox" id="settingsInternalEnabled" aria-describedby="settingsInternalEnabledHint">
+                      <span class="toggle-switch-slider"></span>
+                    </label>
+                    <label class="toggle-switch-title" for="settingsInternalEnabled">開啟內部測試文章</label>
+                  </div>
+                  <span class="field-hint" id="settingsInternalEnabledHint">開啟時，內測人員與管理員的側欄會有「內部測試」目錄。關閉後所有人都讀不到；文章、筆記與內測人員名單都會保留。</span>
+                </div>
+                <div class="form-group">
+                  <div class="field-label-row">
+                    <label for="settingsInternalDir">內部文章目錄</label>
+                    <button type="button" class="btn-diagnose" id="btnDiagnoseInternal" title="檢查伺服器讀不讀得到這個資料夾、裡面有幾篇文章">🔍 檢測路徑</button>
+                  </div>
+                  <input type="text" id="settingsInternalDir" spellcheck="false" autocapitalize="off" autocomplete="off">
+                  <div id="diagnoseInternalResult" class="diagnose-result" role="status" style="display: none;"></div>
+                  <span class="field-hint">伺服器上放內部文章的資料夾，填絕對路徑。不可以和經文庫或辭典的目錄互相包含。清空就用預設位置 <code id="settingsInternalDefault" class="internal-dir-path"></code></span>
                 </div>
               </div>
             </div>
@@ -2499,6 +2529,7 @@
                   <option value="">全部角色</option>
                   <option value="admin">管理員</option>
                   <option value="user">一般使用者</option>
+                  <option value="tester">內測人員</option>
                 </select>
                 <select id="adminUsersProvider" aria-label="登入方式">
                   <option value="">全部登入方式</option>
@@ -2556,6 +2587,7 @@
             </div>
             <div class="config-card-body">
               <p class="field-hint">產生的邀請碼只顯示一次，請當場複製。</p>
+              <label class="adm-invite-tester"><input data-no-dirty type="checkbox" id="adminInviteTester"><span><strong>內測人員邀請碼</strong><span class="field-hint">用這個碼註冊的人就是內測人員，可以讀內部測試文章。每個碼只能用一次。</span></span></label>
               <div class="adm-invite-form">
                 <div class="adm-invite-field">
                   <label class="field-hint" for="adminInviteUses">可使用次數</label>
@@ -2576,9 +2608,11 @@
                 <div class="invite-new-row">
                   <code class="invite-new-code" id="adminInviteNewCode"></code>
                   <button type="button" class="modal-btn submit-btn small-btn" id="adminInviteCopyBtn">複製</button>
+                  <button type="button" class="modal-btn submit-btn small-btn" id="adminInviteLinkBtn">複製邀請連結</button>
                 </div>
               </div>
               <div id="adminInviteList" class="account-list"></div>
+              <p class="field-hint" id="adminInternalInfo" hidden></p>
             </div>
           </div>
 
@@ -3202,7 +3236,7 @@
           </div>
         </div>
         <p class="admin-errors-summary" id="adminFeedbackSummary" aria-live="polite"></p>
-        <p class="admin-errors-note">只有登入的讀者能送出（每人每小時 5 則、每天 20 則）。處理完按「標記已處理」，清單就只留還沒看過的。不會寄信通知，導覽的燈號會顯示未處理幾則。</p>
+        <p class="admin-errors-note">只有登入的讀者能送出（每人每小時 5 則、每天 20 則）。可以直接回覆，讀者下次登入會看到；處理完按「標記已處理」，清單就只留還沒看過的。不會寄信通知，導覽的燈號會顯示未處理幾則。</p>
         <ol class="admin-fb-list" id="adminFeedbackList"></ol>
       </div>
 
@@ -4159,6 +4193,9 @@
   <script src="split-side.js?v=__APP_VERSION__" defer></script>
   <script src="reading-spot.js?v=__APP_VERSION__" defer></script>
   <script src="split-view.js?v=__APP_VERSION__" defer></script>
+  <script src="internal-library.js?v=__APP_VERSION__" defer></script>
+  <script src="internal-notes.js?v=__APP_VERSION__" defer></script>
+  <script src="internal-notes-all.js?v=__APP_VERSION__" defer></script>
   <script src="html-page.js?v=__APP_VERSION__" defer></script>
   <script src="page-marks.js?v=__APP_VERSION__" defer></script>
   <script src="selection-popup.js?v=__APP_VERSION__" defer></script>

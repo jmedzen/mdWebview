@@ -29,8 +29,8 @@ describe('閱讀框麵包屑 — 點擊在檔案樹中定位並閃爍', () => {
     assert.match(header, /e\.key === 'Enter' \|\| e\.key === ' '/);
   });
 
-  test('辭典檔不在主樹內，麵包屑不可點擊', () => {
-    assert.match(header, /isDict\s*\n?\s*\? `<span class="file-path-seg">/);
+  test('辭典檔與內部測試文章不在主樹內，麵包屑不可點擊', () => {
+    assert.match(header, /isDict \|\| inner\s*\n?\s*\? `<span class="file-path-seg">/);
   });
 
   test('定位前先展開側欄並切到檔案瀏覽器分頁', () => {

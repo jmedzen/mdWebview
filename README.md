@@ -132,6 +132,7 @@ docker-compose up -d
 | 資料夾（容器內） | 放什麼 | 要備份嗎 |
 | :--- | :--- | :--- |
 | `./data`（`/data`） | 網站設定 `config.json`、帳號 `users.db`、`backups/`、`secrets.key` | ✅ 一定要 |
+| `./data/internal`（`/data/internal`，可在後台「網站與經文庫」或用 `INTERNAL_DIR` 改） | 內部測試文章（`.md`、`.page.html` 與圖片），只有內測人員與管理員讀得到；資料夾要自己建立（或在後台填新路徑，儲存時建立），不可放在 `./md` 或 `./dicts` 裡面 | ✅ 一定要 |
 | `./data/logs`（`/data/logs`，可用 `LOG_DIR` 改） | 存取日誌與流量統計（保留 90 天） | 想留統計就備份 |
 | `./index`（`/data/index`，可用 `INDEX_DIR` 改） | 全文搜尋、辭典、章節的索引快取（`*.bin`） | 不用，刪掉會自動重建 |
 | `./data/tts-cache`（`/data/tts-cache`，可用 `TTS_CACHE_DIR` 改） | 朗讀（TTS）生成的音檔，全站共用；另有讀音字典 `./data/tts-lexicon.txt` | 建議備份：刪掉可以重新生成，但每小時的音檔要花 GPU 半小時以上 |
@@ -210,6 +211,8 @@ NODE_MAX_OLD_SPACE_MB=8192 docker-compose up -d
 **讀者帳號（線上網站）**
 
 讀者只有一個「登入」入口：填 Email，有帳號就問密碼；第一次使用的會收到確認信，按信裡的連結設定一次密碼就登入。Gmail 會直接帶去 Google（後台有開 Google 登入時）；也可以用 Google、Facebook、Apple 登入（金鑰填好、後台打開開關的才會出現）。帳號資料存在 `./data/users.db`，每天自動備份到 `./data/backups/`，請把整個 `./data` 資料夾一起備份。
+
+每日備份和正本在同一顆硬碟上，而且只含帳號資料庫（公開筆記在裡面），不含內部測試文章。請在主機上每天執行一次 `tools/backup-data.sh ./data <另一顆硬碟或另一台機器>`（需要 `rsync`；例如 cron：`30 4 * * * /路徑/tools/backup-data.sh /路徑/data nas:/備份/大覺藏集`）。被改掉、刪掉的舊檔會留在目的地的 `changed/日期時間/`。
 
 **寄信、Turnstile 與第三方登入都可以直接在網頁上設定。** 第一次建立管理員後，後台會自動打開「🔑 帳號系統」的「開站設定」，照步驟貼上 Resend 的 API 金鑰與寄件 Email、檢查 DNS、寄測試信，再填 Cloudflare Turnstile 的金鑰並實測一次即可，不需要登入伺服器。網頁上填的金鑰會加密後存在 `users.db`，加密用的 `./data/secrets.key` 請和資料庫一起備份（資料庫備份檔本身不含可用的金鑰）。 Google、Facebook、Apple 各有一個開關，區塊內有申請金鑰的步驟、要加到服務商後台的回調網址（可一鍵複製）、金鑰欄位與「檢查設定」；金鑰儲存前會先向服務商確認，Apple 的私鑰可以直接貼上或選 .p8 檔。關掉開關不會刪除金鑰，已綁定的帳號也保留。
 

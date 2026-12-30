@@ -131,7 +131,7 @@
     if (btn) btn.disabled = true;
     try {
       const paths = Array.from(new Set(highlights.map(h => h.filePath)))
-        .filter(fp => fp && !fp.startsWith('dict:') && !/\.page\.html$/i.test(fp) && // 互動網頁沒有 Markdown 原文，用劃線記下的前後文
+        .filter(fp => fp && !/^(?:dict|internal):/.test(fp) && !/\.page\.html$/i.test(fp) && // 互動網頁沒有 Markdown 原文，用劃線記下的前後文
           !isLibraryFileMissing(fp));
       if (paths.length) showToast(`⏳ 正在整理 ${paths.length} 份文件的劃線…`, 'info');
       const docs = new Map();

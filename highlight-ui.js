@@ -53,15 +53,18 @@
     storage.setJson(STORAGE_KEYS.HIGHLIGHTS_LOST, hlRt.lost);
   }
 
+  const isInner = (fp) => !!root.MdwInternal && root.MdwInternal.is(fp);
+
   /** 主樹已載入、且檔案不在其中（辭典條目不判斷）。 */
   function isLibraryFileMissing(filePath) {
     if (!filePath || filePath.startsWith('dict:')) return false;
+    if (isInner(filePath)) return host.internalMissing(filePath);
     const set = state.treeFileSet;
     return !!(set && set.size && !set.has(filePath));
   }
 
   function makeBookmarkEntry(filePath, title) {
-    const fileName = title || filePath.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    const fileName = title || filePath.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     const entry = { filePath, fileName, time: new Date().toLocaleDateString(activeLocale()), ts: Date.now() };
     const seen = (state.recentFiles || []).find(r => r.filePath === filePath);
     if (seen && typeof seen.pct === 'number') { entry.pct = seen.pct; entry.line = seen.line || null; }
@@ -123,7 +126,7 @@
     let changedL = false;
     const paths = new Set((state.bookmarks || []).map(b => b.filePath).concat((state.highlights || []).map(h => h.filePath)));
     for (const oldPath of paths) {
-      if (!isLibraryFileMissing(oldPath)) continue;
+      if (isInner(oldPath) || !isLibraryFileMissing(oldPath)) continue; // 內部測試文章不能搬到同檔名的公開經文
       const target = HL.findMovedFile(oldPath, files);
       if (!target) continue;
       const bm = (state.bookmarks || []).find(b => b.filePath === oldPath);
@@ -824,6 +827,7 @@
     if (!canWriteNotes()) { askLoginForNotes(); return; }
     const h = findHighlight(id);
     if (!h) return;
+    if (isInner(h.filePath) && host.openInnerNote(h)) return; // 內部測試文章：公開與自己的寫在同一個面板
     // 正開著別處的筆記：先存好再換
     if (noteUi.id && noteUi.id !== id) closeNoteEditor();
     const el = ensureNoteEditor();
@@ -1107,7 +1111,7 @@
     if (!hits.length) return '';
     hits.sort((a, b) => (b.nAt || 0) - (a.nAt || 0));
     const shown = hits.slice(0, 5);
-    const titleOf = fp => fp.replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    const titleOf = fp => fp.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
     let html = `<div class="search-notes" role="group" aria-label="我的筆記"><div class="search-notes-head">我的筆記 ${hits.length} 則</div>`;
     for (const h of shown) {
       html += `<button type="button" class="search-note-item" data-note-open="${escHtml(h.id)}">`
@@ -1151,10 +1155,46 @@
     });
   }
 
+  // ── 內部測試文章「自己的」筆記（internal-notes.js 用；畫面在那邊，資料就是個人劃線的筆記）──
+  /** 存在哪一處：指定的劃線，或位置完全一樣的舊劃線。 */
+  function ownTarget(id, at, fp) {
+    return findHighlight(id) || (at && highlightsOf(fp).find(h => h.line === at.a.line && h.off === at.a.off && h.q === at.a.q)) || null;
+  }
+  /** 要併進來的舊筆記（位置一樣的，或重疊而合併的）接在前面。 */
+  function ownText(target, at, text) {
+    const olds = target ? [target] : highlightsOf(state.currentFile).filter(h => at.merged.includes(h.id));
+    return olds.filter(hasNote).map(h => h.n.trim()).concat(text).join('\n\n');
+  }
+  const ownNotes = {
+    max: NOTE_MAX,
+    maxQuote: HL ? HL.LIMITS.maxQuote : 500,
+    list: (fp) => highlightsOf(fp).filter(hasNote),
+    anchor: (range) => (range.page ? pageMarks().fromSelection(range) : anchorInBody(range, state.currentFile)),
+    /** 存得下回空字串，否則回原因。 */
+    check(id, at, text) {
+      const h = findHighlight(id);
+      const full = h ? text : ownText(ownTarget(null, at, state.currentFile), at, text);
+      if (HL.noteLength(full) > NOTE_MAX) return h ? `自己的筆記最多 ${NOTE_MAX} 字` : `這裡已經有自己的筆記，合起來超過 ${NOTE_MAX} 字`;
+      const grow = HL.noteLength(text) - (h ? HL.noteLength(h.n || '') : 0);
+      return grow > 0 && HL.notesTotal(state.highlights) + grow > NOTE_TOTAL_MAX ? `筆記合計已達上限 ${NOTE_TOTAL_MAX.toLocaleString()} 字，請先整理舊的筆記` : '';
+    },
+    save: (id, text) => saveHighlightNote(id, text, { quiet: true }),
+    create(fp, at, text) {
+      const same = ownTarget(null, at, fp);
+      const full = ownText(same, at, text);
+      const id = same ? same.id : addHighlight(fp, at.a, at.merged, HL.COLORS[0]);
+      if (fp === state.currentFile) bookmarkForHighlight(fp);
+      saveHighlightNote(id, full, { quiet: true });
+      paintHighlights();
+      return id;
+    },
+    go: (id) => openHighlightInReader(id)
+  };
+
     // 點已劃線處時叫出的彈窗由 setupSelectionPopup（app.js §22）提供
     function setHlShowEditPopup(fn) { hlShowEditPopup = fn; }
 
-    return { hlSupported, highlightFromWire, highlightsOf, isLibraryFileMissing, ensureBookmarksForHighlights, confirmRemoveBookmarkHighlights, removeHighlightsOfFiles, reconcileMovedLibraryFiles, buildHighlightTextIndex, hlRangeOf, hlOffsetOf, nudgeHighlightRepaint, scheduleHighlightPaint, flashHighlight, createHighlightFromRange, recolorHighlight, removeHighlight, copyHighlightText, openHighlightInReader, libraryHighlightsHtml, handleHighlightLibraryClick, hasNote, highlightMatches, canWriteNotes, askLoginForNotes, findHighlight, noteUseSheet, paintedRangeOf, openNoteEditor, decorateNoteToc, myNotesSearchHtml, setupHighlights, setHlShowEditPopup };
+    return { ownNotes, highlightAtPoint, hlSupported, highlightFromWire, highlightsOf, isLibraryFileMissing, ensureBookmarksForHighlights, confirmRemoveBookmarkHighlights, removeHighlightsOfFiles, reconcileMovedLibraryFiles, buildHighlightTextIndex, hlRangeOf, hlOffsetOf, nudgeHighlightRepaint, scheduleHighlightPaint, flashHighlight, createHighlightFromRange, recolorHighlight, removeHighlight, copyHighlightText, openHighlightInReader, libraryHighlightsHtml, handleHighlightLibraryClick, hasNote, highlightMatches, canWriteNotes, askLoginForNotes, findHighlight, noteUseSheet, paintedRangeOf, openNoteEditor, decorateNoteToc, myNotesSearchHtml, setupHighlights, setHlShowEditPopup };
   }
 
   const api = { create };

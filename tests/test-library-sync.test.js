@@ -603,7 +603,7 @@ describe('client wiring (static checks)', () => {
   test('push is split by size and paging/partial pushes continue quickly', () => {
     const app = readFrontendSrc();
     assert.match(app, /const budget = LibSync\.LIMITS\.maxPushBytes/);
-    assert.match(app, /if \(r\.data\.more \|\| partial\) scheduleLibrarySync\(SYNC_MORE_DELAY_MS\);/);
+    assert.match(app, /if \(r\.data\.more \|\| partial \|\| inner\.again\) scheduleLibrarySync\(SYNC_MORE_DELAY_MS\);/);
     assert.match(app, /const SYNC_MORE_DELAY_MS = 1500;/);
     assert.ok(sync.LIMITS.maxPushBytes < 1024 * 1024, 'push budget stays under the server body limit');
   });

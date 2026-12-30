@@ -6,6 +6,7 @@
    - 這裡：劃線資料照舊存在 state.highlights（隨帳號同步），用原本的選字小選單、筆記框、本篇筆記側欄。
    頁面傳來的訊息一律當成不可信的資料：逐項檢查，而且只能「報告」選字與位置；
    新增、改色、刪除、寫筆記都要讀者按閱讀器自己的按鈕。筆記內容不送進頁面。
+   內部測試文章（internal:）的頁面另外多畫公開筆記，資料由 internal-notes.js 給（host.shared()）；和個人劃線互不合併。
    說明見 ARCHITECTURE.md §29.5。需要的 app.js 工具由 app.js 以 create(host) 傳進來。
    ================================================================ */
 (function (root) {
@@ -32,14 +33,15 @@
     return { line: int(a.line, 1), off: int(a.off, 0), q: a.q, pre: str(a.pre, limits.context * 2), suf: str(a.suf, limits.context * 2) };
   }
 
-  /** 選字的訊息；沒有選字回 null。long：超過一次能劃的字數（仍可複製、查辭典）。 */
-  function cleanSelection(m, limits) {
+  /** 選字的訊息；沒有選字回 null。anchor 為 null：超過一次能劃的字數（仍可複製、查辭典）。rawMax：公開筆記一次能選的字數。 */
+  function cleanSelection(m, limits, rawMax) {
     const text = str(m && m.text, MAX_TEXT).trim();
     const rects = cleanRects(m && m.rects);
     if (!text || !rects) return null;
     const anchor = cleanAnchor(m.anchor, limits);
     const over = Array.isArray(m.over) ? m.over.filter(x => typeof x === 'string').slice(0, 200) : [];
-    return { text, rects, anchor, over, where: str(m.where, MAX_WHERE), touch: m.touch === true };
+    const raw = rawMax ? cleanAnchor(m.raw, { maxQuote: rawMax, context: limits.context }) : null;
+    return { text, rects, anchor, raw, over, where: str(m.where, MAX_WHERE), touch: m.touch === true };
   }
 
   /**
@@ -51,9 +53,9 @@
   }
 
   function create(host) {
-    const { HL, state, hlRt, canWriteNotes, hasNote, highlightsOf, isHtmlPage, notesChanged, openNoteEditor, pageKey, sectionLabel, showEditPopup, showPageSelection, showToast, syncNotesHere } = host;
+    const { HL, state, hlRt, canWriteNotes, hasNote, highlightsOf, isHtmlPage, notesChanged, openNoteEditor, pageKey, sectionLabel, showEditPopup, showPageSelection, showToast, syncNotesHere, shared } = host;
 
-    const rt = { frame: null, path: '', ready: false, sent: '', where: {}, away: {}, sig: '', wantGo: null };
+    const rt = { frame: null, path: '', ready: false, sent: '', where: {}, away: {}, sig: '', wantGo: null, wantFind: null };
     const AWAY_TEXT = '這處劃線目前沒有顯示在頁面上，可能要先在頁面裡打開那一段';
 
     const post = (msg) => { if (rt.frame && rt.frame.contentWindow) rt.frame.contentWindow.postMessage(Object.assign({ mdview: 1 }, msg), '*'); };
@@ -61,6 +63,7 @@
     /** 換了一頁（frame 為 null＝關掉）。 */
     function attach(frame, path) {
       if (frame && rt.wantGo && rt.wantGo.path !== path) rt.wantGo = null; // 要跳的那一頁沒開成，改開了別頁
+      if (frame && rt.wantFind && rt.wantFind.path !== path) rt.wantFind = null;
       Object.assign(rt, { frame, path: frame ? path : '', ready: false, sent: '', where: {}, away: {}, sig: '' });
       if (sectionLabel()) sectionLabel().setPage(frame ? rt.where : null);
     }
@@ -92,26 +95,40 @@
       return range;
     }
 
+    /** 這一頁是內部測試文章時的公開筆記；其他頁回 null。 */
+    const notes = () => (rt.path && shared ? shared(rt.path) : null);
+
     const mine = (id) => highlightsOf(rt.path).find(h => h.id === id) || null;
 
     // ── 交給頁面畫 ────────────────────────────────────────────
     function look() {
       const css = root.getComputedStyle(root.document.documentElement);
       const pick = (suffix) => Object.fromEntries(HL.COLORS.map(c => [c, css.getPropertyValue(`--hl-${c}${suffix}`).trim()]));
-      return { fill: state.hlStyle === 'fill', colors: pick(''), fills: pick('-fill'), flash: css.getPropertyValue('--search-active').trim() || 'rgba(240,196,40,.5)' };
+      const accent = css.getPropertyValue('--accent').trim() || '#8a5a2b';
+      return { shared: { line: css.getPropertyValue('--text-secondary').trim() || accent, fill: `color-mix(in srgb, ${accent} 18%, transparent)` }, fill: state.hlStyle === 'fill', colors: pick(''), fills: pick('-fill'), flash: css.getPropertyValue('--search-active').trim() || 'rgba(240,196,40,.5)' };
     }
 
     /** 劃線、筆記或外觀變了：把這一頁的劃線（不含筆記內容）交給頁面。沒變就不送。 */
     function paint() {
       if (!rt.frame) { if (isHtmlPage(state.currentFile)) hlRt.painted = []; return; }
+      const sh = notes();
       const list = highlightsOf(rt.path);
       const have = new Set(list.map(h => h.id));
       hlRt.painted = hlRt.painted.filter(p => p.range.page && have.has(p.id));
       if (!rt.ready) return;
       const msg = { type: 'marks', look: look(), list: list.map(h => ({ id: h.id, line: h.line, off: h.off, q: h.q, pre: h.pre, suf: h.suf, c: h.c, note: hasNote(h) ? 1 : 0 })) };
+      if (sh) { msg.list = msg.list.concat(sh.marks()); msg.raw = sh.quote(); }
+      send(msg);
+      jump();
+    }
+    function send(msg) {
       const sig = JSON.stringify(msg);
       if (sig !== rt.sent) { rt.sent = sig; post(msg); }
-      if (rt.wantGo) { const w = rt.wantGo; rt.wantGo = null; go(w.id, w.edit); }
+    }
+    /** 頁面載好以前就要跳的地方；畫面上還是上一頁時先不動。 */
+    function jump() {
+      if (rt.wantGo && rt.wantGo.path === rt.path) { const w = rt.wantGo; rt.wantGo = null; go(w.id, w.edit); }
+      if (rt.wantFind && rt.wantFind.path === rt.path) { const w = rt.wantFind; rt.wantFind = null; post({ type: 'find', a: w.a }); }
     }
 
     // ── 頁面傳來的訊息（html-page.js 已確認是自己那個內嵌頁送的）──
@@ -127,10 +144,11 @@
 
     function onHits(hits) {
       if (!Array.isArray(hits)) return;
+      if (notes()) notes().seen(hits.filter(h => h && cleanRects(h.rects)).map(h => String(h.id)));
       const list = highlightsOf(rt.path);
       const known = new Set(list.map(h => h.id));
       const seen = new Map();
-      for (const h of hits.slice(0, HL.LIMITS.maxHighlights)) {
+      for (const h of hits) {
         if (h && known.has(h.id)) seen.set(h.id, { rects: cleanRects(h.rects), where: str(h.where, MAX_WHERE) });
       }
       hlRt.painted = [];
@@ -148,12 +166,14 @@
     }
 
     function onSelect(m) {
-      const s = cleanSelection(m, HL.LIMITS);
+      const sh = notes();
+      const s = cleanSelection(m, HL.LIMITS, sh ? sh.quote() : 0);
       showPageSelection(s ? { text: s.text, touch: s.touch, range: rangeLike(s.rects, s) } : null);
     }
 
     function onMark(m) {
       const h = mine(m.id);
+      if (!h && notes()) { if (m.type === 'mark') notes().open(String(m.id)); return; }
       const rects = cleanRects(m.rects);
       if (!h || !rects) return;
       const range = setPainted(h.id, rects);
@@ -163,7 +183,9 @@
     }
 
     function onGone(m) {
+      if (m.id === '') { showToast('這一處目前沒有顯示在頁面上，可能要先在頁面裡打開那一段', 'info', 4000); return; }
       const h = mine(m.id);
+      if (!h && notes()) { showToast('這則筆記的原文目前沒有顯示在頁面上', 'info', 4000); return; }
       if (!h) return;
       if (m.edit === true) openNoteEditor(h.id, null); else showToast(AWAY_TEXT, 'info', 4000);
     }
@@ -190,7 +212,13 @@
       else rt.wantGo = { id, edit: !!edit, path: path || rt.path };
     }
 
-    return { attach, onMessage, paint, go, fromSelection, created, isPage: isHtmlPage, title: () => (rt.frame ? rt.frame.title : ''), isAway: (id) => !!rt.away[id], hasTarget: (path) => !!rt.wantGo && rt.wantGo.path === path, active: () => isHtmlPage(state.currentFile) };
+    /** 打開 path 之後（或已經開著），捲到搜尋結果的那一處。a：{ q, pre, suf }。 */
+    function findIn(path, a) {
+      if (rt.frame && rt.ready && path === rt.path) post({ type: 'find', a });
+      else rt.wantFind = { path, a };
+    }
+
+    return { findIn, unselect: () => post({ type: 'unselect' }), attach, onMessage, paint, go, fromSelection, created, isPage: isHtmlPage, title: () => (rt.frame ? rt.frame.title : ''), isAway: (id) => !!rt.away[id], hasTarget: (path) => [rt.wantGo, rt.wantFind].some(w => w && w.path === path), active: () => isHtmlPage(state.currentFile) };
   }
 
   const api = { create, cleanRects, cleanAnchor, cleanSelection, mergeable };

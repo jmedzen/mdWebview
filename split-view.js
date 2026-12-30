@@ -812,6 +812,7 @@
      */
     function openSplit(o, { url = 'pushState' } = {}) {
       if (rt.on || !o || !o.files || !o.files.length) return;
+      if (root.MdwInternal && root.MdwInternal.is(state.currentFile)) { showToast('內部測試文章不能對讀', 'info'); return; }
       const { show, rest, dropped } = fit(o.files);
       rt.spot = captureSpot();
       rt.on = true;
@@ -1103,6 +1104,7 @@
       if (isPane) { parentApi.openPickerFor(root.frameElement, state.currentFile); return; }
       const o = $('splitPickerOverlay'), input = $('splitPickerInput'), title = $('splitPickerTitle');
       if (!o || !input || !title) return;
+      if (root.MdwInternal && root.MdwInternal.is(state.currentFile)) { showToast('內部測試文章不能對讀', 'info'); return; }
       rt.pickSlot = slot;
       rt.pickFrom = from || state.currentFile;
       title.textContent = slot === 'new' ? `選第${ORDINAL[count()]}篇來對讀` : `換${side(slot)}這一篇`;
@@ -1140,7 +1142,7 @@
       const model = from && !from.startsWith('dict:') ? readerFooterModel(from) : null;
       const near = model && !model.isIndex ? [[model.prev, '上一篇'], [model.next, '下一篇']].filter(x => x[0]).map(([p, n]) => pickRow(p, '', n)) : [];
       const recent = (state.recentFiles || []).filter(r => r.filePath && r.filePath !== from).slice(0, 8).map(r => pickRow(r.filePath, r.fileName));
-      const marks = (state.bookmarks || []).filter(b => b.filePath && b.filePath !== from).slice(0, 8).map(b => pickRow(b.filePath, b.title || b.fileName));
+      const marks = (state.bookmarks || []).filter(b => b.filePath && b.filePath !== from && !b.filePath.startsWith('internal:')).slice(0, 8).map(b => pickRow(b.filePath, b.title || b.fileName));
       list.innerHTML = '<div id="splitPickRelated"></div>' + pickGroup('同一目錄', near) + pickGroup('最近讀過', recent) + pickGroup('書籤', marks);
       if (!near.length && !recent.length && !marks.length) list.insertAdjacentHTML('beforeend', '<p class="split-pick-none">在上面輸入經名來找。</p>');
       if (!from || from.startsWith('dict:')) return;

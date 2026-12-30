@@ -129,10 +129,10 @@ function runBridge(init, { embedded = true } = {}) {
   };
   win.parent = embedded ? parent : win;
   const doc = {
-    documentElement: { style: {}, setAttribute: (k, v) => { attrs[k] = v; } }, scrollingElement: { scrollHeight: 1100 },
-    baseURI: 'https://x.test/api/html-page?path=a', addEventListener: (t, f) => { (on['doc:' + t] = on['doc:' + t] || []).push(f); }
+    documentElement: { style: {}, setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => (k in attrs ? attrs[k] : null), removeAttribute: (k) => { delete attrs[k]; } }, scrollingElement: { scrollHeight: 1100 },
+    baseURI: 'https://x.test/api/html-page?path=a', dispatchEvent: () => true, querySelectorAll: () => [], addEventListener: (t, f) => { (on['doc:' + t] = on['doc:' + t] || []).push(f); }
   };
-  const ctx = vm.createContext(Object.assign(win, { window: win, document: doc, location: { origin: 'https://x.test', hash: '' }, URL, Promise, Proxy, DOMException, setTimeout }));
+  const ctx = vm.createContext(Object.assign(win, { window: win, document: doc, location: { origin: 'https://x.test', hash: '' }, URL, Promise, Proxy, DOMException, CustomEvent, setTimeout }));
   vm.runInContext(read('lib/html-page-bridge.js'), ctx);
   const click = (href, over = {}) => {
     const a = { attrs: {}, getAttribute: () => href, setAttribute(k, v) { this.attrs[k] = v; } };
@@ -205,6 +205,68 @@ describe('小幫手', () => {
     await null; await null;
     assert.equal(b.run('localStorage.getItem("a")'), '1');
     assert.equal(b.sent.length, 0);
+  });
+});
+
+describe('和網站同名的主題', () => {
+  const { pageThemes, SITE_THEMES } = require('../lib/html-page-theme');
+  const css = (c, rest = '') => pageThemes(`<html><head><style>${c}</style></head>${rest}`);
+
+  test('主題清單和網站的主題選單一致', () => {
+    const menu = /<option value="auto">自動（跟隨系統[\s\S]*?<\/select>/.exec(read('index.html'))[0];
+    assert.deepEqual([...menu.matchAll(/value="([\w-]+)"/g)].map(m => m[1]).filter(v => v !== 'auto').sort(), Object.keys(SITE_THEMES).sort());
+  });
+
+  test('認得屬性、class、標籤上的預設主題，也認得介面上的名稱', () => {
+    assert.deepEqual(css(':root[data-theme="paper"]{} [data-theme=zen] h1{} body[data-skin=\'moon\']{}'), {
+      paper: { attr: 'data-theme', value: 'paper', body: false },
+      zen: { attr: 'data-theme', value: 'zen', body: false },
+      moon: { attr: 'data-skin', value: 'moon', body: true }
+    });
+    assert.deepEqual(css('.theme-bamboo{} body.gruvbox p{}'), {
+      bamboo: { attr: 'class', value: 'theme-bamboo', body: false }, gruvbox: { attr: 'class', value: 'gruvbox', body: true } });
+    assert.equal(css('[data-theme="Night"]{}')['obsidian-dark'].value, 'Night');
+    assert.equal(css('[data-theme="night"]{} [data-theme="obsidian-dark"]{}')['obsidian-dark'].value, 'obsidian-dark');
+    assert.equal(pageThemes('<html lang="zh" data-theme="paper"><body>').paper.attr, 'data-theme');
+  });
+
+  test('屬性名看不出是主題（data-t）：寫了三種以上同名主題才算', () => {
+    const t = css(':root,[data-t=paper],[data-t=night]{} [data-t=mist]{} [data-t=moss]{} #th i:not([data-t]){}', '<body><i data-t="1-2"></i>');
+    assert.deepEqual(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, `${v.attr}=${v.value}`])),
+      { paper: 'data-t=paper', 'obsidian-dark': 'data-t=night', 'obsidian-light': 'data-t=mist', solarized: 'data-t=moss' });
+    assert.deepEqual(css('[data-t=paper]{} [data-t=moon]{}'), {});
+  });
+
+  test('頁面選單上的色塊、一般的 class、註解、深淺色都不算', () => {
+    assert.deepEqual(css('.sw[data-theme="paper"]{} button[data-theme=zen]{} .paper{} .card.moon{} /* [data-theme="moon"] */ [data-theme="dark"]{} [data-tab="zen"]{}'), {});
+    assert.deepEqual(pageThemes('<p>[data-theme="paper"]</p>'), {});
+    assert.deepEqual(pageThemes(null), {});
+  });
+
+  const T = { paper: { attr: 'data-theme', value: 'paper', body: false } };
+  test('打開就套同名主題；網站換到頁面沒有的主題時退回深淺色；只換字級不動頁面裡自己選的', () => {
+    const b = runBridge({ theme: 'light', name: 'paper', zoom: 1, themes: T });
+    assert.equal(b.attrs['data-theme'], 'paper');
+    const look = (o) => b.on.message.forEach(f => f({ source: b.parent, data: Object.assign({ mdview: 1, type: 'look' }, o) }));
+    look({ theme: 'dark', name: 'gruvbox', zoom: 1 });
+    assert.equal(b.attrs['data-theme'], 'dark');
+    look({ theme: 'light', name: 'paper', zoom: 1 });
+    assert.equal(b.attrs['data-theme'], 'paper');
+    b.attrs['data-theme'] = 'sepia';
+    look({ theme: 'light', name: 'paper', zoom: 1.5 });
+    assert.equal(b.attrs['data-theme'], 'sepia');
+    assert.equal(runBridge({ theme: 'light', name: 'constructor', themes: T }).attrs['data-theme'], 'light');
+  });
+
+  test('頁面的程式啟動時換成自己的預設，跑完再套回來；讀者已經操作就不改', async () => {
+    for (const [touched, want] of [[false, 'paper'], [true, 'zen']]) {
+      const b = runBridge({ theme: 'light', name: 'paper', themes: T });
+      b.attrs['data-theme'] = 'zen';
+      if (touched) b.on.pointerdown.forEach(f => f());
+      b.on['doc:DOMContentLoaded'].forEach(f => f());
+      await new Promise(r => setTimeout(r, 5));
+      assert.equal(b.attrs['data-theme'], want);
+    }
   });
 });
 

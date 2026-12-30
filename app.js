@@ -63,6 +63,7 @@
    admin-errors.js     後台「近期錯誤」頁（app.js 用 adminErrors() 建立）
    admin-announce.js   後台：公告說明文章（首頁公告點進去的文章；app.js 用 adminAnnounce() 建立）
    admin-sutra-names.js 後台「經名對照」頁：常用經名對照表（app.js 用 adminSutraNames() 建立）（新功能）
+   admin-internal.js   後台「網站與經文庫」的內部測試文章卡片：開關、路徑、檢測（app.js 用 adminInternal() 建立）（新功能）
    admin-feedback.js   後台「讀者回饋」頁：建議／問題回報清單、標記已處理（app.js 用 adminFeedback() 建立）（新功能）
    error-report.js     讀者端錯誤回報（<head> 最先載入）
    boot-guard.js       開機檢查：有程式沒載到、或拿到舊版 app.js 時自動重新載入（<head> 載入）
@@ -116,6 +117,9 @@
    split-menu.js       對讀：每一篇的「⋯」選單、兩篇同一品的比對（新功能）
    split-search.js     對讀：頁內搜尋找一篇或兩篇一起找（新功能）
    split-side.js       對讀：左側欄（大綱、科判、檔案樹）跟著正在讀的那一篇（新功能）
+   internal-library.js 內部測試文章：側欄「內部測試」、/#internal= 網址、邀請連結 /#invite=（只給內測人員與管理員，新功能）
+   internal-notes.js 內部測試文章的筆記：公開的（內測人員與管理員都看得到）與自己的，內文點線、清單面板
+   internal-notes-all.js 內部測試文章的「全部筆記」總表：依文章、處理狀態、作者篩選，匯出，指定找不到文章的筆記
    html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    text-anchor.js      文字定位：劃線怎麼記、經文改過怎麼找回來（highlights.js 與互動網頁共用）
@@ -671,6 +675,7 @@
 
   /** 檔案（可帶行號）的長連結查詢字串：?file=<path>&line=<n>（純 ASCII） */
   function fileShareQuery(filePath, line) {
+    if (isInternal(filePath)) return window.MdwInternal.hashFor(filePath, line); // 內部測試文章：檔名不能進伺服器日誌
     return `?file=${encodeSharePath(filePath)}${line ? `&line=${line}` : ''}`;
   }
 
@@ -704,7 +709,7 @@
    */
   function shareFileUrl(base, filePath, line) {
     const p = String(filePath || '');
-    if (!p || p.startsWith('dict:')) return base + fileShareQuery(p, line);
+    if (!p || p.startsWith('dict:') || isInternal(p)) return base + fileShareQuery(p, line);
     return `${base}F${sharePathCode(p)}${line ? `L${line}` : ''}`;
   }
 
@@ -722,6 +727,7 @@
     const params = new URLSearchParams(loc.search || '');
     const file = filePath || params.get('file');
     if (!file) return loc.href;
+    if (isInternal(file)) return loc.origin + loc.pathname + fileShareQuery(file);
     const line = parseInt(params.get('line'), 10) || null;
     const base = loc.origin + loc.pathname;
     const extra = [];
@@ -1207,6 +1213,10 @@
       const searchQuery = searchParams.get('q') || searchParams.get('query') || null;
       return { file: searchFile, line: searchLine, query: searchQuery };
     }
+
+    // 內部測試文章 /#internal=<檔案>（internal-library.js）
+    const inner = typeof window !== 'undefined' && window.MdwInternal && window.MdwInternal.parseHash(hash);
+    if (inner) return inner;
 
     // 2. Fallback to hash (backwards compatibility)
     if (hash && hash.startsWith('#file=')) {
@@ -2119,12 +2129,13 @@
     const body = $('markdownBody');
     state.loadError = filePath; // 錯誤畫面不是經文：不記閱讀位置，標題列的進度歸零
     titleCardMod().refreshProgress();
-    const name = String(filePath || '').replace(/^dict:/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
-    const extra = [
+    const name = String(filePath || '').replace(/^(?:dict|internal):/, '').split('/').pop().replace(/(?:\.md|\.page\.html)$/i, '');
+    const extraDone = internalLib().explainMissing(filePath, err); // 沒有權限讀的內部測試文章：請他登入
+    const extra = isInternal(filePath) ? [{ act: 'home', label: '回首頁' }] : [
       { act: 'find-name', arg: name, label: '用經名搜尋', only: ['missing'] },
       { act: 'home', label: '回首頁' },
     ];
-    if (body) body.innerHTML = loadErrorHtml(err, { retryAct: 'retry-file', retryArg: filePath, extra });
+    if (body && !extraDone) body.innerHTML = loadErrorHtml(err, { retryAct: 'retry-file', retryArg: filePath, extra });
     const footer = $('readerFooter');
     if (footer) { footer.hidden = true; footer.innerHTML = ''; }
     const wrapper = $('contentWrapper');
@@ -2257,6 +2268,7 @@
     // Clear active file indicator & tree highlight
     updateActiveFileUI(null);
     $$('.tree-item-row.active').forEach(el => el.classList.remove('active'));
+    internalLib().syncActive(null);
 
     // Close page search if open
     closePageSearch();
@@ -2635,6 +2647,8 @@
     if (!_htmlPageMod) _htmlPageMod = window.MdwHtmlPage.create({
       $, state, addRecentFile, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
       isPane: () => splitMod().isPane,
+      // 內部測試文章的互動網頁：API、連結、上方那一條與公開筆記
+      inner: { is: isInternal, strip: window.MdwInternal.strip, api: docApi, find: (raw) => internalLib().findPath(raw), bar: () => internalLib().pageBar(), shown: (path) => internalNotes().sync(path) },
       marks: pageMarks(),
       onProgress: () => titleCardMod().refreshProgress(),
       onTouched: () => splitMod().pageTouched(),
@@ -2653,12 +2667,65 @@
   }
   const isHtmlPage = (p) => window.MdwHtmlPage.isPage(p);
 
+  // 內部測試文章（只給內測人員與管理員）→ internal-library.js（2026-12）
+  const isInternal = (p) => !!window.MdwInternal && window.MdwInternal.is(p);
+  /** 閱讀用 API 的網址：內部測試文章走要登入的那一組。 */
+  const docApi = (name, path) => window.MdwInternal.api(name, path);
+  /** 不朗讀、不記進度、沒有「只搜本頁」的頁：互動網頁與內部測試文章。 */
+  const isOffLibrary = (p) => isHtmlPage(p) || isInternal(p);
+  let _internalLib = null;
+  function internalLib() {
+    if (!_internalLib) _internalLib = window.MdwInternal.create({
+      $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, stateCardHtml, storage,
+      openAllNotes: () => internalNotesAll().open(),
+      forgetAllNotes: () => { if (_internalNotesAll) _internalNotesAll.forget(); },
+      syncNotes: (path) => { if (_internalNotes || isInternal(path)) internalNotes().sync(path); },
+      isPane: () => splitMod().isPane, variantsParam, isHtmlPage, openSidebarTab,
+      findInPage: (path, anchor) => pageMarks().findIn(path, anchor),
+      searchMode: () => state.searchMode || 'loose',
+      markTerms: (text, data) => searchViewMod().highlightLooseSnippet(text, data.terms, data.variants),
+      /** 清掉記在這個分頁裡的內容（登出、移出群組）。 */
+      dropCached: (test) => {
+        for (const m of [renderCache, renderCache.__meta, renderCache.__etag, state.sectionIndexCache]) {
+          if (m) for (const k of [...m.keys()]) if (test(k)) m.delete(k);
+        }
+        if (_htmlPageMod) _htmlPageMod.forgetInner();
+      }
+    });
+    return _internalLib;
+  }
+
+  // 內部測試文章的筆記 → internal-notes.js（2026-12）
+  let _internalNotes = null;
+  function internalNotes() {
+    if (!_internalNotes) _internalNotes = window.MdwInternalNotes.create({
+      $, accountApi, canRead: window.MdwInternal.canRead, counts: (d) => internalLib().counts(d), escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, openFile, scrollToLine, showToast, state, storage,
+      page: { paint: () => pageMarks().paint(), go: (id) => pageMarks().go(id, false), unselect: () => pageMarks().unselect() },
+      nudge: () => highlightUiMod().nudgeHighlightRepaint(),
+      hasMarkAt: (x, y) => !!highlightUiMod().highlightAtPoint(x, y),
+      own: highlightUiMod().ownNotes,
+      /** 右側一次只有一欄：打開時收起「本篇筆記」側欄（或手機抽屜），回傳要不要之後放回去。 */
+      hideSide: () => { if (isLibraryDrawerOpen()) closeLibrary(false); const was = notesPanel.open; if (was) toggleNotesPanel(false, true); return was; },
+      showSide: () => toggleNotesPanel(true, true),
+      text: { index: (b) => highlightUiMod().buildHighlightTextIndex(b), range: (...a) => highlightUiMod().hlRangeOf(...a), offset: (...a) => highlightUiMod().hlOffsetOf(...a) }
+    });
+    return _internalNotes;
+  }
+
+  // 內部測試文章的「全部筆記」總表 → internal-notes-all.js（2026-12）
+  let _internalNotesAll = null;
+  function internalNotesAll() {
+    if (!_internalNotesAll) _internalNotesAll = window.MdwInternalNotesAll.create({ accountApi, closeSide: closeMobileSidebars, counts: (d) => internalLib().counts(d), escHtml, files: () => internalLib().files(), openNote: (path, id) => internalNotes().openIn(path, id), refresh: () => internalLib().refresh(), state });
+    return _internalNotesAll;
+  }
+
   // 互動網頁的劃線與筆記 → page-marks.js（2026-12）
   let _pageMarks = null;
   function pageMarks() {
     if (!_pageMarks) _pageMarks = window.MdwPageMarks.create({
       HL, state, hlRt, canWriteNotes, hasNote, highlightsOf, isHtmlPage, notesChanged, openNoteEditor, showToast,
       pageKey: (k) => selectionPopupMod().pageKey(k),
+      shared: (path) => (isInternal(path) ? internalNotes().pageNotes : null),
       sectionLabel: () => window.MdwSectionLabel,
       showEditPopup: (...a) => selectionPopupMod().showEditPopup(...a),
       showPageSelection: (s) => selectionPopupMod().showPageSelection(s),
@@ -2716,7 +2783,7 @@
 
   /** 開檔、回首頁時：沒有開著經文，「只搜本頁」自動關掉，範圍回到原本的。 */
   function syncSearchScopeForFile(hasFile) {
-    if (isHtmlPage(state.currentFile)) hasFile = false; // 互動網頁的內文不在全文索引裡，沒有「只搜本頁」
+    if (isOffLibrary(state.currentFile)) hasFile = false; // 互動網頁、內部測試文章的內文不在全文索引裡，沒有「只搜本頁」
     const sel = $('searchFolderSelect');
     if (!hasFile && sel && sel.value === '__CURRENT_FILE__') {
       sel.value = state.searchScopeBeforeThisPage || '';
@@ -2726,7 +2793,7 @@
   }
 
   /** 「只搜本頁」藥丸：只在開著經文時顯示；範圍是本頁時呈按下狀態，搜尋框提示也跟著改。 */
-  function syncSearchThisPageBtn(hasFile = !!state.currentFile && !isHtmlPage(state.currentFile)) {
+  function syncSearchThisPageBtn(hasFile = !!state.currentFile && !isOffLibrary(state.currentFile)) {
     const btn = $('searchThisPageBtn');
     const sel = $('searchFolderSelect');
     const on = !!(sel && sel.value === '__CURRENT_FILE__');
@@ -2795,7 +2862,8 @@
     updateActiveFileUI(path, meta);
 
     $$('.tree-item-row.active').forEach((el) => el.classList.remove('active'));
-    if (!path) return;
+    internalLib().syncActive(path);
+    if (!path || isInternal(path)) return;
 
     const target = findTreeRow(path, 'file');
     if (target) {
@@ -2889,7 +2957,7 @@
 
     const p = (async () => {
       try {
-        const res = await fetch(`/api/render-chunk?path=${encodeURIComponent(v.filePath)}&from=${from}&to=${to}`, {
+        const res = await fetch(`${docApi('render-chunk', v.filePath)}?path=${encodeURIComponent(v.filePath)}&from=${from}&to=${to}`, {
           signal: v.abortController.signal
         });
         if (!res.ok) throw new Error('chunk load failed: ' + res.status);
@@ -3758,7 +3826,7 @@
     const cachedSi = state.sectionIndexCache.get(filePath);
     const headers = {};
     if (cachedSi) headers['If-None-Match'] = cachedSi.etag;
-    const res = await fetch(`/api/section-index?path=${encodeURIComponent(filePath)}`, { headers, signal });
+    const res = await fetch(`${docApi('section-index', filePath)}?path=${encodeURIComponent(filePath)}`, { headers, signal });
     if (token !== undefined && token !== state._openToken) return false;
     let si;
     if (res.status === 304 && cachedSi) {
@@ -3833,7 +3901,7 @@
 
     const vfm = (si.frontmatter && typeof si.frontmatter === 'object') ? si.frontmatter : {};
     renderContentHeader(filePath, vfm);
-    const dispName = filePath.startsWith('dict:') ? filePath.slice(5).split('/').pop().replace(/\.md$/, '') : filePath.split('/').pop().replace(/\.md$/, '');
+    const dispName = filePath.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/\.md$/, '');
     document.title = `${vfm.title || dispName} — ${state.siteName}`;
 
     renderVirtualTOC();
@@ -3874,7 +3942,7 @@
     updateEntryNav();
     setTimeout(() => saveReadProgress(filePath), 350);
     // 大檔（≥1 MB）也走科判側欄：一般檔是在 generateTOC 裡通知，虛擬捲動不經過那裡（虛擬捲動自 v4.27.7 起）
-    if (!filePath.startsWith('dict:') && window.MdwKepan && typeof window.MdwKepan.onDocumentRendered === 'function') {
+    if (!/^(?:dict|internal):/.test(filePath) && window.MdwKepan && typeof window.MdwKepan.onDocumentRendered === 'function') {
       window.MdwKepan.onDocumentRendered(filePath);
     }
     return true;
@@ -3912,12 +3980,18 @@
       }
     }
 
+    // 內部測試文章不能對讀（另一格會用一般網址打開）
+    if (isInternal(filePath)) splitMod().closeSplit();
+
     // Update URL search parameters — preserve line param if provided using unencoded Chinese URL
     const cleanFile = encodeURIComponent(filePath).replace(/%2F/g, '/');
     let newSearch = `?file=${cleanFile}`;
     if (scrollToLineNum) newSearch += `&line=${scrollToLineNum}`;
 
-    if (safeDecodeURIComponent(window.location.search) !== safeDecodeURIComponent(newSearch)) {
+    if (isInternal(filePath)) {
+      const hash = fileShareQuery(filePath, scrollToLineNum);
+      if (window.location.search || safeDecodeURIComponent(window.location.hash) !== safeDecodeURIComponent(hash)) history.pushState(null, '', window.location.pathname + hash);
+    } else if (safeDecodeURIComponent(window.location.search) !== safeDecodeURIComponent(newSearch)) {
       const newUrl = window.location.pathname + newSearch;
       history.pushState(null, '', newUrl);
     }
@@ -3966,7 +4040,8 @@
     if (htmlPage) return htmlPageMod().open(filePath, { signal: abortCtrl.signal, isCurrent: () => token === state._openToken });
 
     const fileSize = state.fileSizes.get(filePath) || 0;
-    if ((fileSize >= LARGE_FILE_MIN_BYTES || isDictFile) && !forceFull) {
+    // 內部測試文章：從網址直接打開時目錄還沒到、不知道多大，先問一次章節索引（小檔回 large:false）
+    if ((fileSize >= LARGE_FILE_MIN_BYTES || isDictFile || (isInternal(filePath) && !fileSize)) && !forceFull) {
       try {
         const handled = await tryOpenVirtualFile(filePath, scrollToLineNum, highlightQuery, token, abortCtrl.signal, searchMode);
         if (token !== state._openToken) return;
@@ -4001,7 +4076,7 @@
       if (cachedEtag) fetchHeaders['If-None-Match'] = cachedEtag;
 
       // SSR endpoint returns raw HTML (text/html) + gzip: avoids JSON.parse overhead
-      const res = await fetch(`/api/render?path=${encodeURIComponent(filePath)}&line=${scrollToLineNum || ''}`, {
+      const res = await fetch(`${docApi('render', filePath)}?path=${encodeURIComponent(filePath)}&line=${scrollToLineNum || ''}`, {
         headers: fetchHeaders,
         signal: abortCtrl.signal
       });
@@ -4026,7 +4101,7 @@
             content.scrollTop = 0;
           }
           setTimeout(() => saveReadProgress(filePath), 350);
-          const dispName = filePath.startsWith('dict:') ? filePath.slice(5).split('/').pop().replace(/\.md$/, '') : filePath.split('/').pop().replace(/\.md$/, '');
+          const dispName = filePath.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/\.md$/, '');
           document.title = `${(cachedMeta && cachedMeta.title) || dispName} — ${state.siteName}`;
 
           // Defer TOC generation & line-anchor indexing to idle time
@@ -4092,7 +4167,7 @@
       }
       setTimeout(() => saveReadProgress(filePath), 350);
 
-      const dispName = filePath.startsWith('dict:') ? filePath.slice(5).split('/').pop().replace(/\.md$/, '') : filePath.split('/').pop().replace(/\.md$/, '');
+      const dispName = filePath.replace(/^(?:dict|internal):/, '').split('/').pop().replace(/\.md$/, '');
       document.title = `${frontmatter.title || dispName} — ${state.siteName}`;
 
       // Defer TOC generation & line-anchor indexing to idle time (non-blocking)
@@ -4148,11 +4223,12 @@
   }
 
   function renderContentHeader(filePath, fm) {
-    addRecentFile(filePath); // 內容讀到了才記歷程：打不開的篇（404、斷線、429）不記
+    const inner = isInternal(filePath); // 內部測試文章：不進最近閱讀、不記經名，也沒有書籤與對讀
+    if (!inner) addRecentFile(filePath); // 內容讀到了才記歷程：打不開的篇（404、斷線、429）不記
     updateActiveFileUI(filePath, fm);
-    if (fm && fm.title && !filePath.startsWith('dict:')) rememberDocTitle(filePath, fm.title);
+    if (fm && fm.title && !inner && !filePath.startsWith('dict:')) rememberDocTitle(filePath, fm.title);
     const header = $('contentHeader');
-    const displayPath = filePath.startsWith('dict:') ? filePath.slice(5) : filePath;
+    const displayPath = filePath.replace(/^(?:dict|internal):/, '');
     const parts = displayPath.split('/');
     const fileName = parts.pop().replace(/\.md$/, '');
     const isDict = filePath.startsWith('dict:');
@@ -4162,7 +4238,7 @@
     crumbs.push({ name: fileName, path: displayPath });
     const sep = '<span class="file-path-sep"> / </span>';
     // 資料夾那幾層點了打開資料夾總覽（同時在檔案樹裡定位）；最後一層（這部經）只定位
-    const crumbHtml = crumbs.map((c, i) => isDict
+    const crumbHtml = (inner ? `<span class="internal-badge">內部測試</span>` : '') + crumbs.map((c, i) => isDict || inner
       ? `<span class="file-path-seg">${escHtml(c.name)}</span>`
       : (i < crumbs.length - 1
         ? `<span class="file-path-seg file-path-link file-path-folder" role="link" tabindex="0" data-reveal-path="${escHtml(c.path)}" data-folder-path="${escHtml(c.path)}" title="打開「${escHtml(c.name)}」資料夾總覽">${escHtml(c.name)}</span>`
@@ -4177,12 +4253,18 @@
     html += ico('hdr-btn-icon icon-link', '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>');
     html += ico('hdr-btn-icon icon-check', '<path d="M20 6 9 17l-5-5"/>');
     html += `<span class="copy-link-label" id="copyLinkLabel" aria-live="polite">連結</span></button>`;
+    if (inner) {
+      html += `<button type="button" class="copy-link-btn annot-btn" id="internalNotesBtn" title="本篇筆記：公開的與自己的" aria-expanded="false" hidden>`;
+      html += ico('hdr-btn-icon', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10.5h7M9 14h4"/>');
+      html += `<span class="copy-link-label">筆記</span></button>`;
+    } else {
     html += `<button type="button" class="copy-link-btn split-open-btn" data-split-act="open" title="對讀：同時打開兩篇" aria-label="對讀：同時打開兩篇">`;
     html += ico('hdr-btn-icon', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>');
     html += `<span class="copy-link-label">對讀</span></button>`;
     html += `<button type="button" class="bookmark-btn" id="bookmarkBtn" title="加入/取消書籤" aria-pressed="false">`;
     html += ico('hdr-btn-icon bookmark-icon', '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>');
     html += `<span class="bookmark-label" id="bookmarkLabel">加書籤</span></button>`;
+    }
     html += `</div>`;
 
     // 每頁只一個經名大標題：有 frontmatter title 用它，沒有就從檔名取（「T0235《金剛般若波羅蜜經》」→
@@ -4200,6 +4282,7 @@
       html += `<div class="file-meta">${escHtml(meta.join(' · '))}</div>`;
     }
     header.innerHTML = html;
+    if (inner) internalNotes().sync(filePath);
     if (window.MdwBoneLink) window.MdwBoneLink.decorateHeader(header, filePath);
 
     header.querySelectorAll('.file-path-link').forEach((seg) => {
@@ -4589,7 +4672,7 @@
   function annotateTocProgress(container) {
     try {
       const fp = state.currentFile;
-      if (!window.MdwReadMap || !container || !fp || fp.startsWith('dict:')) return;
+      if (!window.MdwReadMap || !container || !fp || /^(?:dict|internal):/.test(fp)) return;
       if (!folderIndexName(fp.split('/').pop())) return;
       const fromLists = path => {
         const r = (state.recentFiles || []).find(x => x.filePath === path) || (state.bookmarks || []).find(x => x.filePath === path);
@@ -5005,7 +5088,7 @@
   const headingTextMap = new Map();
   let _wikilinks = null;
   function wikilinks() {
-    if (!_wikilinks) _wikilinks = window.MdwWikilinks.create({ escHtml, headingTextMap, isVirtualMode, jumpToEntry, openFile, safeScrollToElement, showToast, state, wikilinkIndex });
+    if (!_wikilinks) _wikilinks = window.MdwWikilinks.create({ resolveInternal: (name) => (isInternal(state.currentFile) ? internalLib().resolveLink(name, state.currentFile) : null), escHtml, headingTextMap, isVirtualMode, jumpToEntry, openFile, safeScrollToElement, showToast, state, wikilinkIndex });
     return _wikilinks;
   }
   function buildWikilinkIndex(...args) { return wikilinks().buildWikilinkIndex(...args); }
@@ -7899,7 +7982,7 @@
   function persistLibrary(...args) { return librarySyncClientMod().persistLibrary(...args); }
   function persistHighlightReview(...args) { return librarySyncClientMod().persistHighlightReview(...args); }
   function renderSyncStatus(...args) { return librarySyncClientMod().renderSyncStatus(...args); }
-  function onLibraryAccountChange(...args) { splitMod().onAccountChange(args[0]); readMapSyncMod().onAccountChange(args[0]); return librarySyncClientMod().onLibraryAccountChange(...args); }
+  function onLibraryAccountChange(...args) { feedbackUiMod().onAccount(args[0]); splitMod().onAccountChange(args[0]); readMapSyncMod().onAccountChange(args[0]); return librarySyncClientMod().onLibraryAccountChange(...args); }
   async function finishLibrarySyncBeforeLogout(...args) { await readMapSyncMod().finishBeforeLogout(); return librarySyncClientMod().finishLibrarySyncBeforeLogout(...args); }
   function setupLibrarySync(...args) { readMapSyncMod().setup(); return librarySyncClientMod().setupLibrarySync(...args); }
   // 每一篇的進度跟著帳號走 → read-map-sync.js
@@ -7945,7 +8028,7 @@
   // 點已劃線處叫出的彈窗由 setupSelectionPopup 用 setHlShowEditPopup() 交給它。
   let _highlightUiMod = null;
   function highlightUiMod() {
-    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, pageMarks, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
+    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ internalMissing: (p) => !!_internalLib && _internalLib.missing(p), openInnerNote: (h) => internalNotes().openOwn(h), $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, pageMarks, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
     return _highlightUiMod;
   }
   function hlSupported(...args) { return highlightUiMod().hlSupported(...args); }
@@ -8000,7 +8083,7 @@
   // notesPanel、SIDE_TABS、libraryUi 其他地方也會用，留在這裡宣告（含啟動時讀回上次的分頁），傳進去。
   let _notesPanelMod = null;
   function notesPanelMod() {
-    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ notesTarget: () => splitMod().notesTarget(), notesTitle: () => splitMod().notesTitle(), $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, pageMarks, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI });
+    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ publicNoteCount: () => (_internalNotes ? _internalNotes.count() : 0), notesTarget: () => splitMod().notesTarget(), notesTitle: () => splitMod().notesTitle(), $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, pageMarks, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI });
     return _notesPanelMod;
   }
   function notesPanelAllowed(...args) { return notesPanelMod().notesPanelAllowed(...args); }
@@ -8032,7 +8115,7 @@
   // ttsRt 帳號程式也會用，留在這裡宣告；window.mdwTts（心智圖朗讀用）也留在這裡，載入時就要有。
   let _ttsPlayerMod = null;
   function ttsPlayerMod() {
-    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, isHtmlPage, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, placeUnder, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
+    if (!_ttsPlayerMod) _ttsPlayerMod = window.MdwTtsPlayer.create({ $, isHtmlPage: isOffLibrary, STORAGE_KEYS, TOAST_ACTION_MIN_MS, animateOut, buildHighlightTextIndex, cancelLeave, closeLibrary, escHtml, hlOffsetOf, hlRangeOf, hlSupported, isHansDisplay, isLeaving, isLibraryDrawerOpen, isPhoneOrTablet, isVirtualizedFile, createHighlightFromRange, listenNextAfter, listenOnFinish, listenOnPlay, listenPlay, loadAdminScripts, log, nudgeHighlightRepaint, openAccountAuth, openFile, openLibrary, openListenView, placeUnder, scrollToLine, setTabCount, setupFolderView, setupListen, setupStateCards, showToast, smoothBehavior, state, storage, ttsAdminApi, ttsRt });
     return _ttsPlayerMod;
   }
   function ttsPrefs(...args) { return ttsPlayerMod().ttsPrefs(...args); }
@@ -8252,7 +8335,7 @@
 
   let _saveProgressTimer = null;
   function saveReadProgress(filePath) {
-    if (!filePath || filePath === state.loadError || !state.autoReadProgress || isHtmlPage(filePath)) return; // 互動網頁自己記（html-page.js）
+    if (!filePath || filePath === state.loadError || !state.autoReadProgress || isOffLibrary(filePath)) return; // 互動網頁自己記（html-page.js）；內部測試文章不記
     if (_saveProgressTimer) clearTimeout(_saveProgressTimer);
     _saveProgressTimer = setTimeout(() => {
       const content = $('content');
@@ -9673,7 +9756,7 @@
             settings: {
               siteName, siteUrl, mdRoot, defaultFontSize, defaultTheme, createIfNotExists,
               enableVersion, version, enableDownload, downloadUrl, dictionaryEnabled, dictionaryPath, maxProximityDistance, defaultSearchMode, timezone,
-              enableAnnouncement, readerFooterVerse, relatedSites,
+              enableAnnouncement, readerFooterVerse, relatedSites, ...adminInternal().values(),
               announcementCollapsedCount: Number.isFinite(announcementCollapsedCount) ? announcementCollapsedCount : undefined
             }
           }
@@ -9682,7 +9765,7 @@
         const data = r.data || {};
         if (!res.ok) {
           if (res.status === 404 && data.code === 'DIR_NOT_FOUND') {
-            const targetLabel = data.field === 'dictionaryPath' ? '辭典目錄' : '目錄';
+            const targetLabel = data.field === 'dictionaryPath' ? '辭典目錄' : data.field === 'internalDir' ? '內部文章目錄' : '目錄';
             const confirmCreate = window.confirm(`指定的${targetLabel}路徑不存在：\n${data.path || mdRoot || dictionaryPath}\n\n是否要自動創建此目錄？`);
             if (confirmCreate) {
               return await performSaveSettings(true, closeAfterSave);
@@ -9694,6 +9777,8 @@
 
         if (data.settings) {
           _lastAdminSettings = data.settings;
+          adminInternal().fill(data.internal);
+          internalLib().reload();
           renderAdminAnnounceArticles(); // 「首頁顯示中」的標示跟著公告開關更新
           if (data.settings.defaultFontSize) {
             state.defaultFontSize = parseInt(data.settings.defaultFontSize);
@@ -9825,7 +9910,8 @@
     'admin-errors.js',
     'admin-announce.js',
     'admin-feedback.js',
-    'admin-sutra-names.js'
+    'admin-sutra-names.js',
+    'admin-internal.js'
   ];
   let adminScriptsPromise = null;
   /** 載入全部後台檔案（只載一次）；回傳的 Promise 在全部載完後完成。 */
@@ -10590,6 +10676,7 @@
       $('settingsSiteName').value = data.settings.siteName || 'mdWebview';
       if ($('settingsSiteUrl')) $('settingsSiteUrl').value = data.settings.siteUrl || '';
       $('settingsMdRoot').value = data.settings.mdRoot;
+      adminInternal().fill(data.internal);
       $('settingsFontSize').value = data.settings.defaultFontSize;
       $('settingsTheme').value = data.settings.defaultTheme;
       $('settingsEnableVersion').checked = !!data.settings.enableVersion;
@@ -10916,6 +11003,13 @@
     return adminSutraNamesInst;
   }
 
+  // 內部測試文章的開關與路徑（admin-internal.js）：第一次用到才建立
+  let adminInternalInst = null;
+  function adminInternal() {
+    if (!adminInternalInst) adminInternalInst = window.MdwAdminInternal.create({ accountApi, escHtml, setAdminCardLight, isSingleUser: () => state.isSingleUser === true });
+    return adminInternalInst;
+  }
+
   // 讀者回饋頁（admin-feedback.js）：第一次用到才建立
   let adminFeedbackInst = null;
   function adminFeedback() {
@@ -11218,7 +11312,7 @@
   // PROVIDER_LABELS 這裡也會用，留在這裡宣告；watchApiUnauthorized 載入時就要包住 fetch，留在這裡。
   let _accountUiMod = null;
   function accountUiMod() {
-    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, closeUserSettingsModal, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
+    if (!_accountUiMod) _accountUiMod = window.MdwAccountUi.create({ internalLib: () => internalLib(), $, $$, LIGHT_THEMES, PROVIDER_LABELS, adminPageFromHash, animateOut, applyDisplayScript, stepFontSize, cancelLeave, chooseTheme, dismissDisplayScriptNotice, escHtml, finishLibrarySyncBeforeLogout, isLeaving, makeQuoteCard, normalizeDisplayScript, onLibraryAccountChange, openLibrary, openSettingsOverlay, openUserSettingsOverlay, closeUserSettingsModal, placeUnder, refreshTtsStatus, setupLibrary, setupLibrarySync, setupOfflinePassages, showToast, state, takePendingQuoteCard, ttsClearAllOffline, ttsOfflineCounts, ttsResumeAfterLogin, ttsRt, updateLibraryCount });
     return _accountUiMod;
   }
   function accountApi(...args) { return accountUiMod().accountApi(...args); }
@@ -11905,7 +11999,7 @@
   // ═══════════════════════════════════════════════════════════
   let _selectionPopupMod = null;
   function selectionPopupMod() {
-    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
+    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, annotate: (range) => internalNotes().startFromRange(range), publicNotesOver: (h) => (_internalNotes ? _internalNotes.over(h) : []), openPublicNote: (id) => internalNotes().open(id), searchInternal: (q) => internalLib().searchFor(q), isInternal, pageTitle: () => pageMarks().title(), HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
     return _selectionPopupMod;
   }
   function setupSelectionPopup(...args) { return selectionPopupMod().setupSelectionPopup(...args); }

@@ -10,7 +10,7 @@
   'use strict';
 
   function create(host) {
-    const { escHtml, headingTextMap, isVirtualMode, jumpToEntry, openFile, safeScrollToElement, showToast, state, wikilinkIndex } = host;
+    const { escHtml, headingTextMap, isVirtualMode, jumpToEntry, openFile, resolveInternal, safeScrollToElement, showToast, state, wikilinkIndex } = host;
     const $ = (id) => document.getElementById(id);
     const $$ = (sel, r) => (r || document).querySelectorAll(sel);
 
@@ -115,7 +115,7 @@
     }
 
     // Resolve file name to tree path
-    const filePath = wikilinkIndex.get(fileName) || wikilinkIndex.get(fileName.toLowerCase());
+    const filePath = (resolveInternal && fileName && resolveInternal(fileName)) || wikilinkIndex.get(fileName) || wikilinkIndex.get(fileName.toLowerCase());
 
     // Case 2: Target file is the currently open document — do NOT reload the file!
     const isSameFile = (filePath && state.currentFile && (filePath === state.currentFile || filePath.endsWith('/' + state.currentFile))) ||

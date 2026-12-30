@@ -88,6 +88,7 @@
 | `audio-join.js` | 瀏覽器＋Node 測試 | 多句朗讀音檔接成一個檔（m4a 重包裝不重編碼；後備 WAV）；`window.AudioJoin`，離線段落「下載音檔」用 |
 | `media-lightbox.js` | 瀏覽器 | 圖片燈箱（原 `app.js` §6.5，2026-12 拆出；`window.openMediaLightbox`） |
 | `admin-errors.js` | 瀏覽器＋Node 測試 | 後台「近期錯誤」頁（`window.MdwAdminErrors.create(host)`，見 §0.3） |
+| `admin-internal.js` | 瀏覽器＋Node 測試 | 後台「網站與經文庫」的內部測試文章卡片：開關、路徑、檢測（`window.MdwAdminInternal.create(host)`，見 §33） |
 | `admin-overview.js`、`admin-monitor.js`、`admin-analytics.js`、`admin-search.js`、`admin-settings.js`、`admin-seo.js`、`admin-tts.js`、`admin-listen.js`、`admin-accounts.js`、`admin-announce.js` | 瀏覽器 | 後台各頁（原 `app.js` §21.3–§21.9，2026-12 拆出）：總覽、圖表與硬體監控、記錄與數據分析、⌘K 搜尋、設定表單、SEO、朗讀、聽經目錄、使用者與帳號系統。全部 `create(host)`，**打開後台才載入**（`app.js` 的 `ADMIN_SCRIPTS`／`loadAdminScripts()`，見 §0.1.1） |
 | `toast.js`、`wikilinks.js`、`update-watcher.js`、`page-search.js` | 瀏覽器 | 通知訊息、維基連結 `[[ ]]`、新版本偵測、頁內搜尋（原 `app.js` §16、§7、§16.4、§11，2026-12 拆出） |
 | `pwa-install.js`、`home-page.js`、`home-share.js`、`search-view.js`、`library-sync-client.js`、`folder-view.js`、`reader-footer.js`、`listen-view.js`、`prefs-backup.js` | 瀏覽器 | PWA 安裝引導、首頁、每日經句分享與早安圖、全文搜尋結果頁、書籤與歷程同步、資料夾總覽、卷終頁尾、聽經目錄、偏好備份（原 `app.js` §16.5、§4、§8b、§14b、§17e、§17f、§17d、§18.5，2026-12 拆出） |
@@ -105,6 +106,8 @@
 | `para-no.js` | 瀏覽器 | 段號小字的開關（偏好設定「外觀 › 顯示段號」，預設開；存 localStorage `mdWebview-para-no`，`i18n/boot.js` 開機前先掛 `data-para-no="off"`） |
 | `simple-mode.js` | 瀏覽器＋Node 測試 | 簡易模式（大字、大按鈕的首頁與閱讀頁）與字級的級距（2026-12-24，見 §31） |
 | `first-choice.js` | 瀏覽器 | 第一次開首頁先選「大字簡易版」或「完整版」（2026-12-25，見 §31） |
+| `internal-library.js` | 瀏覽器＋Node 測試 | 內部測試文章：側欄「內部測試」、`internal:` 路徑、網址、邀請連結（2026-12-29，見 §33） |
+| `internal-notes.js` | 瀏覽器 | 內部測試文章的共用註解：選字寫註解、內文虛線、清單面板（2026-12-30，見 §33） |
 | `html-page.js` | 瀏覽器＋Node 測試 | 互動網頁：檔名結尾 `.page.html` 的檔案，放進隔離的內嵌頁原樣打開（2026-12-22，見 §29） |
 | `page-marks.js` | 瀏覽器＋Node 測試 | 互動網頁的劃線與筆記，閱讀器這一半（2026-12-29，見 §29.5）；頁面裡那一半是 `lib/html-page-marks.js` |
 | `text-anchor.js` | 瀏覽器＋Node 共用 | 文字定位（`makeAnchor`、`locate`），從 `highlights.js` 搬出；`lib/html-page.js` 也把它放進互動網頁 |
@@ -1095,6 +1098,7 @@ flowchart TD
 | `/privacy`、`/terms` | 條款頁 |
 | `/api/health` | 健康檢查（Docker `HEALTHCHECK` 用，帳號資料庫不可用回 503） |
 | `/api/admin/accounts-overview`、`/api/admin/users…`、`/api/admin/registration`、`/api/admin/invites…` | 後台使用者、註冊方式、邀請碼；`/api/admin/users/activity`（活躍統計）與 `/api/admin/users/activity/list?window=day\|week\|month`（日／週／月活躍帳號名單，分頁 `limit`／`offset`）見 §19.5 |
+| `/api/internal/*` | 內部測試文章（內測人員與管理員；其他人一律 404），見 §33 |
 | `/api/admin/auth-providers…`、`/api/admin/mail…`、`/api/admin/turnstile…` | 第三方登入、寄信、Turnstile 設定與檢查 |
 | `/api/admin/bot-stats`、`/api/admin/auth-events`、`/api/admin/lockouts…` | 安全與攔截 |
 | `/api/admin/db-backups…` | 帳號資料庫備份下載與還原 |
@@ -1372,6 +1376,7 @@ flowchart TD
 | 路徑 | `MD_ROOT` | — | 經文庫候選路徑（`settings.mdRoot` 無效時才用，見 §0.2） |
 | 路徑 | `DICTIONARY_PATH` | 經文庫旁的 `dicts/` | `settings.dictionaryPath` 的預設值 |
 | 路徑 | `LOG_DIR`、`INDEX_DIR` | `<MDW_USER_DATA>/logs`、`/index` | 日誌與統計、索引快取 |
+| 路徑 | `INTERNAL_DIR` | `config.json` 旁的 `internal/`（Docker：`/data/internal`） | 內部測試文章的資料夾（§33） |
 | 路徑 | `USERS_DB_PATH`、`DB_BACKUP_DIR` | `config.json` 旁的 `users.db`、`backups/` | 帳號資料庫與每日備份（`lib/db.js`） |
 | 路徑 | `TTS_CACHE_DIR`、`TTS_LEXICON_PATH`、`TTS_FFMPEG` | `<MDW_USER_DATA>/tts-cache`（Docker 映像 `/data/tts-cache`）、`config.json` 旁的 `tts-lexicon.txt`、從 PATH 找 | 朗讀音檔快取、讀音字典、ffmpeg 路徑（`off`＝不轉檔，存 WAV）；見 §24 |
 | 朗讀 | `TTS_BASE_URL`、`TTS_MODEL`、`TTS_CACHE_MB` | — | audio.cpp 位址、模型、快取上限；有設定時優先於後台並顯示鎖定（`lib/tts.js`） |
@@ -1944,6 +1949,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 
 - 開啟與切換在 `settings-tabs.js`：`openUserSettingsOverlay(tab)` 可指定分頁，不指定就停在上次那一頁；切到某頁時呼叫 app.js 傳進來的 `onShow[tab]`。
 - 分頁鈕在 `updateUserMenu()` 依有沒有帳號功能顯示（單機模式隱藏）；沒登入時分頁裡是登入鈕，從「意見回饋」登入後會回到該分頁（`afterLogin: 'feedback'`）。
+- **站長回覆**（2026-12-30）：後台「讀者回饋」可回覆（`feedback.reply`，migration v15；存回覆就算已處理）。讀者在同一個分頁看到自己送過的 50 則與回覆；沒看過的則數放在 `/api/me` 的 `feedbackReplies`，登入後提示一次、分頁上有記號（`feedback-ui.js` 的 `onAccount`），打開分頁就算看過。不寄信。
 - 在「意見回饋」分頁時底部的「完成」收起，避免寫完按到它以為已送出；寫到一半換頁或關掉視窗，內容還在。
 - 重新驗證、登入視窗疊在偏好設定上時，Esc 只關最上層（`global-keys.js` `onEscape`）。
 
@@ -2143,7 +2149,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 | 分組 | 頁面（`data-page`） | 分頁容器（`data-pane`） | 卡片 | 儲存 | 主要 API |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | — | 🏠 總覽 `overview` | `overview` | 全部 | — | `/api/admin/hardware`、`/api/admin/analytics`、`/api/admin/accounts-overview`、`/api/admin/tts/jobs`（朗讀預先生成卡片） |
-| 網站 | 🌐 網站與經文庫 `site` | `config` | `site` | `config` | `GET/POST /api/admin/settings`、`/api/admin/diagnose-path` |
+| 網站 | 🌐 網站與經文庫 `site` | `config` | `site,internal` | `config` | `GET/POST /api/admin/settings`、`/api/admin/diagnose-path` |
 | 網站 | 🎨 閱讀預設 `reading` | `config` | `reading` | `config` | 同上 |
 | 網站 | 🏡 首頁頁尾與公告 `homepage` | `config` | `footer`、`announce` | `config` | 同上 |
 | 網站 | 📖 推薦閱讀 `suggest` | `suggest` | 整頁（推薦、熱門、每日法語、每日經文、早安圖、選句） | `suggest` | `/api/admin/settings`、`/api/admin/daily-verses`、`/api/admin/share-card`、`/api/admin/share-quotes` |
@@ -2737,6 +2743,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 | 圖片、聲音 | `data:` 或 SVG 直接嵌在檔案裡 | 旁邊的圖檔、別的網站的圖 |
 | 記住選擇 | `localStorage` 照平常寫：小幫手換成一份由閱讀器代存的（每頁 64 KB、每台裝置最近 30 頁、不隨帳號同步）。滿了會丟 `QuotaExceededError` | cookie、IndexedDB；`sessionStorage` 只在這次有效 |
 | 深淺色 | `<html>` 上的 `data-theme="light"`／`"dark"` 跟著閱讀器，載入前就設好、切換時更新；`color-scheme` 一併設，`light-dark()` 可用 | 靠 `prefers-color-scheme` 判斷（那是裝置的，不是閱讀器的） |
+| 和網站同名的主題 | 頁面有設計同名主題時，打開就自動套用、網站換主題時跟著換。名稱用網站的代號 `obsidian-dark`、`obsidian-light`、`paper`、`moon`、`bamboo`、`solarized`、`zen`、`gruvbox`（也認 `night`、`mist`、`moss` 與中文名）；寫法用 `[data-theme="paper"]`（`<html>` 或 `<body>`；別的屬性名如 `[data-t=paper]`，寫了三種以上同名主題也認）、`.theme-paper`、`html.paper`。沒有同名的那幾個主題只給 `light`／`dark`。頁面自己的主題選單（帶 `data-*` 與 `aria-pressed`／`aria-checked` 的按鈕、`<select>`）會跟著標出現在用的；別種選單可聽 `document` 的 `mdview:theme` 事件（`detail.theme`） | 只寫在程式裡、樣式中看不到名稱的主題（用程式逐一改變數）：認不出來 |
 | 字級 | 閱讀器的 A＋／A− 會把整頁等比縮放（`zoom`） | — |
 | 頁內連結 | `#編號`，黏在頂端的列照常可用 | — |
 | 站內經文 | `/?file=路徑&line=行號`、`/?dir=資料夾`，或相對路徑 `T0235.md` | 目錄裡沒有的檔案（會提示找不到） |
@@ -2748,6 +2755,8 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 ### 29.4 流程
 
 `openFile()` 換好網址與標題列後交給 `htmlPageMod().open()`：先問 `/api/html-page/info`（找不到、斷網都在這一步顯示錯誤卡），再建立內嵌頁。深淺色、字級、上次的選擇與位置放在內嵌頁的 `name` 裡，頁面第一行程式就讀得到，不會先閃一下別的樣子。讀到幾成由頁面回報，記在歷程、書籤與標題列的進度線；重新打開時回到原位。對讀的每一格都可以是互動網頁。
+
+同名主題由 `lib/html-page-theme.js` 從頁面原始碼找（不執行頁面），隨 `info` 的 `themes` 回來，和網站目前的主題代號一起放進 `name`；套用在 `lib/html-page-bridge.js`。頁面啟動時會套自己預設主題的，跑完再套一次；之後讀者在頁面裡自己選的不動，直到網站換主題或重新打開。
 
 ### 29.5 劃線與筆記（2026-12-29）
 
@@ -2761,11 +2770,12 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 訊息（都帶 `mdview: 1`）：閱讀器 → 頁面 `marks`（劃線與顏色）、`go`、`unselect`；頁面 → 閱讀器 `select`、`hits`、`mark`、`at`、`gone`、`key`。
 
 - **頁面不可信**：頁面只能報告，新增、改色、刪除、寫筆記都要讀者按閱讀器自己的按鈕。重疊合併時，舊劃線的字要整段在新的裡面才併掉，頁面亂報刪不掉別處的。筆記內容不送進頁面，只送有沒有筆記；劃線的原文與前後文本來就是這一頁的字。
+- **小選單**：有劃線、複製、辭典、搜尋、更多（劃線並寫筆記、複製附出處）。附出處用頁面標題與所在的小標題，不查 CBETA、沒有行號（`cite-copy.js` 的 `local`）。
 - **`line` 是第幾段**，不是檔案行號（介面用 `HL.placeText()` 寫「第 N 段」）；側欄優先寫所在的 `h2`–`h6`。
 - **「目前沒有顯示」不是遺失**：頁面換了譯本、那段字暫時不在，側欄標「目前沒有顯示」，換回來就恢復，不記進 `hlRt.lost`。位置找到了也不改寫存著的定位資料。
 - 頁面裡自己有動作的字（按鈕、連結、`onclick`）點了照頁面的，那裡的劃線從側欄改。
 
-測試：`tests/test-html-page.test.js`、`tests/test-page-marks.test.js`。
+測試：`tests/test-html-page.test.js`、`tests/test-page-marks.test.js`、`tests/test-internal-marks.test.js`。
 
 ---
 
@@ -2841,3 +2851,43 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 - **休息**：`#abideOverlay` 加 `.is-rest` 成為燈箱，背景半透明，中央是倒數與「暫停／多 5 分」，下面選休息完接著讀經或靜坐（預設同剛才那一段）、要不要「時間到自動開始」（預設不要，存在 PREFS），也可以現在就開始或結束休息。時間到敲一聲引磬，在同一處等使用者按「開始／再休息 5 分／到這裡」；勾了自動開始就直接接下一段，晚了一分鐘以上才回來的不自動開始。點旁邊、Esc 或「收起，繼續倒數」只收起畫面，剩下的時間寫在標題列下方那一條，時間到時燈箱會再打開。讀經、靜坐時間到直接進休息，中間沒有對話框；自己提早結束的不休息，只用 toast 寫讀了幾分鐘。
 - **聲音**：`assets/abide/bell.mp3`（引磬一聲：開始、休息結束）、`read-end.mp3`（讀經結束：引磬兩聲隔 1.8 秒，隔 1.3 秒再敲大木魚兩聲，隔 0.7 秒）、`sit-end.mp3`（靜坐結束：木魚四聲，間隔 1.8、1.3、0.7 秒，隔 1.85 秒再輕敲一聲引磬）。由 `tools/abide/make-sounds.py` 合成，可換木魚大小與引磬音色；開始計時就先載好，斷線也放得出來。用 `<audio>` 放，不用 Web Audio：iPhone 靜音鍵會關掉 Web Audio，鎖屏後它會被暫停，那時敲的聲音會留到之後才一起放出來。晚了 8 秒以上才放得出來的就不放。伺服器與 Service Worker 都回 206，iOS 才播得了。
 - **儲存**：上次的選擇與今天的分鐘數在 localStorage `mdWebview-user-abide`，只在這台裝置。
+
+## 33. 內部測試文章與內測人員（internal-library.js、lib/internal-library.js，2026-12）
+
+還沒公開的文章，只給「內測人員」與管理員讀。
+
+- **放哪裡**：`INTERNAL_DIR`，預設 `config.json` 旁的 `internal/`（Docker：`/data/internal` → 主機 `./data/internal`），只收 `.md` 與互動網頁 `.page.html`（§29；一般 `.html` 不列），圖片放同一個資料夾或子資料夾。不會自動建立；目錄 5 秒內更新。和經論資料庫、辭典互相包含時整個功能關掉，後台存設定時也會擋（`FORBIDDEN_ROOT`）。捷徑與點開頭的不列也不送。單機模式沒有這個功能。
+- **後台設定**（「網站與經文庫」頁，`admin-internal.js`）：`settings.internalEnabled`（沒設定過＝開）與 `settings.internalDir`（空白＝`INTERNAL_DIR`／預設位置；填了就優先於環境變數）。和同頁設定一起存進 `/api/admin/settings`；規則在 `planSettings`／`prepareDir`：系統目錄、和經庫或辭典重疊、包住程式或 `config.json` 的一律擋，改路徑要重新驗證身分，資料夾不存在會問要不要建立。「檢測路徑」是 `diagnose-path` 的 `type: internal`。兩個欄位不在公開設定白名單裡。關閉時 `tree` 回 `enabled: false`（側欄收起），其餘 404，管理員的 `status` 照常；文章、註解、名單都保留。換過資料夾後，原本的 `internal/` 仍不會被當成網站檔案送出。
+- **身分**：`users.is_tester`（migration v11；`role` 有 CHECK，所以不是第三種角色）。管理員不必加入。每個請求重讀使用者，移出後下一個請求就讀不到。後台「使用者」可加入／移出（`POST /api/admin/users/:id/tester`，稽核 `admin_tester`）並用「全部角色」篩選。
+- **邀請碼**：`invites.is_tester`、`used_by`。勾「內測人員邀請碼」產生的碼一定只能用一次；次數在真的建立帳號的同一個交易裡扣（`createUserWithInvite`），Email 已有帳號不扣。開放註冊時帶了碼也會驗，碼不對就明說。邀請連結是 `/#invite=碼`，放在 `#` 後面，不會送到伺服器或留在日誌。先前沒帶碼註冊、還沒確認信箱的人可補上碼。
+- **路由** `/api/internal/`：`tree`、`render`、`section-index`、`render-chunk`、`search-file`、`search`（全文）、`media`、`html-page`、`html-page/info`、`notes`、`notes/edit`、`notes/delete`、`status`（管理員，含索引狀態）。先查身分，不符一律 404，和不存在的網址相同；回應一律 `private, no-store`；存取日誌不記查詢字串。讀取借用 `server.js` 既有的處理函式，用最後一個參數 `area` 換掉「怎麼找檔案」與章節索引。
+- **不可以做的事**：不要把 `internal:` 加進 `resolveRoot`／`resolveMdPath`。朗讀、引用、`file-brief`、預先下載等公開 API 都用它們找檔，加了就會把內部文章送給任何人。新增任何會收檔案路徑的公開 API 時，把它加進 `tests/test-internal-library.test.js` 的「公開 API 不認得 internal: 路徑」。
+- **全文索引**（`lib/internal-search.js`）：獨立一份 `index/internal/search-index-cache.bin`（BGX9 格式同 §5），章節索引也是獨立的 `index/internal/section-index-cache.bin`。不監看資料夾：有人打開目錄或搜尋時比一次檔名＋大小＋修改時間，不同就在背景重建；重建完成前直接掃目前的檔案。兩邊的搜尋互相搜不到。每篇最多 50 處、合計約 500 處。日誌不記搜尋的字。
+- **互動網頁**（2026-12-30）：隔離標頭、小幫手、8 MB 上限都用 `lib/html-page.js` 同一份（`area.resolvePage` 換掉找檔方式）；直接打開檔案網址轉到 `/#internal=…`。
+  - 讀內文的路由分開找檔：`resolveMd` 不收 `.page.html`，`resolvePage` 只收它；註解路由用兩種都收的 `resolve`。
+  - 全文索引先用 `pageText()` 抽出純文字，放在 `index/internal/pages/<雜湊>.txt`，索引與掃描都讀那一份，改檔或刪檔後清掉。頁面的程式跑起來才產生的字搜不到。點結果時沒有行號可跳，前端把找到的字與前後文交給頁面（訊息 `find`）。
+  - 共用註解沿用 §29.5 的機制：`page-marks.js` 遇到 `internal:` 頁面在個人劃線之外，再向 `internal-notes.js` 的 `pageNotes` 要清單（`host.shared`），畫虛線、不和劃線合併；頁面另外回報沒合併過的選取（`raw`，上限 1000 字）給註解用。註解內容與作者不送進頁面。上方那一條（`.internal-page-bar`）放「註解」按鈕。
+  - 讀者在頁面裡的選擇與讀到哪裡只留在這個分頁的記憶體裡，不寫進 localStorage；登出就清掉。相對連結先找內部文章，再找經論資料庫。
+- **側欄搜尋框**：篇名即時篩選；停下約半秒且滿兩個字就搜內文（一個字要按 Enter），結果列在目錄下方。沿用讀者的嚴格／寬鬆與簡繁設定，不記進「最近搜尋」。
+- **前端**：網址是 `/#internal=資料夾/檔名.md&line=行`。讀 `state.currentFile` 去打 API 的新功能要用 `docApi(name, path)`；會把檔名存起來或送出去的功能先用 `isOffLibrary(path)` 擋掉。內部文章目前沒有朗讀、離線、對讀、早安圖、最近閱讀與進度，也不能單獨加書籤（劃線會把那一篇收進書籤）。
+- **個人劃線與筆記**（2026-12-30）：只有自己看得到，存在原本的 `highlights`／`bookmarks`，路徑是 `internal:…`。
+  - 失去權限（移出內測、功能關閉）：`syncLibrary` 的 `opts.inner` 為 false，`internal:` 的資料照存但不回傳，匯出我的資料也略過；回應帶 `inner`，前端 `applyInnerAccess` 收掉這台裝置上的劃線、書籤與記下的標題，**不記墓碑**。恢復權限時 `inner` 變 true，游標歸零重拿一次。一直離線的裝置要等連線才會收掉。
+  - `internal:` 不參加「檔案搬家」比對（不然會搬到同檔名的公開經文），匯出時不向 `/api/file` 要原文，連結用 `#internal=`。
+  - 和共用註解疊在一起時互不合併；點到重疊處算自己的劃線。
+- **選字小選單**：多「筆記」與「內部搜尋」（`searchFor`：打開側欄並搜這段字）；「更多」裡有「複製（附出處）」。附出處不呼叫 `/api/cite`，標明「內部測試稿」。
+- **筆記**（2026-12-30 把共用註解與個人筆記合成一種）：每則是「公開」（新筆記預設）或「自己的」，在同一個面板（`internal-notes.js`）寫、改、列出；劃線本身仍是個人的。
+  - 資料分開放：公開的在 `internal_notes`，自己的就是 `highlights` 的筆記（`highlight-ui.js` 的 `ownNotes`，以 `host.own` 傳入）。改成另一種＝存到那邊、從這邊拿掉；原有的個人筆記維持自己的。公開要按「公開」才送出，不自動儲存。
+  - `openNoteEditor` 遇到 `internal:` 的劃線改開這個面板。點到有劃線的字開小選單，裡面列出重疊的公開筆記（`over`）；只有公開筆記的字直接開面板。
+- **公開筆記**（`lib/internal-notes.js`、`internal-notes.js`；以前叫共用註解）：資料表 `internal_notes`（migration v12，v13 加保護），所有內測人員與管理員都看得到。只有寫的人能改；寫的人或管理員能刪。移出群組、刪除帳號後註解留著（帳號刪除的不顯示名字）。和個人劃線筆記（`highlights`）無關，不存在裝置上。每則 2000 字、選取 1000 字、每人每小時 60 則、每篇 1000 則。
+  - **回覆與處理狀態**（v14）：回覆只有一層（`parent_id`）。狀態 `open`／`accepted`／`done`／`declined` 由管理員定，要帶看到的狀態（`from`），被別人先改過回 409；`declined` 必須寫原因，同一筆交易裡存成一則回覆。寫的人可以把結案的重新提出。結案的收進「已處理」，內文不畫線，也不算進目錄的數字。
+  - 主筆記刪掉而別人回覆過：`threads()` 回一個沒有內容的空位（`gone`），`dropDeleted` 到期只清內容、留回覆。別人回覆過的不能改成自己的（`HAS_REPLIES`）。
+  - **新的**：`internal_members.since`（第一次用到的時間）與 `internal_reads.seen_at`（每人每篇）之後，別人寫的筆記、回覆，或別人對我筆記的處理。打開面板才算看過，`at` 用伺服器給清單的時間，之後才寫的仍算新的。
+  - **全部筆記**（`internal-notes-all.js`，`GET /api/internal/notes/all`）：側欄「內部測試」裡的總表，瀏覽器端篩選。管理員可匯出 Markdown，並替找不到文章的筆記指定現在是哪一篇（`notes/move`，記進稽核紀錄）。
+  - **提醒信**（`lib/internal-digest.js`）：每天早上 8 點後（報表時區）最多一封，只寄給能讀內部文章、Email 已確認、沒關提醒（`internal_members.digest`）而且有沒看過的新筆記的人。信裡只有則數與 `/#internal-notes` 連結，不可以放檔名、作者或內容。管理員把已有帳號的人加入內測時另寄 `tester_added`。
+  - **刪除可復原 30 天**：`deleted_at`／`deleted_by`，每小時維護（`purge`）清掉過期的。自己刪的只有自己看得到、自己復原；管理員刪的寫的人看得到，只有管理員能復原。改成「自己的」（`withdraw`）直接清掉。
+  - **不互相覆蓋**：修改要帶 `rev`，不符回 409 `CONFLICT` 與目前內容，前端把兩份都列出來。舊內容留 20 版在 `internal_note_versions`，寫的人與管理員看得到。
+  - **名字**（`checkName`）：一般帳號不能用「管理員、站長、系統、官方」這類名稱；能讀內部文章的人之間不能同名（全半形、大小寫、空白、標點都不算差別）。「管理員」標記由伺服器給。
+  - **文章改名或搬家**（`followMoves`）：`internal_note_files` 記每篇有筆記的檔案雜湊，內容相同的檔剛好一個就跟過去；否則要同檔名而且引用的原文找得到。都不符就留在原路徑，不猜。
+  - 管理員刪除、復原別人的筆記記進稽核紀錄（`admin_note_delete`、`admin_note_restore`，只記編號）。移出內測的人匯出資料時，只有自己寫的字，沒有檔名與引用的原文。
+  - 位置用 `text-anchor.js` 記行號＋原文＋前後文；找不到原處的留在清單並標「原文已改」。
+  - 前端打開文章讀一次，看得見時每 30 秒更新。灰色點線用 `::highlight(mdw-annot)`；不支援的瀏覽器只有清單。第一次寫會請他確認顯示名稱（預設是 Email 前半段），只送名字，不送 Email。
