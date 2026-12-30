@@ -19961,6 +19961,19 @@ button.annot-quote { cursor: pointer; }
 .annot-text { display: block; resize: vertical; min-height: 96px; }
 .annot-name-label { display: block; margin-bottom: 8px; color: var(--text-secondary); font-size: 14px; }
 .annot-name { margin-top: 4px; }
+.annot-pact { margin: 0 0 8px; color: var(--text-muted); font-size: 14px; line-height: 1.6; }
+.annot-pact[hidden] { display: none; }
+.annot-role { padding: 0 5px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 12px; }
+.annot-old-btn { padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.annot-old { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
+.annot-old p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.annot-old small { display: block; color: var(--text-muted); font-size: 12px; }
+.annot-other { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 6px; font-size: 14px; }
+.annot-other p { margin: 0 0 4px; }
+.annot-other button { min-height: 32px; margin: 4px 0; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.annot-deleted { margin-top: 16px; }
+.annot-deleted summary { min-height: 32px; color: var(--text-muted); font-size: 14px; cursor: pointer; }
+.annot-deleted .annot-item { opacity: .8; }
 .annot-err { margin: 6px 0 0; color: var(--danger); font-size: 14px; }
 .annot-count.over { color: var(--danger); }
 .annot-empty { padding: 12px 4px; color: var(--text-muted); font-size: 14px; line-height: 1.7; }
@@ -19969,7 +19982,7 @@ button.annot-quote { cursor: pointer; }
 @media (max-width: 768px) {
   .annot-panel { top: auto; left: 0; bottom: var(--annot-kb, 0px); width: auto; max-height: min(62vh, calc(100dvh - var(--annot-kb, 0px) - 60px)); border: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px var(--shadow-color); }
 }
-@media (pointer: coarse) { .annot-acts button, .annot-empty button, .annot-who-pick span, .np-public { min-height: 44px; } }
+@media (pointer: coarse) { .annot-acts button, .annot-empty button, .annot-other button, .annot-old-btn, .annot-deleted summary, .annot-who-pick span, .np-public { min-height: 44px; } }
 @media print { .annot-panel { display: none; } }
 
 /* ═══════════════════════════════════════════════════════════

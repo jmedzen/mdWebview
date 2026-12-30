@@ -455,7 +455,8 @@
   const ADMIN_EVENT_LABELS = {
     login_ok: '登入成功', login_fail: '登入失敗', login_blocked: '登入被鎖定', logout: '登出',
     admin_setup: '建立管理員', admin_migrated: '管理員搬進帳號資料庫', admin_db_restore: '還原帳號資料庫',
-    password_rehash: '更新密碼雜湊'
+    password_rehash: '更新密碼雜湊', admin_tester: '改內測人員身分',
+    admin_note_delete: '管理員刪除別人的筆記', admin_note_restore: '管理員復原別人的筆記'
   };
   function adminEventLabel(code) {
     if (ADMIN_EVENT_LABELS[code]) return ADMIN_EVENT_LABELS[code];

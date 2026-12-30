@@ -328,7 +328,7 @@ describe('內部測試文章', () => {
     assert.equal((await post(`${N}/edit`, { id: n.id, body: '改掉' }, 'other')).status, 403);
     assert.equal((await post(`${N}/edit`, { id: n.id, body: '改掉' }, 'admin')).status, 403, '管理員也不能改別人的字');
     assert.equal((await post(`${N}/delete`, { id: n.id }, 'other')).status, 403);
-    const e = await post(`${N}/edit`, { id: n.id, body: '改過了' }, 'tester');
+    const e = await post(`${N}/edit`, { id: n.id, rev: n.rev, body: '改過了' }, 'tester');
     assert.deepEqual([e.json.note.body, e.json.note.edited], ['改過了', true]);
     assert.equal((await get('/api/internal/tree', 'other')).json.notes[IN], 1);
 
@@ -360,13 +360,7 @@ describe('內部測試文章', () => {
     assert.deepEqual((({ author, canDelete }) => [author, canDelete])((await list('tester')).find(x => x.id === mine.id)), ['', false]);
     assert.equal((await post(`${N}/delete`, { id: mine.id }, 'admin')).status, 200);
 
-    // 文章搬到別的資料夾：註解跟著走；有兩個同檔名時不猜
     const notes = require('../lib/internal-notes.js');
-    notes.followMoves(['internal:甲/試讀稿.md', 'internal:乙/試讀稿.md']);
-    assert.equal(notes.counts()[IN], 1);
-    notes.followMoves(['internal:甲/試讀稿.md']);
-    assert.deepEqual(notes.counts(), { 'internal:甲/試讀稿.md': 1 });
-    notes.followMoves([IN]);
 
     // 每小時上限
     const u = db.getUserByEmail('tester@example.org');

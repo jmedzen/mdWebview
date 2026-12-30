@@ -149,7 +149,7 @@ describe('v6 migration backfills activity from existing data', () => {
     db.close();
     // 退回 v5：拿掉新表、v7 的筆記欄位與 v8 的複習欄位，重開時跑 v6 以後的遷移
     const raw = new DatabaseSync(file);
-    raw.exec('DROP TABLE internal_notes; ALTER TABLE users DROP COLUMN is_tester; ALTER TABLE invites DROP COLUMN is_tester; ALTER TABLE invites DROP COLUMN used_by; DROP TABLE read_map; DROP TABLE read_map_state; DROP TABLE feedback; DROP TABLE user_activity; ALTER TABLE highlights DROP COLUMN note; ALTER TABLE highlights DROP COLUMN note_at; ALTER TABLE highlights DROP COLUMN review; ALTER TABLE highlights DROP COLUMN review_at; PRAGMA user_version = 5;');
+    raw.exec('DROP TABLE internal_note_versions; DROP TABLE internal_note_files; DROP TABLE internal_notes; ALTER TABLE users DROP COLUMN is_tester; ALTER TABLE invites DROP COLUMN is_tester; ALTER TABLE invites DROP COLUMN used_by; DROP TABLE read_map; DROP TABLE read_map_state; DROP TABLE feedback; DROP TABLE user_activity; ALTER TABLE highlights DROP COLUMN note; ALTER TABLE highlights DROP COLUMN note_at; ALTER TABLE highlights DROP COLUMN review; ALTER TABLE highlights DROP COLUMN review_at; PRAGMA user_version = 5;');
     raw.close();
     db.open({ path: file, backupDir: null, force: true });
     assert.equal(db.getStatus().userVersion, db.SCHEMA_VERSION);
