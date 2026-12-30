@@ -19,8 +19,8 @@
     if (!d.isDir) return { ok: false, title: '這是檔案，不是資料夾', lines: [] };
     if (!d.readable) return { ok: false, title: '伺服器沒有讀取權限', lines: ['請到主機上調整這個資料夾的權限。'] };
     const lines = [];
-    if (d.sampleNames.length) lines.push(`例如：${d.sampleNames.map(n => n.replace(/\.md$/i, '')).join('、')}`);
-    if (!d.count) lines.push('把 .md 文章放進去就會出現在「內部測試」目錄。');
+    if (d.sampleNames.length) lines.push(`例如：${d.sampleNames.map(n => n.replace(/(?:\.md|\.page\.html)$/i, '')).join('、')}`);
+    if (!d.count) lines.push('把 .md 文章或 .page.html 互動網頁放進去就會出現在「內部測試」目錄。');
     if (d.unreadable) lines.push(`有 ${d.unreadable} 個檔案或資料夾沒有讀取權限，讀者會看不到。`);
     if (d.links) lines.push(`有 ${d.links} 個捷徑（symlink）不會列出。`);
     if (d.truncated) lines.push('檔案太多，只檢查了一部分。');

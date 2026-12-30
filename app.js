@@ -2646,6 +2646,8 @@
     if (!_htmlPageMod) _htmlPageMod = window.MdwHtmlPage.create({
       $, state, addRecentFile, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
       isPane: () => splitMod().isPane,
+      // 內部測試文章的互動網頁：API、連結、上方那一條與共用註解
+      inner: { is: isInternal, strip: window.MdwInternal.strip, api: docApi, find: (raw) => internalLib().findPath(raw), bar: () => internalLib().pageBar(), shown: (path) => internalNotes().sync(path) },
       marks: pageMarks(),
       onProgress: () => titleCardMod().refreshProgress(),
       onTouched: () => splitMod().pageTouched(),
@@ -2675,7 +2677,8 @@
     if (!_internalLib) _internalLib = window.MdwInternal.create({
       $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, stateCardHtml, storage,
       syncNotes: (path) => { if (_internalNotes || isInternal(path)) internalNotes().sync(path); },
-      isPane: () => splitMod().isPane, variantsParam,
+      isPane: () => splitMod().isPane, variantsParam, isHtmlPage,
+      findInPage: (path, anchor) => pageMarks().findIn(path, anchor),
       searchMode: () => state.searchMode || 'loose',
       markTerms: (text, data) => searchViewMod().highlightLooseSnippet(text, data.terms, data.variants),
       /** 清掉記在這個分頁裡的內容（登出、移出群組）。 */
@@ -2683,6 +2686,7 @@
         for (const m of [renderCache, renderCache.__meta, renderCache.__etag, state.sectionIndexCache]) {
           if (m) for (const k of [...m.keys()]) if (test(k)) m.delete(k);
         }
+        if (_htmlPageMod) _htmlPageMod.forgetInner();
       }
     });
     return _internalLib;
@@ -2692,7 +2696,8 @@
   let _internalNotes = null;
   function internalNotes() {
     if (!_internalNotes) _internalNotes = window.MdwInternalNotes.create({
-      $, accountApi, canRead: window.MdwInternal.canRead, escHtml, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage,
+      $, accountApi, canRead: window.MdwInternal.canRead, escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage,
+      page: { paint: () => pageMarks().paint(), go: (id) => pageMarks().go(id, false), unselect: () => pageMarks().unselect() },
       nudge: () => highlightUiMod().nudgeHighlightRepaint(),
       text: { index: (b) => highlightUiMod().buildHighlightTextIndex(b), range: (...a) => highlightUiMod().hlRangeOf(...a), offset: (...a) => highlightUiMod().hlOffsetOf(...a) }
     });
@@ -2705,6 +2710,7 @@
     if (!_pageMarks) _pageMarks = window.MdwPageMarks.create({
       HL, state, hlRt, canWriteNotes, hasNote, highlightsOf, isHtmlPage, notesChanged, openNoteEditor, showToast,
       pageKey: (k) => selectionPopupMod().pageKey(k),
+      shared: (path) => (isInternal(path) ? internalNotes().pageNotes : null),
       sectionLabel: () => window.MdwSectionLabel,
       showEditPopup: (...a) => selectionPopupMod().showEditPopup(...a),
       showPageSelection: (s) => selectionPopupMod().showPageSelection(s),

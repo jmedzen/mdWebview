@@ -6,6 +6,7 @@
    - 這裡：劃線資料照舊存在 state.highlights（隨帳號同步），用原本的選字小選單、筆記框、本篇筆記側欄。
    頁面傳來的訊息一律當成不可信的資料：逐項檢查，而且只能「報告」選字與位置；
    新增、改色、刪除、寫筆記都要讀者按閱讀器自己的按鈕。筆記內容不送進頁面。
+   內部測試文章（internal:）的頁面不能個人劃線：同一套機制改畫共用註解，資料由 internal-notes.js 給（host.shared()）。
    說明見 ARCHITECTURE.md §29.5。需要的 app.js 工具由 app.js 以 create(host) 傳進來。
    ================================================================ */
 (function (root) {
@@ -51,9 +52,9 @@
   }
 
   function create(host) {
-    const { HL, state, hlRt, canWriteNotes, hasNote, highlightsOf, isHtmlPage, notesChanged, openNoteEditor, pageKey, sectionLabel, showEditPopup, showPageSelection, showToast, syncNotesHere } = host;
+    const { HL, state, hlRt, canWriteNotes, hasNote, highlightsOf, isHtmlPage, notesChanged, openNoteEditor, pageKey, sectionLabel, showEditPopup, showPageSelection, showToast, syncNotesHere, shared } = host;
 
-    const rt = { frame: null, path: '', ready: false, sent: '', where: {}, away: {}, sig: '', wantGo: null };
+    const rt = { frame: null, path: '', ready: false, sent: '', where: {}, away: {}, sig: '', wantGo: null, wantFind: null };
     const AWAY_TEXT = '這處劃線目前沒有顯示在頁面上，可能要先在頁面裡打開那一段';
 
     const post = (msg) => { if (rt.frame && rt.frame.contentWindow) rt.frame.contentWindow.postMessage(Object.assign({ mdview: 1 }, msg), '*'); };
@@ -61,6 +62,7 @@
     /** 換了一頁（frame 為 null＝關掉）。 */
     function attach(frame, path) {
       if (frame && rt.wantGo && rt.wantGo.path !== path) rt.wantGo = null; // 要跳的那一頁沒開成，改開了別頁
+      if (frame && rt.wantFind && rt.wantFind.path !== path) rt.wantFind = null;
       Object.assign(rt, { frame, path: frame ? path : '', ready: false, sent: '', where: {}, away: {}, sig: '' });
       if (sectionLabel()) sectionLabel().setPage(frame ? rt.where : null);
     }
@@ -92,26 +94,44 @@
       return range;
     }
 
+    /** 這一頁是內部測試文章時的共用註解；其他頁回 null。 */
+    const notes = () => (rt.path && shared ? shared(rt.path) : null);
+
     const mine = (id) => highlightsOf(rt.path).find(h => h.id === id) || null;
 
     // ── 交給頁面畫 ────────────────────────────────────────────
     function look() {
       const css = root.getComputedStyle(root.document.documentElement);
       const pick = (suffix) => Object.fromEntries(HL.COLORS.map(c => [c, css.getPropertyValue(`--hl-${c}${suffix}`).trim()]));
-      return { fill: state.hlStyle === 'fill', colors: pick(''), fills: pick('-fill'), flash: css.getPropertyValue('--search-active').trim() || 'rgba(240,196,40,.5)' };
+      const accent = css.getPropertyValue('--accent').trim() || '#8a5a2b';
+      return { shared: { line: accent, fill: `color-mix(in srgb, ${accent} 18%, transparent)` }, fill: state.hlStyle === 'fill', colors: pick(''), fills: pick('-fill'), flash: css.getPropertyValue('--search-active').trim() || 'rgba(240,196,40,.5)' };
     }
 
     /** 劃線、筆記或外觀變了：把這一頁的劃線（不含筆記內容）交給頁面。沒變就不送。 */
     function paint() {
       if (!rt.frame) { if (isHtmlPage(state.currentFile)) hlRt.painted = []; return; }
+      const sh = notes();
+      if (sh) {
+        hlRt.painted = [];
+        if (rt.ready) { send({ type: 'marks', look: look(), list: sh.marks(), max: sh.quote(), apart: 1 }); jump(); }
+        return;
+      }
       const list = highlightsOf(rt.path);
       const have = new Set(list.map(h => h.id));
       hlRt.painted = hlRt.painted.filter(p => p.range.page && have.has(p.id));
       if (!rt.ready) return;
       const msg = { type: 'marks', look: look(), list: list.map(h => ({ id: h.id, line: h.line, off: h.off, q: h.q, pre: h.pre, suf: h.suf, c: h.c, note: hasNote(h) ? 1 : 0 })) };
+      send(msg);
+      jump();
+    }
+    function send(msg) {
       const sig = JSON.stringify(msg);
       if (sig !== rt.sent) { rt.sent = sig; post(msg); }
-      if (rt.wantGo) { const w = rt.wantGo; rt.wantGo = null; go(w.id, w.edit); }
+    }
+    /** 頁面載好以前就要跳的地方；畫面上還是上一頁時先不動。 */
+    function jump() {
+      if (rt.wantGo && rt.wantGo.path === rt.path) { const w = rt.wantGo; rt.wantGo = null; go(w.id, w.edit); }
+      if (rt.wantFind && rt.wantFind.path === rt.path) { const w = rt.wantFind; rt.wantFind = null; post({ type: 'find', a: w.a }); }
     }
 
     // ── 頁面傳來的訊息（html-page.js 已確認是自己那個內嵌頁送的）──
@@ -127,6 +147,7 @@
 
     function onHits(hits) {
       if (!Array.isArray(hits)) return;
+      if (notes()) { notes().seen(hits.filter(h => h && cleanRects(h.rects)).map(h => String(h.id))); return; }
       const list = highlightsOf(rt.path);
       const known = new Set(list.map(h => h.id));
       const seen = new Map();
@@ -148,11 +169,13 @@
     }
 
     function onSelect(m) {
-      const s = cleanSelection(m, HL.LIMITS);
+      const sh = notes();
+      const s = cleanSelection(m, sh ? { maxQuote: sh.quote(), context: HL.LIMITS.context } : HL.LIMITS);
       showPageSelection(s ? { text: s.text, touch: s.touch, range: rangeLike(s.rects, s) } : null);
     }
 
     function onMark(m) {
+      if (notes()) { if (m.type === 'mark') notes().open(String(m.id)); return; }
       const h = mine(m.id);
       const rects = cleanRects(m.rects);
       if (!h || !rects) return;
@@ -163,6 +186,8 @@
     }
 
     function onGone(m) {
+      if (m.id === '') { showToast('這一處目前沒有顯示在頁面上，可能要先在頁面裡打開那一段', 'info', 4000); return; }
+      if (notes()) { showToast('這則註解的原文目前沒有顯示在頁面上', 'info', 4000); return; }
       const h = mine(m.id);
       if (!h) return;
       if (m.edit === true) openNoteEditor(h.id, null); else showToast(AWAY_TEXT, 'info', 4000);
@@ -190,7 +215,13 @@
       else rt.wantGo = { id, edit: !!edit, path: path || rt.path };
     }
 
-    return { attach, onMessage, paint, go, fromSelection, created, isPage: isHtmlPage, title: () => (rt.frame ? rt.frame.title : ''), isAway: (id) => !!rt.away[id], hasTarget: (path) => !!rt.wantGo && rt.wantGo.path === path, active: () => isHtmlPage(state.currentFile) };
+    /** 打開 path 之後（或已經開著），捲到搜尋結果的那一處。a：{ q, pre, suf }。 */
+    function findIn(path, a) {
+      if (rt.frame && rt.ready && path === rt.path) post({ type: 'find', a });
+      else rt.wantFind = { path, a };
+    }
+
+    return { findIn, unselect: () => post({ type: 'unselect' }), attach, onMessage, paint, go, fromSelection, created, isPage: isHtmlPage, title: () => (rt.frame ? rt.frame.title : ''), isAway: (id) => !!rt.away[id], hasTarget: (path) => [rt.wantGo, rt.wantFind].some(w => w && w.path === path), active: () => isHtmlPage(state.currentFile) };
   }
 
   const api = { create, cleanRects, cleanAnchor, cleanSelection, mergeable };

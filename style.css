@@ -19959,3 +19959,16 @@ button.annot-quote { cursor: pointer; }
 .internal-lib[hidden] { display: none; }
 .internal-dir-path { overflow-wrap: anywhere; font-size: 14px; }
 .diagnose-result .internal-dir-path { display: block; }
+
+/* ═══════════════════════════════════════════════════════════
+   內部測試文章的互動網頁（2026-12-30，html-page.js、internal-library.js）
+   內嵌頁蓋滿閱讀區，沒有一般文章的頁頂：上方留一條放「內部測試」與「註解」
+   ═══════════════════════════════════════════════════════════ */
+body.doc-internal .html-page-view:not([hidden]) { display: flex; flex-direction: column; }
+body.doc-internal .html-page-frame { flex: 1; height: auto; min-height: 0; }
+.internal-page-bar { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-primary); }
+.internal-page-bar .annot-btn { min-height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
+.internal-page-bar .annot-btn:hover { background: var(--bg-hover, transparent); }
+.internal-page-bar .annot-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (min-width: 1100px) { body.annot-open .html-page-view { right: 360px; } }
+@media (pointer: coarse) { .internal-page-bar, .internal-page-bar .annot-btn { min-height: 44px; } }

@@ -7,6 +7,7 @@
 
    內文用 CSS Custom Highlight 畫虛線（不改動 DOM），點虛線或頁頂「註解」打開右側（手機下方）的清單。
    文章改過後用「行號＋原文＋前後文」找回原處（text-anchor.js）；找不到的仍留在清單，標「原文已改」。
+   互動網頁（.page.html）的字在隔離的內嵌頁裡：選字、畫線、捲動都交給 page-marks.js，這裡給它註解清單（pageNotes）。
    拆檔規則見 ARCHITECTURE.md §0.1.1。
    ================================================================ */
 (function (root) {
@@ -27,13 +28,14 @@
   }
 
   function create(host) {
-    const { $, accountApi, canRead, escHtml, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage, text } = host;
+    const { $, accountApi, canRead, escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage, text } = host;
     const TA = root.MdwTextAnchor;
     const NAME_OK = 'mdw_annot_name_ok';
     const rt = { file: null, notes: [], limits: { body: 2000, quote: 1000 }, loaded: false, error: false, painted: [], lost: new Set(), draft: null, focusId: null, timer: 0, paintTimer: 0, observer: null, seq: 0, returnTo: null };
 
     const supported = () => !!(root.CSS && root.CSS.highlights && typeof root.Highlight === 'function');
     const active = () => !!rt.file && rt.file === state.currentFile;
+    const onPage = () => !!rt.file && isHtmlPage(rt.file); // 這一篇是互動網頁
     const panel = () => $('internalNotes');
     const isOpen = () => { const el = panel(); return !!el && !el.hidden; };
 
@@ -96,6 +98,12 @@
     function paint() {
       clearTimeout(rt.paintTimer);
       updateButton();
+      if (onPage()) {
+        rt.painted = [];
+        setMarks(HL_NAME, []); setMarks(HL_ON, []);
+        host.page.paint(); // 畫好後頁面回報找到哪幾則（seen）
+        return;
+      }
       const body = $('markdownBody');
       if (!body) return;
       watch(body);
@@ -124,6 +132,28 @@
     function idsAt(x, y) {
       return rt.painted.filter((p) => [...p.range.getClientRects()].some((r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 6)).map((p) => p.id);
     }
+
+    // ── 互動網頁：交給 page-marks.js 的部分 ──
+    const DRAFT = 'draft';
+    const wire = (id, a, on) => ({ id, line: a.line, off: a.off, q: a.q, pre: a.pre, suf: a.suf, c: on ? 'on' : 'n' });
+    const pageNotes = {
+      /** 要畫的位置；註解的內容與作者不送進頁面。 */
+      marks: () => rt.notes.map((n) => wire(`n${n.id}`, n, n.id === rt.focusId && !(rt.draft && !rt.draft.id)))
+        .concat(rt.draft && !rt.draft.id ? [wire(DRAFT, rt.draft.anchor, true)] : []),
+      quote: () => rt.limits.quote,
+      /** 頁面上找得到的那幾則。 */
+      seen(ids) {
+        const have = new Set(ids);
+        const lost = new Set(rt.notes.filter((n) => !have.has(`n${n.id}`)).map((n) => n.id));
+        const changed = lost.size !== rt.lost.size || [...lost].some((x) => !rt.lost.has(x));
+        rt.lost = lost;
+        if (changed) renderList();
+      },
+      open(id) {
+        const n = rt.notes.find((x) => `n${x.id}` === id);
+        if (n) open(n.id);
+      }
+    };
 
     // ── 頁頂按鈕 ──
     function updateButton() {
@@ -211,7 +241,7 @@
       if (rt.draft && rt.draft.id === n.id) return editorHtml(n);
       return `<article class="annot-item${n.id === rt.focusId ? ' on' : ''}" data-note="${n.id}">
         <button type="button" class="annot-quote" data-act="jump" title="跳到原文">${escHtml(n.q)}</button>
-        ${rt.lost.has(n.id) ? '<p class="annot-lost">原文已改，找不到原處</p>' : ''}
+        ${rt.lost.has(n.id) ? `<p class="annot-lost">${onPage() ? '原文目前沒有顯示在頁面上' : '原文已改，找不到原處'}</p>` : ''}
         <div class="annot-body">${escHtml(n.body)}</div>
         <div class="annot-meta"><span><b>${escHtml(n.author || '已刪除的帳號')}</b> · ${timeText(n.updatedAt)}${n.edited ? '（改過）' : ''}</span>
           <span class="annot-acts">${n.mine ? '<button type="button" data-act="edit">修改</button>' : ''}${n.canDelete ? '<button type="button" data-act="delete">刪除</button>' : ''}</span></div>
@@ -257,21 +287,27 @@
     }
 
     // ── 寫、改、刪 ──
-    /** 選字小選單的「註解」。 */
-    function startFromRange(range) {
-      if (!active()) { if (!state.account.user) openAccountAuth('login'); return; }
+    function anchorOf(range) {
       const body = $('markdownBody');
-      if (!range || !body.contains(range.commonAncestorContainer)) return;
+      if (!body.contains(range.commonAncestorContainer)) return null;
       const idx = text.index(body);
       const s = text.offset(idx, range.startContainer, range.startOffset);
       const e = text.offset(idx, range.endContainer, range.endOffset);
-      const anchor = s == null || e == null ? null : TA.makeAnchor(idx.text, s, e, idx.lineStarts);
-      if (!anchor) return;
-      if (anchor.q.length > rt.limits.quote) { showToast(`一次最多選 ${rt.limits.quote} 個字，請分段註解`, 'warning'); return; }
+      return s == null || e == null ? null : TA.makeAnchor(idx.text, s, e, idx.lineStarts);
+    }
+
+    /** 選字小選單的「註解」。 */
+    function startFromRange(range) {
+      if (!active()) { if (!state.account.user) openAccountAuth('login'); return; }
+      if (!range) return;
+      const anchor = range.page ? range.sel && range.sel.anchor : anchorOf(range);
+      if (!anchor && !range.page) return;
+      if (!anchor || anchor.q.length > rt.limits.quote) { showToast(`一次最多選 ${rt.limits.quote} 個字，請分段註解`, 'warning'); return; }
       if (!leaveDraft()) return;
       const kept = drafts.get(rt.file);
       drafts.delete(rt.file);
       rt.draft = { id: null, anchor, text: kept ? kept.text : '', before: '', name: (state.account.user && state.account.user.displayName) || '' };
+      if (range.page) host.page.unselect();
       open();
       const ta = panel().querySelector('.annot-text');
       ta.focus({ preventScroll: true });
@@ -357,6 +393,7 @@
         rt.focusId = n.id;
         renderList();
         paint();
+        if (onPage()) { host.page.go(`n${n.id}`); return; }
         const hit = rt.painted.find((p) => p.id === n.id);
         if (hit) {
           const el = hit.range.startContainer.parentElement;
@@ -382,7 +419,7 @@
     }
     setup();
 
-    return { sync, startFromRange, open, close, refresh: load };
+    return { pageNotes, sync, startFromRange, open, close, refresh: load };
   }
 
   const out = { create, timeText };

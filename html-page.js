@@ -6,6 +6,7 @@
    伺服器那一邊的標頭與放進頁面的小幫手在 lib/html-page.js、lib/html-page-bridge.js，說明見 ARCHITECTURE.md §29。
    這裡負責：建立內嵌頁、把深淺色與字級交給頁面、代存讀者在頁面裡的選擇、
    頁面裡的站內連結、讀到幾成。劃線與筆記在 page-marks.js。頁面傳來的訊息一律當成不可信的資料檢查。
+   內部測試文章（internal:）的頁面走要登入的那一組 API，檔名與選擇都不存進這台裝置，只在這個分頁裡記著。
    拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 以 create(host) 傳進來。
    ================================================================ */
 (function (root) {
@@ -50,20 +51,22 @@
   }
 
   function create(host) {
-    const { $, state, addRecentFile, endContentLoading, httpError, isPane, marks, onProgress, onTouched, openFile, openFolderView, releaseDocument,
+    const { $, state, addRecentFile, endContentLoading, httpError, inner, isPane, marks, onProgress, onTouched, openFile, openFolderView, releaseDocument,
       saveLastRead, showFileLoadError, showToast, updateActiveFileUI, rememberDocTitle, updateRecentProgress } = host;
 
     const rt = { path: '', frame: null, at: null, timer: 0, saveTimer: 0 };
+    let here = {}; // 內部測試文章的頁面紀錄：只留在記憶體
 
     // ── 代存：讀者在頁面裡的選擇、讀到哪裡 ────────────────────
     function loadAll() {
       try { return JSON.parse(root.localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (_) { return {}; }
     }
     function record(path) {
-      const r = loadAll()[path];
+      const r = (inner.is(path) ? here : loadAll())[path];
       return r && typeof r === 'object' ? r : {};
     }
     function save(path, change) {
+      if (inner.is(path)) { here = putRecord(here, path, change, Date.now()); return; }
       try { root.localStorage.setItem(STORE_KEY, JSON.stringify(putRecord(loadAll(), path, change, Date.now()))); } catch (_) { /* 無痕模式或空間滿了：這次照用，只是記不住 */ }
     }
 
@@ -99,6 +102,7 @@
       rt.saveTimer = setTimeout(() => {
         if (rt.path !== path || !state.autoReadProgress) return;
         save(path, { at: Math.round(at * 10000) / 10000 });
+        if (inner.is(path)) return;
         saveLastRead(path);
         updateRecentProgress(path, Math.round(at * 100), null);
       }, 250);
@@ -114,6 +118,8 @@
 
     /** 頁面裡的站內連結：只開目錄裡真的有的檔案。 */
     function openLink(m) {
+      const own = inner.is(rt.path) && typeof m.file === 'string' && inner.find(m.file.slice(0, 1000)); // 內部文章之間的連結
+      if (own) { openFile(own); return; }
       if (typeof m.dir === 'string' && m.dir) { openFolderView(m.dir.slice(0, 1000)); return; }
       const raw = typeof m.file === 'string' ? m.file.slice(0, 1000) : '';
       const has = (p) => state.treeFileSet && state.treeFileSet.has(p);
@@ -135,9 +141,9 @@
      * @param {() => boolean} isCurrent 這段時間裡使用者有沒有又開別的
      */
     async function open(filePath, { signal, isCurrent }) {
-      if (rt.path === filePath && rt.frame) { endContentLoading(); return; } // 已經開著：留在原位，不重新載入
+      if (rt.path === filePath && rt.frame) { updateActiveFileUI(filePath, { title: rt.frame.title }); endContentLoading(); return; } // 已經開著：留在原位，不重新載入
       try {
-        const res = await fetch(`/api/html-page/info?path=${encodeURIComponent(filePath)}`, { signal });
+        const res = await fetch(`${inner.api('html-page/info', filePath)}?path=${encodeURIComponent(filePath)}`, { signal });
         if (!isCurrent()) return;
         if (!res.ok) throw await httpError(res, '找不到這一頁');
         const info = await res.json();
@@ -166,18 +172,18 @@
       frame.setAttribute('sandbox', SANDBOX);
       frame.setAttribute('allow', 'clipboard-write');
       // 頁面一開始就要知道深淺色與上次的選擇，才不會先閃一下別的樣子：放在 name 裡，載入前就讀得到
-      frame.name = JSON.stringify({ mdview: Object.assign({ path: filePath, store: cleanStore(saved.s) || {}, at }, look()) });
-      frame.src = `/api/html-page?path=${encodeURIComponent(filePath)}`;
+      frame.name = JSON.stringify({ mdview: Object.assign({ path: inner.strip(filePath), store: cleanStore(saved.s) || {}, at }, look()) });
+      frame.src = `${inner.api('html-page', filePath)}?path=${encodeURIComponent(filePath)}`;
       Object.assign(rt, { path: filePath, frame, at });
       frame.addEventListener('load', loaded);
       rt.timer = setTimeout(loaded, LOAD_WAIT_MS);
-      view.replaceChildren(frame);
+      view.replaceChildren(...(inner.is(filePath) ? [inner.bar(filePath)] : []), frame);
       view.hidden = false;
       marks.attach(frame, filePath);
       document.body.classList.add('html-page-open');
       updateActiveFileUI(filePath, { title });
-      addRecentFile(filePath);
-      rememberDocTitle(filePath, title);
+      if (inner.is(filePath)) inner.shown(filePath);
+      else { addRecentFile(filePath); rememberDocTitle(filePath, title); }
       document.title = `${title} — ${state.siteName}`;
       if (!isPane()) save(filePath, {}); // 記下最近開過，滿了才知道丟哪一頁
     }
@@ -197,7 +203,7 @@
 
     root.addEventListener('message', onMessage);
 
-    return { open, close, pct, pushLook, isOpen: () => !!rt.frame };
+    return { open, close, pct, pushLook, forgetInner: () => { here = {}; }, isOpen: () => !!rt.frame };
   }
 
   const api = { create, isPage, cleanStore, putRecord, clamp01, SANDBOX, STORE_KEY, STORE_MAX, STORE_PAGES, DARK_THEMES };

@@ -120,7 +120,8 @@
       });
       el.querySelector('.internal-find').addEventListener('click', (e) => {
         const hit = e.target.closest('[data-line]');
-        if (hit) openFile(hit.dataset.file, Number(hit.dataset.line), rt.find.data.query, rt.find.data.mode);
+        if (hit && host.isHtmlPage(hit.dataset.file)) openPageAt(hit);
+        else if (hit) openFile(hit.dataset.file, Number(hit.dataset.line), rt.find.data.query, rt.find.data.mode);
         else if (e.target.closest('.internal-retry')) find();
       });
       el.querySelector('.internal-tree').addEventListener('click', onTreeClick);
@@ -149,6 +150,17 @@
         return;
       }
       openFile(row.dataset.path);
+    }
+
+    /** 互動網頁沒有行號：把找到的字和它的前後文交給頁面，由頁面自己捲過去。 */
+    function openPageAt(hit) {
+      const mark = hit.querySelector('mark');
+      const a = { q: '', pre: '', suf: '' };
+      const walk = document.createTreeWalker(hit, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) a[mark && mark.contains(n) ? 'q' : a.q ? 'suf' : 'pre'] += n.data;
+      const cut = (s) => s.replace(/…|\.{3}/g, '');
+      if (a.q) host.findInPage(hit.dataset.file, { q: a.q, pre: cut(a.pre).slice(-24), suf: cut(a.suf).slice(0, 24) });
+      openFile(hit.dataset.file);
     }
 
     // ── 內文搜尋（索引是內部文章自己的一份，lib/internal-search.js） ──
@@ -208,7 +220,7 @@
           return `<div class="tree-item"><div class="tree-item-row tree-folder" role="button" tabindex="0" aria-expanded="${open}" ${pad} data-path="${escHtml(n.path)}"><span class="tree-chevron${open ? ' expanded' : ''}" aria-hidden="true">›</span><span class="tree-name">${escHtml(n.name)}</span></div><div class="tree-children${open ? ' expanded' : ''}">${rows(n.children || [], level + 1, open)}</div></div>`;
         }
         const on = n.path === state.currentFile;
-        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}</span>${rt.notes[n.path] ? `<small class="internal-notes-n" title="${rt.notes[n.path]} 則註解">${rt.notes[n.path]} 註</small>` : ''}</div></div>`;
+        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}${n.page ? '<span class="tree-page-tag">互動</span>' : ''}</span>${rt.notes[n.path] ? `<small class="internal-notes-n" title="${rt.notes[n.path]} 則註解">${rt.notes[n.path]} 註</small>` : ''}</div></div>`;
       }).join('');
     }
 
@@ -278,20 +290,37 @@
       });
     }
 
-    /** 內部文章裡的 [[檔名]]：先找內部文章（同名時同一個資料夾的優先）；沒有再由呼叫端找經論資料庫。 */
+    /** 內部文章裡的 [[檔名]]：先找內部文章（同名時同一個資料夾的優先，.md 又優先於互動網頁）；沒有再由呼叫端找經論資料庫。 */
     function resolveLink(name, from) {
-      const want = norm(String(name || '').replace(/\.md$/i, '').trim());
+      const bare = (s) => String(s || '').replace(/(?:\.md|\.page\.html)$/i, '');
+      const want = norm(bare(name).trim());
       if (!want) return null;
       const dir = strip(from).split('/').slice(0, -1).join('/');
       let hit = null;
-      for (const p of rt.files.keys()) {
-        const full = strip(p).replace(/\.md$/i, '');
+      const paths = [...rt.files.keys()];
+      const pages = paths.filter(host.isHtmlPage);
+      for (const p of /\.page\.html$/i.test(name) ? pages : paths.filter((x) => !host.isHtmlPage(x)).concat(pages)) {
+        const full = bare(strip(p));
         if (norm(full) === want) return p;
         if (norm(full.split('/').pop()) !== want) continue;
         if (full.split('/').slice(0, -1).join('/') === dir) return p;
         hit = hit || p;
       }
       return hit;
+    }
+
+    /** 互動網頁裡的連結（已經換算成從最上層算起的路徑）指到的內部文章；沒有回 null。 */
+    function findPath(raw) {
+      const p = strip(raw).replace(/^\/+/, '');
+      return [p, p.normalize('NFC'), `${p}.md`, `${p.normalize('NFC')}.md`].map((x) => PREFIX + x).find((x) => rt.files.has(x)) || null;
+    }
+
+    /** 互動網頁蓋滿閱讀區，沒有一般文章的頁頂：上方留一條放「內部測試」與「註解」。 */
+    function pageBar() {
+      const el = document.createElement('div');
+      el.className = 'internal-page-bar';
+      el.innerHTML = '<span class="internal-badge">內部測試</span><button type="button" class="annot-btn" id="internalNotesBtn" title="共用註解：內測人員與管理員都看得到" aria-expanded="false" hidden><span class="copy-link-label">註解</span></button>';
+      return el;
     }
 
     /** 打不開時：沒登入就請他登入，而不是只說找不到。 */
@@ -328,7 +357,7 @@
       openAccountAuth('register', { invite: code });
     }
 
-    return { onAccount, syncActive, resolveLink, refresh, reload, explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
+    return { onAccount, syncActive, resolveLink, findPath, pageBar, refresh, reload, explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
   }
 
   const out = { PREFIX, is, strip, api, hashFor, parseHash, canRead, create };
