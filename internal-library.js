@@ -33,7 +33,7 @@
 
   function create(host) {
     const { $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, storage } = host;
-    const rt = { tree: null, notes: {}, files: new Map(), filter: '', loading: null, error: '', userId: null, find: null, findTimer: 0, findSeq: 0 }; // find：內文搜尋的結果 { q, loading, error, data }
+    const rt = { tree: null, notes: {}, files: new Map(), filter: '', loading: null, error: '', off: false, userId: null, find: null, findTimer: 0, findSeq: 0 }; // find：內文搜尋的結果 { q, loading, error, data }
 
     const countFiles = (nodes) => nodes.reduce((n, x) => n + (x.type === 'file' ? 1 : countFiles(x.children || [])), 0);
 
@@ -57,6 +57,16 @@
       const r = await accountApi('/api/internal/tree');
       rt.error = r.ok ? '' : '內部文章的目錄載入失敗';
       forget();
+      rt.off = r.ok && r.data.enabled === false; // 管理員在後台關掉了：整塊收起來
+      if (rt.off) {
+        const el = $('internalLibrary');
+        if (el) el.remove();
+        host.dropCached(is);
+        if (!is(state.currentFile)) return;
+        if (state.loadError === state.currentFile) explainMissing(state.currentFile, { status: 404 });
+        else { goHome(); showToast('內部測試文章目前關閉', 'info'); }
+        return;
+      }
       if (r.ok && Array.isArray(r.data.tree)) { rt.tree = r.data.tree; rt.notes = r.data.notes || {}; indexFiles(rt.tree); }
       render();
     }
@@ -65,6 +75,14 @@
     function refresh() {
       if (!rt.loading) rt.loading = load().finally(() => { rt.loading = null; });
       return rt.loading;
+    }
+
+    /** 後台改了開關或資料夾：清掉舊內容重讀。 */
+    function reload() {
+      if (!canRead(state.account.user) || host.isPane()) return;
+      host.dropCached(is);
+      if (box()) setOpen(storage.get(OPEN_KEY) !== '0');
+      refresh();
     }
 
     // ── 側欄 ──
@@ -76,6 +94,7 @@
       el = document.createElement('section');
       el.id = 'internalLibrary';
       el.className = 'internal-lib';
+      el.hidden = true; // 讀到目錄才顯示；功能關閉時不會閃一下
       el.setAttribute('aria-label', '內部測試文章');
       el.innerHTML = `<div class="internal-head">
           <button type="button" class="internal-toggle" aria-controls="internalBody"><span class="tree-chevron" aria-hidden="true">›</span><span class="internal-name">內部測試</span><span class="internal-count"></span></button>
@@ -196,6 +215,7 @@
     function render() {
       const el = box();
       if (!el) return;
+      el.hidden = false;
       const tree = rt.tree || [];
       const n = countFiles(tree);
       el.querySelector('.internal-count').textContent = rt.tree ? `${n} 篇` : '';
@@ -276,9 +296,11 @@
 
     /** 打不開時：沒登入就請他登入，而不是只說找不到。 */
     function explainMissing(filePath, err) {
-      if (!is(filePath) || !err || err.status !== 404 || canRead(state.account.user)) return false;
+      if (!is(filePath) || !err || err.status !== 404 || (canRead(state.account.user) && !rt.off)) return false;
       const body = $('markdownBody');
-      if (body) {
+      if (body && rt.off && canRead(state.account.user)) {
+        body.innerHTML = host.stateCardHtml({ icon: '🔒', title: '內部測試文章目前關閉', body: '管理員把這個功能關掉了。', actions: [{ act: 'home', label: '回首頁', primary: true }] });
+      } else if (body) {
         body.innerHTML = host.stateCardHtml({
           icon: '🔒', title: '這一篇只給內測人員讀',
           body: state.account.user ? '你登入的帳號不在內測人員裡，請聯絡管理員。' : '請用內測人員的帳號登入，登入後會自動打開。',
@@ -306,7 +328,7 @@
       openAccountAuth('register', { invite: code });
     }
 
-    return { onAccount, syncActive, resolveLink, refresh, explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
+    return { onAccount, syncActive, resolveLink, refresh, reload, explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
   }
 
   const out = { PREFIX, is, strip, api, hashFor, parseHash, canRead, create };
