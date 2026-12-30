@@ -7982,7 +7982,7 @@
   function persistLibrary(...args) { return librarySyncClientMod().persistLibrary(...args); }
   function persistHighlightReview(...args) { return librarySyncClientMod().persistHighlightReview(...args); }
   function renderSyncStatus(...args) { return librarySyncClientMod().renderSyncStatus(...args); }
-  function onLibraryAccountChange(...args) { splitMod().onAccountChange(args[0]); readMapSyncMod().onAccountChange(args[0]); return librarySyncClientMod().onLibraryAccountChange(...args); }
+  function onLibraryAccountChange(...args) { feedbackUiMod().onAccount(args[0]); splitMod().onAccountChange(args[0]); readMapSyncMod().onAccountChange(args[0]); return librarySyncClientMod().onLibraryAccountChange(...args); }
   async function finishLibrarySyncBeforeLogout(...args) { await readMapSyncMod().finishBeforeLogout(); return librarySyncClientMod().finishLibrarySyncBeforeLogout(...args); }
   function setupLibrarySync(...args) { readMapSyncMod().setup(); return librarySyncClientMod().setupLibrarySync(...args); }
   // 每一篇的進度跟著帳號走 → read-map-sync.js

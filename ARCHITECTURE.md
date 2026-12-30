@@ -1949,6 +1949,7 @@ v3.10.4 曾完整評估「把過長的 `app.js`（11,300 行）與 `server.js`�
 
 - 開啟與切換在 `settings-tabs.js`：`openUserSettingsOverlay(tab)` 可指定分頁，不指定就停在上次那一頁；切到某頁時呼叫 app.js 傳進來的 `onShow[tab]`。
 - 分頁鈕在 `updateUserMenu()` 依有沒有帳號功能顯示（單機模式隱藏）；沒登入時分頁裡是登入鈕，從「意見回饋」登入後會回到該分頁（`afterLogin: 'feedback'`）。
+- **站長回覆**（2026-12-30）：後台「讀者回饋」可回覆（`feedback.reply`，migration v15；存回覆就算已處理）。讀者在同一個分頁看到自己送過的 50 則與回覆；沒看過的則數放在 `/api/me` 的 `feedbackReplies`，登入後提示一次、分頁上有記號（`feedback-ui.js` 的 `onAccount`），打開分頁就算看過。不寄信。
 - 在「意見回饋」分頁時底部的「完成」收起，避免寫完按到它以為已送出；寫到一半換頁或關掉視窗，內容還在。
 - 重新驗證、登入視窗疊在偏好設定上時，Esc 只關最上層（`global-keys.js` `onEscape`）。
 
@@ -2879,6 +2880,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
   - 主筆記刪掉而別人回覆過：`threads()` 回一個沒有內容的空位（`gone`），`dropDeleted` 到期只清內容、留回覆。別人回覆過的不能改成自己的（`HAS_REPLIES`）。
   - **新的**：`internal_members.since`（第一次用到的時間）與 `internal_reads.seen_at`（每人每篇）之後，別人寫的筆記、回覆，或別人對我筆記的處理。打開面板才算看過，`at` 用伺服器給清單的時間，之後才寫的仍算新的。
   - **全部筆記**（`internal-notes-all.js`，`GET /api/internal/notes/all`）：側欄「內部測試」裡的總表，瀏覽器端篩選。管理員可匯出 Markdown，並替找不到文章的筆記指定現在是哪一篇（`notes/move`，記進稽核紀錄）。
+  - **提醒信**（`lib/internal-digest.js`）：每天早上 8 點後（報表時區）最多一封，只寄給能讀內部文章、Email 已確認、沒關提醒（`internal_members.digest`）而且有沒看過的新筆記的人。信裡只有則數與 `/#internal-notes` 連結，不可以放檔名、作者或內容。管理員把已有帳號的人加入內測時另寄 `tester_added`。
   - **刪除可復原 30 天**：`deleted_at`／`deleted_by`，每小時維護（`purge`）清掉過期的。自己刪的只有自己看得到、自己復原；管理員刪的寫的人看得到，只有管理員能復原。改成「自己的」（`withdraw`）直接清掉。
   - **不互相覆蓋**：修改要帶 `rev`，不符回 409 `CONFLICT` 與目前內容，前端把兩份都列出來。舊內容留 20 版在 `internal_note_versions`，寫的人與管理員看得到。
   - **名字**（`checkName`）：一般帳號不能用「管理員、站長、系統、官方」這類名稱；能讀內部文章的人之間不能同名（全半形、大小寫、空白、標點都不算差別）。「管理員」標記由伺服器給。

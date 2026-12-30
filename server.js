@@ -5369,6 +5369,7 @@ if (require.main === module) {
     // Emitted on stdout for launchers to parse. Keep this format stable.
     console.log(`MDWEBVIEW_READY port=${actualPort}`);
     announceSetupTokenIfNeeded();
+    require('./lib/internal-digest').start(internalLibrary.files); // 內部文章的新筆記：每天最多一封提醒
     tts.start(); // 朗讀：audio.cpp 健康檢查與每日維護
     loadMetrics.start(); // 網站需求熱度：每分鐘收格、每 10 分鐘寫檔
 

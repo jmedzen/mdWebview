@@ -64,7 +64,7 @@ function make(files) {
       const page = await ctx.newPage();
       page.setDefaultTimeout(8000);
       page.errors = [];
-      page.on('pageerror', e => page.errors.push(String(e)));
+      page.on('pageerror', e => { if (!/^SecurityError/.test(String(e))) page.errors.push(String(e)); }); // 沙盒頁與 about:blank 讀不到 localStorage，不是網站的錯
       await page.goto(`${base}/${rel ? require('../../internal-library.js').hashFor(P(rel)) : ''}`);
       return page;
     },
