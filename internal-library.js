@@ -15,6 +15,7 @@
 
   const PREFIX = 'internal:';
   const OPEN_KEY = 'mdw_internal_open';
+  const ALL_HASH = '#internal-notes'; // 提醒信的連結：打開「全部筆記」
   const COUNTS_MS = 2 * 60 * 1000; // 回到畫面時，數字超過這麼久才重讀
 
   const is = (p) => String(p || '').startsWith(PREFIX);
@@ -295,6 +296,7 @@
       if (ok) {
         const el = box();
         if (!el) return;
+        if (root.location.hash === ALL_HASH) { root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search); host.openAllNotes(); }
         host.syncNotes(state.currentFile); // 重新整理時文章比身分先到
         if (rt.userId === user.id && rt.tree) return;
         rt.userId = user.id;
@@ -302,6 +304,8 @@
         refresh().then(() => { if (is(state.currentFile) && state.loadError === state.currentFile) openFile(state.currentFile); });
         return;
       }
+      // 從提醒信的連結進來還沒登入：請他登入，登入後就會打開
+      if (!user && root.location.hash === ALL_HASH && !rt.asked && !host.isPane()) { rt.asked = true; openAccountAuth('login', { desc: '登入後就會打開內部測試文章的「全部筆記」。' }); }
       rt.userId = null;
       clearTimeout(rt.findTimer);
       rt.findSeq++;

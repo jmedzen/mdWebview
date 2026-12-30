@@ -57,7 +57,8 @@
           <select data-f="file" aria-label="文章"></select><select data-f="author" aria-label="誰寫的"></select>
           <div class="notes-all-tools"><button type="button" data-act="seen">全部標成看過</button><button type="button" data-act="export">匯出</button></div></div>
         <p class="notes-all-msg" role="status"></p>
-        <div class="notes-all-list"></div>`;
+        <div class="notes-all-list"></div>
+        <label class="notes-all-mail" hidden><input type="checkbox" data-act="mail"> 有新的筆記時寄 Email 提醒我（每天最多一封）</label>`;
       document.body.appendChild(dlg);
       dlg.addEventListener('click', onClick);
       dlg.addEventListener('change', (e) => {
@@ -82,9 +83,22 @@
       render();
       const r = await accountApi('/api/internal/notes/all');
       rt.loading = false;
-      if (r.ok) Object.assign(rt, { notes: r.data.notes, more: r.data.more, now: r.data.now });
+      if (r.ok) {
+        Object.assign(rt, { notes: r.data.notes, more: r.data.more, now: r.data.now });
+        showMail(r.data.digest);
+      }
       else { rt.error = true; rt.notes = []; }
       render();
+    }
+
+    function showMail(d) {
+      $$('.notes-all-mail').hidden = !d.available;
+      $$('[data-act="mail"]').checked = d.on;
+    }
+    async function setMail(on) {
+      const r = await accountApi('/api/internal/notes/digest', { method: 'POST', body: { on } });
+      if (r.ok) showMail(r.data.digest); else $$('[data-act="mail"]').checked = !on;
+      say(r.ok ? (on ? '有新的筆記時會寄 Email 提醒你' : '不再寄 Email 提醒') : '沒有存起來，請再試一次');
     }
 
     const options = (list, value, all) => `<option value="">${all}</option>` + list.map(([v, name]) => `<option value="${escHtml(v)}"${v === value ? ' selected' : ''}>${escHtml(name)}</option>`).join('');
@@ -139,6 +153,7 @@
       const n = row && rt.notes.find((x) => x.id === Number(row.dataset.id));
       if (act === 'close') dlg.close();
       else if (act === 'reload') load();
+      else if (act === 'mail') setMail(btn.checked);
       else if (act === 'more') { rt.max += SHOW_STEP; render(); }
       else if (act === 'view' || act === 'fresh' || act === 'lost') {
         if (act === 'view') rt.f.view = btn.dataset.v;

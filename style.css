@@ -20052,3 +20052,19 @@ button.notes-all-row:hover { border-color: var(--accent); }
   .notes-all-tools { margin-inline-start: 0; }
 }
 @media (pointer: coarse) { .internal-all, .annot-status-pick, .annot-closed summary, .notes-all :is(.notes-all-chips, .notes-all-tools) button, .notes-all-bar select, .notes-all-move select, .notes-all-move button { min-height: 44px; } }
+.notes-all-mail { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 14px; cursor: pointer; }
+.notes-all-mail[hidden] { display: none; }
+
+/* ═══════════════════════════════════════════════════════════
+   意見回饋的站長回覆（2026-12-30，feedback-ui.js、admin-feedback.js）
+   ═══════════════════════════════════════════════════════════ */
+.feedback-mine { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.feedback-mine[hidden] { display: none; }
+.feedback-mine h4 { margin: 0 0 8px; font-size: 16px; }
+.feedback-item { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); font-size: 16px; line-height: 1.7; }
+.feedback-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-item .feedback-item-meta { color: var(--text-muted); font-size: 14px; }
+.feedback-reply, .admin-fb-reply { margin: 8px 0 0; padding: 8px 12px; border-inline-start: 3px solid var(--accent); background: var(--bg-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+.admin-fb-reply { font-size: 14px; line-height: 1.7; }
+.admin-fb-reply-form textarea { box-sizing: border-box; display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 16px; line-height: 1.6; resize: vertical; }
+.admin-fb-actions[hidden] { display: none; }

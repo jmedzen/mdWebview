@@ -6,6 +6,8 @@
    沒登入時分頁裡是登入鈕，登入後直接回到這個分頁（account-ui.js 的 afterLogin 'feedback'
    發出 mdw:open-feedback 事件）。單機模式或沒開帳號功能時分頁隱藏（account-ui.js）。
 
+   表單下面列出自己送過的與站長的回覆；有還沒看過的回覆時，登入後提示一次、分頁上有記號。
+
    會一併送出：目前頁面路徑（可取消勾選）、程式版本；瀏覽器資訊由伺服器讀 User-Agent。
 
    拆檔規則見 ARCHITECTURE.md §0.1.1。需要的 app.js 工具由 app.js 第一次用到時
@@ -75,7 +77,8 @@
           <p class="feedback-note">也會附上程式版本與瀏覽器類型，方便查問題。</p>
           <p class="feedback-error form-error-text" id="feedbackError" role="alert" hidden></p>
           <button type="submit" class="modal-btn submit-btn feedback-submit" id="feedbackSubmit">送出</button>
-        </form>`;
+        </form>
+        <section class="feedback-mine" id="feedbackMine" aria-label="你送過的回饋" hidden></section>`;
 
       el.addEventListener('click', (e) => {
         const kb = e.target.closest('[data-fb-kind]');
@@ -129,9 +132,43 @@
       if (!isSignedIn()) return;
       if (!el) build();
       setKind(kind, false);
+      loadMine();
       $('feedbackPagePreview').textContent = decodeSafe(currentPagePath());
       showError('');
       updateCount();
+    }
+
+    const day = (ms) => new Date(ms).toLocaleDateString('zh-TW');
+    /** 自己送過的與站長的回覆；看到就算看過。 */
+    async function loadMine() {
+      const box = $('feedbackMine');
+      try {
+        const r = await fetch('/api/me/feedback', { credentials: 'same-origin' });
+        if (!r.ok) return;
+        const { items } = await r.json();
+        box.hidden = !items.length;
+        box.innerHTML = `<h4>你送過的</h4>${items.map((it) => `<article class="feedback-item"><p class="feedback-item-meta">${escHtml(KIND_TEXT[it.kind].label)}・${day(it.createdAt)}・${it.reply ? '站長已回覆' : it.handled ? '站長已處理' : '站長還沒處理'}</p><p>${escHtml(it.message)}</p>${it.reply ? `<div class="feedback-reply">${it.isNew ? '<span class="annot-new">新</span> ' : ''}<b>站長回覆</b>（${day(it.repliedAt)}）<br>${escHtml(it.reply)}</div>` : ''}</article>`).join('')}`;
+        if (!items.some((it) => it.isNew)) return;
+        const s = await fetch('/api/me/feedback/seen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        if (s.ok && state.account.user) { state.account.user.feedbackReplies = 0; mark(0); }
+      } catch (_) { /* 清單讀不到不影響送出回饋 */ }
+    }
+
+    /** 分頁上的記號。 */
+    function mark(n) {
+      const tab = $('settingsTab-feedback');
+      if (!tab) return;
+      const old = tab.querySelector('.annot-new');
+      if (old) old.remove();
+      if (n) tab.insertAdjacentHTML('beforeend', ` <span class="annot-new">${n} 則回覆</span>`);
+    }
+    let told = 0;
+    function onAccount(user) {
+      const n = (user && user.feedbackReplies) || 0;
+      mark(n);
+      if (!n || told === user.id) return;
+      told = user.id;
+      showToast('站長回覆了你的意見回饋', 'info', 8000, { action: { label: '看回覆', onClick: () => host.openUserSettingsOverlay('feedback') } });
     }
 
     function login(desc) {
@@ -192,7 +229,7 @@
       document.addEventListener('mdw:open-feedback', () => open());
     }
 
-    return { setupFeedback, openFeedback: open, showPane };
+    return { setupFeedback, onAccount, openFeedback: open, showPane };
   }
 
   const api = { create, currentPagePath, charCount, MESSAGE_MIN, MESSAGE_MAX };

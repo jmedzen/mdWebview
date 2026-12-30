@@ -246,7 +246,7 @@
     };
     const done = async (r, msg) => {
       if (r.ok) {
-        showToast(`✅ ${msg}`, 'success');
+        showToast(`✅ ${typeof msg === 'function' ? msg(r) : msg}`, 'success');
         if (r.data.user) renderAdminUserDetail(r.data.user);
         else box.hidden = true;
         loadAdminUsers();
@@ -275,7 +275,7 @@
     }
     if (u.role !== 'admin') {
       add(u.isTester ? '移出內測人員' : '加入內測人員', async () => {
-        done(await accountApi(`/api/admin/users/${u.id}/tester`, { method: 'POST', body: { tester: !u.isTester } }), u.isTester ? '已移出內測人員，立即生效' : '已加入內測人員，可以讀內部測試文章');
+        done(await accountApi(`/api/admin/users/${u.id}/tester`, { method: 'POST', body: { tester: !u.isTester } }), u.isTester ? '已移出內測人員，立即生效' : (r) => (r.data && r.data.mailed ? '已加入內測人員，也寄信通知對方了' : '已加入內測人員，可以讀內部測試文章。沒有寄信通知，請自己告訴對方'));
       });
     }
     if (u.sessions.length) add('強制登出', async () => done(await accountApi(`/api/admin/users/${u.id}/logout`, { method: 'POST', body: {} }), '已登出所有裝置'));
