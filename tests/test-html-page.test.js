@@ -130,7 +130,7 @@ function runBridge(init, { embedded = true } = {}) {
   win.parent = embedded ? parent : win;
   const doc = {
     documentElement: { style: {}, setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => (k in attrs ? attrs[k] : null), removeAttribute: (k) => { delete attrs[k]; } }, scrollingElement: { scrollHeight: 1100 },
-    baseURI: 'https://x.test/api/html-page?path=a', dispatchEvent: () => true, addEventListener: (t, f) => { (on['doc:' + t] = on['doc:' + t] || []).push(f); }
+    baseURI: 'https://x.test/api/html-page?path=a', dispatchEvent: () => true, querySelectorAll: () => [], addEventListener: (t, f) => { (on['doc:' + t] = on['doc:' + t] || []).push(f); }
   };
   const ctx = vm.createContext(Object.assign(win, { window: win, document: doc, location: { origin: 'https://x.test', hash: '' }, URL, Promise, Proxy, DOMException, CustomEvent, setTimeout }));
   vm.runInContext(read('lib/html-page-bridge.js'), ctx);
@@ -228,6 +228,13 @@ describe('和網站同名的主題', () => {
     assert.equal(css('[data-theme="Night"]{}')['obsidian-dark'].value, 'Night');
     assert.equal(css('[data-theme="night"]{} [data-theme="obsidian-dark"]{}')['obsidian-dark'].value, 'obsidian-dark');
     assert.equal(pageThemes('<html lang="zh" data-theme="paper"><body>').paper.attr, 'data-theme');
+  });
+
+  test('屬性名看不出是主題（data-t）：寫了三種以上同名主題才算', () => {
+    const t = css(':root,[data-t=paper],[data-t=night]{} [data-t=mist]{} [data-t=moss]{} #th i:not([data-t]){}', '<body><i data-t="1-2"></i>');
+    assert.deepEqual(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, `${v.attr}=${v.value}`])),
+      { paper: 'data-t=paper', 'obsidian-dark': 'data-t=night', 'obsidian-light': 'data-t=mist', solarized: 'data-t=moss' });
+    assert.deepEqual(css('[data-t=paper]{} [data-t=moon]{}'), {});
   });
 
   test('頁面選單上的色塊、一般的 class、註解、深淺色都不算', () => {

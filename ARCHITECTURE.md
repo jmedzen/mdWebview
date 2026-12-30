@@ -2743,7 +2743,7 @@ drama3 是大陸訓練的模型，多音字、佛門讀音、異體字常念錯�
 | 圖片、聲音 | `data:` 或 SVG 直接嵌在檔案裡 | 旁邊的圖檔、別的網站的圖 |
 | 記住選擇 | `localStorage` 照平常寫：小幫手換成一份由閱讀器代存的（每頁 64 KB、每台裝置最近 30 頁、不隨帳號同步）。滿了會丟 `QuotaExceededError` | cookie、IndexedDB；`sessionStorage` 只在這次有效 |
 | 深淺色 | `<html>` 上的 `data-theme="light"`／`"dark"` 跟著閱讀器，載入前就設好、切換時更新；`color-scheme` 一併設，`light-dark()` 可用 | 靠 `prefers-color-scheme` 判斷（那是裝置的，不是閱讀器的） |
-| 和網站同名的主題 | 頁面有設計同名主題時，打開就自動套用、網站換主題時跟著換。名稱用網站的代號 `obsidian-dark`、`obsidian-light`、`paper`、`moon`、`bamboo`、`solarized`、`zen`、`gruvbox`（也認 `night`、`mist`、`moss` 與中文名）；寫法用 `[data-theme="paper"]`（`<html>` 或 `<body>`）、`.theme-paper`、`html.paper`。沒有同名的那幾個主題只給 `light`／`dark`。頁面自己有主題選單時，可聽 `document` 的 `mdview:theme` 事件（`detail.theme`）更新標示 | 只寫在程式裡、樣式中看不到名稱的主題（用程式逐一改變數）：認不出來 |
+| 和網站同名的主題 | 頁面有設計同名主題時，打開就自動套用、網站換主題時跟著換。名稱用網站的代號 `obsidian-dark`、`obsidian-light`、`paper`、`moon`、`bamboo`、`solarized`、`zen`、`gruvbox`（也認 `night`、`mist`、`moss` 與中文名）；寫法用 `[data-theme="paper"]`（`<html>` 或 `<body>`；別的屬性名如 `[data-t=paper]`，寫了三種以上同名主題也認）、`.theme-paper`、`html.paper`。沒有同名的那幾個主題只給 `light`／`dark`。頁面自己的主題選單（帶 `data-*` 與 `aria-pressed`／`aria-checked` 的按鈕、`<select>`）會跟著標出現在用的；別種選單可聽 `document` 的 `mdview:theme` 事件（`detail.theme`） | 只寫在程式裡、樣式中看不到名稱的主題（用程式逐一改變數）：認不出來 |
 | 字級 | 閱讀器的 A＋／A− 會把整頁等比縮放（`zoom`） | — |
 | 頁內連結 | `#編號`，黏在頂端的列照常可用 | — |
 | 站內經文 | `/?file=路徑&line=行號`、`/?dir=資料夾`，或相對路徑 `T0235.md` | 目錄裡沒有的檔案（會提示找不到） |
