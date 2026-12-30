@@ -119,6 +119,7 @@
    split-side.js       對讀：左側欄（大綱、科判、檔案樹）跟著正在讀的那一篇（新功能）
    internal-library.js 內部測試文章：側欄「內部測試」、/#internal= 網址、邀請連結 /#invite=（只給內測人員與管理員，新功能）
    internal-notes.js 內部測試文章的筆記：公開的（內測人員與管理員都看得到）與自己的，內文點線、清單面板
+   internal-notes-all.js 內部測試文章的「全部筆記」總表：依文章、處理狀態、作者篩選，匯出，指定找不到文章的筆記
    html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    text-anchor.js      文字定位：劃線怎麼記、經文改過怎麼找回來（highlights.js 與互動網頁共用）
@@ -2676,6 +2677,8 @@
   function internalLib() {
     if (!_internalLib) _internalLib = window.MdwInternal.create({
       $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, stateCardHtml, storage,
+      openAllNotes: () => internalNotesAll().open(),
+      forgetAllNotes: () => { if (_internalNotesAll) _internalNotesAll.forget(); },
       syncNotes: (path) => { if (_internalNotes || isInternal(path)) internalNotes().sync(path); },
       isPane: () => splitMod().isPane, variantsParam, isHtmlPage, openSidebarTab,
       findInPage: (path, anchor) => pageMarks().findIn(path, anchor),
@@ -2696,7 +2699,7 @@
   let _internalNotes = null;
   function internalNotes() {
     if (!_internalNotes) _internalNotes = window.MdwInternalNotes.create({
-      $, accountApi, canRead: window.MdwInternal.canRead, escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage,
+      $, accountApi, canRead: window.MdwInternal.canRead, counts: (d) => internalLib().counts(d), escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, openFile, scrollToLine, showToast, state, storage,
       page: { paint: () => pageMarks().paint(), go: (id) => pageMarks().go(id, false), unselect: () => pageMarks().unselect() },
       nudge: () => highlightUiMod().nudgeHighlightRepaint(),
       hasMarkAt: (x, y) => !!highlightUiMod().highlightAtPoint(x, y),
@@ -2707,6 +2710,13 @@
       text: { index: (b) => highlightUiMod().buildHighlightTextIndex(b), range: (...a) => highlightUiMod().hlRangeOf(...a), offset: (...a) => highlightUiMod().hlOffsetOf(...a) }
     });
     return _internalNotes;
+  }
+
+  // 內部測試文章的「全部筆記」總表 → internal-notes-all.js（2026-12）
+  let _internalNotesAll = null;
+  function internalNotesAll() {
+    if (!_internalNotesAll) _internalNotesAll = window.MdwInternalNotesAll.create({ accountApi, closeSide: closeMobileSidebars, counts: (d) => internalLib().counts(d), escHtml, files: () => internalLib().files(), openNote: (path, id) => internalNotes().openIn(path, id), refresh: () => internalLib().refresh(), state });
+    return _internalNotesAll;
   }
 
   // 互動網頁的劃線與筆記 → page-marks.js（2026-12）

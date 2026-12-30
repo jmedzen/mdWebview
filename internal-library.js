@@ -15,6 +15,7 @@
 
   const PREFIX = 'internal:';
   const OPEN_KEY = 'mdw_internal_open';
+  const COUNTS_MS = 2 * 60 * 1000; // 回到畫面時，數字超過這麼久才重讀
 
   const is = (p) => String(p || '').startsWith(PREFIX);
   const strip = (p) => (is(p) ? String(p).slice(PREFIX.length) : String(p || ''));
@@ -33,7 +34,7 @@
 
   function create(host) {
     const { $, accountApi, escHtml, openFile, goHome, openAccountAuth, showToast, state, storage } = host;
-    const rt = { tree: null, notes: {}, files: new Map(), filter: '', loading: null, error: '', off: false, userId: null, find: null, findTimer: 0, findSeq: 0 }; // find：內文搜尋的結果 { q, loading, error, data }
+    const rt = { tree: null, notes: {}, unread: {}, countsAt: 0, files: new Map(), filter: '', loading: null, error: '', off: false, userId: null, find: null, findTimer: 0, findSeq: 0 }; // find：內文搜尋的結果 { q, loading, error, data }
 
     const countFiles = (nodes) => nodes.reduce((n, x) => n + (x.type === 'file' ? 1 : countFiles(x.children || [])), 0);
 
@@ -67,9 +68,37 @@
         else { goHome(); showToast('內部測試文章目前關閉', 'info'); }
         return;
       }
-      if (r.ok && Array.isArray(r.data.tree)) { rt.tree = r.data.tree; rt.notes = r.data.notes || {}; indexFiles(rt.tree); }
+      if (r.ok && Array.isArray(r.data.tree)) { rt.tree = r.data.tree; rt.notes = r.data.notes || {}; rt.unread = r.data.unread || {}; rt.countsAt = Date.now(); indexFiles(rt.tree); }
       render();
     }
+
+    // ── 每篇幾則筆記、幾則新的 ──
+    const badge = (p) => (rt.notes[p] ? `<small class="internal-notes-n" title="${rt.notes[p]} 則還沒處理完的公開筆記">${rt.notes[p]} 筆記</small>` : '')
+      + (rt.unread[p] ? `<small class="internal-new" title="你還沒看過的筆記或回覆">${rt.unread[p]} 新</small>` : '');
+    const unreadTotal = () => Object.keys(rt.unread).reduce((n, p) => n + (rt.files.has(p) ? rt.unread[p] : 0), 0);
+
+    function showUnread() {
+      const el = $('internalLibrary');
+      if (!el || !rt.tree) return;
+      const n = unreadTotal();
+      el.querySelector('.internal-count').textContent = `${rt.files.size} 篇${n ? `・${n} 則新的` : ''}`;
+      el.querySelector('.internal-all').textContent = n ? `全部筆記（${n} 則新的）` : '全部筆記';
+    }
+
+    /** 換掉數字，不重畫目錄（打開的資料夾才不會收起來）。 */
+    function counts(data) {
+      const el = $('internalLibrary');
+      if (!el || !rt.tree) return;
+      Object.assign(rt, { notes: data.notes || {}, unread: data.unread || {}, countsAt: Date.now() });
+      el.querySelectorAll('.tree-file').forEach((row) => { row.querySelector('.internal-badges').innerHTML = badge(row.dataset.path); });
+      showUnread();
+    }
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || !rt.tree || Date.now() - rt.countsAt < COUNTS_MS) return;
+      rt.countsAt = Date.now();
+      const r = await accountApi('/api/internal/notes/counts');
+      if (r.ok) counts(r.data);
+    });
 
     /** 重新讀目錄；同時間只跑一個。 */
     function refresh() {
@@ -102,6 +131,7 @@
         </div>
         <div class="internal-body" id="internalBody">
           <p class="internal-note">只有內測人員與管理員看得到，請勿外傳。</p>
+          <button type="button" class="internal-all">全部筆記</button>
           <input type="search" class="sidebar-filter-input internal-filter" placeholder="搜尋內部文章的篇名與內文…" aria-label="搜尋內部文章的篇名與內文" autocomplete="off" enterkeyhint="search">
           <div class="internal-scroll"><div class="internal-tree"></div><div class="internal-find" role="status"></div></div>
         </div>`;
@@ -111,6 +141,7 @@
         storage.set(OPEN_KEY, open ? '1' : '0');
         setOpen(open);
       });
+      el.querySelector('.internal-all').addEventListener('click', () => host.openAllNotes());
       el.querySelector('.internal-reload').addEventListener('click', () => { refresh().then(() => { if (!rt.error) showToast('內部文章的目錄已更新', 'success', 1500); }); });
       el.querySelector('.internal-filter').addEventListener('input', (e) => { rt.filter = e.target.value.trim(); render(); if (!e.isComposing) queueFind(); });
       el.querySelector('.internal-filter').addEventListener('compositionend', () => queueFind());
@@ -236,7 +267,7 @@
           return `<div class="tree-item"><div class="tree-item-row tree-folder" role="button" tabindex="0" aria-expanded="${open}" ${pad} data-path="${escHtml(n.path)}"><span class="tree-chevron${open ? ' expanded' : ''}" aria-hidden="true">›</span><span class="tree-name">${escHtml(n.name)}</span></div><div class="tree-children${open ? ' expanded' : ''}">${rows(n.children || [], level + 1, open)}</div></div>`;
         }
         const on = n.path === state.currentFile;
-        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}${n.page ? '<span class="tree-page-tag">互動</span>' : ''}</span>${rt.notes[n.path] ? `<small class="internal-notes-n" title="${rt.notes[n.path]} 則公開筆記">${rt.notes[n.path]} 筆記</small>` : ''}</div></div>`;
+        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}${n.page ? '<span class="tree-page-tag">互動</span>' : ''}</span><span class="internal-badges">${badge(n.path)}</span></div></div>`;
       }).join('');
     }
 
@@ -246,7 +277,8 @@
       el.hidden = false;
       const tree = rt.tree || [];
       const n = countFiles(tree);
-      el.querySelector('.internal-count').textContent = rt.tree ? `${n} 篇` : '';
+      if (rt.tree) showUnread(); else el.querySelector('.internal-count').textContent = '';
+      el.querySelector('.internal-all').hidden = !rt.tree;
       el.querySelector('.internal-filter').hidden = !n;
       const q = norm(rt.filter);
       const shown = filtered(tree, q);
@@ -277,6 +309,7 @@
       rt.find = null;
       const had = !!rt.tree;
       forget();
+      if (had) host.forgetAllNotes();
       const el = $('internalLibrary');
       if (el) el.remove();
       if (had) {
@@ -373,7 +406,7 @@
       openAccountAuth('register', { invite: code });
     }
 
-    return { onAccount, syncActive, resolveLink, findPath, pageBar, searchFor, missing: (p) => !!rt.tree && !rt.files.has(p), refresh, reload, explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
+    return { onAccount, syncActive, resolveLink, findPath, pageBar, searchFor, missing: (p) => !!rt.tree && !rt.files.has(p), refresh, reload, counts, files: () => [...rt.files.keys()], explainMissing, takeInvite, openInvite, has: (p) => rt.files.has(p) };
   }
 
   const out = { PREFIX, is, strip, api, hashFor, parseHash, canRead, create };
