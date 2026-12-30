@@ -82,6 +82,7 @@ const SHELL_ASSETS = [
   '/split-view.js',
   '/internal-library.js',
   '/internal-notes.js',
+  '/internal-notes-all.js',
   '/html-page.js',
   '/page-marks.js',
   '/selection-popup.js',

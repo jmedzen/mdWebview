@@ -7,6 +7,8 @@
    打開文章時讀一次，之後畫面看得見時每 30 秒更新一次。
 
    內文用 CSS Custom Highlight 畫虛線（不改動 DOM），點虛線或頁頂「筆記」打開右側（手機下方）的清單。
+   公開筆記可以回覆（一層），管理員標處理狀態；結案的（已修改、不採納）收進「已處理」，內文不再畫線。
+   所有文章的筆記總表在 internal-notes-all.js。
    文章改過後用「行號＋原文＋前後文」找回原處（text-anchor.js）；找不到的仍留在清單，標「原文已改」。
    互動網頁（.page.html）的字在隔離的內嵌頁裡：選字、畫線、捲動都交給 page-marks.js，這裡給它公開筆記的清單（pageNotes）。
    拆檔規則見 ARCHITECTURE.md §0.1.1。
@@ -18,6 +20,9 @@
   const PAINT_DELAY_MS = 200;
   const HL_NAME = 'mdw-annot';
   const HL_ON = 'mdw-annot-on';
+
+  const STATUS = { open: '未處理', accepted: '採納', done: '已修改', declined: '不採納' };
+  const closed = (n) => n.status === 'done' || n.status === 'declined';
 
   /** 顯示用的時間：今天只寫時分，今年不寫年。 */
   function timeText(ms, now = new Date()) {
@@ -32,7 +37,7 @@
     const { $, accountApi, canRead, escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage, text } = host;
     const TA = root.MdwTextAnchor;
     const NAME_OK = 'mdw_annot_name_ok';
-    const rt = { file: null, notes: [], deleted: [], limits: { body: 2000, quote: 1000 }, loaded: false, error: false, painted: [], lost: new Set(), draft: null, focusId: null, timer: 0, paintTimer: 0, observer: null, seq: 0, returnTo: null };
+    const rt = { file: null, notes: [], deleted: [], limits: { body: 2000, quote: 1000 }, loaded: false, error: false, painted: [], lost: new Set(), draft: null, focusId: null, timer: 0, paintTimer: 0, observer: null, seq: 0, returnTo: null, now: 0, fresh: new Set(), pending: null };
 
     const supported = () => !!(root.CSS && root.CSS.highlights && typeof root.Highlight === 'function');
     const active = () => !!rt.file && rt.file === state.currentFile;
@@ -47,7 +52,8 @@
       if (file === rt.file) { updateButton(); return; }
       if (rt.draft && rt.draft.text.trim() && rt.file) keepDraft();
       clearTimeout(rt.timer);
-      Object.assign(rt, { file, notes: [], deleted: [], loaded: false, error: false, painted: [], lost: new Set(), draft: null, focusId: null });
+      Object.assign(rt, { file, notes: [], deleted: [], loaded: false, error: false, painted: [], lost: new Set(), draft: null, focusId: null, now: 0, fresh: new Set() });
+      if (rt.pending && rt.pending.file !== path) rt.pending = null;
       rt.seq++;
       close();
       paint();
@@ -63,8 +69,11 @@
       if (seq !== rt.seq || rt.file !== file) return;
       if (r.ok) {
         const changed = !rt.loaded || rt.error || JSON.stringify([r.data.notes, r.data.deleted]) !== JSON.stringify([rt.notes, rt.deleted]);
-        Object.assign(rt, { notes: r.data.notes, deleted: r.data.deleted || [], limits: r.data.limits, loaded: true, error: false });
+        Object.assign(rt, { notes: r.data.notes, deleted: r.data.deleted || [], limits: r.data.limits, loaded: true, error: false, now: r.data.now });
+        for (const n of all()) if (n.isNew) rt.fresh.add(n.id);
         if (changed) { paint(); renderList(); }
+        if (rt.pending && rt.pending.file === file) { const { id } = rt.pending; rt.pending = null; open(id); jump(rt.notes.find((n) => n.id === id)); }
+        markSeen();
       } else if (!rt.loaded) { rt.error = true; renderList(); }
       if (r.status === 401 || r.status === 404) return; // 已登出、移出群組或檔案不在了：不再更新
       rt.timer = setTimeout(poll, POLL_MS);
@@ -72,6 +81,30 @@
     function poll() {
       if (document.visibilityState === 'visible') load();
       else rt.timer = setTimeout(poll, POLL_MS);
+    }
+
+    /** 主筆記與回覆攤平。 */
+    const all = () => rt.notes.flatMap((n) => [n, ...n.replies]);
+    const find = (id) => all().find((n) => n.id === id);
+    /** 內文上要畫線的：還沒結案的，加上正在看的那一則。 */
+    const drawn = () => rt.notes.filter((n) => !closed(n) || n.id === rt.focusId);
+    const live = () => rt.notes.filter((n) => !closed(n) && !n.gone);
+
+    /** 面板開著、畫面看得見時，記下這一篇看過了。這次打開期間「新」的標記留著，關掉才收。 */
+    async function markSeen() {
+      if (!active() || !isOpen() || document.visibilityState !== 'visible' || !all().some((n) => n.isNew)) return;
+      const file = rt.file;
+      const r = await accountApi('/api/internal/notes/seen', { method: 'POST', body: { path: file, at: rt.now } });
+      if (!r.ok) return;
+      host.counts(r.data);
+      if (rt.file === file) { all().forEach((n) => { delete n.isNew; }); updateButton(); }
+    }
+
+    /** 從總表打開某一則：文章還沒開好就等讀到筆記再打開。 */
+    function openIn(file, id) {
+      if (rt.file === file && rt.loaded && active()) { open(id); jump(rt.notes.find((n) => n.id === id)); return; }
+      rt.pending = { file, id };
+      host.openFile(file);
     }
 
     // ── 畫在內文上 ──
@@ -115,7 +148,7 @@
       const inView = (a) => !isVirtualMode() || (ls.length && a.line >= ls[0].line && a.line <= ls[ls.length - 1].line);
       const painted = [];
       const lost = new Set();
-      for (const n of rt.notes) {
+      for (const n of drawn()) {
         if (!inView(n)) continue;
         const at = TA.locate(idx.text, n, ls);
         const range = at && text.range(idx, at.s, at.e);
@@ -125,7 +158,7 @@
       const lostChanged = lost.size !== rt.lost.size || [...lost].some((x) => !rt.lost.has(x));
       Object.assign(rt, { painted, lost });
       setMarks(HL_NAME, painted.map((p) => p.range));
-      const on = rt.draft && !rt.draft.id ? TA.locate(idx.text, rt.draft.anchor, ls) : null;
+      const on = rt.draft && rt.draft.anchor ? TA.locate(idx.text, rt.draft.anchor, ls) : null;
       setMarks(HL_ON, on ? [text.range(idx, on.s, on.e)].filter(Boolean) : painted.filter((p) => p.id === rt.focusId).map((p) => p.range));
       if (lostChanged) renderList();
     }
@@ -142,13 +175,13 @@
     const wire = (id, a, on) => ({ id, line: a.line, off: a.off, q: a.q, pre: a.pre, suf: a.suf, c: on ? 'on' : 'n' });
     const pageNotes = {
       /** 要畫的位置；筆記的內容與作者不送進頁面。 */
-      marks: () => rt.notes.map((n) => wire(`n${n.id}`, n, n.id === rt.focusId && !(rt.draft && !rt.draft.id)))
-        .concat(rt.draft && !rt.draft.id ? [wire(DRAFT, rt.draft.anchor, true)] : []),
+      marks: () => drawn().map((n) => wire(`n${n.id}`, n, n.id === rt.focusId && !(rt.draft && rt.draft.anchor)))
+        .concat(rt.draft && rt.draft.anchor ? [wire(DRAFT, rt.draft.anchor, true)] : []),
       quote: () => rt.limits.quote,
       /** 頁面上找得到的那幾則。 */
       seen(ids) {
         const have = new Set(ids);
-        const lost = new Set(rt.notes.filter((n) => !have.has(`n${n.id}`)).map((n) => n.id));
+        const lost = new Set(drawn().filter((n) => !have.has(`n${n.id}`)).map((n) => n.id));
         const changed = lost.size !== rt.lost.size || [...lost].some((x) => !rt.lost.has(x));
         rt.lost = lost;
         if (changed) renderList();
@@ -164,7 +197,7 @@
     function over(h) {
       if (!active()) return [];
       const end = (x) => (x.off || 0) + x.q.length;
-      return rt.notes.filter((n) => (n.line === h.line && n.off < end(h) && (h.off || 0) < end(n)) || n.q.includes(h.q) || h.q.includes(n.q));
+      return live().filter((n) => (n.line === h.line && n.off < end(h) && (h.off || 0) < end(n)) || n.q.includes(h.q) || h.q.includes(n.q));
     }
 
     // ── 頁頂按鈕 ──
@@ -172,9 +205,10 @@
       const b = $('internalNotesBtn');
       if (!b) return;
       b.hidden = !active();
-      const n = rt.notes.length + ownNotes().length;
-      b.querySelector('.copy-link-label').textContent = n ? `筆記 ${n}` : '筆記';
-      b.setAttribute('aria-label', n ? `本篇筆記，${n} 則` : '本篇筆記');
+      const n = live().length + ownNotes().length;
+      const fresh = all().filter((x) => x.isNew).length;
+      b.querySelector('.copy-link-label').textContent = (n ? `筆記 ${n}` : '筆記') + (fresh ? `・${fresh} 新` : '');
+      b.setAttribute('aria-label', (n ? `本篇筆記，${n} 則` : '本篇筆記') + (fresh ? `，${fresh} 則新的` : ''));
       b.setAttribute('aria-expanded', isOpen() ? 'true' : 'false');
     }
 
@@ -200,12 +234,13 @@
       });
       el.addEventListener('input', (e) => {
         if (!rt.draft) return;
-        if (e.target.matches('.annot-text')) { rt.draft.text = e.target.value; updateCount(); }
+        if (e.target.matches('.annot-text')) { rt.draft.text = e.target.value; updateCount(); const err = el.querySelector('.annot-err'); if (err) err.hidden = true; }
         if (e.target.matches('.annot-name')) rt.draft.name = e.target.value;
         if (e.target.matches('[name="annot-pub"]')) { rt.draft.pub = e.target.value === '1'; showWho(); }
       });
       el.addEventListener('click', onClick);
-      el.addEventListener('toggle', (e) => { if (e.target.matches('.annot-deleted')) rt.showDeleted = e.target.open; }, true);
+      el.addEventListener('change', (e) => { if (e.target.matches('.annot-status-pick')) pickStatus(e.target); });
+      el.addEventListener('toggle', (e) => { if (e.target.matches('.annot-deleted')) rt.showDeleted = e.target.open; if (e.target.matches('.annot-closed')) rt.showClosed = e.target.open; }, true);
       const vv = root.visualViewport;
       if (vv) {
         // iPhone 鍵盤彈出時，面板底部貼齊鍵盤上緣
@@ -228,6 +263,7 @@
       const item = id && el.querySelector(`[data-note="${id}"], [data-own="${id}"]`);
       if (item) item.scrollIntoView({ block: 'nearest' });
       if (!rt.draft) el.focus({ preventScroll: true });
+      markSeen();
     }
 
     function close(focusBack) {
@@ -239,40 +275,78 @@
       document.body.classList.remove('annot-open');
       rt.draft = null;
       rt.focusId = null;
+      rt.fresh = new Set(all().filter((n) => n.isNew).map((n) => n.id));
       paint();
       if (focusBack && rt.returnTo && rt.returnTo.isConnected) rt.returnTo.focus({ preventScroll: true });
     }
 
     /** 換頁時還有沒存的字：留在這個分頁裡，回到同一篇再接著寫。 */
     const drafts = new Map();
-    function keepDraft() { if (!rt.draft.id && !rt.draft.own) drafts.set(rt.file, rt.draft); }
+    function keepDraft() { if (!rt.draft.id && !rt.draft.own && !rt.draft.reply) drafts.set(rt.file, rt.draft); }
     /** 有還沒存的字時先問；可以離開回 true。 */
     function leaveDraft() {
       const d = rt.draft;
       return !d || d.text.trim() === (d.before || '') || root.confirm('筆記還沒儲存，確定不要了嗎？');
     }
 
+    const isAdmin = () => !!state.account.user && state.account.user.role === 'admin';
+    const freshHtml = (n) => (rt.fresh.has(n.id) ? '<span class="annot-new">新</span> ' : '');
+    const actsHtml = (n) => `${n.mine ? '<button type="button" data-act="edit">修改</button>' : ''}${n.canDelete ? '<button type="button" data-act="delete">刪除</button>' : ''}`;
+
+    /** 處理狀態：管理員用選單改；別人只看到結果，寫的人可以把結案的重新提出。 */
+    function statusHtml(n) {
+      const when = n.statusAt && n.status !== 'open' ? `<small>${n.statusBy ? `${escHtml(n.statusBy)} · ` : ''}${timeText(n.statusAt)}</small>` : '';
+      if (isAdmin()) return `<div class="annot-status-row"><label>處理 <select class="annot-status-pick">${Object.keys(STATUS).map((k) => `<option value="${k}"${k === n.status ? ' selected' : ''}>${STATUS[k]}</option>`).join('')}</select></label>${when}</div>`;
+      if (n.status === 'open') return '';
+      return `<div class="annot-status-row"><span class="annot-status s-${n.status}">${STATUS[n.status]}</span>${when}${n.mine && closed(n) ? '<span class="annot-acts"><button type="button" data-act="reopen">重新提出</button></span>' : ''}</div>`;
+    }
+
     function itemHtml(n) {
       if (rt.draft && rt.draft.id === n.id) return editorHtml(n);
+      if (n.gone) return `<article class="annot-item gone" data-note="${n.id}"><button type="button" class="annot-quote" data-act="jump" title="跳到原文">${escHtml(n.q)}</button><p class="annot-lost">這則筆記已經刪除，回覆留著。</p>${repliesHtml(n)}</article>`;
       return `<article class="annot-item${n.id === rt.focusId ? ' on' : ''}" data-note="${n.id}">
         <button type="button" class="annot-quote" data-act="jump" title="跳到原文">${escHtml(n.q)}</button>
         ${rt.lost.has(n.id) ? `<p class="annot-lost">${onPage() ? '原文目前沒有顯示在頁面上' : '原文已改，找不到原處'}</p>` : ''}
         <div class="annot-body">${escHtml(n.body)}</div>
-        <div class="annot-meta"><span><span class="annot-tag pub">公開</span> ${whoHtml(n)} · ${timeText(n.updatedAt)}${editedHtml(n)}</span>
-          <span class="annot-acts">${n.mine ? '<button type="button" data-act="edit">修改</button>' : ''}${n.canDelete ? '<button type="button" data-act="delete">刪除</button>' : ''}</span></div>
+        <div class="annot-meta"><span>${freshHtml(n)}<span class="annot-tag pub">公開</span> ${whoHtml(n)} · ${timeText(n.updatedAt)}${editedHtml(n)}</span>
+          <span class="annot-acts">${replying(n) ? '' : '<button type="button" data-act="reply">回覆</button>'}${actsHtml(n)}</span></div>
+        ${statusHtml(n)}${repliesHtml(n)}
       </article>`;
     }
 
+    const replying = (n) => rt.draft && !rt.draft.id && rt.draft.reply === n.id;
+    function repliesHtml(n) {
+      const items = n.replies.map((x) => (rt.draft && rt.draft.id === x.id ? replyFormHtml() : `<div class="annot-reply" data-note="${x.id}">
+          <div class="annot-body">${escHtml(x.body)}</div>
+          <div class="annot-meta"><span>${freshHtml(x)}${whoHtml(x)} · ${timeText(x.updatedAt)}${editedHtml(x)}</span><span class="annot-acts">${actsHtml(x)}</span></div></div>`)).join('');
+      const form = replying(n) ? replyFormHtml() : '';
+      return items || form ? `<div class="annot-replies">${items}${form}</div>` : '';
+    }
+
+    /** 回覆、改回覆、寫不採納的原因共用。 */
+    function replyFormHtml() {
+      const d = rt.draft;
+      return `<form class="annot-reply annot-reply-form">${nameHtml(d)}${otherHtml(d)}
+        ${d.decline ? '<p class="annot-who-hint">原因會存成一則回覆，大家都看得到。</p>' : ''}
+        <textarea class="annot-text" rows="3" placeholder="${d.decline ? '寫不採納的原因…' : '寫下回覆…'}" aria-label="${d.decline ? '不採納的原因' : '回覆內容'}">${escHtml(d.text)}</textarea>
+        <p class="annot-err" role="alert" hidden></p>
+        <div class="annot-meta"><span class="annot-count"></span><span class="annot-acts"><button type="button" data-act="cancel">取消</button><button type="button" class="annot-save" data-act="save">${d.decline ? '不採納' : d.id ? '儲存' : '回覆'}</button></span></div></form>`;
+    }
+
+    /** 第一次公開寫字：確認名字，並說清楚誰看得到。 */
+    const nameHtml = (d) => (!d.id && !storage.get(NAME_OK) ? `<label class="annot-name-label">你的名字（大家會看到）<input type="text" class="annot-name" maxlength="60" autocomplete="name" value="${escHtml(d.name)}"></label><p class="annot-pact">公開的筆記，內測人員與管理員都看得到。你離開內測後，寫過的仍會留著。內部文稿請勿外傳。</p>` : '');
+    const otherHtml = (d) => (d.other ? `<div class="annot-other" role="alert"><p>這則在別的地方改過了，現在的內容是：</p><div class="annot-body">${escHtml(d.other)}</div><button type="button" data-act="use-other">用這一份</button><p>要用下面你寫的，再按一次儲存。</p></div>` : '');
+
     /** 作者名字；「管理員」由伺服器標示，名字本身不能用這幾個字。 */
     const whoHtml = (n) => `<b>${escHtml(n.author || '已刪除的帳號')}</b>${n.admin ? ' <span class="annot-role">管理員</span>' : ''}`;
-    const canHistory = (n) => n.edited && (n.mine || (state.account.user && state.account.user.role === 'admin'));
+    const canHistory = (n) => n.edited && (n.mine || isAdmin());
     const editedHtml = (n) => (!n.edited ? '' : canHistory(n) ? ' <button type="button" class="annot-old-btn" data-act="history">改過</button>' : '（改過）');
 
     /** 最近刪除：自己刪的可以復原；管理員刪的，寫的人看得到是誰刪的。 */
     function deletedHtml() {
       if (!rt.deleted.length) return '';
       return `<details class="annot-deleted"${rt.showDeleted ? ' open' : ''}><summary>最近刪除 ${rt.deleted.length} 則</summary><p class="annot-empty">保留 30 天，之後自動清掉。</p>${rt.deleted.map((n) => `<article class="annot-item" data-gone="${n.id}">
-        <div class="annot-quote">${escHtml(n.q)}</div><div class="annot-body">${escHtml(n.body)}</div>
+        <div class="annot-quote">${escHtml(n.q)}</div><div class="annot-body">${n.parent ? '<small>回覆：</small>' : ''}${escHtml(n.body)}</div>
         <div class="annot-meta"><span>${whoHtml(n)} · ${timeText(n.deletedAt)}${n.byAdmin ? '由管理員刪除' : '刪除'}</span><span class="annot-acts">${n.canRestore ? '<button type="button" data-act="restore">復原</button>' : ''}</span></div>
       </article>`).join('')}</details>`;
     }
@@ -295,12 +369,18 @@
         <div class="annot-quote">${escHtml(d.anchor ? d.anchor.q : n.q)}</div>
         <div class="annot-who-pick" role="radiogroup" aria-label="誰看得到這則筆記">${who(1, '公開')}${who(0, '自己的')}</div>
         <p class="annot-who-hint" role="status"></p>
-        ${!d.id && !storage.get(NAME_OK) ? `<label class="annot-name-label">你的名字（大家會看到）<input type="text" class="annot-name" maxlength="60" autocomplete="name" value="${escHtml(d.name)}"></label><p class="annot-pact">公開的筆記，內測人員與管理員都看得到。你離開內測後，寫過的仍會留著。內部文稿請勿外傳。</p>` : ''}
-        ${d.other ? `<div class="annot-other" role="alert"><p>這則筆記在別的地方改過了，現在的內容是：</p><div class="annot-body">${escHtml(d.other)}</div><button type="button" data-act="use-other">用這一份</button><p>要用下面你寫的，再按一次儲存。</p></div>` : ''}
+        ${nameHtml(d)}${otherHtml(d)}
         <textarea class="annot-text" rows="4" placeholder="寫下筆記…" aria-label="筆記內容">${escHtml(d.text)}</textarea>
         <p class="annot-err" role="alert" hidden></p>
         <div class="annot-meta"><span class="annot-count"></span><span class="annot-acts"><button type="button" data-act="cancel">取消</button><button type="button" class="annot-save" data-act="save">儲存</button></span></div>
       </form>`;
+    }
+
+    /** 結案的收在一起；正在看的那一則在裡面時打開。 */
+    function closedHtml(list) {
+      if (!list.length) return '';
+      const on = rt.showClosed || list.some((n) => n.id === rt.focusId || (rt.draft && [rt.draft.id, rt.draft.reply].includes(n.id)) || rt.fresh.has(n.id) || n.replies.some((x) => rt.fresh.has(x.id)));
+      return `<details class="annot-closed"${on ? ' open' : ''}><summary>已處理 ${list.length} 則</summary>${list.map(itemHtml).join('')}</details>`;
     }
 
     function renderList() {
@@ -308,15 +388,16 @@
       if (!list || !isOpen()) return;
       const own = ownNotes();
       rt.ownSig = sigOf(own);
-      const total = rt.notes.length + own.length;
+      const total = live().length + own.length;
+      const done = rt.notes.filter(closed);
       const typing = list.contains(document.activeElement) && document.activeElement.matches('.annot-text, .annot-name') ? document.activeElement : null;
       const sel = typing && [typing.className, typing.selectionStart, typing.selectionEnd];
       $('internalNotesTitle').textContent = total ? `筆記 ${total} 則` : '筆記';
-      let html = rt.draft && !rt.draft.id && !own.some((h) => h.id === rt.draft.own) ? editorHtml(null) : '';
+      let html = rt.draft && !rt.draft.id && !rt.draft.reply && !own.some((h) => h.id === rt.draft.own) ? editorHtml(null) : '';
       if (rt.error) html += '<p class="annot-empty">公開的筆記載入失敗。<button type="button" data-act="reload">再試一次</button></p>';
       else if (!rt.loaded) html += '<p class="annot-empty">載入中…</p>';
-      else if (!total && !rt.draft) html += '<p class="annot-empty">這一篇還沒有筆記。選取文字，再按「筆記」就能寫。</p>';
-      list.innerHTML = html + rt.notes.map((n) => [n, itemHtml]).concat(own.map((h) => [h, ownHtml])).sort(([a], [b]) => a.line - b.line || (a.off || 0) - (b.off || 0)).map(([x, f]) => f(x)).join('') + deletedHtml();
+      else if (!total && !rt.draft && !rt.notes.length) html += '<p class="annot-empty">這一篇還沒有筆記。選取文字，再按「筆記」就能寫。</p>';
+      list.innerHTML = html + rt.notes.filter((n) => !closed(n)).map((n) => [n, itemHtml]).concat(own.map((h) => [h, ownHtml])).sort(([a], [b]) => a.line - b.line || (a.off || 0) - (b.off || 0)).map(([x, f]) => f(x)).join('') + closedHtml(done) + deletedHtml();
       showWho();
       if (sel) {
         const t = list.querySelector(`.${sel[0]}`);
@@ -338,7 +419,7 @@
     function showWho() {
       const form = panel() && panel().querySelector('.annot-editor');
       const d = rt.draft;
-      if (!form || !d) return;
+      if (!form || !d) { updateCount(); return; }
       form.classList.toggle('own', !d.pub);
       form.querySelector('.annot-who-hint').textContent = d.pub ? '內測人員與管理員都看得到' : '只有你看得到';
       form.querySelector('.annot-save').textContent = d.pub ? '公開' : '儲存';
@@ -410,8 +491,8 @@
     async function save() {
       const d = rt.draft;
       if (!d || d.busy) return;
-      if (!d.text.trim()) { fail('請先寫筆記的內容'); return; }
-      if (Array.from(d.text.trim()).length > maxBody(d)) { fail(`${d.pub ? '公開' : '自己的'}筆記最多 ${maxBody(d)} 字`); return; }
+      if (!d.text.trim()) { fail(d.decline ? '請寫不採納的原因' : d.reply ? '請先寫回覆的內容' : '請先寫筆記的內容'); return; }
+      if (Array.from(d.text.trim()).length > maxBody(d)) { fail(`${d.reply ? '回覆' : d.pub ? '公開筆記' : '自己的筆記'}最多 ${maxBody(d)} 字`); return; }
       if (!d.pub) { saveOwn(d); return; }
       if (d.own && d.before && !root.confirm('要把這則自己的筆記公開嗎？內測人員與管理員都會看到。')) return;
       const file = rt.file;
@@ -430,6 +511,8 @@
         storage.set(NAME_OK, '1');
       }
       const r = d.id ? await accountApi('/api/internal/notes/edit', { method: 'POST', body: { id: d.id, body: d.text, rev: d.rev } })
+        : d.decline ? await accountApi('/api/internal/notes/status', { method: 'POST', body: { id: d.reply, status: 'declined', from: d.from, reason: d.text } })
+        : d.reply ? await accountApi('/api/internal/notes/reply', { method: 'POST', body: { id: d.reply, body: d.text } })
         : await accountApi('/api/internal/notes', { method: 'POST', body: Object.assign({ path: file, body: d.text }, d.anchor) });
       if (r.data && r.data.code === 'CONFLICT') { stop(''); showConflict(d, r.data.note); return; }
       if (r.data && /^NAME_|^INVALID_NAME$/.test(r.data.code || '')) { // 名字要換：把名字欄叫出來
@@ -442,7 +525,19 @@
       if (d.own) host.own.save(d.own, ''); // 原本是自己的：已經公開，自己的那份拿掉（劃線留著）
       if (rt.file !== file) return;
       rt.seq++; // 正在路上的舊清單不要蓋掉剛存的
-      rt.notes = rt.notes.filter((n) => n.id !== r.data.note.id).concat(r.data.note).sort((a, b) => a.line - b.line || a.off - b.off || a.id - b.id);
+      if (d.reply) { // 回覆、不採納：重讀這一篇
+        rt.draft = null;
+        rt.focusId = d.reply;
+        await load();
+        renderList();
+        paint();
+        showToast(d.id ? '已儲存' : d.decline ? '已標成不採納' : '已回覆', 'success', 1500);
+        return;
+      }
+      const was = rt.notes.find((n) => n.id === r.data.note.id);
+      const now = Object.assign({}, was, r.data.note); // 修改的回應不含回覆
+      delete now.isNew;
+      rt.notes = rt.notes.filter((n) => n.id !== now.id).concat(now).sort((a, b) => a.line - b.line || a.off - b.off || a.id - b.id);
       rt.draft = null;
       rt.focusId = r.data.note.id;
       paint();
@@ -457,7 +552,7 @@
       d.rev = note.rev;
       d.before = note.body;
       d.other = note.body;
-      rt.notes = rt.notes.map((n) => (n.id === note.id ? note : n));
+      Object.assign(find(note.id) || {}, note);
       renderList();
     }
 
@@ -495,10 +590,11 @@
       const r = await accountApi('/api/internal/notes/delete', { method: 'POST', body: { id: n.id } });
       if (!r.ok) { showToast((r.data && r.data.error) || '刪除失敗，請再試一次', 'error'); return; }
       rt.seq++;
-      rt.notes = rt.notes.filter((x) => x.id !== n.id);
+      if (n.parent) for (const x of rt.notes) x.replies = x.replies.filter((y) => y.id !== n.id);
+      else rt.notes = rt.notes.filter((x) => x.id !== n.id);
       paint();
       renderList();
-      showToast('已刪除筆記', 'success', 6000, { action: { label: '復原', onClick: () => restore(n.id) } });
+      showToast(n.parent ? '已刪除回覆' : '已刪除筆記', 'success', 6000, { action: { label: '復原', onClick: () => restore(n.id) } });
       load();
     }
 
@@ -508,6 +604,36 @@
       if (!r.ok) { showToast((r.data && r.data.error) || '復原失敗，請再試一次', 'error'); return; }
       showToast('已復原筆記', 'success', 1500);
       if (rt.file === file) load();
+    }
+
+    /** 管理員換處理狀態；不採納先寫原因，按下去才算。 */
+    async function pickStatus(el) {
+      const n = find(Number(el.closest('[data-note]').dataset.note));
+      if (!n) return;
+      if (el.value === 'declined') {
+        el.value = n.status;
+        if (leaveDraft()) writeReply({ id: null, reply: n.id, decline: true, from: n.status, text: '', before: '' });
+        return;
+      }
+      await setStatus(n, el.value);
+    }
+    async function setStatus(n, status) {
+      const r = await accountApi('/api/internal/notes/status', { method: 'POST', body: { id: n.id, status, from: n.status } });
+      if (r.ok) showToast(status === 'open' && !isAdmin() ? '已重新提出' : `已標成「${STATUS[status]}」`, 'success', 1500);
+      else showToast((r.data && r.data.error) || '沒有存起來，請再試一次', 'error');
+      if (r.ok) rt.focusId = closed({ status }) ? null : n.id;
+      await load();
+      renderList();
+      paint();
+    }
+
+    function writeReply(d) {
+      rt.draft = Object.assign({ own: null, anchor: null, pub: true, name: myName() }, d);
+      renderList();
+      const t = panel().querySelector('.annot-reply-form .annot-text');
+      if (!t) return;
+      t.focus({ preventScroll: true });
+      t.closest('form').scrollIntoView({ block: 'nearest' });
     }
 
     /** 改過的舊內容，列在那一則下面；再按一次收起。 */
@@ -542,26 +668,33 @@
         return;
       }
       const item = btn.closest('[data-note]');
-      const n = item && rt.notes.find((x) => x.id === Number(item.dataset.note));
+      const n = item && find(Number(item.dataset.note));
       if (!n) return;
       if (act === 'delete') remove(n);
       else if (act === 'history') toggleHistory(n, item);
+      else if (act === 'reply') { if (leaveDraft()) writeReply({ id: null, reply: n.id, text: '', before: '' }); }
+      else if (act === 'reopen') setStatus(n, 'open');
       else if (act === 'edit') {
         if (!leaveDraft()) return;
+        if (n.parent) { writeReply({ id: n.id, rev: n.rev, reply: n.parent, text: n.body, before: n.body }); return; }
         rt.draft = { id: n.id, rev: n.rev, own: null, anchor: null, text: n.body, before: n.body, pub: true, name: myName() };
         renderList();
         panel().querySelector('.annot-text').focus();
-      } else if (act === 'jump') {
-        rt.focusId = n.id;
-        renderList();
-        paint();
-        if (onPage()) { host.page.go(`n${n.id}`); return; }
-        const hit = rt.painted.find((p) => p.id === n.id);
-        if (hit) {
-          const el = hit.range.startContainer.parentElement;
-          if (el) el.scrollIntoView({ block: 'center' });
-        } else scrollToLine(n.line);
-      }
+      } else if (act === 'jump') jump(n);
+    }
+
+    /** 捲到原文。 */
+    function jump(n) {
+      if (!n) return;
+      rt.focusId = n.id;
+      renderList();
+      paint();
+      if (onPage()) { host.page.go(`n${n.id}`); return; }
+      const hit = rt.painted.find((p) => p.id === n.id);
+      if (hit) {
+        const el = hit.range.startContainer.parentElement;
+        if (el) el.scrollIntoView({ block: 'center' });
+      } else scrollToLine(n.line);
     }
 
     function setup() {
@@ -600,10 +733,10 @@
     }
     setup();
 
-    return { pageNotes, noteAt, over, openOwn, count: () => (active() ? rt.notes.length : 0), sync, startFromRange, open, close, refresh: load };
+    return { pageNotes, noteAt, over, openIn, openOwn, count: () => (active() ? live().length : 0), sync, startFromRange, open, close, refresh: load };
   }
 
-  const out = { create, timeText };
+  const out = { create, timeText, STATUS, closed };
   if (typeof module !== 'undefined' && module.exports) module.exports = out;
   root.MdwInternalNotes = out;
 })(typeof window !== 'undefined' ? window : globalThis);
