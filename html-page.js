@@ -70,10 +70,10 @@
       try { root.localStorage.setItem(STORE_KEY, JSON.stringify(putRecord(loadAll(), path, change, Date.now()))); } catch (_) { /* 無痕模式或空間滿了：這次照用，只是記不住 */ }
     }
 
-    // ── 深淺色、字級 ──────────────────────────────────────────
+    // ── 主題、深淺色、字級：頁面有和網站同名的主題就套那一個（lib/html-page-theme.js），沒有就只給深淺色 ──────────────────────────────────────────
     function look() {
       const zoom = Math.round(((state.fontSize || 16) / (state.defaultFontSize || 16)) * 100) / 100;
-      return { theme: DARK_THEMES.includes(state.currentTheme) ? 'dark' : 'light', zoom };
+      return { theme: DARK_THEMES.includes(state.currentTheme) ? 'dark' : 'light', name: String(state.currentTheme || ''), zoom };
     }
     /** 換主題、換字級時通知開著的頁面。 */
     function pushLook() {
@@ -172,7 +172,7 @@
       frame.setAttribute('sandbox', SANDBOX);
       frame.setAttribute('allow', 'clipboard-write');
       // 頁面一開始就要知道深淺色與上次的選擇，才不會先閃一下別的樣子：放在 name 裡，載入前就讀得到
-      frame.name = JSON.stringify({ mdview: Object.assign({ path: inner.strip(filePath), store: cleanStore(saved.s) || {}, at }, look()) });
+      frame.name = JSON.stringify({ mdview: Object.assign({ path: inner.strip(filePath), store: cleanStore(saved.s) || {}, at, themes: (info && info.themes) || {} }, look()) });
       frame.src = `${inner.api('html-page', filePath)}?path=${encodeURIComponent(filePath)}`;
       Object.assign(rt, { path: filePath, frame, at });
       frame.addEventListener('load', loaded);
