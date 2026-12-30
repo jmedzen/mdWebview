@@ -6,7 +6,7 @@
    - 這裡：劃線資料照舊存在 state.highlights（隨帳號同步），用原本的選字小選單、筆記框、本篇筆記側欄。
    頁面傳來的訊息一律當成不可信的資料：逐項檢查，而且只能「報告」選字與位置；
    新增、改色、刪除、寫筆記都要讀者按閱讀器自己的按鈕。筆記內容不送進頁面。
-   內部測試文章（internal:）的頁面另外多畫共用註解，資料由 internal-notes.js 給（host.shared()）；和個人劃線互不合併。
+   內部測試文章（internal:）的頁面另外多畫公開筆記，資料由 internal-notes.js 給（host.shared()）；和個人劃線互不合併。
    說明見 ARCHITECTURE.md §29.5。需要的 app.js 工具由 app.js 以 create(host) 傳進來。
    ================================================================ */
 (function (root) {
@@ -33,7 +33,7 @@
     return { line: int(a.line, 1), off: int(a.off, 0), q: a.q, pre: str(a.pre, limits.context * 2), suf: str(a.suf, limits.context * 2) };
   }
 
-  /** 選字的訊息；沒有選字回 null。anchor 為 null：超過一次能劃的字數（仍可複製、查辭典）。rawMax：共用註解一次能選的字數。 */
+  /** 選字的訊息；沒有選字回 null。anchor 為 null：超過一次能劃的字數（仍可複製、查辭典）。rawMax：公開筆記一次能選的字數。 */
   function cleanSelection(m, limits, rawMax) {
     const text = str(m && m.text, MAX_TEXT).trim();
     const rects = cleanRects(m && m.rects);
@@ -95,7 +95,7 @@
       return range;
     }
 
-    /** 這一頁是內部測試文章時的共用註解；其他頁回 null。 */
+    /** 這一頁是內部測試文章時的公開筆記；其他頁回 null。 */
     const notes = () => (rt.path && shared ? shared(rt.path) : null);
 
     const mine = (id) => highlightsOf(rt.path).find(h => h.id === id) || null;
@@ -105,7 +105,7 @@
       const css = root.getComputedStyle(root.document.documentElement);
       const pick = (suffix) => Object.fromEntries(HL.COLORS.map(c => [c, css.getPropertyValue(`--hl-${c}${suffix}`).trim()]));
       const accent = css.getPropertyValue('--accent').trim() || '#8a5a2b';
-      return { shared: { line: accent, fill: `color-mix(in srgb, ${accent} 18%, transparent)` }, fill: state.hlStyle === 'fill', colors: pick(''), fills: pick('-fill'), flash: css.getPropertyValue('--search-active').trim() || 'rgba(240,196,40,.5)' };
+      return { shared: { line: css.getPropertyValue('--text-secondary').trim() || accent, fill: `color-mix(in srgb, ${accent} 18%, transparent)` }, fill: state.hlStyle === 'fill', colors: pick(''), fills: pick('-fill'), flash: css.getPropertyValue('--search-active').trim() || 'rgba(240,196,40,.5)' };
     }
 
     /** 劃線、筆記或外觀變了：把這一頁的劃線（不含筆記內容）交給頁面。沒變就不送。 */
@@ -185,7 +185,7 @@
     function onGone(m) {
       if (m.id === '') { showToast('這一處目前沒有顯示在頁面上，可能要先在頁面裡打開那一段', 'info', 4000); return; }
       const h = mine(m.id);
-      if (!h && notes()) { showToast('這則註解的原文目前沒有顯示在頁面上', 'info', 4000); return; }
+      if (!h && notes()) { showToast('這則筆記的原文目前沒有顯示在頁面上', 'info', 4000); return; }
       if (!h) return;
       if (m.edit === true) openNoteEditor(h.id, null); else showToast(AWAY_TEXT, 'info', 4000);
     }

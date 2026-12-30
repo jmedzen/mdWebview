@@ -118,7 +118,7 @@
    split-search.js     對讀：頁內搜尋找一篇或兩篇一起找（新功能）
    split-side.js       對讀：左側欄（大綱、科判、檔案樹）跟著正在讀的那一篇（新功能）
    internal-library.js 內部測試文章：側欄「內部測試」、/#internal= 網址、邀請連結 /#invite=（只給內測人員與管理員，新功能）
-   internal-notes.js 內部測試文章的共用註解：選字→註解、內文虛線、清單面板（內測人員與管理員都看得到）
+   internal-notes.js 內部測試文章的筆記：公開的（內測人員與管理員都看得到）與自己的，內文點線、清單面板
    html-page.js        互動網頁（檔名結尾 .page.html）：放進隔離的內嵌頁原樣打開（新功能）
    a11y-extra.js       螢幕閱讀器補強：「跳到內文」連結、手機左側抽屜開著時背後 inert 與焦點（新功能）
    text-anchor.js      文字定位：劃線怎麼記、經文改過怎麼找回來（highlights.js 與互動網頁共用）
@@ -2646,7 +2646,7 @@
     if (!_htmlPageMod) _htmlPageMod = window.MdwHtmlPage.create({
       $, state, addRecentFile, endContentLoading, httpError, openFile, openFolderView, rememberDocTitle, showFileLoadError, showToast, updateActiveFileUI, updateRecentProgress,
       isPane: () => splitMod().isPane,
-      // 內部測試文章的互動網頁：API、連結、上方那一條與共用註解
+      // 內部測試文章的互動網頁：API、連結、上方那一條與公開筆記
       inner: { is: isInternal, strip: window.MdwInternal.strip, api: docApi, find: (raw) => internalLib().findPath(raw), bar: () => internalLib().pageBar(), shown: (path) => internalNotes().sync(path) },
       marks: pageMarks(),
       onProgress: () => titleCardMod().refreshProgress(),
@@ -2692,14 +2692,18 @@
     return _internalLib;
   }
 
-  // 內部測試文章的共用註解 → internal-notes.js（2026-12）
+  // 內部測試文章的筆記 → internal-notes.js（2026-12）
   let _internalNotes = null;
   function internalNotes() {
     if (!_internalNotes) _internalNotes = window.MdwInternalNotes.create({
       $, accountApi, canRead: window.MdwInternal.canRead, escHtml, isHtmlPage, isInternal, isVirtualMode, openAccountAuth, scrollToLine, showToast, state, storage,
       page: { paint: () => pageMarks().paint(), go: (id) => pageMarks().go(id, false), unselect: () => pageMarks().unselect() },
       nudge: () => highlightUiMod().nudgeHighlightRepaint(),
-      markLenAt: (x, y) => highlightUiMod().markLenAt(x, y),
+      hasMarkAt: (x, y) => !!highlightUiMod().highlightAtPoint(x, y),
+      own: highlightUiMod().ownNotes,
+      /** 右側一次只有一欄：打開時收起「本篇筆記」側欄（或手機抽屜），回傳要不要之後放回去。 */
+      hideSide: () => { if (isLibraryDrawerOpen()) closeLibrary(false); const was = notesPanel.open; if (was) toggleNotesPanel(false, true); return was; },
+      showSide: () => toggleNotesPanel(true, true),
       text: { index: (b) => highlightUiMod().buildHighlightTextIndex(b), range: (...a) => highlightUiMod().hlRangeOf(...a), offset: (...a) => highlightUiMod().hlOffsetOf(...a) }
     });
     return _internalNotes;
@@ -4240,9 +4244,9 @@
     html += ico('hdr-btn-icon icon-check', '<path d="M20 6 9 17l-5-5"/>');
     html += `<span class="copy-link-label" id="copyLinkLabel" aria-live="polite">連結</span></button>`;
     if (inner) {
-      html += `<button type="button" class="copy-link-btn annot-btn" id="internalNotesBtn" title="共用註解：內測人員與管理員都看得到" aria-expanded="false" hidden>`;
+      html += `<button type="button" class="copy-link-btn annot-btn" id="internalNotesBtn" title="本篇筆記：公開的與自己的" aria-expanded="false" hidden>`;
       html += ico('hdr-btn-icon', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10.5h7M9 14h4"/>');
-      html += `<span class="copy-link-label">註解</span></button>`;
+      html += `<span class="copy-link-label">筆記</span></button>`;
     } else {
     html += `<button type="button" class="copy-link-btn split-open-btn" data-split-act="open" title="對讀：同時打開兩篇" aria-label="對讀：同時打開兩篇">`;
     html += ico('hdr-btn-icon', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>');
@@ -8014,7 +8018,7 @@
   // 點已劃線處叫出的彈窗由 setupSelectionPopup 用 setHlShowEditPopup() 交給它。
   let _highlightUiMod = null;
   function highlightUiMod() {
-    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ internalMissing: (p) => !!_internalLib && _internalLib.missing(p), sharedNoteAt: (x, y) => (_internalNotes ? _internalNotes.noteAt(x, y) : null), $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, pageMarks, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
+    if (!_highlightUiMod) _highlightUiMod = window.MdwHighlightUi.create({ internalMissing: (p) => !!_internalLib && _internalLib.missing(p), openInnerNote: (h) => internalNotes().openOwn(h), $, HL, HL_COLOR_NAMES, STORAGE_KEYS, TOAST_ACTION_MIN_MS, a11yAnnounce, accountsEnabled, activeLocale, closeLibrary, closeMobileSidebars, escHtml, fallbackCopy, hlRt, isHansDisplay, isLibraryOpen, isMobileBrowser, isVirtualMode, libraryUi, log, noteFilterActive, noteFilterOk, noteUi, notesChanged, openAccountAuth, openFile, openLibrary, pageMarks, persistLibrary, renderBookmarksList, renderLibrary, saveLibraryPrefs, schedulePassageMarks, scrollToLine, setupNotesPanel, showToast, state, storage, syncMeta, ttsScheduleRepaint, updateBookmarkButtonUI });
     return _highlightUiMod;
   }
   function hlSupported(...args) { return highlightUiMod().hlSupported(...args); }
@@ -8069,7 +8073,7 @@
   // notesPanel、SIDE_TABS、libraryUi 其他地方也會用，留在這裡宣告（含啟動時讀回上次的分頁），傳進去。
   let _notesPanelMod = null;
   function notesPanelMod() {
-    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ notesTarget: () => splitMod().notesTarget(), notesTitle: () => splitMod().notesTitle(), $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, pageMarks, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI });
+    if (!_notesPanelMod) _notesPanelMod = window.MdwNotesPanel.create({ publicNoteCount: () => (_internalNotes ? _internalNotes.count() : 0), notesTarget: () => splitMod().notesTarget(), notesTitle: () => splitMod().notesTitle(), $, $$, HL, SIDE_TABS, STORAGE_KEYS, TOAST_ACTION_MIN_MS, confirmRemoveBookmarkHighlights, escHtml, findHighlight, flashHighlight, handleHighlightLibraryClick, hasNote, highlightMatches, highlightsOf, hlRt, isLibraryFileMissing, isMobileBrowser, isTtsTypingTarget, libraryHighlightsHtml, libraryUi, noteFilterActive, noteFilterKey, noteFilterNotesOnly, noteFilterOk, noteUi, noteUseSheet, notesPanel, notesPanelWidth, openFile, openHighlightInReader, openNoteEditor, pageMarks, paintedRangeOf, persistLibrary, removeHighlightsOfFiles, renderBookmarksList, renderOfflinePane, renderOfflinePanes, renderRecentFilesList, renderSyncStatus, restoreReadProgress, scheduleHighlightPaint, scrollToLine, showToast, state, storage, toggleDictSidebar, toggleNoteFilterNotes, updateBookmarkButtonUI });
     return _notesPanelMod;
   }
   function notesPanelAllowed(...args) { return notesPanelMod().notesPanelAllowed(...args); }
@@ -11985,7 +11989,7 @@
   // ═══════════════════════════════════════════════════════════
   let _selectionPopupMod = null;
   function selectionPopupMod() {
-    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, annotate: (range) => internalNotes().startFromRange(range), searchInternal: (q) => internalLib().searchFor(q), isInternal, pageTitle: () => pageMarks().title(), HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
+    if (!_selectionPopupMod) _selectionPopupMod = window.MdwSelectionPopup.create({ $, annotate: (range) => internalNotes().startFromRange(range), publicNotesOver: (h) => (_internalNotes ? _internalNotes.over(h) : []), openPublicNote: (id) => internalNotes().open(id), searchInternal: (q) => internalLib().searchFor(q), isInternal, pageTitle: () => pageMarks().title(), HL, QUOTE_CARD_MAX, a11yAnnounce, accountsEnabled, activateSearchPanel, askLoginForNotes, canWriteNotes, citeCopyMod, copyHighlightText, createHighlightFromRange, doPageSearch, ensureDictHeadwords, fallbackCopy, fileShareQuery, findHighlight, hasNote, isHansDisplay, isImeKey, lineAnchors: () => cachedLineAnchors, lookupDictWord, makeQuoteCard, openNoteEditor, openPageSearch, paintedRangeOf, quoteCardLength, recolorHighlight, removeHighlight, revealDictLookupRange, scrollToLine, setDictLookupHighlight, setHlShowEditPopup, shareFileUrl, showToast, state, syncDictToggleVisibility, toggleDictSidebar, ttsPassageFromRange, ttsSetStartMode, ttsStartFromSelection });
     return _selectionPopupMod;
   }
   function setupSelectionPopup(...args) { return selectionPopupMod().setupSelectionPopup(...args); }

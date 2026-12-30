@@ -19899,8 +19899,8 @@ body .selection-share-popup.in-page.touch:not(.hl-edit) .sel-actions { grid-temp
   .internal-tree .tree-item-row { min-height: 40px; align-items: center; }
   .internal-hit, .internal-retry { min-height: 44px; }
 }
-/* 內部文章的選字小選單：沒有分享、朗讀、離線、早安圖、本篇尋找；多「註解」與「內部搜尋」 */
-body.doc-internal .selection-share-popup :is(#selectionShareBtn, #selectionReadBtn, #selectionHlOfflineBtn, #selectionOfflineBtn, #selectionCardBtn, #selectionCardSep, #selectionFindSep, #selectionFindBtn) { display: none !important; }
+/* 內部文章的選字小選單：沒有分享、朗讀、離線、早安圖、本篇尋找；多「筆記」與「內部搜尋」 */
+body.doc-internal .selection-share-popup :is(#selectionHlNoteNewBtn, #selectionHlNoteSep, #selectionShareBtn, #selectionReadBtn, #selectionHlOfflineBtn, #selectionOfflineBtn, #selectionCardBtn, #selectionCardSep, #selectionFindSep, #selectionFindBtn) { display: none !important; }
 body.doc-internal .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid-template-columns: repeat(6, 1fr); }
 /* 註冊卡片「我有邀請碼」；後台「內測人員邀請碼」 */
 .account-invite-toggle { align-self: flex-start; }
@@ -19910,14 +19910,14 @@ body.doc-internal .selection-share-popup.touch:not(.hl-edit) .sel-actions { grid
 .adm-invite-tester .field-hint { display: block; }
 
 /* ═══════════════════════════════════════════════════════════
-   內部測試文章的共用註解（2026-12-30，internal-notes.js）
+   內部測試文章的公開筆記（2026-12-30，internal-notes.js）
    ═══════════════════════════════════════════════════════════ */
-::highlight(mdw-annot) { text-decoration: underline dashed 1.5px var(--accent); text-underline-offset: 4px; }
-::highlight(mdw-annot-on) { background-color: color-mix(in srgb, var(--accent) 18%, transparent); text-decoration: underline 2px var(--accent); }
+::highlight(mdw-annot) { text-decoration: underline dotted 2px var(--text-secondary); text-underline-offset: 8px; }
+::highlight(mdw-annot-on) { background-color: color-mix(in srgb, var(--accent) 18%, transparent); text-decoration: underline dotted 2px var(--text-secondary); text-underline-offset: 8px; }
 .selection-share-popup .annot-only { display: none; }
 body.doc-internal .selection-share-popup:not(.hl-edit) .annot-only { display: inline-flex; }
 .annot-btn[hidden] { display: none; }
-/* 手機的頁頂按鈕只剩圖示，但註解要看得到有幾則 */
+/* 手機的頁頂按鈕只剩圖示，但筆記要看得到有幾則 */
 .content-header .file-path-row.is-doc .annot-btn { width: auto; padding-inline: 10px; }
 .content-header .file-path-row.is-doc .annot-btn .copy-link-label { display: inline; position: static; width: auto; height: auto; clip: auto; clip-path: none; margin: 0; overflow: visible; }
 .internal-notes-n { margin-inline-start: auto; padding-inline: 8px 4px; color: var(--text-muted); font-size: 12px; white-space: nowrap; }
@@ -19930,6 +19930,23 @@ body.doc-internal .selection-share-popup:not(.hl-edit) .annot-only { display: in
 .annot-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
 .annot-item { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-primary); }
 .annot-item.on { border-color: var(--accent); }
+.annot-tag { flex: none; display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.annot-tag.pub { border-color: var(--accent); background: var(--accent); color: var(--bg-primary); }
+.annot-item:not(.own) .annot-quote { border-inline-start-color: var(--text-muted); border-inline-start-style: dotted; }
+.annot-item.own .annot-quote { border-inline-start-color: var(--hl-r); }
+.annot-item[data-color="y"] .annot-quote { border-inline-start-color: var(--hl-y); }
+.annot-item[data-color="g"] .annot-quote { border-inline-start-color: var(--hl-g); }
+.annot-item[data-color="b"] .annot-quote { border-inline-start-color: var(--hl-b); }
+.annot-who-pick { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
+.annot-who-pick label { position: relative; cursor: pointer; }
+.annot-who-pick input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.annot-who-pick span { display: flex; align-items: center; justify-content: center; min-height: 32px; border-radius: 6px; color: var(--text-secondary); font-size: 14px; }
+.annot-who-pick input:checked + span { background: var(--accent); color: var(--bg-primary); font-weight: 600; }
+.annot-who-pick input[value="0"]:checked + span { background: var(--text-secondary); }
+.annot-who-pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.annot-who-hint { margin: 4px 0 8px; color: var(--text-muted); font-size: 14px; }
+.annot-name-label[hidden] { display: none; }
+.np-public { display: block; width: 100%; min-height: 40px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: none; color: var(--accent); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
 .annot-quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; margin: 0 0 6px; padding: 0 0 0 8px; border: 0; border-inline-start: 3px solid var(--accent); background: none; color: var(--text-secondary); font: inherit; font-size: 14px; line-height: 1.6; text-align: start; }
 button.annot-quote { cursor: pointer; }
 .annot-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.7; }
@@ -19952,7 +19969,7 @@ button.annot-quote { cursor: pointer; }
 @media (max-width: 768px) {
   .annot-panel { top: auto; left: 0; bottom: var(--annot-kb, 0px); width: auto; max-height: min(62vh, calc(100dvh - var(--annot-kb, 0px) - 60px)); border: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px var(--shadow-color); }
 }
-@media (pointer: coarse) { .annot-acts button, .annot-empty button { min-height: 44px; } }
+@media (pointer: coarse) { .annot-acts button, .annot-empty button, .annot-who-pick span, .np-public { min-height: 44px; } }
 @media print { .annot-panel { display: none; } }
 
 /* ═══════════════════════════════════════════════════════════
@@ -19964,7 +19981,7 @@ button.annot-quote { cursor: pointer; }
 
 /* ═══════════════════════════════════════════════════════════
    內部測試文章的互動網頁（2026-12-30，html-page.js、internal-library.js）
-   內嵌頁蓋滿閱讀區，沒有一般文章的頁頂：上方留一條放「內部測試」與「註解」
+   內嵌頁蓋滿閱讀區，沒有一般文章的頁頂：上方留一條放「內部測試」與「筆記」
    ═══════════════════════════════════════════════════════════ */
 body.doc-internal .html-page-view:not([hidden]) { display: flex; flex-direction: column; }
 body.doc-internal .html-page-frame { flex: 1; height: auto; min-height: 0; }

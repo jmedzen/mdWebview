@@ -519,7 +519,7 @@ describe('內部測試文章', () => {
       await page.click('#internalNotes .annot-save');
       await page.waitForSelector('#internalNotes article.annot-item');
       assert.ok((await page.textContent('#internalNotes article')).includes('測試甲'));
-      assert.equal(await page.textContent('#internalNotesBtn .copy-link-label'), '註解 1');
+      assert.equal(await page.textContent('#internalNotesBtn .copy-link-label'), '筆記 1');
       assert.equal(await page.evaluate(() => CSS.highlights.has('mdw-annot')), true);
       await page.click('#internalNotes .annot-close');
       const boss = await open('admin', '/' + M.hashFor(IN));

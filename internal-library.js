@@ -236,7 +236,7 @@
           return `<div class="tree-item"><div class="tree-item-row tree-folder" role="button" tabindex="0" aria-expanded="${open}" ${pad} data-path="${escHtml(n.path)}"><span class="tree-chevron${open ? ' expanded' : ''}" aria-hidden="true">›</span><span class="tree-name">${escHtml(n.name)}</span></div><div class="tree-children${open ? ' expanded' : ''}">${rows(n.children || [], level + 1, open)}</div></div>`;
         }
         const on = n.path === state.currentFile;
-        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}${n.page ? '<span class="tree-page-tag">互動</span>' : ''}</span>${rt.notes[n.path] ? `<small class="internal-notes-n" title="${rt.notes[n.path]} 則註解">${rt.notes[n.path]} 註</small>` : ''}</div></div>`;
+        return `<div class="tree-item"><div class="tree-item-row tree-file${on ? ' active' : ''}" role="button" tabindex="0"${on ? ' aria-current="page"' : ''} ${pad} data-path="${escHtml(n.path)}"><span class="tree-name">${escHtml(n.name)}${n.page ? '<span class="tree-page-tag">互動</span>' : ''}</span>${rt.notes[n.path] ? `<small class="internal-notes-n" title="${rt.notes[n.path]} 則公開筆記">${rt.notes[n.path]} 筆記</small>` : ''}</div></div>`;
       }).join('');
     }
 
@@ -331,11 +331,11 @@
       return [p, p.normalize('NFC'), `${p}.md`, `${p.normalize('NFC')}.md`].map((x) => PREFIX + x).find((x) => rt.files.has(x)) || null;
     }
 
-    /** 互動網頁蓋滿閱讀區，沒有一般文章的頁頂：上方留一條放「內部測試」與「註解」。 */
+    /** 互動網頁蓋滿閱讀區，沒有一般文章的頁頂：上方留一條放「內部測試」與「筆記」。 */
     function pageBar() {
       const el = document.createElement('div');
       el.className = 'internal-page-bar';
-      el.innerHTML = '<span class="internal-badge">內部測試</span><button type="button" class="annot-btn" id="internalNotesBtn" title="共用註解：內測人員與管理員都看得到" aria-expanded="false" hidden><span class="copy-link-label">註解</span></button>';
+      el.innerHTML = '<span class="internal-badge">內部測試</span><button type="button" class="annot-btn" id="internalNotesBtn" title="本篇筆記：公開的與自己的" aria-expanded="false" hidden><span class="copy-link-label">筆記</span></button>';
       return el;
     }
 

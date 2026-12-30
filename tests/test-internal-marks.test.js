@@ -150,7 +150,7 @@ describe('內部測試文章的個人劃線', () => {
       const cite = async () => {
         await page.click('#selectionMoreBtn');
         for (const id of ['selectionOfflineBtn', 'selectionCardBtn', 'selectionFindBtn']) assert.equal(await page.isVisible('#' + id), false, id);
-        assert.equal(await page.isVisible('#selectionHlNoteNewBtn'), true);
+        assert.equal(await page.isVisible('#selectionHlNoteNewBtn'), !page.url().includes('#internal='));
         await page.click('#selectionCiteBtn');
         const t = await page.textContent('#citePreview');
         await page.click('#citeOverlay [data-cite-close]');
@@ -168,10 +168,52 @@ describe('內部測試文章的個人劃線', () => {
       assert.match(c, /^《密稿》〈第一節〉：「.*五蘊.*」\(內部測試稿，第 \d+ 行\)\nhttp.*#internal=/);
       await drag(page, zero, '照見五蘊皆空');
       await page.click('.hl-swatch[data-hl-color="g"]');
-      await page.waitForSelector('.note-pop textarea, #noteEditor textarea, textarea.note-input, .hl-note-editor textarea', { timeout: 3000 }).catch(() => {});
-      await page.keyboard.type('自己看的筆記');
-      await page.keyboard.press('Escape');
+      // 劃線後打開的是同一個筆記面板：新筆記預設公開，改選「自己的」
+      await page.waitForSelector('#internalNotes .annot-text');
+      assert.equal(await page.isChecked('input[name="annot-pub"][value="1"]'), true, '預設公開');
+      assert.equal(await page.textContent('.annot-save'), '公開');
+      assert.equal(await page.isVisible('.annot-name-label'), true);
+      await page.check('input[name="annot-pub"][value="0"]');
+      assert.equal(await page.textContent('.annot-who-hint'), '只有你看得到');
+      assert.equal(await page.isVisible('.annot-name-label'), false);
+      await page.fill('#internalNotes .annot-text', '自己看的筆記');
+      await page.click('.annot-save');
       await page.waitForFunction(() => (localStorage.getItem('mdWebview-user-highlights') || '').includes('自己看的筆記'));
+      assert.match(await page.textContent('.annot-item.own'), /自己看的筆記[\s\S]*自己的/);
+      assert.equal(await page.textContent('#internalNotesBtn .copy-link-label'), '筆記 1');
+      const pubs = async () => (await call('boss', null, '/api/internal/notes?path=' + encodeURIComponent(MD))).notes.map(n => n.body);
+      assert.deepEqual(await pubs(), [], '自己的沒有送出去');
+      // 改成公開，再改回自己的：只會在其中一邊
+      await page.click('.annot-item.own [data-act="edit"]');
+      assert.equal(await page.isChecked('input[name="annot-pub"][value="0"]'), true, '原有的個人筆記維持自己的');
+      await page.check('input[name="annot-pub"][value="1"]');
+      await page.fill('#internalNotes .annot-name', '測試甲');
+      await page.click('.annot-save');
+      await page.waitForSelector('.annot-item .annot-tag.pub');
+      assert.deepEqual(await pubs(), ['自己看的筆記']);
+      assert.ok(!(await marks()).some(h => h.n), '自己的那份拿掉了');
+      assert.equal((await marks()).length, 1, '劃線留著');
+      // 點劃線：小選單也列出公開筆記，點了打開面板
+      await page.click('#internalNotes .annot-close');
+      const spot = await page.evaluate(() => { for (const h of CSS.highlights.get('mdw-annot')) { const b = h.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; } });
+      await page.mouse.click(...spot);
+      await page.waitForSelector('#selectionSharePopup.hl-edit #selectionHlPublicBtn', { state: 'visible' });
+      await page.click('#selectionHlPublicBtn');
+      await page.click('.annot-item.on [data-act="edit"]');
+      await page.check('input[name="annot-pub"][value="0"]');
+      await page.click('.annot-save');
+      await page.waitForSelector('.annot-item.own');
+      assert.deepEqual(await pubs(), []);
+      assert.deepEqual((await marks()).map(h => [h.c, h.n]), [['g', '自己看的筆記']], '回到原來那處劃線');
+      await page.click('#internalNotes .annot-close');
+
+      // 右側一次只有一欄：側欄「本篇筆記」連到筆記面板，關掉後側欄放回來
+      await page.click('#notesPanelBtn');
+      await page.click('#internalNotesBtn');
+      assert.equal(await page.evaluate(() => document.getElementById('notesPanel').classList.contains('collapsed')), true);
+      await page.click('#internalNotes .annot-close');
+      assert.equal(await page.evaluate(() => document.getElementById('notesPanel').classList.contains('collapsed')), false);
+      await page.click('#notesPanelBtn');
 
       // 選詞做「內部搜尋」
       await drag(page, zero, '後面的字');
@@ -189,8 +231,7 @@ describe('內部測試文章的個人劃線', () => {
       const box = await page.locator('.html-page-frame').boundingBox();
       await drag(frame(), box, '色即是空空即是色');
       await page.click('#selectionAnnotBtn');
-      await page.fill('#internalNotes .annot-name', '測試甲');
-      await page.fill('#internalNotes .annot-text', '大家看的註解');
+      await page.fill('#internalNotes .annot-text', '大家看的筆記');
       await page.click('#internalNotes .annot-save');
       await page.waitForSelector('#internalNotes article.annot-item');
       await page.click('#internalNotes .annot-close');
@@ -201,13 +242,14 @@ describe('內部測試文章的個人劃線', () => {
       await drag(frame(), box, '空空即');
       await page.click('.hl-swatch[data-hl-color="b"]');
       await frame().waitForFunction(() => CSS.highlights.has('mdview-b') && CSS.highlights.has('mdview-n'));
-      await page.keyboard.press('Escape');
+      await page.click('#internalNotes .annot-close');
       const pgMark = (await marks()).find(h => h.filePath === PG);
       assert.ok(pgMark && pgMark.q.length <= 3, '沒有和共用註解併成一處');
-      // 點短的那一處＝自己的劃線；點旁邊只有註解的字＝註解
+      // 點自己的劃線＝小選單（也列出公開筆記）；點旁邊只有公開筆記的字＝打開面板
       await page.waitForTimeout(500);
       await page.mouse.click((at[0] + at[1]) / 2, at[2]);
       await page.waitForSelector('#selectionSharePopup.visible.hl-edit');
+      assert.match(await page.textContent('#selectionHlPublicBtn'), /測試甲：大家看的筆記/);
       await page.keyboard.press('Escape');
       await page.mouse.click(at[0] - 25, at[2]);
       await page.waitForSelector('#internalNotes article.annot-item.on');

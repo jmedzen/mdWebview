@@ -257,7 +257,7 @@ describe('內部測試文章的互動網頁', () => {
       await page.waitForSelector('#internalNotes article.annot-item');
       const quote = await page.textContent('#internalNotes article .annot-quote');
       assert.ok(quote.length >= 6 && '凡所有相皆是虛妄'.includes(quote), quote);
-      assert.equal(await page.textContent('#internalNotesBtn .copy-link-label'), '註解 1');
+      assert.equal(await page.textContent('#internalNotesBtn .copy-link-label'), '筆記 1');
       await f.waitForFunction(() => CSS.highlights.has('mdview-on') || CSS.highlights.has('mdview-n'));
       assert.equal(await page.$('#internalNotes .annot-lost'), null);
       assert.ok(!(await f.evaluate(() => got.join(''))).match(/要查證|測試甲/), '註解內容不送進頁面');
